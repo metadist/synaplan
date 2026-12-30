@@ -38,6 +38,7 @@ use App\Service\CloudWatch\WatchTasks;
 use App\Service\File\CloudFilesConfig;
 use App\Service\File\CloudFileStatusCache;
 use App\Service\File\CloudFileVersion;
+use App\Service\File\FileFailure;
 use App\Service\File\FileProcessor;
 use App\Service\File\FileStorageService;
 use App\Service\File\FileUploadService;
@@ -576,19 +577,20 @@ final class CloudWatchTest extends WebTestCase
             $this->em->clear();
             $file = $this->em->find(File::class, $item->getFileId());
             self::assertInstanceOf(File::class, $file);
-            $read = (string) $file->getSourceEtag();
+            [$read, $path] = [(string) $file->getSourceEtag(), $file->getFilePath()];
             $this->em->getConnection()->executeStatement('UPDATE BFILES SET '.$column.' = ? WHERE BID = ?', [$value, $file->getId()]);
 
-            self::assertFalse(CloudFileVersion::publish($this->em, $file, $read));
+            self::assertFalse(CloudFileVersion::publish($this->em, $file, 3, $read, $path));
             $this->em->clear();
             self::assertSame(File::VECTOR_STATE_PENDING, $this->em->find(File::class, $item->getFileId())?->getVectorState());
         }
 
         $file = $this->em->find(File::class, $item->getFileId());
         self::assertInstanceOf(File::class, $file);
-        self::assertTrue(CloudFileVersion::publish($this->em, $file, 'v2'));
+        self::assertTrue(CloudFileVersion::publish($this->em, $file, 3, 'v2', $file->getFilePath()));
         $this->em->clear();
-        self::assertSame(File::VECTOR_STATE_VECTORIZED, $this->em->find(File::class, $item->getFileId())?->getVectorState());
+        $file = $this->em->find(File::class, $item->getFileId());
+        self::assertSame([File::VECTOR_STATE_VECTORIZED, 3], [$file?->getVectorState(), $file?->getChunkCount()]);
     }
 
     /** A task may send a mail: it never says something about a file nobody could read just now. */
@@ -878,6 +880,105 @@ final class CloudWatchTest extends WebTestCase
         self::assertSame(File::VECTOR_STATE_FAILED, $this->em->find(File::class, $item->getFileId())?->getVectorState(), 'The cloud shows "adding" for ever.');
         self::assertCount(WatchTry::LAST, $texts, 'Giving up read the file once more.');
         self::assertSame([], $bus->sent);
+    }
+
+    /** The rest of a large file is indexed by another worker, after its reading has ended. */
+    public function testALargeFileIsDoneOnceItsRestIsSearchable(): void
+    {
+        $this->enable();
+        $cloud = $this->cloud('large');
+        $watchId = $this->searchableWatch($cloud['server'], 'Contracts');
+        $item = $this->queued($watchId, $cloud['server']);
+        $texts = [];
+        $bus = new KeptMessages();
+        $reading = $this->reading($this->indexingInTheBackground($texts), $bus);
+
+        $reading->read((int) $item->getId(), time());
+        $reading->read((int) $item->getId(), time(), 2);
+
+        $this->em->clear();
+        self::assertSame(CloudWatchItem::STATE_QUEUED, $this->itemOf($watchId, 'doc-1', 'v1')->getState(), 'A file counts as done that nobody finds yet.');
+        self::assertSame([2, 2], array_map(static fn (object $message): int => $message instanceof ReadWatchedFile ? $message->attempt : 0, $bus->sent), 'Looking again is not another try.');
+        self::assertCount(1, $texts, 'The file was read again while it was indexed.');
+
+        $this->em->find(File::class, $item->getFileId())?->markVectorized();
+        $this->em->flush();
+        $reading->read((int) $item->getId(), time(), 2);
+
+        $this->em->clear();
+        self::assertSame(CloudWatchItem::STATE_DONE, $this->itemOf($watchId, 'doc-1', 'v1')->getState());
+        self::assertCount(1, $texts);
+    }
+
+    public function testALargeFileWhoseRestFailedIsTriedAgainWithItsText(): void
+    {
+        $this->enable();
+        $cloud = $this->cloud('largefailed');
+        $watchId = $this->searchableWatch($cloud['server'], 'Contracts');
+        $item = $this->queued($watchId, $cloud['server']);
+        $texts = [];
+        $bus = new KeptMessages();
+        $reading = $this->reading($this->indexingInTheBackground($texts), $bus);
+
+        for ($attempt = 1; $attempt <= WatchTry::GIVE_UP; ++$attempt) {
+            $reading->read((int) $item->getId(), time(), $attempt);
+            $this->em->clear();
+            $file = $this->em->find(File::class, $item->getFileId());
+            self::assertInstanceOf(File::class, $file);
+            $file->setStatus('extracted')->setVectorState(File::VECTOR_STATE_FAILED, FileFailure::NOT_SAVED);
+            $this->em->flush();
+        }
+
+        self::assertSame(['', ...array_fill(0, WatchTry::LAST - 1, 'The contract runs until March.')], $texts);
+        self::assertCount(WatchTry::LAST, $bus->sent);
+        $ended = $this->itemOf($watchId, 'doc-1', 'v1');
+        self::assertSame([CloudWatchItem::STATE_FAILED, CloudWatchItem::REASON_NOT_READ], [$ended->getState(), $ended->getReason()]);
+    }
+
+    /** @param list<string> $texts what the file held each time it was read */
+    private function indexingInTheBackground(array &$texts): FileUploadService
+    {
+        $uploads = $this->createStub(FileUploadService::class);
+        $uploads->method('processFile')->willReturnCallback(function (File $file) use (&$texts): array {
+            $texts[] = $file->getFileText();
+            $file->setFileText('The contract runs until March.');
+            $file->setStatus('vectorizing');
+            $this->em->flush();
+
+            return ['success' => true, 'status' => 'vectorizing'];
+        });
+
+        return $uploads;
+    }
+
+    /** What broke on the way says nothing about the file; what the file is does. */
+    public function testOnlyAFailureOfTheFileItselfIsFinal(): void
+    {
+        $this->enable();
+        $cloud = $this->cloud('failures');
+        $watchId = $this->searchableWatch($cloud['server'], 'Contracts');
+        $ends = [
+            FileFailure::INTERRUPTED => [CloudWatchItem::STATE_QUEUED, 'retry_2'],
+            FileFailure::NOT_SAVED => [CloudWatchItem::STATE_QUEUED, 'retry_2'],
+            FileFailure::TOO_MUCH_TEXT => [CloudWatchItem::STATE_FAILED, CloudWatchItem::REASON_NOT_READ],
+            FileFailure::MAIL_ENCRYPTED => [CloudWatchItem::STATE_FAILED, CloudWatchItem::REASON_NO_TEXT],
+        ];
+        foreach ($ends as $failure => $expected) {
+            $item = $this->queued($watchId, $cloud['server'], $failure);
+            $uploads = $this->createStub(FileUploadService::class);
+            $uploads->method('processFile')->willReturnCallback(function (File $file) use ($failure): array {
+                $file->markReadFailed($failure);
+                $this->em->flush();
+
+                return ['success' => false, 'status' => 'error', 'code' => $failure];
+            });
+
+            $this->reading($uploads, new KeptMessages())->read((int) $item->getId(), time());
+
+            $this->em->clear();
+            $ended = $this->itemOf($watchId, $failure, 'v1');
+            self::assertSame($expected, [$ended->getState(), $ended->getReason()], $failure);
+        }
     }
 
     public function testAnErrorWhileReadingLeavesTheFileInTheQueue(): void
@@ -1923,10 +2024,10 @@ final class CloudWatchTest extends WebTestCase
     }
 
     /** A file that was handed to the worker and not taken yet. */
-    private function queued(int $watchId, array $server): CloudWatchItem
+    private function queued(int $watchId, array $server, string $sourceId = 'doc-1'): CloudWatchItem
     {
-        $this->sendWatchFile($watchId, $server, 'doc-1', 'v1', $this->notes());
-        $item = $this->itemOf($watchId, 'doc-1', 'v1')->mark(CloudWatchItem::STATE_QUEUED, null);
+        $this->sendWatchFile($watchId, $server, $sourceId, 'v1', $this->notes());
+        $item = $this->itemOf($watchId, $sourceId, 'v1')->mark(CloudWatchItem::STATE_QUEUED, null);
         $this->em->flush();
 
         return $item;

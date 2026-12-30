@@ -9,6 +9,7 @@ use App\Entity\CloudWatchItem;
 use App\Entity\File;
 use App\Entity\User;
 use App\Message\ReadWatchedFile;
+use App\Model\FileIndexingRow;
 use App\Model\WatchTry;
 use App\Repository\CloudWatchItemRepository;
 use App\Repository\CloudWatchRepository;
@@ -36,10 +37,15 @@ use Symfony\Component\Messenger\Stamp\DelayStamp;
  * A file without text is a final answer. A reader or a vector store that is
  * down is not: the file is tried again, and says that it failed only after
  * the last try.
+ *
+ * The rest of a large file is indexed in the background. The file then stays
+ * in the queue and is looked at again until that has ended.
  */
 final readonly class WatchedFileReading
 {
     private const BUSY_MILLISECONDS = 30000;
+    /** Nothing was wrong with the file itself, so another try can help. */
+    private const WORTH_ANOTHER_TRY = [FileFailure::INTERRUPTED, FileFailure::NOT_SAVED];
 
     public function __construct(
         private CloudWatchItemRepository $items,
@@ -74,24 +80,25 @@ final readonly class WatchedFileReading
             return;
         }
         try {
-            $again = $this->readLocked($itemId, $fileId, $now, $attempt);
+            $next = $this->readLocked($itemId, $fileId, $now, $attempt);
         } catch (\Throwable $error) {
             $this->logger->warning('A watched file could not be read', ['item_id' => $itemId, 'attempt' => $attempt, 'error' => $error->getMessage()]);
-            $again = true;
+            $next = $attempt + 1;
         } finally {
             $lock->release();
         }
-        if ($again && $attempt <= WatchTry::LAST && $this->items->putBack($itemId, new WatchTry($attempt + 1))) {
-            $this->bus->dispatch(new ReadWatchedFile($itemId, $attempt + 1), [new DelayStamp(1000 * WatchTry::pauseAfter($attempt))]);
+        if (null !== $next && $next <= WatchTry::GIVE_UP && $this->items->putBack($itemId, new WatchTry($next))) {
+            $pause = $next === $attempt ? self::BUSY_MILLISECONDS : 1000 * WatchTry::pauseAfter($attempt);
+            $this->bus->dispatch(new ReadWatchedFile($itemId, $next), [new DelayStamp($pause)]);
         }
     }
 
-    /** @return bool whether the file has to be tried again */
-    private function readLocked(int $itemId, int $fileId, int $now, int $attempt): bool
+    /** @return int|null the try that comes next, the same one to look again, or null when the file is through */
+    private function readLocked(int $itemId, int $fileId, int $now, int $attempt): ?int
     {
         $item = $this->items->take($itemId, $now, $attempt);
         if (!$item instanceof CloudWatchItem) {
-            return false;
+            return null;
         }
         $watch = $this->watches->find($item->getWatchId());
         $file = $this->files->find($fileId);
@@ -100,26 +107,28 @@ final readonly class WatchedFileReading
             $item->mark(CloudWatchItem::STATE_FAILED, CloudWatchItem::REASON_GONE);
             $this->entityManager->flush();
 
-            return false;
+            return null;
         }
         $this->entityManager->refresh($file);
-        $again = false;
+        $next = null;
         if (CloudWatch::STATE_ACTIVE !== $watch->getState()) {
             // Paused since the hand-over: the file waits for its watch.
             $item->mark(CloudWatchItem::STATE_WAITING, null);
         } elseif (!$this->isCurrent($file, $item)) {
             $item->mark(CloudWatchItem::STATE_SKIPPED, CloudWatchItem::REASON_GONE);
+        } elseif (FileIndexingRow::STATUS === $file->getStatus()) {
+            $next = $attempt;
         } elseif ($attempt > WatchTry::LAST && !$this->isSearchable($file, $item)) {
             $file->setStatus('error');
             $file->setVectorState(File::VECTOR_STATE_FAILED, FileFailure::NOT_SAVED);
             $this->end($watch, $item, CloudWatchItem::REASON_NOT_READ);
         } else {
-            $again = $this->index($watch, $item, $file, $user, $attempt);
+            $next = $this->index($watch, $item, $file, $user, $attempt) ? $attempt + 1 : null;
         }
         $this->entityManager->flush();
         $this->states->bumpUser($watch->getOwnerId());
 
-        return $again;
+        return $next;
     }
 
     /** @return bool whether the file has to be tried again */
@@ -142,6 +151,10 @@ final readonly class WatchedFileReading
             }
             if (true !== $result['success']) {
                 return $this->notRead($watch, $item, $file, UploadRefusal::RATE === ($result['code'] ?? null), true === ($result[ReaderOutage::KEY] ?? false));
+            }
+            if (FileIndexingRow::STATUS === $file->getStatus()) {
+                // The next try finds it done, still at it, or failed.
+                return true;
             }
         }
         $this->end($watch, $item, null);
@@ -173,15 +186,14 @@ final readonly class WatchedFileReading
 
             return false;
         }
-        if ($readerDown) {
-            // The empty text says nothing about the file yet, so it does not show as failed.
-            $file->setStatus('uploaded');
+        if ($readerDown || File::VECTOR_STATE_FAILED !== $file->getVectorState() || in_array($file->getFailure(), self::WORTH_ANOTHER_TRY, true)) {
+            // This says nothing about the file yet, so it does not show as failed.
+            $file->setStatus('' === trim($file->getFileText()) ? 'uploaded' : 'extracted');
             $file->setVectorState(File::VECTOR_STATE_PENDING);
-        }
-        if (File::VECTOR_STATE_FAILED !== $file->getVectorState()) {
+
             return true;
         }
-        $this->end($watch, $item, CloudWatchItem::REASON_NO_TEXT);
+        $this->end($watch, $item, FileFailure::TOO_MUCH_TEXT === $file->getFailure() ? CloudWatchItem::REASON_NOT_READ : CloudWatchItem::REASON_NO_TEXT);
 
         return false;
     }

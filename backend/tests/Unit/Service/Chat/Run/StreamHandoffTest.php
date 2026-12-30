@@ -164,6 +164,22 @@ final class StreamHandoffTest extends TestCase
         self::assertStringNotContainsString(PumpFrames::DID_NOT_START, $written);
     }
 
+    public function testAQueuedTurnStillKnowsThatAControlAskedTheAi(): void
+    {
+        $user = new User();
+        foreach ([true, false] as $asksAi) {
+            $turn = new StreamTurnRequest(
+                caller: new StreamCaller($user, 'en', null),
+                chatId: '12',
+                trackId: 99,
+                input: new StreamUserInput('Hello', [], null, null, asksAi: $asksAi),
+                options: new StreamTurnOptions(),
+            );
+
+            self::assertSame($asksAi, ChatTurnJob::restore(ChatTurnJob::payload($turn, 'run-9'), $user)?->input->asksAi);
+        }
+    }
+
     public function testAQueuedAgainStillLeavesOutTheAnswerItReplaces(): void
     {
         $user = new User();

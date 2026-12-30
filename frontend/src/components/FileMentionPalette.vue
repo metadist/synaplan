@@ -38,36 +38,48 @@
       >
         <p class="text-xs txt-secondary flex items-center gap-2">
           <Icon icon="heroicons:at-symbol" class="w-3.5 h-3.5" />
-          <span>{{ $t('fileMention.hint') }}</span>
+          <span>{{ $t(callsPeople ? 'chat.together.mentionHint' : 'fileMention.hint') }}</span>
         </p>
       </div>
 
       <!-- Content -->
-      <div v-if="isLoading" class="flex items-center justify-center px-4 py-6">
+      <div
+        v-if="isLoading && targets.length === 0"
+        class="flex items-center justify-center px-4 py-6"
+      >
         <Icon icon="mdi:loading" class="w-5 h-5 animate-spin txt-secondary" />
       </div>
       <div
-        v-else-if="filteredFiles.length === 0"
+        v-else-if="count === 0"
         class="flex-1 flex items-center justify-center px-4 py-6 text-sm txt-secondary"
       >
-        {{ $t('fileMention.noResults') }}
+        {{ $t(callsPeople ? 'chat.together.mentionNothing' : 'fileMention.noResults') }}
       </div>
       <div v-else class="flex-1 overflow-y-auto scroll-thin py-1">
         <button
-          v-for="(file, index) in filteredFiles"
+          v-for="(target, index) in targets"
+          :key="target.key"
+          :ref="(el) => setItemRef(el, index)"
+          :class="[ROW, selectedIndex === index ? ROW_SELECTED : ROW_OTHER]"
+          role="option"
+          type="button"
+          :aria-selected="selectedIndex === index"
+          data-testid="item-mention-target"
+          @click="emit('mention', target.handle)"
+          @mousemove="selectedIndex = index"
+        >
+          <MentionTargetRow :target="target" :selected="selectedIndex === index" />
+        </button>
+        <button
+          v-for="{ file, index } in fileRows"
           :key="file.id"
           :ref="(el) => setItemRef(el, index)"
-          :class="[
-            'w-full text-left px-3 py-2 flex items-center gap-3 min-w-0 transition-colors cursor-pointer',
-            selectedIndex === index
-              ? 'bg-[var(--brand)]/[0.08] text-[var(--brand)]'
-              : 'hover:bg-gray-50 dark:hover:bg-gray-800/50 text-gray-900 dark:text-gray-100',
-          ]"
+          :class="[ROW, selectedIndex === index ? ROW_SELECTED : ROW_OTHER]"
           role="option"
           type="button"
           :aria-selected="selectedIndex === index"
           @click="selectFile(file)"
-          @mouseenter="selectedIndex = index"
+          @mousemove="selectedIndex = index"
         >
           <div
             class="w-8 h-8 rounded-lg bg-gray-100 dark:bg-gray-800 flex items-center justify-center flex-shrink-0"
@@ -108,15 +120,28 @@
       </div>
     </div>
   </Transition>
+
+  <!-- The cursor stays in the message field, so a screen reader hears the marked row from here. -->
+  <p class="sr-only" role="status" data-testid="text-mention-spoken">{{ spoken }}</p>
 </template>
 
 <script setup lang="ts">
 import { ref, computed, watch, nextTick, type ComponentPublicInstance } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { Icon } from '@iconify/vue'
 import filesService, { type FileItem } from '@/services/filesService'
+import MentionTargetRow from '@/components/chat/together/MentionTargetRow.vue'
+import { useMentionTargets } from '@/composables/useMentionTargets'
 import { useAuthStore } from '@/stores/auth'
 
+const ROW =
+  'w-full text-left px-3 py-2 flex items-center gap-3 min-w-0 transition-colors cursor-pointer'
+const ROW_SELECTED = 'bg-[var(--brand)]/[0.08] text-[var(--brand)]'
+const ROW_OTHER = 'hover:bg-gray-50 dark:hover:bg-gray-800/50 text-gray-900 dark:text-gray-100'
+
+const { t } = useI18n()
 const authStore = useAuthStore()
+const { callsPeople, targetsFor } = useMentionTargets()
 
 interface Props {
   visible: boolean
@@ -127,6 +152,8 @@ const props = defineProps<Props>()
 
 const emit = defineEmits<{
   select: [file: FileItem]
+  /** The AI or a person of the chat was picked. */
+  mention: [handle: string]
   close: []
 }>()
 
@@ -145,6 +172,26 @@ const filteredFiles = computed(() => {
   const q = props.query.toLowerCase().trim()
   if (!q) return allFiles.value
   return allFiles.value.filter((f) => f.filename.toLowerCase().includes(q))
+})
+
+/** The AI and the people first, then the files, as one list for the arrow keys. */
+const targets = computed(() => targetsFor(props.query.trim()))
+const count = computed(() => targets.value.length + filteredFiles.value.length)
+const fileRows = computed(() =>
+  filteredFiles.value.map((file, at) => ({ file, index: targets.value.length + at }))
+)
+
+const spoken = computed(() => {
+  if (!props.visible) return ''
+  const target = targets.value[selectedIndex.value]
+  if (target) {
+    const who = t(target.person ? 'chat.together.mentionPerson' : 'chat.together.mentionAi')
+    return `@${target.handle}, ${who}`
+  }
+  const file = filteredFiles.value[selectedIndex.value - targets.value.length]
+  if (file) return file.filename
+  if (isLoading.value) return ''
+  return t(callsPeople.value ? 'chat.together.mentionNothing' : 'fileMention.noResults')
 })
 
 const loadFiles = async () => {
@@ -178,43 +225,48 @@ watch(
   }
 )
 
-watch(filteredFiles, () => {
-  selectedIndex.value = 0
+watch([filteredFiles, () => props.query], ([, query], [, before]) => {
+  // The files arrive after the people: somebody who is picked already stays picked.
+  if (query !== before || selectedIndex.value >= targets.value.length) selectedIndex.value = 0
 })
 
 const selectFile = (file: FileItem) => {
   emit('select', file)
 }
 
+const pickSelected = () => {
+  const target = targets.value[selectedIndex.value]
+  const file = filteredFiles.value[selectedIndex.value - targets.value.length]
+  if (target) emit('mention', target.handle)
+  else if (file) selectFile(file)
+}
+
 const handleKeyDown = (e: KeyboardEvent) => {
-  if (!props.visible || filteredFiles.value.length === 0) return
+  if (!props.visible) return
+  if (count.value === 0) {
+    // Whoever is called here may be somebody the list does not know: the message can still go out.
+    if (callsPeople.value && e.key !== 'ArrowDown' && e.key !== 'ArrowUp') emit('close')
+    return
+  }
 
   if (e.key === 'ArrowDown') {
     e.preventDefault()
     e.stopPropagation()
-    selectedIndex.value = Math.min(selectedIndex.value + 1, filteredFiles.value.length - 1)
+    selectedIndex.value = Math.min(selectedIndex.value + 1, count.value - 1)
     scrollToSelected()
   } else if (e.key === 'ArrowUp') {
     e.preventDefault()
     e.stopPropagation()
     selectedIndex.value = Math.max(selectedIndex.value - 1, 0)
     scrollToSelected()
-  } else if (e.key === 'Enter' && filteredFiles.value.length > 0) {
+  } else if (e.key === 'Enter' || e.key === 'Tab') {
     e.preventDefault()
     e.stopPropagation()
-    if (filteredFiles.value[selectedIndex.value]) {
-      selectFile(filteredFiles.value[selectedIndex.value])
-    }
+    pickSelected()
   } else if (e.key === 'Escape') {
     e.preventDefault()
     e.stopPropagation()
     emit('close')
-  } else if (e.key === 'Tab' && filteredFiles.value.length > 0) {
-    e.preventDefault()
-    e.stopPropagation()
-    if (filteredFiles.value[selectedIndex.value]) {
-      selectFile(filteredFiles.value[selectedIndex.value])
-    }
   }
 }
 

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
+use App\Attribute\OpenApi\File\FileReadingAnswer;
 use App\Attribute\OpenApi\File\FileReadingRefused;
 use App\Attribute\OpenApi\File\UploadedFilesResponse;
 use App\DTO\FileGroupList;
@@ -430,7 +431,7 @@ class FileController extends AbstractController
                     new OA\Property(property: 'success', type: 'boolean', example: false),
                     new OA\Property(property: 'status', type: 'string', example: 'uploaded'),
                     new OA\Property(property: 'error', type: 'string', example: 'Rate limit exceeded for FILE_ANALYSIS. Used: 10/10'),
-                    new OA\Property(property: 'code', type: 'string', description: '`rate_limited` when the limit for reading files is used up', example: 'rate_limited'),
+                    new OA\Property(property: 'code', type: 'string', description: '`rate_limited` when the limit for reading files is used up, else why the file failed (the `failure` of the file in the list)', example: 'rate_limited'),
                     new OA\Property(property: 'resetAt', type: 'integer', description: 'Only with `rate_limited`: Unix time at which the next file may be read. Missing when the limit never frees again by itself', example: 1767225600),
                 ],
             )),
@@ -472,9 +473,10 @@ class FileController extends AbstractController
         tags: ['Files'],
         parameters: [new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'integer'))],
         responses: [
-            new OA\Response(response: 200, description: 'File described and vectorized'),
+            new FileReadingAnswer('File described and vectorized'),
             new OA\Response(response: 401, description: 'Not authenticated'),
             new OA\Response(response: 404, description: 'File not found or missing on disk'),
+            new OA\Response(response: 409, description: 'The file is still being read (code `already_reading`)'),
             new OA\Response(response: 422, description: 'No searchable content could be derived'),
             new FileReadingRefused('The limit for reading files is used up (code `rate_limited`); the file stays as it was'),
             new OA\Response(response: 500, description: 'Description or vectorization failed'),
@@ -497,14 +499,7 @@ class FileController extends AbstractController
             return $this->json($result);
         }
 
-        $statusCode = match ($result['errorType'] ?? null) {
-            'not_found' => Response::HTTP_NOT_FOUND,
-            'rate_limited' => Response::HTTP_TOO_MANY_REQUESTS,
-            'empty_content', 'not_extractable' => Response::HTTP_UNPROCESSABLE_ENTITY,
-            default => Response::HTTP_INTERNAL_SERVER_ERROR,
-        };
-
-        return $this->json($result, $statusCode);
+        return $this->json($result, self::readingStatus($result['errorType'] ?? null));
     }
 
     #[Route('/{id}/index-prompt', name: 'index_prompt', methods: ['POST'])]
@@ -521,9 +516,10 @@ class FileController extends AbstractController
             )
         ),
         responses: [
-            new OA\Response(response: 200, description: 'File indexed'),
+            new FileReadingAnswer('File indexed'),
             new OA\Response(response: 401, description: 'Not authenticated'),
             new OA\Response(response: 404, description: 'File not found'),
+            new OA\Response(response: 409, description: 'The file is still being read (code `already_reading`)'),
             new OA\Response(response: 422, description: 'No searchable content available'),
             new FileReadingRefused('The limit for reading files is used up (code `rate_limited`); nothing was indexed'),
             new OA\Response(response: 500, description: 'Vectorization failed'),
@@ -561,7 +557,7 @@ class FileController extends AbstractController
         // Degraded fallback: when no description can be derived (vision model
         // unavailable, undecodable file), fall back to the stored generation
         // prompt so the action still yields a searchable entry.
-        if (!$result['success'] && 'rate_limited' !== ($result['errorType'] ?? null)) {
+        if (!$result['success'] && !in_array($result['errorType'] ?? null, ['rate_limited', 'already_reading'], true)) {
             $prompt = $this->resolveGenerationPrompt($file);
             if ('' !== trim($prompt)) {
                 $result = $this->uploadService->indexGenerationPrompt($file, $user, $prompt);
@@ -572,14 +568,7 @@ class FileController extends AbstractController
             return $this->json($result);
         }
 
-        $statusCode = match ($result['errorType'] ?? null) {
-            'not_found' => Response::HTTP_NOT_FOUND,
-            'rate_limited' => Response::HTTP_TOO_MANY_REQUESTS,
-            'empty_content', 'not_extractable' => Response::HTTP_UNPROCESSABLE_ENTITY,
-            default => Response::HTTP_INTERNAL_SERVER_ERROR,
-        };
-
-        return $this->json($result, $statusCode);
+        return $this->json($result, self::readingStatus($result['errorType'] ?? null));
     }
 
     /**
@@ -1496,7 +1485,9 @@ class FileController extends AbstractController
 
             return $this->json(['success' => true, 'migrated' => $result['migrated'], 'errors' => $result['errors']]);
         } catch (\Throwable $e) {
-            return $this->json(['error' => 'Migration failed: '.$e->getMessage()], Response::HTTP_INTERNAL_SERVER_ERROR);
+            $this->logger->error('FileController: Migrating the vectors of a file failed', ['file_id' => $id, 'error' => $e->getMessage()]);
+
+            return $this->json(['error' => 'Migration failed'], Response::HTTP_INTERNAL_SERVER_ERROR);
         }
     }
 
@@ -1741,9 +1732,10 @@ class FileController extends AbstractController
             )
         ),
         responses: [
-            new OA\Response(response: 200, description: 'File re-vectorized'),
+            new FileReadingAnswer('File re-vectorized'),
             new OA\Response(response: 401, description: 'Not authenticated'),
             new OA\Response(response: 404, description: 'File not found or missing on disk'),
+            new OA\Response(response: 409, description: 'The file is still being read (code `already_reading`)'),
             new OA\Response(response: 422, description: 'Text extraction produced no content'),
             new OA\Response(response: 500, description: 'Vectorization or extraction failed'),
         ]
@@ -1771,13 +1763,18 @@ class FileController extends AbstractController
             return $this->json($result);
         }
 
-        $statusCode = match ($result['errorType'] ?? null) {
+        return $this->json($result, self::readingStatus($result['errorType'] ?? null));
+    }
+
+    private static function readingStatus(?string $errorType): int
+    {
+        return match ($errorType) {
             'not_found' => Response::HTTP_NOT_FOUND,
+            'rate_limited' => Response::HTTP_TOO_MANY_REQUESTS,
+            'already_reading' => Response::HTTP_CONFLICT,
             'empty_content', 'not_extractable' => Response::HTTP_UNPROCESSABLE_ENTITY,
             default => Response::HTTP_INTERNAL_SERVER_ERROR,
         };
-
-        return $this->json($result, $statusCode);
     }
 
     private function streamExportedPdf(File $file, bool $inline): Response

@@ -146,7 +146,10 @@
             >
               <ShareIcon class="w-4 h-4" />
             </button>
-            <div v-if="vectorStateOf(file) !== 'vectorized'" class="relative shrink-0">
+            <div
+              v-if="vectorStateOf(file) !== 'vectorized' && !isBeingRead(file)"
+              class="relative shrink-0"
+            >
               <button
                 type="button"
                 class="btn-secondary w-8 h-8 flex items-center justify-center disabled:opacity-50 disabled:cursor-not-allowed"
@@ -292,9 +295,10 @@ import { previewKindForFile } from '@/services/filePreview'
 import FileVectorPill from '@/components/files/FileVectorPill.vue'
 import filesService, { type FileItem, type FileOriginKind } from '@/services/filesService'
 import { AI_CREATED_SOURCE_QUERY } from '@/services/fileSources'
-import { fileDisplayName, vectorPillOf, vectorStateOf } from '@/utils/fileDisplayName'
+import { fileDisplayName, isBeingRead, vectorPillOf, vectorStateOf } from '@/utils/fileDisplayName'
 import { useNotification } from '@/composables/useNotification'
 import { useFileRefusal } from '@/composables/useFileRefusal'
+import { useFilesBeingRead } from '@/composables/useFilesBeingRead'
 import { useDialog } from '@/composables/useDialog'
 import { useChatsStore } from '@/stores/chats'
 
@@ -328,6 +332,8 @@ const activePlayerId = ref<number | null>(null)
 const currentPage = ref(1)
 const totalCount = ref(0)
 const itemsPerPage = 30
+/** Counts the loads, so only the newest answer is shown. */
+let loads = 0
 const totalPages = computed(() => Math.max(1, Math.ceil(totalCount.value / itemsPerPage)))
 
 // Kind filter — '' means all kinds; other values map to BORIGINKIND server-side.
@@ -390,9 +396,13 @@ const loadFolders = async () => {
   }
 }
 
-const load = async (page = currentPage.value) => {
-  loading.value = true
-  activePlayerId.value = null
+const load = async (page = currentPage.value, quiet = false) => {
+  if (quiet && loading.value) return
+  const seq = ++loads
+  if (!quiet) {
+    loading.value = true
+    activePlayerId.value = null
+  }
   try {
     const list = await filesService.listFiles({
       // Both AI-created media (source='generated') and file-work results
@@ -404,15 +414,18 @@ const load = async (page = currentPage.value) => {
       page,
       limit: itemsPerPage,
     })
+    if (seq !== loads) return
     files.value = list.files
     totalCount.value = list.pagination.total
     currentPage.value = list.pagination.page
   } catch {
-    showError(t('files.toast.genericError', { reason: '' }))
+    if (!quiet && seq === loads) showError(t('files.toast.genericError', { reason: '' }))
   } finally {
-    loading.value = false
+    if (seq === loads) loading.value = false
   }
 }
+
+useFilesBeingRead(files, () => load(currentPage.value, true))
 
 const nextPage = () => {
   if (currentPage.value < totalPages.value) load(currentPage.value + 1)
@@ -460,7 +473,9 @@ const addToKnowledgeBase = async (file: FileItem, groupKey?: string) => {
   try {
     const res = await filesService.indexPromptFile(file.id, groupKey)
     if (res.success) {
-      if (res.groupKey) {
+      if (res.pending) {
+        showSuccess(t('files.describeSortPending'))
+      } else if (res.groupKey) {
         showSuccess(t('files.describeSortDoneGroup', { group: res.groupKey }))
       } else {
         showSuccess(t('files.describeSortDone'))

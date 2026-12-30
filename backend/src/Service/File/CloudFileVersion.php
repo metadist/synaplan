@@ -23,24 +23,28 @@ final class CloudFileVersion
      * row is locked, so an upload comes before this or after it, never in
      * between.
      *
+     * @param int         $chunks  how many entries the file has in the index
      * @param string|null $version the version that was read; null for a file that is no cloud file
+     * @param string      $path    where the file that was read is stored
      */
-    public static function publish(EntityManagerInterface $entityManager, File $file, ?string $version): bool
+    public static function publish(EntityManagerInterface $entityManager, File $file, int $chunks, ?string $version, string $path): bool
     {
         if (null === $version) {
             $file->markVectorized();
+            $file->setChunkCount($chunks);
             $entityManager->flush();
 
             return true;
         }
 
-        return $entityManager->wrapInTransaction(static function () use ($entityManager, $file, $version): bool {
-            $read = [$version, $file->getGroupKey(), $file->getFilePath()];
+        return $entityManager->wrapInTransaction(static function () use ($entityManager, $file, $chunks, $version, $path): bool {
+            $read = [$version, $file->getGroupKey(), $path];
             $entityManager->refresh($file, LockMode::PESSIMISTIC_WRITE);
             if ([$file->getSourceEtag(), $file->getGroupKey(), $file->getFilePath()] !== $read) {
                 return false;
             }
             $file->markVectorized();
+            $file->setChunkCount($chunks);
 
             return true;
         });

@@ -11,7 +11,10 @@ import type { RefusedFile } from '@/composables/useFileRefusal'
 import {
   GetApiFilesGroupsResponseSchema,
   type PostApiFilesCheckUploadResponseSchema,
-  type PostApiFilesProcessResponseSchema,
+  PostApiFilesDescribeResponseSchema,
+  PostApiFilesIndexPromptResponseSchema,
+  PostApiFilesProcessResponseSchema,
+  PostApiFilesReVectorizeResponseSchema,
   type PostApiFilesUploadResponseSchema,
 } from '@/generated/api-schemas'
 
@@ -123,6 +126,10 @@ export interface UploadedFile {
   extraction_strategy?: string
   chunks_created?: number
   vectorized?: boolean
+  /** `vectorizing` while a worker indexes the rest, `error` when it could not be read. */
+  status?: string
+  /** Why the stored file could not be read or indexed ({@link FileItem.failure}). */
+  code?: string
   processing_time_ms: number
 }
 
@@ -1149,24 +1156,12 @@ export async function updateFileGroupKey(
 export async function reVectorizeFile(
   fileId: number,
   groupKey?: string
-): Promise<{
-  success: boolean
-  chunksCreated: number
-  extractedTextLength: number
-  groupKey: string
-  message: string
-}> {
-  const response = await httpClient<{
-    success: boolean
-    chunksCreated: number
-    extractedTextLength: number
-    groupKey: string
-    message: string
-  }>(`/api/v1/files/${fileId}/re-vectorize`, {
+): Promise<z.infer<typeof PostApiFilesReVectorizeResponseSchema>> {
+  return httpClient(`/api/v1/files/${fileId}/re-vectorize`, {
     method: 'POST',
+    schema: PostApiFilesReVectorizeResponseSchema,
     body: JSON.stringify({ groupKey: groupKey || '' }),
   })
-  return response
 }
 
 /**
@@ -1183,13 +1178,13 @@ export async function processFile(
  * document) RAG-ready by generating a description, vectorizing it, and filing it
  * into an AI-chosen knowledge group.
  */
-export async function describeVectorizeSortFile(fileId: number): Promise<{
-  success: boolean
-  chunksCreated?: number
-  groupKey?: string
-  error?: string
-}> {
-  return httpClient(`/api/v1/files/${fileId}/describe`, { method: 'POST' })
+export async function describeVectorizeSortFile(
+  fileId: number
+): Promise<z.infer<typeof PostApiFilesDescribeResponseSchema>> {
+  return httpClient(`/api/v1/files/${fileId}/describe`, {
+    method: 'POST',
+    schema: PostApiFilesDescribeResponseSchema,
+  })
 }
 
 /**
@@ -1200,14 +1195,10 @@ export async function describeVectorizeSortFile(fileId: number): Promise<{
 export async function indexPromptFile(
   fileId: number,
   groupKey?: string
-): Promise<{
-  success: boolean
-  chunksCreated?: number
-  groupKey?: string
-  error?: string
-}> {
+): Promise<z.infer<typeof PostApiFilesIndexPromptResponseSchema>> {
   return httpClient(`/api/v1/files/${fileId}/index-prompt`, {
     method: 'POST',
+    schema: PostApiFilesIndexPromptResponseSchema,
     ...(groupKey ? { body: JSON.stringify({ group_key: groupKey }) } : {}),
   })
 }

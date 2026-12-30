@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Service\Project\Board;
 
 use App\Entity\Chat;
+use App\Entity\Message;
 use App\Message\ExtractProjectItemsCommand;
+use App\Message\ExtractProjectItemsFromTalkCommand;
 use App\Message\ExtractProjectItemsWhileAskingCommand;
 use App\Service\Project\ProjectsAccess;
 use Psr\Log\LoggerInterface;
@@ -19,6 +21,9 @@ use Symfony\Component\Messenger\MessageBusInterface;
  * An answer that asks the person something back is not stored until they
  * reply, which may be days later or never. What they said is read for the
  * board when the question is asked, so it does not wait for that reply.
+ *
+ * What the person says to the others in a chat gets no answer at all. It is
+ * read for the board by itself.
  */
 final readonly class ProjectBoardDispatcher
 {
@@ -44,6 +49,26 @@ final readonly class ProjectBoardDispatcher
 
         try {
             $this->bus->dispatch(new ExtractProjectItemsCommand($chatId, $chat->getUserId(), mb_substr($answered, 0, self::ANSWERED_CHARS)));
+        } catch (\Throwable $e) {
+            $this->logger->warning('ProjectBoardDispatcher: dispatch failed', ['chat_id' => $chatId, 'error' => $e->getMessage()]);
+        }
+    }
+
+    /**
+     * Whose messages fill the board is decided here for what is said without
+     * the AI, and in {@see \App\Service\Chat\Stream\StreamTurnFinisher} for
+     * what it answered: a project learns from its owner only.
+     */
+    public function afterTalk(?Chat $chat, Message $message, bool $reworded = false): void
+    {
+        $chatId = $chat?->getId();
+        if (null === $chat || null === $chatId || null === $chat->getProjectId() || Message::personOf($message) !== $chat->getUserId()
+            || '' === trim($message->getText()) || !$this->access->allowsBoardOwner($chat->getUserId())) {
+            return;
+        }
+
+        try {
+            $this->bus->dispatch(new ExtractProjectItemsFromTalkCommand($chatId, $chat->getUserId(), (int) $message->getId(), $reworded));
         } catch (\Throwable $e) {
             $this->logger->warning('ProjectBoardDispatcher: dispatch failed', ['chat_id' => $chatId, 'error' => $e->getMessage()]);
         }

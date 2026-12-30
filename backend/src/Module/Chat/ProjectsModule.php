@@ -68,7 +68,7 @@ final class ProjectsModule implements FeatureModuleInterface
     public function configuredBy(): ConfiguredBy
     {
         return new ConfiguredBy(
-            envKeys: ['PROJECTS_ENABLED', 'PROJECTS_BOARD_ENABLED', 'PROJECTS_CALENDAR_FEED_ENABLED', 'PROJECTS_CALENDAR_FEED_LIMIT', 'PROJECTS_EXPORT_ENABLED', 'PROJECTS_SHARING_ENABLED'],
+            envKeys: ['PROJECTS_ENABLED', 'PROJECTS_BOARD_ENABLED', 'PROJECTS_CALENDAR_FEED_ENABLED', 'PROJECTS_CALENDAR_FEED_LIMIT', 'PROJECTS_TALK_LIMIT', 'PROJECTS_EXPORT_ENABLED', 'PROJECTS_SHARING_ENABLED'],
             bconfigKeys: [
                 ProjectsConfig::GROUP.'.'.ProjectsConfig::ENABLED,
                 ProjectsConfig::GROUP.'.'.ProjectsConfig::BOARD_ENABLED,

@@ -321,7 +321,7 @@ final class SharedTurnRaceTest extends KernelTestCase
             caller: new StreamCaller($person, 'de'),
             chatId: (string) $this->chat->getId(),
             trackId: (string) ++$this->track,
-            input: new StreamUserInput($text),
+            input: new StreamUserInput($text, asksAi: true),
             options: new StreamTurnOptions(modelId: $modelId),
         );
 

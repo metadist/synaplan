@@ -37,6 +37,19 @@ final class AiEmbeddingExecutor
 
     private const EMBEDDING_SHARED_CACHE_KEY_PREFIX = 'embed.v1.';
 
+    /**
+     * How many vectors one process keeps. A process serves many requests, so
+     * without an end this grew with every text it ever embedded. One turn asks
+     * for the same few texts again; that is what it is for.
+     */
+    private const IN_PROCESS_ENTRIES = 64;
+
+    /**
+     * Option for texts that are embedded once and stored in the index, such as
+     * the chunks of a file: `false` keeps their vectors out of both caches.
+     */
+    public const OPTION_CACHE = 'cache';
+
     /** @var array<string, array{embedding: array<float>, usage: array{prompt_tokens: int, total_tokens: int}}> */
     private array $embedCache = [];
 
@@ -71,8 +84,9 @@ final class AiEmbeddingExecutor
         $resolvedModel = $model ?? $provider->getDefaultModels()['embedding'] ?? 'default';
 
         $usageMeta = self::claimUsageMeta($options);
+        $useCache = self::claimCache($options);
         $inProcessKey = $this->embeddingInProcessCacheKey($text, $provider->getName(), $resolvedModel, $options);
-        if (isset($this->embedCache[$inProcessKey])) {
+        if ($useCache && isset($this->embedCache[$inProcessKey])) {
             $this->logger->debug('AI embedding in-process cache hit', [
                 'provider' => $provider->getName(),
                 'model' => $resolvedModel,
@@ -82,40 +96,47 @@ final class AiEmbeddingExecutor
             return $this->embedCache[$inProcessKey];
         }
 
-        $sharedKey = $this->embeddingSharedCacheKey($text, $provider->getName(), $resolvedModel, $options);
+        $compute = function () use ($text, $provider, $options, $usageMeta, $userId, $resolvedModel): array {
+            $this->logger->info('AI embedding request', [
+                'provider' => $provider->getName(),
+                'user_id' => $userId,
+                'model' => $resolvedModel,
+                'text_length' => \strlen($text),
+            ]);
+
+            $call = new AiCall(
+                capability: AiCapability::Embed,
+                provider: $provider->getName(),
+                model: (string) $resolvedModel,
+                context: new AiCallContext(
+                    userId: $userId,
+                    source: 0 === $userId ? AiCallSource::Probe : AiCallSource::Vectorize,
+                    billable: null !== $userId && $userId > 0,
+                ),
+                payload: AiCallPayload::embed($text),
+                options: AiCallOptions::fromArray($options + ['_usage_meta' => $usageMeta]),
+            );
+
+            /* @var array{embedding: array<float>, usage: array{prompt_tokens: int, total_tokens: int}} */
+            return $this->pipeline->run(
+                $call,
+                static fn (AiCall $c): array => $provider->embed($c->payload->texts[0] ?? $text, array_diff_key($c->options->providerOptions, ['_usage_meta' => true])),
+            )->value;
+        };
 
         try {
-            return $this->embedCache[$inProcessKey] = $this->cache->get(
-                $sharedKey,
-                function (ItemInterface $item) use ($text, $provider, $options, $usageMeta, $userId, $resolvedModel): array {
+            if (!$useCache) {
+                return $compute();
+            }
+
+            return $this->remember($inProcessKey, $this->cache->get(
+                $this->embeddingSharedCacheKey($text, $provider->getName(), $resolvedModel, $options),
+                static function (ItemInterface $item) use ($compute): array {
                     $item->expiresAfter(self::EMBEDDING_SHARED_CACHE_TTL_SECONDS);
-                    $this->logger->info('AI embedding request', [
-                        'provider' => $provider->getName(),
-                        'user_id' => $userId,
-                        'model' => $resolvedModel,
-                        'text_length' => \strlen($text),
-                    ]);
 
-                    $call = new AiCall(
-                        capability: AiCapability::Embed,
-                        provider: $provider->getName(),
-                        model: (string) $resolvedModel,
-                        context: new AiCallContext(
-                            userId: $userId,
-                            source: 0 === $userId ? AiCallSource::Probe : AiCallSource::Vectorize,
-                            billable: null !== $userId && $userId > 0,
-                        ),
-                        payload: AiCallPayload::embed($text),
-                        options: AiCallOptions::fromArray($options + ['_usage_meta' => $usageMeta]),
-                    );
-
-                    /* @var array{embedding: array<float>, usage: array{prompt_tokens: int, total_tokens: int}} */
-                    return $this->pipeline->run(
-                        $call,
-                        static fn (AiCall $c): array => $provider->embed($c->payload->texts[0] ?? $text, array_diff_key($c->options->providerOptions, ['_usage_meta' => true])),
-                    )->value;
+                    return $compute();
                 }
-            );
+            ));
         } catch (\Throwable $primaryError) {
             if ($primaryError instanceof AiCallRefusedException) {
                 throw $primaryError;
@@ -146,9 +167,8 @@ final class AiEmbeddingExecutor
                 $primaryError,
                 $options,
             );
-            $this->embedCache[$inProcessKey] = $fresh;
 
-            return $fresh;
+            return $useCache ? $this->remember($inProcessKey, $fresh) : $fresh;
         }
     }
 
@@ -168,6 +188,7 @@ final class AiEmbeddingExecutor
         }
 
         $usageMeta = self::claimUsageMeta($options);
+        $useCache = self::claimCache($options);
 
         if (!$providerName && $userId > 0) {
             $providerName = $this->modelConfig->getDefaultProvider($userId, 'embedding');
@@ -176,12 +197,9 @@ final class AiEmbeddingExecutor
         $provider = $this->registry->getEmbeddingProvider($providerName);
         $resolvedModel = (string) ($options['model'] ?? $provider->getDefaultModels()['embedding'] ?? 'default');
 
-        [$resolved, $missingByIndex, $sharedKeyByIndex, $inProcessKeyByIndex] = $this->resolveBatchCache(
-            $texts,
-            $provider->getName(),
-            $resolvedModel,
-            $options,
-        );
+        [$resolved, $missingByIndex, $sharedKeyByIndex, $inProcessKeyByIndex] = $useCache
+            ? $this->resolveBatchCache($texts, $provider->getName(), $resolvedModel, $options)
+            : [[], $texts, [], []];
 
         $this->logger->info('AI batch embedding request', [
             'provider' => $provider->getName(),
@@ -230,6 +248,10 @@ final class AiEmbeddingExecutor
                 $primaryError,
                 $options,
             );
+        }
+
+        if (!$useCache) {
+            return ['embeddings' => $batch['embeddings'], 'usage' => $batch['usage']];
         }
 
         return $this->storeBatchCache(
@@ -321,7 +343,7 @@ final class AiEmbeddingExecutor
                 /** @var array{embedding: array<float>, usage: array{prompt_tokens: int, total_tokens: int}} $cached */
                 $cached = $item->get();
                 $resolved[$i] = $cached;
-                $this->embedCache[$inProcessKeyByIndex[$i]] = $cached;
+                $this->remember($inProcessKeyByIndex[$i], $cached);
                 unset($missingByIndex[$i]);
             }
         }
@@ -358,7 +380,7 @@ final class AiEmbeddingExecutor
             ];
 
             $resolved[$originalIndex] = $entry;
-            $this->embedCache[$inProcessKeyByIndex[$originalIndex]] = $entry;
+            $this->remember($inProcessKeyByIndex[$originalIndex], $entry);
 
             if ([] === $vector) {
                 continue;
@@ -459,6 +481,35 @@ final class AiEmbeddingExecutor
         } catch (\Throwable $e) {
             $this->logger->debug('Email fallback notification failed (non-critical)', ['error' => $e->getMessage()]);
         }
+    }
+
+    /**
+     * Keeps a vector for this process and drops the oldest one over the limit.
+     *
+     * @param array{embedding: array<float>, usage: array{prompt_tokens: int, total_tokens: int}} $entry
+     *
+     * @return array{embedding: array<float>, usage: array{prompt_tokens: int, total_tokens: int}}
+     */
+    private function remember(string $key, array $entry): array
+    {
+        unset($this->embedCache[$key]);
+        $this->embedCache[$key] = $entry;
+        if (\count($this->embedCache) > self::IN_PROCESS_ENTRIES) {
+            unset($this->embedCache[array_key_first($this->embedCache)]);
+        }
+
+        return $entry;
+    }
+
+    /**
+     * @param array<string, mixed> $options
+     */
+    private static function claimCache(array &$options): bool
+    {
+        $useCache = false !== ($options[self::OPTION_CACHE] ?? true);
+        unset($options[self::OPTION_CACHE]);
+
+        return $useCache;
     }
 
     /**

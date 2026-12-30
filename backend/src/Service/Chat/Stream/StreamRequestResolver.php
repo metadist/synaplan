@@ -114,6 +114,7 @@ final readonly class StreamRequestResolver
             // A falsy excerpt ("0") never counted as a quote.
             quote: $quotedText ? new StreamQuote($quotedText, $quotedMessageId) : null,
             editOf: $incognito ? null : ($params->getInt('editOf') ?: null),
+            asksAi: '1' === $params->get('asksAi', '0'),
         );
         self::assertSendable($input, $chatId, $incognito);
 

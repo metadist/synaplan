@@ -77,6 +77,8 @@ function adopted(stored: Message, local: Message): Message {
 /**
  * The rows from before the loaded page, which somebody who scrolled up has on
  * screen. None when the two do not touch: what lies between is not known then.
+ * None either when the loaded page is the whole chat: a row above it then is a
+ * message that was edited, and its new version is in the page.
  */
 function olderRows(loaded: Message[], current: Message[]): Message[] {
   const at = current.findIndex((row) => loaded.some((one) => one.id === row.id))
@@ -108,10 +110,12 @@ export function mergeSharedTranscript(
   loaded: Message[],
   current: Message[],
   protectedIds: ReadonlySet<string>,
-  writerId: number
+  writerId: number,
+  isWholeChat = false
 ): Message[] {
   const dimmed = new Set(current.filter((row) => row.isSuperseded).map((row) => row.id))
-  const rows = [...olderRows(loaded, current), ...loaded].map((row) =>
+  const older = isWholeChat ? [] : olderRows(loaded, current)
+  const rows = [...older, ...loaded].map((row) =>
     dimmed.has(row.id) ? { ...row, isSuperseded: true } : row
   )
   const live: Message[] = []

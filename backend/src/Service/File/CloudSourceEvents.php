@@ -8,6 +8,7 @@ use App\Entity\ExternalIdentity;
 use App\Entity\File;
 use App\Entity\PlatformInstance;
 use App\Entity\User;
+use App\Model\FileIndexingRow;
 use App\Repository\ExternalIdentityRepository;
 use App\Repository\FileRepository;
 use App\Repository\UserRepository;
@@ -145,6 +146,10 @@ final readonly class CloudSourceEvents
             $file->setSourceDeletedAt(time());
             $file->setStale(false);
             $file->setVectorState(File::VECTOR_STATE_NONE);
+            if (FileIndexingRow::STATUS === $file->getStatus()) {
+                // Ends the run that still indexes it.
+                $file->setStatus('extracted');
+            }
             $this->entityManager->flush();
             $this->vectors->deleteByFile($file->getUserId(), (int) $file->getId());
         });

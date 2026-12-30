@@ -3,8 +3,10 @@
 namespace App\Service\File;
 
 use App\AI\Provider\Concerns\PutsTimeLimitBack;
+use App\AI\Service\AiEmbeddingExecutor;
 use App\AI\Service\AiFacade;
 use App\Entity\User;
+use App\Service\File\Index\IndexedPart;
 use App\Service\ModelConfigService;
 use App\Service\RAG\VectorStorage\DTO\VectorChunk;
 use App\Service\RAG\VectorStorage\VectorStorageFacade;
@@ -56,15 +58,16 @@ final readonly class VectorizationService
     /**
      * Vectorize file content and store in RAG database.
      *
-     * @param string      $fileText         Extracted text from file
-     * @param int         $userId           User ID
-     * @param int         $messageId        Message ID
-     * @param string      $groupKey         Custom grouping key (e.g., 'PRODUCTHELP', 'DOWNLOADS')
-     * @param int         $fileType         File type (0=text, 1=image, 2=audio/video, 3=pdf, 4=doc, etc.)
-     * @param string|null $markdown         When set, chunks with {@see TextChunker::chunkifyMarkdown()}
-     * @param int|null    $embeddingModelId Catalog-resolved BID; null uses account VECTORIZE. Ignored for DESKTOP: folders.
+     * @param string                             $fileText         Extracted text from file
+     * @param int                                $userId           User ID
+     * @param int                                $messageId        Message ID
+     * @param string                             $groupKey         Custom grouping key (e.g., 'PRODUCTHELP', 'DOWNLOADS')
+     * @param int                                $fileType         File type (0=text, 1=image, 2=audio/video, 3=pdf, 4=doc, etc.)
+     * @param string|null                        $markdown         When set, chunks with {@see TextChunker::chunkifyMarkdown()}
+     * @param int|null                           $embeddingModelId Catalog-resolved BID; null uses account VECTORIZE. Ignored for DESKTOP: folders.
+     * @param (\Closure(IndexedPart): bool)|null $pause            asked after every stored window; true stops there and answers with the `rest`
      *
-     * @return array ['success' => bool, 'chunks_created' => int, 'error' => string|null, 'provider' => string]
+     * @return array ['success' => bool, 'chunks_created' => int, 'error' => string|null, 'provider' => string, 'rest' => \Iterator|null, 'part' => IndexedPart|null]
      */
     public function vectorizeAndStore(
         string $fileText,
@@ -74,6 +77,7 @@ final readonly class VectorizationService
         int $fileType = 0,
         ?string $markdown = null,
         ?int $embeddingModelId = null,
+        ?\Closure $pause = null,
     ): array {
         if (empty($fileText)) {
             $this->logger->warning('VectorizationService: Empty text, skipping', [
@@ -81,227 +85,297 @@ final readonly class VectorizationService
                 'message_id' => $messageId,
             ]);
 
-            return [
-                'success' => false,
-                'chunks_created' => 0,
-                'error' => 'Empty text',
-                'provider' => $this->vectorStorage->getProviderName(),
-            ];
+            return $this->failed('Empty text');
         }
 
-        $persistedAny = false;
+        $result = $this->indexChunks(
+            $this->chunksOf($fileText, $markdown),
+            $userId,
+            $messageId,
+            $groupKey,
+            $fileType,
+            $embeddingModelId,
+            $pause,
+        );
+        // A file is searchable as a whole or not at all.
+        if (!$result['success'] && ($result['part']->stored ?? 0) > 0) {
+            $this->rollBack($userId, $messageId);
+        }
+
+        return $result;
+    }
+
+    /**
+     * Embeds and stores chunks one window at a time, so the memory it takes
+     * does not depend on how many there are. The keys of `$chunks` are the
+     * positions of the chunks in the file.
+     *
+     * What was stored before an error stays: the caller either goes on from
+     * there or deletes it.
+     *
+     * @param \Iterator<int, array{content: string, start_line: int, end_line: int}> $chunks started, and not rewound
+     * @param (\Closure(IndexedPart): bool)|null                                     $pause  asked after every stored window; true stops there
+     * @param string|null                                                            $store  the vector store that has the beginning of the file
+     *
+     * @return array{success: bool, chunks_created: int, error: string|null, provider: string, rest: \Iterator|null, part: IndexedPart|null}
+     */
+    public function indexChunks(
+        \Iterator $chunks,
+        int $userId,
+        int $fileId,
+        string $groupKey,
+        int $fileType,
+        ?int $embeddingModelId,
+        ?\Closure $pause = null,
+        ?string $store = null,
+    ): array {
         $timeLimitBefore = (int) ini_get('max_execution_time');
+        $part = null;
         try {
             $this->extendExecutionTime();
 
             $embeddingModelId = $this->resolveEmbeddingModelId($embeddingModelId, $groupKey, $userId);
-
             if (!$embeddingModelId) {
                 $this->logger->error('VectorizationService: No embedding model configured');
 
-                return [
-                    'success' => false,
-                    'chunks_created' => 0,
-                    'error' => 'No embedding model configured',
-                    'provider' => $this->vectorStorage->getProviderName(),
-                ];
+                return $this->failed('No embedding model configured');
             }
-
-            // Get model details (name, provider)
             $model = $this->em->getRepository('App\Entity\Model')->find($embeddingModelId);
             if (!$model) {
                 $this->logger->error('VectorizationService: Model not found', ['model_id' => $embeddingModelId]);
 
-                return [
-                    'success' => false,
-                    'chunks_created' => 0,
-                    'error' => 'Model not found',
-                    'provider' => $this->vectorStorage->getProviderName(),
-                ];
+                return $this->failed('Model not found');
+            }
+            if (!self::hasMore($chunks)) {
+                $this->logger->warning('VectorizationService: No chunks created');
+
+                return $this->failed('No chunks created');
             }
 
-            $modelName = $model->getProviderId(); // BPROVID contains the actual model name (e.g., 'bge-m3')
-            $provider = strtolower($model->getService()); // BSERVICE contains provider name, normalize to lowercase (e.g., 'ollama')
-
+            $part = new IndexedPart(
+                $embeddingModelId,
+                strtolower($model->getService()), // BSERVICE, e.g. 'ollama'
+                $model->getProviderId(), // BPROVID holds the name the provider knows, e.g. 'bge-m3'
+                $store ?? $this->vectorStorage->getProviderName(),
+            );
             $this->logger->info('VectorizationService: Starting vectorization', [
                 'user_id' => $userId,
-                'message_id' => $messageId,
+                'message_id' => $fileId,
                 'model_id' => $embeddingModelId,
-                'model_name' => $modelName,
-                'provider' => $provider,
+                'model_name' => $part->modelName,
+                'provider' => $part->provider,
                 'group_key' => $groupKey,
-                'text_length' => strlen($fileText),
                 'storage_provider' => $this->vectorStorage->getProviderName(),
             ]);
 
-            // Chunk the text (markdown path when an extractor returned md)
-            $chunks = [];
-            if (null !== $markdown && '' !== trim($markdown)) {
-                $chunks = $this->textChunker->chunkifyMarkdown($markdown);
-            }
-            if ([] === $chunks) {
-                $chunks = $this->textChunker->chunkify($fileText);
-            }
-
-            if (empty($chunks)) {
-                $this->logger->warning('VectorizationService: No chunks created');
-
-                return [
-                    'success' => false,
-                    'chunks_created' => 0,
-                    'error' => 'No chunks created',
-                    'provider' => $this->vectorStorage->getProviderName(),
-                ];
-            }
-
-            // Embed and store one window at a time. Holding every chunk's
-            // vector at once is what exhausts the 512 MB limit on a large CSV,
-            // Each window is embedded and stored before the next one starts.
-            $usage = ['prompt_tokens' => 0, 'total_tokens' => 0];
-            $failedEmbeddings = 0;
-            $inputBytes = 0;
-            $pending = [];
-            $chunksCreated = 0;
-            $chunkCount = count($chunks);
-
-            foreach (array_chunk($chunks, self::EMBED_BATCH_SIZE, true) as $window) {
+            $paused = false;
+            while (!$paused && self::hasMore($chunks)) {
                 $this->extendExecutionTime();
                 if (function_exists('connection_aborted') && connection_aborted()) {
-                    throw new \RuntimeException('Indexing was cancelled');
-                }
-                $windowTexts = [];
-                foreach ($window as $index => $chunk) {
-                    $windowTexts[$index] = $chunk['content'];
-                    $inputBytes += strlen($chunk['content']);
-                }
-                $part = $this->embedChunksResilient($windowTexts, $userId, $provider, $modelName);
-                $usage['prompt_tokens'] += $part['usage']['prompt_tokens'];
-                $usage['total_tokens'] += $part['usage']['total_tokens'];
-                $failedEmbeddings += $part['failed'];
-                unset($windowTexts);
-
-                foreach ($window as $index => $chunk) {
-                    $embedding = $part['embeddings'][$index] ?? [];
-                    if (empty($embedding)) {
-                        $this->logger->warning('VectorizationService: Empty embedding returned', [
-                            'chunk_start' => $chunk['start_line'],
-                        ]);
-                        continue;
+                    if (null === $pause) {
+                        throw new \RuntimeException('Indexing was cancelled');
                     }
-
-                    $pending[] = new VectorChunk(
-                        userId: $userId,
-                        fileId: $messageId,
-                        groupKey: $groupKey,
-                        fileType: $fileType,
-                        chunkIndex: $index,
-                        startLine: $chunk['start_line'],
-                        endLine: $chunk['end_line'],
-                        text: $chunk['content'],
-                        vector: array_map('floatval', $this->fitDimension($embedding, $provider, $modelName)),
-                        embeddingModelId: $embeddingModelId,
-                        embeddingProvider: $provider,
-                        embeddingModelName: $modelName,
-                        vectorDim: self::VECTOR_DIMENSION,
-                    );
-                    ++$chunksCreated;
-                    if (\count($pending) >= self::EMBED_BATCH_SIZE) {
-                        $this->vectorStorage->storeChunkBatch($pending);
-                        $persistedAny = true;
-                        $pending = [];
-                    }
+                    $paused = true;
+                    break;
                 }
-                unset($part);
+                $this->indexWindow($this->nextWindow($chunks), $part, $userId, $fileId, $groupKey, $fileType);
+                $paused = null !== $pause && $pause($part);
             }
 
-            if ([] !== $pending) {
-                $this->extendExecutionTime();
-                $this->vectorStorage->storeChunkBatch($pending);
-                $persistedAny = true;
-            }
-
-            if ($failedEmbeddings > 0) {
-                $this->logger->warning('VectorizationService: some chunks could not be embedded and were skipped', [
-                    'user_id' => $userId,
-                    'message_id' => $messageId,
-                    'failed' => $failedEmbeddings,
-                    'total' => $chunkCount,
-                ]);
-            }
-
-            $user = $this->em->getRepository(User::class)->find($userId);
-            if ($user) {
-                \App\Service\Usage\LegacyUsageWriter::record($this->rateLimitService, $user, 'EMBEDDINGS', [
-                    'usage' => $usage,
-                    'provider' => $provider,
-                    'model' => $modelName,
-                    'model_id' => $embeddingModelId,
-                    'input_bytes' => $inputBytes,
-                    'source' => 'VECTORIZATION',
-                ]);
-            }
-
-            // #1344: every chunk embedding can fail (continue above) while we still
-            // reach this return. Reporting success:true with chunks_created:0 lets
-            // describeVectorizeAndSort set BSTATUS=vectorized for a file with zero
-            // BRAG/Qdrant rows — UI shows a success toast while the brain icon stays.
-            // Treat "had chunks to embed but stored none" as failure so callers do
-            // not mark the file vectorized.
-            if (0 === $chunksCreated) {
-                $this->logger->error('VectorizationService: no chunks embedded', [
-                    'user_id' => $userId,
-                    'message_id' => $messageId,
-                    'chunk_count' => count($chunks),
-                    'failed_embeddings' => $failedEmbeddings,
-                ]);
-
-                return [
-                    'success' => false,
-                    'chunks_created' => 0,
-                    'error' => 'No chunks could be embedded (all embeddings empty or failed)',
-                    'provider' => $this->vectorStorage->getProviderName(),
-                ];
-            }
-
-            $this->logger->info('VectorizationService: Vectorization complete', [
-                'user_id' => $userId,
-                'message_id' => $messageId,
-                'chunks_created' => $chunksCreated,
-                'provider' => $this->vectorStorage->getProviderName(),
-            ]);
-
-            return [
-                'success' => true,
-                'chunks_created' => $chunksCreated,
-                'error' => null,
-                'provider' => $this->vectorStorage->getProviderName(),
-            ];
+            return $this->finished($part, $paused && self::hasMore($chunks) ? $chunks : null, $userId, $fileId);
         } catch (\Throwable $e) {
-            if ($persistedAny) {
-                try {
-                    $this->vectorStorage->deleteByFile($userId, $messageId);
-                } catch (\Throwable $cleanup) {
-                    $this->logger->error('VectorizationService: failed to roll back partial index', [
-                        'user_id' => $userId,
-                        'message_id' => $messageId,
-                        'error' => $cleanup->getMessage(),
-                    ]);
-                }
-            }
             $this->logger->error('VectorizationService: Vectorization failed', [
                 'user_id' => $userId,
-                'message_id' => $messageId,
+                'message_id' => $fileId,
                 'error' => $e->getMessage(),
             ]);
 
-            return [
-                'success' => false,
-                'chunks_created' => 0,
-                'error' => $e->getMessage(),
-                'provider' => $this->vectorStorage->getProviderName(),
-            ];
+            return ['part' => $part] + $this->failed($e->getMessage());
         } finally {
             $this->putTimeLimitBack($timeLimitBefore);
+        }
+    }
+
+    /**
+     * Markdown path when an extractor returned md. Its chunks come as a list:
+     * a short one still joins the one before it.
+     *
+     * @return \Iterator<int, array{content: string, start_line: int, end_line: int}>
+     */
+    public function chunksOf(string $text, ?string $markdown): \Iterator
+    {
+        if (null !== $markdown && '' !== trim($markdown)) {
+            $chunks = $this->textChunker->chunkifyMarkdown($markdown);
+            if ([] !== $chunks) {
+                return new \ArrayIterator($chunks);
+            }
+        }
+
+        return $this->textChunker->eachChunk($text);
+    }
+
+    /**
+     * @param \Iterator<int, array{content: string, start_line: int, end_line: int}> $chunks
+     *
+     * @return array<int, array{content: string, start_line: int, end_line: int}>
+     */
+    private function nextWindow(\Iterator $chunks): array
+    {
+        $window = [];
+        while (\count($window) < self::EMBED_BATCH_SIZE && self::hasMore($chunks)) {
+            $window[$chunks->key()] = $chunks->current();
+            $chunks->next();
+        }
+
+        return $window;
+    }
+
+    /**
+     * @param \Iterator<int, mixed> $chunks
+     *
+     * @phpstan-impure
+     */
+    private static function hasMore(\Iterator $chunks): bool
+    {
+        return $chunks->valid();
+    }
+
+    /**
+     * @param array<int, array{content: string, start_line: int, end_line: int}> $window
+     */
+    private function indexWindow(array $window, IndexedPart $part, int $userId, int $fileId, string $groupKey, int $fileType): void
+    {
+        $embedded = $this->embedChunksResilient(array_map(static fn (array $chunk): string => $chunk['content'], $window), $userId, $part->provider, $part->modelName);
+        $part->promptTokens += $embedded['usage']['prompt_tokens'];
+        $part->totalTokens += $embedded['usage']['total_tokens'];
+        $part->failed += $embedded['failed'];
+
+        $points = [];
+        foreach ($window as $index => $chunk) {
+            ++$part->seen;
+            $part->inputBytes += strlen($chunk['content']);
+            $embedding = $embedded['embeddings'][$index] ?? [];
+            if (empty($embedding)) {
+                $this->logger->warning('VectorizationService: Empty embedding returned', [
+                    'chunk_start' => $chunk['start_line'],
+                ]);
+                continue;
+            }
+
+            $points[] = new VectorChunk(
+                userId: $userId,
+                fileId: $fileId,
+                groupKey: $groupKey,
+                fileType: $fileType,
+                chunkIndex: $index,
+                startLine: $chunk['start_line'],
+                endLine: $chunk['end_line'],
+                text: $chunk['content'],
+                vector: array_map('floatval', $this->fitDimension($embedding, $part->provider, $part->modelName)),
+                embeddingModelId: $part->modelId,
+                embeddingProvider: $part->provider,
+                embeddingModelName: $part->modelName,
+                vectorDim: self::VECTOR_DIMENSION,
+            );
+        }
+        if ([] !== $points) {
+            // The facade turns to MariaDB while Qdrant is away. Half of a file there would never be found.
+            if ($part->store !== $this->vectorStorage->getProviderName()) {
+                throw new \RuntimeException('The vector store that has the beginning of the file is away');
+            }
+            // Qdrant answers a store that is away with a lower count, not with an exception.
+            if ($this->vectorStorage->storeChunkBatch($points) < \count($points)) {
+                throw new \RuntimeException('The vector store did not take all chunks');
+            }
+            $part->stored += \count($points);
+        }
+    }
+
+    /**
+     * @param \Iterator<int, array{content: string, start_line: int, end_line: int}>|null $rest what a pause left
+     *
+     * @return array{success: bool, chunks_created: int, error: string|null, provider: string, rest: \Iterator|null, part: IndexedPart|null}
+     */
+    private function finished(IndexedPart $part, ?\Iterator $rest, int $userId, int $fileId): array
+    {
+        if ($part->failed > 0) {
+            $this->logger->warning('VectorizationService: some chunks could not be embedded and were skipped', [
+                'user_id' => $userId,
+                'message_id' => $fileId,
+                'failed' => $part->failed,
+                'total' => $part->seen,
+            ]);
+        }
+
+        $user = $this->em->getRepository(User::class)->find($userId);
+        if ($user) {
+            \App\Service\Usage\LegacyUsageWriter::record($this->rateLimitService, $user, 'EMBEDDINGS', [
+                'usage' => ['prompt_tokens' => $part->promptTokens, 'total_tokens' => $part->totalTokens],
+                'provider' => $part->provider,
+                'model' => $part->modelName,
+                'model_id' => $part->modelId,
+                'input_bytes' => $part->inputBytes,
+                'source' => 'VECTORIZATION',
+            ]);
+        }
+
+        // #1344: "had chunks to embed but stored none" is a failure, so that
+        // no caller marks a file searchable that has nothing in the index.
+        // With a rest left, the caller decides once all of it is done.
+        if (0 === $part->stored && null === $rest) {
+            $this->logger->error('VectorizationService: no chunks embedded', [
+                'user_id' => $userId,
+                'message_id' => $fileId,
+                'chunk_count' => $part->seen,
+                'failed_embeddings' => $part->failed,
+            ]);
+
+            return ['part' => $part] + $this->failed('No chunks could be embedded (all embeddings empty or failed)');
+        }
+
+        $this->logger->info('VectorizationService: Vectorization complete', [
+            'user_id' => $userId,
+            'message_id' => $fileId,
+            'chunks_created' => $part->stored,
+            'more_to_do' => null !== $rest,
+            'provider' => $this->vectorStorage->getProviderName(),
+        ]);
+
+        return [
+            'success' => true,
+            'chunks_created' => $part->stored,
+            'error' => null,
+            'provider' => $this->vectorStorage->getProviderName(),
+            'rest' => $rest,
+            'part' => $part,
+        ];
+    }
+
+    /**
+     * @return array{success: bool, chunks_created: int, error: string|null, provider: string, rest: null, part: IndexedPart|null}
+     */
+    private function failed(string $error): array
+    {
+        return [
+            'success' => false,
+            'chunks_created' => 0,
+            'error' => $error,
+            'provider' => $this->vectorStorage->getProviderName(),
+            'rest' => null,
+            'part' => null,
+        ];
+    }
+
+    private function rollBack(int $userId, int $fileId): void
+    {
+        try {
+            $this->vectorStorage->deleteByFile($userId, $fileId);
+        } catch (\Throwable $cleanup) {
+            $this->logger->error('VectorizationService: failed to roll back partial index', [
+                'user_id' => $userId,
+                'message_id' => $fileId,
+                'error' => $cleanup->getMessage(),
+            ]);
         }
     }
 
@@ -365,7 +439,7 @@ final readonly class VectorizationService
      */
     private function embedWindowResilient(array $chunkTexts, int $userId, string $provider, string $modelName): array
     {
-        $options = ['model' => $modelName, 'provider' => $provider, 'usage_action' => 'EMBEDDINGS', 'usage_source' => 'VECTORIZATION'];
+        $options = ['model' => $modelName, 'provider' => $provider, 'usage_action' => 'EMBEDDINGS', 'usage_source' => 'VECTORIZATION', AiEmbeddingExecutor::OPTION_CACHE => false];
 
         try {
             $batch = $this->aiFacade->embedBatch(array_values($chunkTexts), $userId, $provider, $options);
@@ -499,7 +573,7 @@ final readonly class VectorizationService
      * {@see \App\Service\Memory\UserMemoryService::embedUserQuery} uses for search.
      * A project EMBED hint must not open a second vector space.
      */
-    private function resolveEmbeddingModelId(?int $requested, string $groupKey, int $userId): ?int
+    public function resolveEmbeddingModelId(?int $requested, string $groupKey, int $userId): ?int
     {
         $desktopFolder = str_starts_with($groupKey, self::DESKTOP_GROUP_PREFIX);
         if ($desktopFolder) {

@@ -1,6 +1,7 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import FilePickerBrowser from '@/components/files/FilePickerBrowser.vue'
+import FileVectorPill from '@/components/files/FileVectorPill.vue'
 import filesService from '@/services/filesService'
 
 vi.mock('@/services/filesService', () => ({
@@ -12,6 +13,7 @@ vi.mock('@/services/filesService', () => ({
 
 vi.mock('@/services/api/httpClient', () => ({
   getApiBaseUrl: () => 'http://localhost',
+  getConfigSync: () => ({}),
 }))
 
 vi.mock('@/services/api/mediaAuth', () => ({
@@ -67,5 +69,26 @@ describe('FilePickerBrowser', () => {
     await flushPromises()
     expect(listFiles).toHaveBeenCalledWith(expect.objectContaining({ source: 'generated,compute' }))
     expect(wrapper.find('[data-testid="btn-file-selection-empty-mine"]').exists()).toBe(true)
+  })
+
+  it('says of every file whether the AI can search it or still reads it', async () => {
+    const row = { file_type: 'txt', file_size: 20, source: 'web_upload' }
+    listFiles.mockResolvedValue({
+      files: [
+        { ...row, id: 5, filename: 'large.txt', status: 'vectorizing', vector_state: 'pending' },
+        { ...row, id: 6, filename: 'done.txt', status: 'vectorized', vector_state: 'vectorized' },
+      ],
+      pagination: { page: 1, limit: 30, total: 2, pages: 1 },
+    } as never)
+    const wrapper = mount(FilePickerBrowser, {
+      props: { selectedIds: [] },
+      global: { mocks: { $t: (key: string) => key } },
+    })
+    await flushPromises()
+
+    expect(wrapper.findAllComponents(FileVectorPill).map((pill) => pill.props('state'))).toEqual([
+      'pending',
+      'vectorized',
+    ])
   })
 })

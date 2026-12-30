@@ -145,7 +145,7 @@ class RagController extends AbstractController
 
             return $this->json([
                 'success' => false,
-                'error' => 'Search failed: '.$e->getMessage(),
+                'error' => 'Search failed',
             ], Response::HTTP_INTERNAL_SERVER_ERROR);
         }
     }
@@ -194,7 +194,7 @@ class RagController extends AbstractController
 
             return $this->json([
                 'success' => false,
-                'error' => 'Search failed: '.$e->getMessage(),
+                'error' => 'Search failed',
             ], Response::HTTP_INTERNAL_SERVER_ERROR);
         }
     }

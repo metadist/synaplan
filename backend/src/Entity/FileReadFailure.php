@@ -21,6 +21,13 @@ trait FileReadFailure
         return $this->failure;
     }
 
+    public function markReadFailed(string $failure): self
+    {
+        $this->status = 'error';
+
+        return $this->setVectorState(self::VECTOR_STATE_FAILED, $failure);
+    }
+
     /** Whether a file in this state is one that could not be read. */
     public static function couldNotBeRead(string $status, string $vectorState): bool
     {

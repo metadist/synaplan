@@ -154,6 +154,8 @@ framework:
             'App\Message\ExtractProjectItemsCommand': async_ai_high
             # The same reading while the answer waits for the person's reply.
             'App\Message\ExtractProjectItemsWhileAskingCommand': async_ai_high
+            # ... and of what the owner says to the others, which gets no answer.
+            'App\Message\ExtractProjectItemsFromTalkCommand': async_ai_high
             # The written status of a project's board: one small model call,
             # sent with a delay after an item changed. It shares the workers of
             # the other project side calls (owner, 2026-12-22).
@@ -248,6 +250,10 @@ framework:
             # ... and then read once for the project's board. Always the bulk
             # queue: files are read and sorted first, and no chat waits.
             'App\Message\ReadProjectFileForBoard': async_project_files_bulk
+            # The rest of a file too large to be indexed in the request that
+            # read it, a few seconds per message. After everything a person
+            # waits for, and other files have their turn in between.
+            'App\Message\IndexFileChunks': async_project_files_bulk
 
 when@test:
     parameters:
@@ -311,3 +317,6 @@ when@test:
                 # watch is handled inside the sweep that queued it.
                 'App\Message\ReadWatchedFile': sync
                 'App\Message\RunTaskOnWatchedFile': sync
+                # The test stack has no messenger worker; a large file is
+                # indexed to its end inside the request that uploaded it.
+                'App\Message\IndexFileChunks': sync

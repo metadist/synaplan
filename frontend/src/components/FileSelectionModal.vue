@@ -210,7 +210,7 @@ import filesService, {
   UploadFailedError,
 } from '@/services/filesService'
 import { useNotification } from '@/composables/useNotification'
-import { useUploadRefusal, type RefusedFile } from '@/composables/useFileRefusal'
+import { isAboutLimit, useUploadRefusal, type RefusedFile } from '@/composables/useFileRefusal'
 import FileContentModal from './FileContentModal.vue'
 import ConfirmDialog from './ConfirmDialog.vue'
 import FilePickerBrowser from './files/FilePickerBrowser.vue'
@@ -282,8 +282,8 @@ const handleDownload = async (fileId: number, filename: string) => {
   try {
     await filesService.downloadFile(fileId, filename)
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : t('fileSelection.downloadFailed')
-    showError(message)
+    console.error('Download failed:', err)
+    showError(t('fileSelection.downloadFailed'))
   }
 }
 
@@ -325,8 +325,8 @@ const executeDelete = async () => {
     })
     await reloadPicker()
   } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : t('fileSelection.deleteFailed')
-    showError(msg)
+    console.error('Delete failed:', err)
+    showError(t('fileSelection.deleteFailed'))
   } finally {
     pendingDeleteIds.value = []
   }
@@ -335,14 +335,17 @@ const executeDelete = async () => {
 const handleReVectorize = async (fileId: number) => {
   try {
     const result = await filesService.reVectorizeFile(fileId)
-    if (result.success) {
-      success(t('fileSelection.reVectorizeSuccess', { chunks: result.chunksCreated }))
-      await reloadPicker()
+    if (result.pending) {
+      success(t('files.describeSortPending'))
+      waitForWorker(fileId)
+    } else {
+      success(t('fileSelection.reVectorizeSuccess', { chunks: result.chunksCreated ?? 0 }))
     }
   } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : t('fileSelection.reVectorizeFailed')
-    showError(msg)
+    refusal.sayRequest(err, 'fileSelection.reVectorizeFailed')
   }
+  // Read or not, the row shows what the server now holds.
+  await reloadPicker()
 }
 
 // Upload
@@ -380,6 +383,8 @@ const handleFileUpload = async (event: Event) => {
 const pendingProcessingIds = ref<Set<number>>(new Set())
 let pollingTimer: ReturnType<typeof setInterval> | null = null
 const isPolling = ref(false)
+/** Files whose request has answered; only the list still says how they end. */
+const leftToWorker = new Set<number>()
 
 const isBackgroundProcessing = computed(
   () => pendingProcessingIds.value.size > 0 && !isUploading.value
@@ -502,9 +507,10 @@ const readUploaded = async (files: { id: number; filename: string }[]) => {
   const answers = await Promise.all(
     files.map(async ({ id, filename }): Promise<RefusedFile[]> => {
       try {
-        const { success: read, code, resetAt } = await filesService.processFile(id)
-        if (code) return [{ filename, code, resetAt }]
-        if (!read) showError(t('fileSelection.readFailed', { name: filename }))
+        const { success: read, status, code, resetAt } = await filesService.processFile(id)
+        if (isAboutLimit({ code })) return [{ filename, code, resetAt }]
+        if (!read) refusal.sayUnread([{ filename, status: 'error', code }])
+        else if (status === 'vectorizing') waitForWorker(id)
         return []
       } catch (err) {
         console.error('Background processing failed for file', id, err)
@@ -516,6 +522,13 @@ const readUploaded = async (files: { id: number; filename: string }[]) => {
     })
   )
   refusal.sayFiles(answers.flat())
+}
+
+/** The rest of a large file is indexed by a worker: the list says when it is done or failed. */
+const waitForWorker = (id: number) => {
+  leftToWorker.add(id)
+  pendingProcessingIds.value.add(id)
+  startPolling()
 }
 
 const selectUploaded = (id: number) => {
@@ -545,6 +558,8 @@ const startPolling = () => {
         const file = current.find((item) => item.id === id)
         if (file && !terminalStates.includes(file.status)) {
           stillProcessing.add(id)
+        } else if (leftToWorker.delete(id) && file?.failure) {
+          refusal.sayUnread([{ filename: file.filename, code: file.failure }])
         }
       }
       pendingProcessingIds.value = stillProcessing
@@ -574,6 +589,7 @@ watch(
     abortUpload()
     stopPolling()
     pendingProcessingIds.value.clear()
+    leftToWorker.clear()
     uploadBytePercent.value = null
     isFinishingUpload.value = false
     isUploadSlow.value = false

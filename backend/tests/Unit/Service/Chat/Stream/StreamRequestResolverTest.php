@@ -163,6 +163,12 @@ final class StreamRequestResolverTest extends TestCase
         self::assertSame('7', $turn->chatId);
     }
 
+    public function testAControlThatAsksTheAiSaysSo(): void
+    {
+        self::assertTrue($this->resolve(['message' => 'Hi', 'chatId' => '7', 'asksAi' => '1'])->input->asksAi);
+        self::assertFalse($this->resolve(['message' => 'Hi', 'chatId' => '7'])->input->asksAi);
+    }
+
     public function testAgainNamesTheAnswerItReplacesOutsideIncognito(): void
     {
         self::assertSame(41, $this->resolve(['message' => 'Hi', 'chatId' => '7', 'isAgain' => true, 'againOf' => '41'])->options->again?->replaces);

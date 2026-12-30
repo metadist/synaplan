@@ -162,6 +162,7 @@ describe('useChatSend', () => {
     expect(question()[9]).toMatchObject({ command: 'search' })
     expect(options.stream).toHaveBeenCalledWith('weather Hamburg', {
       webSearch: true,
+      asksAi: true,
       agentId: null,
     })
   })

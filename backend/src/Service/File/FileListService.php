@@ -6,6 +6,9 @@ namespace App\Service\File;
 
 use App\Entity\File;
 use App\Entity\Project;
+use App\Model\FileIndexingRow;
+use App\Model\FileTextHead;
+use App\Repository\FileListRowQuery;
 use App\Repository\FileRepository;
 use App\Repository\MessageRepository;
 use App\Service\RAG\VectorStorage\VectorStorageFacade;
@@ -25,6 +28,7 @@ final readonly class FileListService
         private VectorStorageFacade $vectorStorageFacade,
         private LoggerInterface $logger,
         private KnowledgeFolderLabels $folderLabels,
+        private FileListRowQuery $listRows,
     ) {
     }
 
@@ -69,8 +73,9 @@ final readonly class FileListService
         ), static fn (?string $key): bool => null !== $key);
         $groupLabels = $this->folderLabels->forOwner($userId, array_unique($groupKeys));
 
+        $texts = $this->listRows->heads(array_map(static fn (File $mf): int => (int) $mf->getId(), $files));
         $rows = array_map(
-            fn (File $mf): array => $this->serializeFileRow($mf, $allChunks, $vectorChunkMap, $chatIdMap, $groupLabels),
+            fn (File $mf): array => $this->serializeFileRow($mf, $texts[(int) $mf->getId()] ?? new FileTextHead(), $allChunks, $vectorChunkMap, $chatIdMap, $groupLabels),
             $files,
         );
 
@@ -180,7 +185,7 @@ final readonly class FileListService
      *
      * @return array<string, mixed>
      */
-    private function serializeFileRow(File $mf, array $allChunks, array $vectorChunkMap, array $chatIdMap = [], array $groupLabels = []): array
+    private function serializeFileRow(File $mf, FileTextHead $text, array $allChunks, array $vectorChunkMap, array $chatIdMap = [], array $groupLabels = []): array
     {
         $chunkCount = (int) ($allChunks[$mf->getId()]['chunks'] ?? 0);
         $groupKey = self::rowGroupKey($mf, $vectorChunkMap);
@@ -206,9 +211,9 @@ final readonly class FileListService
             'generated_model' => $mf->getGeneratedModel(),
             'credentials' => $mf->getCredentials(),
             'thumb_url' => null !== $mf->getThumbPath() ? '/api/v1/files/'.$mf->getId().'/thumb' : null,
-            'text_preview' => mb_substr($mf->getFileText(), 0, 200),
-            'extracted_text_length' => strlen($mf->getFileText()),
-            'error' => $this->rowError($mf),
+            'text_preview' => $text->text,
+            'extracted_text_length' => $text->bytes,
+            'error' => $this->rowError($mf, $text),
             'uploaded_at' => $mf->getCreatedAt(),
             'uploaded_date' => date('Y-m-d H:i:s', $mf->getCreatedAt()),
             'group_key' => $groupKey,
@@ -237,12 +242,12 @@ final readonly class FileListService
      * Plain-language reason when the row is failed and the extract is empty.
      * Desktop and the file manager show this instead of a silent "ready" badge.
      */
-    private function rowError(File $mf): ?string
+    private function rowError(File $mf, FileTextHead $text): ?string
     {
         if ('error' !== $mf->getStatus() && File::VECTOR_STATE_FAILED !== $mf->getVectorState()) {
             return null;
         }
-        if ('' === trim($mf->getFileText())) {
+        if ($text->isEmpty()) {
             return 'Unable to extract information from this file.';
         }
 
@@ -294,7 +299,9 @@ final readonly class FileListService
 
         if (!empty($vectorChunkMap)) {
             try {
-                $this->fileRepository->backfillGroupKeys($files, $vectorChunkMap);
+                foreach ($vectorChunkMap as $fileId => $groupKey) {
+                    $this->listRows->storeMissingGroupKey($fileId, $groupKey);
+                }
             } catch (\Throwable $e) {
                 $this->logger->warning('FileListService: Lazy backfill failed', ['error' => $e->getMessage()]);
             }
@@ -312,24 +319,18 @@ final readonly class FileListService
      */
     private function syncVectorState(array $files, array $allChunks): void
     {
-        $changed = false;
         foreach ($files as $file) {
             $chunkCount = (int) ($allChunks[$file->getId()]['chunks'] ?? 0);
             $derived = $this->deriveVectorState($file, $chunkCount);
-
-            if ($file->getChunkCount() !== $chunkCount || $file->getVectorState() !== $derived) {
-                $file->setChunkCount($chunkCount);
-                $file->setVectorState($derived);
-                $this->fileRepository->save($file, false);
-                $changed = true;
+            if ($file->getChunkCount() === $chunkCount && $file->getVectorState() === $derived) {
+                continue;
             }
-        }
-
-        if ($changed) {
+            $file->setChunkCount($chunkCount);
+            $file->setVectorState($derived);
             try {
-                $this->fileRepository->flush();
+                $this->listRows->storeVectorState($file);
             } catch (\Throwable $e) {
-                $this->logger->warning('FileListService: vector-state sync flush failed', ['error' => $e->getMessage()]);
+                $this->logger->warning('FileListService: vector-state sync failed', ['file_id' => $file->getId(), 'error' => $e->getMessage()]);
             }
         }
     }
@@ -345,6 +346,12 @@ final readonly class FileListService
      */
     private function deriveVectorState(File $file, int $chunkCount): string
     {
+        // Entries are there from the first window on; the file is searchable as
+        // a whole once its run says so.
+        if (in_array($file->getStatus(), ['extracting', FileIndexingRow::STATUS], true)) {
+            return File::VECTOR_STATE_PENDING;
+        }
+
         // Staleness is an explicit, persisted marker (CORE-4). A stale file
         // keeps its old, still-searchable vectors, so it must win over the
         // plain "has chunks => vectorized" derivation instead of being reset.
@@ -358,7 +365,9 @@ final readonly class FileListService
 
         return match ($file->getStatus()) {
             'error', 'failed' => File::VECTOR_STATE_FAILED,
-            'extracting', 'vectorizing', 'processing', 'pending' => File::VECTOR_STATE_PENDING,
+            // The text is there, and indexing it failed: it says so until it is tried again.
+            'extracted' => File::VECTOR_STATE_FAILED === $file->getVectorState() ? File::VECTOR_STATE_FAILED : File::VECTOR_STATE_NONE,
+            'processing', 'pending' => File::VECTOR_STATE_PENDING,
             default => File::VECTOR_STATE_NONE,
         };
     }

@@ -6,6 +6,7 @@ use Psr\Log\LoggerInterface;
 use Symfony\Contracts\HttpClient\Exception\ClientExceptionInterface;
 use Symfony\Contracts\HttpClient\Exception\TimeoutExceptionInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
+use Symfony\Contracts\HttpClient\ResponseInterface;
 
 /**
  * Apache Tika Client for document text extraction.
@@ -94,7 +95,7 @@ class TikaClient
 
                 $response = $this->httpClient->request('PUT', $endpoint, $options);
                 $statusCode = $response->getStatusCode();
-                $content = $response->getContent();
+                $content = $this->content($response);
 
                 $elapsedMs = (int) ((microtime(true) - $startTs) * 1000);
 
@@ -112,6 +113,8 @@ class TikaClient
                     'elapsed_ms' => $elapsedMs,
                     'http_code' => $statusCode,
                 ]];
+            } catch (TextTooLarge $e) {
+                throw $e;
             } catch (\Throwable $e) {
                 $lastError = $e->getMessage();
                 $refused = $e instanceof ClientExceptionInterface && \in_array($e->getResponse()->getStatusCode(), self::REFUSES_THE_FILE, true);
@@ -135,6 +138,29 @@ class TikaClient
         }
 
         return [null, ['endpoint' => $this->tikaUrl, 'attempts' => $attempt, 'error' => $lastError, 'refused' => $refused]];
+    }
+
+    /**
+     * The whole answer, stopped as soon as it no longer fits into memory: a
+     * small packed document can hold any amount of text.
+     */
+    private function content(ResponseInterface $response): string
+    {
+        // Throws for a 4xx or 5xx answer, as reading the body in one go does.
+        $response->getHeaders();
+        $content = '';
+        foreach ($this->httpClient->stream($response) as $chunk) {
+            $content .= $chunk->getContent();
+            try {
+                TextTooLarge::check(\strlen($content));
+            } catch (TextTooLarge $e) {
+                $response->cancel();
+
+                throw $e;
+            }
+        }
+
+        return $content;
     }
 
     /**

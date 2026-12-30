@@ -50,6 +50,16 @@ describe('FileMakeSearchableButton', () => {
     expect(wrapper.find('button').exists()).toBe(false)
   })
 
+  it.each(['extracting', 'vectorizing'])('is hidden while the file is read (%s)', (status) => {
+    const wrapper = mountButton({ status, vector_state: 'pending' })
+    expect(wrapper.find('button').exists()).toBe(false)
+  })
+
+  it('stays for a recording that waits to be read', () => {
+    const wrapper = mountButton({ status: 'uploaded', vector_state: 'pending' })
+    expect(wrapper.find('button').exists()).toBe(true)
+  })
+
   it('uses the same label for uploads and generated files', () => {
     const upload = mountButton({ source: 'web_upload' })
     const generated = mountButton({ source: 'generated' })

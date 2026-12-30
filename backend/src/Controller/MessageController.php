@@ -16,6 +16,7 @@ use App\Service\Exception\ChatIsAnsweringException;
 use App\Service\Exception\EnhancePromptMissingException;
 use App\Service\Exception\OriginalMessageNotFoundException;
 use App\Service\File\ChatUploadAdmission;
+use App\Service\File\FileFailure;
 use App\Service\File\FileHelper;
 use App\Service\File\FileProcessor;
 use App\Service\File\FileStorageService;
@@ -428,7 +429,7 @@ class MessageController extends AbstractController
                                 new OA\Property(property: 'errorDebug', type: 'string', nullable: true, description: 'Raw provider diagnostics. Sent only to an administrator, including one impersonating this account. Never sent to the account itself.'),
                                 new OA\Property(property: 'voiceReplyFailed', type: 'string', nullable: true, description: 'Voice-reply failure reason when TTS was requested but no audio was stored (provider_error, empty_text, rate_limited)'),
                                 new OA\Property(property: 'projectFull', type: 'boolean', example: false, description: 'True on the one message of a chat whose file found the chat\'s project full: the file stays an attachment of the chat and is not in the project'),
-                                new OA\Property(property: 'truncated', type: 'boolean', example: false, description: 'True on an answer that stopped at the output limit of the model and can be continued'), new OA\Property(property: 'authorId', type: 'integer', nullable: true, example: 12, description: 'As in the message list, like replyTo, trackId, waiting, unanswered and stopped. Only in a chat several people write in.'),
+                                new OA\Property(property: 'truncated', type: 'boolean', example: false, description: 'True on an answer that stopped at the output limit of the model and can be continued'), new OA\Property(property: 'authorId', type: 'integer', nullable: true, example: 12, description: 'As in the message list, like replyTo, trackId, waiting, unanswered, stopped and amongPeople. Only in a chat several people write in.'),
                                 new OA\Property(property: 'language', type: 'string', nullable: true), new OA\Property(property: 'thinking_seconds', type: 'integer', nullable: true, description: 'Seconds from the first reasoning chunk to the first answer token. Null when none was stored.'),
                                 new OA\Property(property: 'createdAt', type: 'string', nullable: true),
                                 new OA\Property(
@@ -747,8 +748,7 @@ class MessageController extends AbstractController
                     );
 
                     $messageFile->setFileText($extractedText);
-                    $emptyIsFailure = !$isImage;
-                    $messageFile->setStatus($emptyIsFailure && empty(trim($extractedText)) ? 'error' : 'extracted');
+                    $isImage || '' !== trim($extractedText) ? $messageFile->setStatus('extracted') : $messageFile->markReadFailed(FileFailure::of($extractMeta['failure'] ?? null, $isAudio));
                     $this->em->flush();
 
                     $this->logger->info('Chat file extracted', [
@@ -766,7 +766,7 @@ class MessageController extends AbstractController
                         'error' => $e->getMessage(),
                     ]);
 
-                    $messageFile->setStatus('error');
+                    $messageFile->markReadFailed(FileFailure::ofError($e));
                     $this->em->flush();
                 }
             }

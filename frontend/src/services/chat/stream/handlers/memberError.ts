@@ -161,6 +161,7 @@ function endAsBusy(turn: MemberTurn): void {
     return endTurn(turn)
   }
   turn.history.removeMessage(prompt.id)
+  turn.outcome.restoreUnpersistedEdit()
   if (text) {
     turn.outcome.busyRefused(text)
   }

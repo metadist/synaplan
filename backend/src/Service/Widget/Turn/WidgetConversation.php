@@ -7,6 +7,7 @@ namespace App\Service\Widget\Turn;
 use App\Entity\Chat;
 use App\Entity\Message;
 use App\Entity\WidgetSession;
+use App\Model\FileIndexingRow;
 use App\Repository\ChatRepository;
 use App\Repository\FileRepository;
 use App\Service\Widget\WidgetHandoff;
@@ -220,7 +221,7 @@ final readonly class WidgetConversation
             }
 
             $message->addFile($file);
-            $file->setStatus('attached');
+            $file->setStatus(FileIndexingRow::statusInMessage($file->getStatus(), 'attached'));
             $fileIds[] = $fileId;
         }
 

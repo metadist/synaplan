@@ -9,6 +9,7 @@ use App\Entity\File;
 use App\Entity\Message;
 use App\Entity\Project;
 use App\Entity\ProjectFile;
+use App\Model\FileIndexingRow;
 use App\Repository\ChatRepository;
 use App\Repository\MessageRepository;
 use App\Service\Project\ProjectChatScope;
@@ -102,7 +103,8 @@ final readonly class ProjectFileIntake
         if (!$this->made($file, $messageId) || !$file instanceof File) {
             return false;
         }
-        if (File::VECTOR_STATE_VECTORIZED !== $file->getVectorState()) {
+        $indexing = FileIndexingRow::STATUS === $file->getStatus();
+        if (!$indexing && File::VECTOR_STATE_VECTORIZED !== $file->getVectorState()) {
             return true;
         }
         try {
@@ -111,6 +113,10 @@ final readonly class ProjectFileIntake
             $row = $project instanceof Project ? $this->rows->record($project, $file, $file->getUserId(), ProjectFile::ORIGIN_MADE) : null;
             if ($project instanceof Project && ProjectSourcePresenter::isFromChat($row)) {
                 $file->setVectorState(File::VECTOR_STATE_NONE);
+                if ($indexing) {
+                    // Ends the run on the old text.
+                    $file->setStatus('extracted');
+                }
                 $this->queue->arrived($project, $file, $row);
             }
         } catch (\Throwable $e) {

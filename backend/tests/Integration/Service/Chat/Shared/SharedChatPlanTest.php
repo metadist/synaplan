@@ -233,7 +233,7 @@ final class SharedChatPlanTest extends KernelTestCase
             caller: new StreamCaller($person, 'en'),
             chatId: (string) ($chat ?? $this->chat)->getId(),
             trackId: (string) random_int(100_000_000_000, 999_999_999_999),
-            input: new StreamUserInput($text),
+            input: new StreamUserInput($text, asksAi: true),
             options: new StreamTurnOptions(),
         );
         ob_start();

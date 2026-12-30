@@ -365,7 +365,15 @@
       "onlyCanAnswer": "Nur {name} kann das beantworten.",
       "andMore": "{names} und {count} weitere",
       "writers": "{names} schreiben hier.",
-      "notUsed": "Erinnerungen und verbundene Apps werden hier nicht benutzt."
+      "notUsed": "Erinnerungen und verbundene Apps werden hier nicht benutzt.",
+      "aiHandle": "KI",
+      "askAi": "Für eine Antwort {'@'}{handle} schreiben.",
+      "reply": "Antworten",
+      "anAnswer": "eine Antwort",
+      "mentionHint": "KI, Person oder Datei wählen",
+      "mentionNothing": "Nichts gefunden",
+      "mentionAi": "Antwortet auf diese Nachricht",
+      "mentionPerson": "Schreibt in diesem Chat"
     }
   },
   "moderation": {

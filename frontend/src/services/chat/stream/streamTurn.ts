@@ -146,6 +146,8 @@ export interface TurnOutcome {
   restoreUnpersistedEdit(): void
   /** The answer comes from a worker, once the ones before it are written. */
   answerLater(): void
+  /** The message was for the other people in the chat: it is stored, and no answer comes. */
+  saidToOthers(): void
   /** A busy refusal: text back into the composer, with a Try again that resends it. */
   busyRefused(text: string): void
   scheduleMemoryPoll(backendMessageId: number): void

@@ -10,6 +10,7 @@ use App\Entity\User;
 use App\Service\Chat\Shared\ChatWriters;
 use App\Service\Chat\Shared\SharedChats;
 use App\Service\Chat\Shared\SharedChatTurns;
+use App\Service\Chat\Shared\TalkAmongPeople;
 use App\Service\Media\MediaCancellationStore;
 use App\Service\Message\AiResponseSanitizer;
 use App\Service\RateLimitService;
@@ -215,7 +216,9 @@ final readonly class CancelledTurns
      */
     private function closed(Message $incoming, array $data): array
     {
-        if (Message::STATUS_WAITING !== $incoming->getStatus() || !$this->turns->endWaiting($incoming, 'cancelled')) {
+        // Words to the others in the chat have no answer to stop: a Stop that comes too late changes nothing.
+        if (!TalkAmongPeople::isTalk($incoming)
+            && (Message::STATUS_WAITING !== $incoming->getStatus() || !$this->turns->endWaiting($incoming, 'cancelled'))) {
             $incoming->setStatus('cancelled');
             $this->em->flush();
         }
