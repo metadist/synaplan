@@ -698,7 +698,7 @@ statement. A file-work workspace created meanwhile is either seen by
 `ComputeEraser`'s locking read or refused because its owner is gone.
 
 A caller whose own transaction is open uses `eraseUserIf()` and runs
-`runCleanups()` after its commit; `deleteUser()` refuses to run there.
+`finish()` after its commit; `deleteUser()` refuses to run there.
 
 ### Chat erasure
 
@@ -713,7 +713,7 @@ repeats the whole of it after a deadlock, and runs what was queued with
 
 | Priority | Eraser | Erases | After the commit |
 | -------- | ------ | ------ | ---------------- |
-| 100 | `ChatFileEraser` | the link from a file to its message; the file stays in the library | session-only files, stored files that only a message names |
+| 100 | `ChatFileEraser` | the link from a file to its message; the file stays in the library | session-only files, and stored files whose path only the deleted messages name |
 | 90 | `ChatFeedbackEraser` | feedback other people gave on answers in the chat | its Qdrant vectors |
 | 80 | `ChatRunEraser` | runs and their steps | checkpoints in Redis, open approvals of the runs |
 | 70 | `ChatMessageEraser` | messages with their meta rows, task steps, search results and attachments | — |
@@ -728,7 +728,8 @@ list: it goes with a chat (an eraser's `covers()`), it stays (with the
 reason), or it has nothing to do with chats. A new table on none of them
 turns it red. `ChatErasureLeavesNothingTest` writes a marker into every text
 column of the tables that go, deletes the chat in each of the ways above,
-and searches the whole database for it.
+and searches the whole database for it. `ChatsAreDeletedInOnePlaceTest`
+fails when anything but `ChatEraser` deletes the row of a chat.
 
 ### System settings
 

@@ -121,7 +121,7 @@ final readonly class PlatformLifecycleService
             },
         );
         if ($erased instanceof UserErasure) {
-            $this->deletion->runCleanups($erased);
+            $this->deletion->finish($erased);
         }
 
         return $result;

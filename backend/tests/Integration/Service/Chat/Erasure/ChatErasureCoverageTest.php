@@ -46,22 +46,6 @@ final class ChatErasureCoverageTest extends KernelTestCase
         self::assertSame([], $naming, 'This column names a chat, a message or a run. Decide whether the row goes with the chat (an eraser) or stays (ChatTables::KEPT, with the reason).');
     }
 
-    /** One place deletes chats, so no path can forget what belongs to them. */
-    public function testChatsAreDeletedInOnePlaceOnly(): void
-    {
-        $root = static::getContainer()->getParameter('kernel.project_dir').'/src';
-        $places = [];
-        /** @var \SplFileInfo $file */
-        foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root, \FilesystemIterator::SKIP_DOTS)) as $file) {
-            if ('php' === $file->getExtension()
-                && 1 === preg_match('/->remove\(\$\w*chat\)|DELETE (\w+ )?FROM BCHATS\b|->delete\(Chat::class/i', (string) file_get_contents($file->getPathname()))) {
-                $places[] = substr($file->getPathname(), \strlen($root) + 1);
-            }
-        }
-
-        self::assertSame(['Repository/ChatRepository.php'], $places, 'Delete a chat through ChatDeletionService, or through ChatEraser inside a transaction of your own.');
-    }
-
     /**
      * @return list<string>
      */

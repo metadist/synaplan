@@ -25,48 +25,39 @@ final readonly class LoadedChatEntities
     /**
      * What names a message goes before the message, and the messages before
      * the chat: Doctrine takes a managed object that points at a forgotten
-     * one for a mistake.
+     * one for a mistake. An object that only stands for a row is not asked
+     * for anything, because its row cannot be read any more.
      *
      * @param list<int> $chatIds
+     * @param list<int> $messageIds
      */
-    public function forget(array $chatIds): void
+    public function forget(array $chatIds, array $messageIds): void
     {
-        $chats = array_flip($chatIds);
-        $messages = [];
-        foreach ($this->loaded(Message::class) as $message) {
-            $chatId = $message->getChat()?->getId() ?? $message->getChatId();
-            if (null !== $chatId && isset($chats[$chatId])) {
-                $messages[spl_object_id($message)] = $message;
+        $messages = $this->loaded(Message::class, $messageIds);
+        $unitOfWork = $this->em->getUnitOfWork();
+        foreach ([MessageMeta::class, SearchResult::class] as $class) {
+            /** @var MessageMeta|SearchResult $row */
+            foreach ($unitOfWork->getIdentityMap()[$class] ?? [] as $row) {
+                if (!$this->em->isUninitializedObject($row) && \in_array($row->getMessage(), $messages, true)) {
+                    $this->em->detach($row);
+                }
             }
         }
-        foreach ([...$this->loaded(MessageMeta::class), ...$this->loaded(SearchResult::class)] as $row) {
-            $message = $row->getMessage();
-            if (null !== $message && isset($messages[spl_object_id($message)])) {
-                $this->em->detach($row);
-            }
-        }
-        foreach ($messages as $message) {
-            $this->em->detach($message);
-        }
-        foreach ($this->loaded(Chat::class) as $chat) {
-            if (isset($chats[(int) $chat->getId()])) {
-                $this->em->detach($chat);
-            }
+        foreach ([...$messages, ...$this->loaded(Chat::class, $chatIds)] as $entity) {
+            $this->em->detach($entity);
         }
     }
 
     /**
-     * @template T of object
+     * @param class-string $class
+     * @param list<int>    $ids
      *
-     * @param class-string<T> $class
-     *
-     * @return list<T>
+     * @return list<object>
      */
-    private function loaded(string $class): array
+    private function loaded(string $class, array $ids): array
     {
-        /** @var array<string, T> $entities */
-        $entities = $this->em->getUnitOfWork()->getIdentityMap()[$class] ?? [];
+        $unitOfWork = $this->em->getUnitOfWork();
 
-        return array_values($entities);
+        return array_values(array_filter(array_map(static fn (int $id): object|false => $unitOfWork->tryGetById($id, $class), $ids)));
     }
 }

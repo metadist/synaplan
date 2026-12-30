@@ -135,7 +135,7 @@ final class UserDeletionServiceTest extends TestCase
 
         self::assertNotContains('cleanup', $this->events);
         self::assertInstanceOf(UserErasure::class, $erasure);
-        $service->runCleanups($erasure);
+        $service->finish($erasure);
         self::assertSame(['begin', 'refresh', 'erase:files:42:ada@example.test', 'remove', 'flush', 'commit', 'cleanup'], $this->events);
     }
 

@@ -417,7 +417,7 @@ class ChatRepository extends ServiceEntityRepository
 
     /**
      * Holds the rows of these chats until the open transaction ends, in one
-     * order for everybody, so two deletions never wait for each other.
+     * order for everybody, so no two deletions wait for each other at once.
      *
      * @param list<int> $chatIds
      *

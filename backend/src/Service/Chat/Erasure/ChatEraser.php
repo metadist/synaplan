@@ -55,7 +55,7 @@ final readonly class ChatEraser
             return $erasure;
         }
 
-        $erasure->afterCommit(fn () => $this->loaded->forget($erasure->chatIds));
+        $erasure->afterCommit(fn () => $this->loaded->forget($erasure->chatIds, $erasure->messageIds));
         foreach ($this->erasers as $eraser) {
             $eraser->erase($erasure);
         }

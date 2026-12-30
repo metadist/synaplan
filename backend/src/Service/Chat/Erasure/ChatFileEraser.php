@@ -17,8 +17,8 @@ use Symfony\Component\DependencyInjection\Attribute\AsTaggedItem;
  * of the person it belongs to, so it is taken out of the message and kept.
  * Two things belong to the conversation itself and go: a session-only
  * (incognito) file with its vectors and revisions, and a stored file that only
- * a message names. Generated media is named by the message and by the library
- * at once; as long as the library has it, it stays.
+ * the deleted messages name. As long as a file of anybody or another message
+ * names it, it stays.
  *
  * Runs first, while the messages still lead to their files. The files go
  * after the commit. A session-only file that is left then goes with
@@ -49,9 +49,11 @@ final readonly class ChatFileEraser implements ChatDataEraserInterface
                 }
             });
         }
-        foreach ($paths as $path) {
-            $erasure->afterCommit(function () use ($path): void {
-                $this->storage->deleteFile($path);
+        if ([] !== $paths) {
+            $erasure->afterCommit(function () use ($paths): void {
+                foreach ($this->messageFiles->namedByNobody($paths) as $path) {
+                    $this->storage->deleteFile($path);
+                }
             });
         }
     }

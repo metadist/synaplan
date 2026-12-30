@@ -7,8 +7,10 @@ namespace App\Tests\Integration\Service\Chat\Erasure;
 use App\Entity\Chat;
 use App\Entity\File;
 use App\Entity\Message;
+use App\Entity\ProjectFile;
 use App\Entity\User;
 use App\Service\Chat\ChatDeletionService;
+use App\Service\Iam\UserDeletionService;
 use App\Service\Message\ConversationSummaryService;
 use App\Tests\Trait\InterceptsSqlTrait;
 use App\Tests\Trait\ProjectFixturesTrait;
@@ -101,17 +103,78 @@ final class ChatErasureOutsideTheDatabaseTest extends KernelTestCase
         self::assertFileDoesNotExist($this->path('scan.png'));
     }
 
-    public function testAStoredFileThatOnlyTheMessageNamesGoes(): void
+    /** Its row in a project goes with it, as with every file that is deleted. */
+    public function testAFileOfAnIncognitoSessionLeavesItsProject(): void
     {
-        $this->message($this->store('voice.ogg'));
+        $file = $this->file('scan.png', uploaded: true, sessionOnly: true);
+        $this->em->persist(new ProjectFile((int) $file->getId(), (int) $this->newProject($this->owner)->getId(), ProjectFile::ORIGIN_UPLOAD, (int) $this->owner->getId()));
+        $this->em->flush();
 
         $this->delete();
+
+        self::assertSame(0, (int) $this->em->getConnection()->fetchOne('SELECT COUNT(*) FROM BPROJECTFILES WHERE BFILEID = ?', [$file->getId()]));
+    }
+
+    #[DataProvider('waysToDelete')]
+    public function testAStoredFileThatOnlyTheDeletedMessagesNameGoes(bool $withTheAccount): void
+    {
+        $path = $this->store('voice.ogg');
+        $this->message($path);
+        $this->message('/'.$path);
+
+        $withTheAccount ? $this->deleteTheAccount() : $this->delete();
 
         self::assertFileDoesNotExist($this->path('voice.ogg'));
     }
 
+    /**
+     * @return iterable<string, array{bool}>
+     */
+    public static function waysToDelete(): iterable
+    {
+        yield 'the chat' => [false];
+        yield 'the account' => [true];
+    }
+
+    /**
+     * A file that is gone cannot be brought back, so it stays as soon as
+     * anybody still has it, however the row writes it down.
+     *
+     * @return iterable<string, array{bool, bool, string}>
+     */
+    public static function whoStillHasIt(): iterable
+    {
+        foreach (['the chat' => false, 'the account' => true] as $deleted => $withTheAccount) {
+            foreach (['a file' => true, 'a message' => false] as $row => $isFile) {
+                foreach (['as a path' => '', 'as an address' => '/api/v1/files/uploads/', 'as an address with a host' => 'https://chat.example/api/v1/files/uploads/'] as $form => $prefix) {
+                    yield $deleted.' goes, '.$row.' of somebody else names it '.$form => [$withTheAccount, $isFile, $prefix];
+                }
+            }
+        }
+    }
+
+    #[DataProvider('whoStillHasIt')]
+    public function testAStoredFileThatSomebodyStillHasStays(bool $withTheAccount, bool $isFile, string $prefix): void
+    {
+        $path = $this->store('voice.ogg');
+        $this->message($path);
+        $other = $this->newUser('chat-erasure-other');
+        if ($isFile) {
+            $this->file('voice.ogg', uploaded: null, sessionOnly: false, owner: $other)->setFilePath($prefix.$path);
+        } else {
+            $chat = (new Chat())->setUserId((int) $other->getId())->setTitle('Theirs')->setSource('web');
+            $this->em->persist($chat);
+            $this->message($prefix.$path, $chat);
+        }
+        $this->em->flush();
+
+        $withTheAccount ? $this->deleteTheAccount() : $this->delete();
+
+        self::assertFileExists($this->path('voice.ogg'));
+    }
+
     /** Generated media is named by the message and has a row in the library, which nothing ties to the message. */
-    public function testAStoredFileTheLibraryHasTooStays(): void
+    public function testAStoredFileTheirOwnLibraryHasStays(): void
     {
         $this->file('picture.png', uploaded: null, sessionOnly: false);
         $this->message($this->folder.'/picture.png');
@@ -119,6 +182,30 @@ final class ChatErasureOutsideTheDatabaseTest extends KernelTestCase
         $this->delete();
 
         self::assertFileExists($this->path('picture.png'));
+    }
+
+    /**
+     * What stands in the column and is no path below the uploads.
+     *
+     * @return iterable<string, array{string}>
+     */
+    public static function noPaths(): iterable
+    {
+        yield 'a way out of the uploads' => ['%s/../%s/voice.ogg'];
+        yield 'a picture written into the column' => ['data:image/png;base64,%s/%s'];
+        yield 'a picture of a provider' => ['https://pictures.example/%s/%s'];
+    }
+
+    #[DataProvider('noPaths')]
+    public function testWhatIsNoPathBelowTheUploadsIsLeftAlone(string $value): void
+    {
+        $this->store('voice.ogg');
+        $this->message(sprintf($value, $this->folder, $this->folder));
+
+        $this->delete();
+
+        self::assertFileExists($this->path('voice.ogg'));
+        self::assertSame(0, (int) $this->em->getConnection()->fetchOne('SELECT COUNT(*) FROM BCHATS WHERE BUSERID = ?', [$this->owner->getId()]));
     }
 
     public function testThePreviewPictureOfThePublicLinkAndTheCachedSummaryGo(): void
@@ -159,11 +246,17 @@ final class ChatErasureOutsideTheDatabaseTest extends KernelTestCase
         static::getContainer()->get(ChatDeletionService::class)->deleteOwnedChat((int) $this->owner->getId(), $this->chat);
     }
 
-    private function message(string $filePath): Message
+    private function deleteTheAccount(): void
     {
+        static::getContainer()->get(UserDeletionService::class)->deleteUser($this->owner);
+    }
+
+    private function message(string $filePath, ?Chat $chat = null): Message
+    {
+        $chat ??= $this->chat;
         $message = (new Message())
-            ->setUserId((int) $this->owner->getId())
-            ->setChat($this->chat)
+            ->setUserId($chat->getUserId())
+            ->setChat($chat)
             ->setTrackingId(time())
             ->setProviderIndex('test')
             ->setUnixTimestamp(time())
@@ -181,10 +274,10 @@ final class ChatErasureOutsideTheDatabaseTest extends KernelTestCase
     /**
      * @param bool|null $uploaded null: nothing ties the file to the message
      */
-    private function file(string $name, ?bool $uploaded, bool $sessionOnly): File
+    private function file(string $name, ?bool $uploaded, bool $sessionOnly, ?User $owner = null): File
     {
         $file = (new File())
-            ->setUserId((int) $this->owner->getId())
+            ->setUserId((int) ($owner ?? $this->owner)->getId())
             ->setFilePath($this->store($name))
             ->setFileType(pathinfo($name, \PATHINFO_EXTENSION))
             ->setFileName($name)
