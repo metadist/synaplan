@@ -14,10 +14,11 @@ export const WEEKDAYS = [
   'saturday',
 ] as const
 
-type ScheduleTime = {
+export type ScheduleTime = {
   unit: 'hour' | 'day' | 'weekday' | 'week' | 'month'
   /** The weekday in English, or the day of the month. */
   on: string
+  /** HH:MM. Of an hourly schedule only the minute counts. */
   at: string
 }
 
@@ -29,7 +30,8 @@ function timeOfCron(cron: string): ScheduleTime | null {
   if (!match) return null
   const [, minute, hour, monthDay, weekday] = match
   if (hour === '*') {
-    return monthDay === '*' && weekday === '*' ? { unit: 'hour', on: '', at: '' } : null
+    if (monthDay !== '*' || weekday !== '*') return null
+    return { unit: 'hour', on: '', at: `00:${minute.padStart(2, '0')}` }
   }
   const at = `${hour.padStart(2, '0')}:${minute.padStart(2, '0')}`
   if (monthDay !== '*') return weekday === '*' ? { unit: 'month', on: monthDay, at } : null
@@ -47,7 +49,7 @@ export function scheduleTime(item: TriggerSchedule): ScheduleTime | null {
   const at = every?.at ?? '08:00'
   switch (every?.unit) {
     case 'hour':
-      return { unit: 'hour', on: '', at: '' }
+      return { unit: 'hour', on: '', at }
     case 'day':
       return { unit: 'day', on: '', at }
     case 'weekday':
@@ -88,14 +90,31 @@ export function scheduleSentence(item: TriggerSchedule, t: Translate): string {
 const MAX_NAME_LENGTH = 70
 
 /** What the task of a schedule is called: the first sentence of what it is asked, never cut inside a word. */
-export function scheduleName(instruction: string): string {
+export function scheduleName(instruction: string, maxLength = MAX_NAME_LENGTH): string {
   const line = instruction.trim().split('\n')[0].replace(/\s+/g, ' ').trim()
   // A short word before the dot is an abbreviation ("Dr.", "z. B."), not the end.
   const end = line.search(/(?<=\p{L}{4})[.!?…](\s|$)/u)
   const sentence = end === -1 ? line : line.slice(0, end)
-  if (sentence.length <= MAX_NAME_LENGTH) return sentence
-  const space = sentence.lastIndexOf(' ', MAX_NAME_LENGTH - 1)
-  return `${sentence.slice(0, space > 0 ? space : MAX_NAME_LENGTH - 1).replace(/[\s,;:–-]+$/, '')}…`
+  if (sentence.length <= maxLength) return sentence
+  const space = sentence.lastIndexOf(' ', maxLength - 1)
+  return `${sentence.slice(0, space > 0 ? space : maxLength - 1).replace(/[\s,;:–-]+$/, '')}…`
+}
+
+const MAX_SUGGESTION_LENGTH = 40
+
+/** A name for an agent from the first words of what it should do. */
+export function suggestAgentName(task: string): string {
+  const words = scheduleName(task, MAX_SUGGESTION_LENGTH)
+  // Cut short, it does not end on "of", "the" or a comma.
+  const name = words.endsWith('…')
+    ? words.slice(0, -1).replace(/(?:[\s,;:–-]+\p{L}{1,3})*[\s,;:–-]*$/u, '')
+    : words
+  return name.charAt(0).toLocaleUpperCase() + name.slice(1)
+}
+
+/** The id a schedule or an event keeps for as long as the agent has it. */
+export function newTriggerId(prefix: string): string {
+  return `${prefix}-${Math.random().toString(36).slice(2, 8)}`
 }
 
 /** What the agent reacts to, without a full stop. `place` is the name of its mailbox or widget. */

@@ -1,52 +1,6 @@
 <template>
   <div class="@container space-y-4" data-testid="form-add-schedule">
-    <div class="grid gap-3 @sm:grid-cols-2 @xl:grid-cols-3">
-      <label class="block">
-        <span class="txt-secondary text-sm">{{ $t('assistants.triggers.scheduleRun') }}</span>
-        <select
-          v-model="unit"
-          class="mt-1 w-full px-3 py-2 rounded-xl surface-card border border-light-border/30 dark:border-dark-border/20 txt-primary text-sm focus:outline-none focus:ring-2 focus:ring-[var(--brand)]"
-          data-testid="select-schedule-unit"
-        >
-          <option value="hour">{{ $t('assistants.triggers.everyHour') }}</option>
-          <option value="day">{{ $t('assistants.triggers.everyDay') }}</option>
-          <option value="weekday">{{ $t('assistants.triggers.everyWeekday') }}</option>
-          <option value="week">{{ $t('assistants.triggers.everyWeek') }}</option>
-          <option value="month">{{ $t('assistants.triggers.everyMonth') }}</option>
-        </select>
-      </label>
-      <label v-if="unit === 'week'" class="block">
-        <span class="txt-secondary text-sm">{{ $t('assistants.triggers.onDay') }}</span>
-        <select
-          v-model="on"
-          class="mt-1 w-full px-3 py-2 rounded-xl surface-card border border-light-border/30 dark:border-dark-border/20 txt-primary text-sm focus:outline-none focus:ring-2 focus:ring-[var(--brand)]"
-          data-testid="select-schedule-on"
-        >
-          <option v-for="day in weekdays" :key="day.value" :value="day.value">
-            {{ day.label }}
-          </option>
-        </select>
-      </label>
-      <label v-if="unit === 'month'" class="block">
-        <span class="txt-secondary text-sm">{{ $t('assistants.triggers.onMonthDay') }}</span>
-        <select
-          v-model="monthDay"
-          class="mt-1 w-full px-3 py-2 rounded-xl surface-card border border-light-border/30 dark:border-dark-border/20 txt-primary text-sm focus:outline-none focus:ring-2 focus:ring-[var(--brand)]"
-          data-testid="select-schedule-month-day"
-        >
-          <option v-for="day in 31" :key="day" :value="String(day)">{{ day }}</option>
-        </select>
-      </label>
-      <label class="block">
-        <span class="txt-secondary text-sm">{{ $t('assistants.triggers.atTime') }}</span>
-        <input
-          v-model="at"
-          type="time"
-          class="mt-1 w-full px-3 py-2 rounded-xl surface-card border border-light-border/30 dark:border-dark-border/20 txt-primary text-sm focus:outline-none focus:ring-2 focus:ring-[var(--brand)]"
-          data-testid="input-schedule-at"
-        />
-      </label>
-    </div>
+    <ScheduleTimeFields v-model="time" />
     <p class="txt-secondary text-sm" data-testid="schedule-timezone">{{ timezoneMessage }}</p>
     <label class="block">
       <span class="txt-secondary text-sm">{{ $t('assistants.triggers.askItTo') }}</span>
@@ -98,7 +52,14 @@ import {
 } from '@/composables/useAccountTimezone'
 import DeliveryChoice from '@/components/config/DeliveryChoice.vue'
 import type { SavedTaskDeliveryChoice } from '@/services/api/savedTasksApi'
-import { scheduleName, scheduleTime, type TriggerSchedule } from '@/utils/agentTriggerText'
+import {
+  newTriggerId,
+  scheduleName,
+  scheduleTime,
+  type ScheduleTime,
+  type TriggerSchedule,
+} from '@/utils/agentTriggerText'
+import ScheduleTimeFields from './ScheduleTimeFields.vue'
 
 const props = defineProps<{
   /** The schedule to change. Without one, the form makes a new one. */
@@ -111,24 +72,26 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
-const time = props.schedule ? scheduleTime(props.schedule) : null
-const unit = ref<'hour' | 'day' | 'weekday' | 'week' | 'month'>(time?.unit ?? 'week')
-const on = ref(time?.unit === 'week' ? time.on : 'monday')
-const monthDay = ref(time?.unit === 'month' ? time.on : '1')
-const at = ref(time?.at || '08:00')
+const stored = props.schedule ? scheduleTime(props.schedule) : null
+const time = ref<ScheduleTime>(stored ?? { unit: 'week', on: 'monday', at: '08:00' })
 const instruction = ref(String(props.schedule?.instruction ?? ''))
 const delivery = ref<SavedTaskDeliveryChoice>(
   props.schedule?.delivery === 'email' ? 'email' : 'chat'
 )
 // A cron line none of the choices above stands for is shown as it is.
-const cron = ref(props.schedule && !time ? String(props.schedule.cron ?? '') : '')
+const cron = ref(props.schedule && !stored ? String(props.schedule.cron ?? '') : '')
 const resolving = ref(true)
 const ensured = ref<EnsuredAccountTimezone | null>(null)
 
 /** A schedule keeps the time zone it was made for. */
 const ownZone = String(props.schedule?.tz ?? '')
 const zone = computed(() => ownZone || (ensured.value?.tz ?? ''))
-const canSave = computed(() => instruction.value.trim() !== '' && zone.value !== '')
+const canSave = computed(
+  () =>
+    instruction.value.trim() !== '' &&
+    zone.value !== '' &&
+    (time.value.at !== '' || cron.value.trim() !== '')
+)
 const timezoneMessage = computed(() => {
   if (ownZone) return t('assistants.triggers.timezoneHint', { tz: ownZone })
   if (resolving.value) return t('assistants.triggers.timezoneLoading')
@@ -147,16 +110,6 @@ onMounted(() => {
   })
 })
 
-const weekdays = computed(() => [
-  { value: 'monday', label: t('assistants.triggers.monday') },
-  { value: 'tuesday', label: t('assistants.triggers.tuesday') },
-  { value: 'wednesday', label: t('assistants.triggers.wednesday') },
-  { value: 'thursday', label: t('assistants.triggers.thursday') },
-  { value: 'friday', label: t('assistants.triggers.friday') },
-  { value: 'saturday', label: t('assistants.triggers.saturday') },
-  { value: 'sunday', label: t('assistants.triggers.sunday') },
-])
-
 function onSave(): void {
   if (!canSave.value || !zone.value) {
     return
@@ -167,7 +120,7 @@ function onSave(): void {
     allowUnattended: false,
     enabled: true,
     ...before,
-    id: before?.id ?? `sch-${Math.random().toString(36).slice(2, 8)}`,
+    id: before?.id ?? newTriggerId('sch'),
     name: before?.name && before.instruction === asked ? before.name : scheduleName(asked),
     tz: zone.value,
     instruction: asked,
@@ -178,11 +131,7 @@ function onSave(): void {
   if (cron.value.trim()) {
     payload.cron = cron.value.trim()
   } else {
-    payload.every = {
-      unit: unit.value,
-      on: unit.value === 'month' ? monthDay.value : on.value,
-      at: at.value,
-    }
+    payload.every = { ...time.value }
   }
   emit('save', payload)
 }

@@ -131,6 +131,18 @@
       "failed": "Ajan oluşturulamadı. Metniniz hâlâ burada, lütfen yeniden deneyin.",
       "tooMany": "Kısa sürede çok fazla açıklama gönderildi. Metniniz hâlâ burada, lütfen bir dakika sonra yeniden deneyin."
     },
+    "start": {
+      "task": "Ne yapsın?",
+      "taskHint": "Bu metin onun talimatları olur. İstediğiniz zaman değiştirebilirsiniz.",
+      "place": "Nerede çalışsın?",
+      "chat": "Sohbette",
+      "chatHint": "Ona yazdığınızda yanıt verir.",
+      "schedule": "Belirli saatlerde",
+      "scheduleHint": "Kendi başına çalışır, örneğin her sabah.",
+      "mail": "Posta geldiğinde",
+      "mailHint": "Posta kutularınızdan birine gelen yeni postaları okur. Hangisi olacağını sonra seçersiniz.",
+      "failed": "Ajan oluşturulamadı. Yazdıklarınız hâlâ burada, lütfen yeniden deneyin."
+    },
     "described": {
       "title": "Anlattıklarınıza göre hazırlandı",
       "next": "Ne yapacağına bakın, deneyin, sonra etkinleştirin.",
@@ -140,7 +152,7 @@
         "closest_times": "Tam olarak anlattığınız saatlerde çalışamaz. En yakın saatler ayarlandı, lütfen aşağıdaki zamanlamayı kontrol edin.",
         "no_schedules": "Bu sunucuda ajanlar kendi başına çalışamaz. Bu ajan, onunla sohbet ettiğinizde yanıt verir.",
         "connect_mailbox": "İzleyeceği bir posta kutusu gerekiyor ve henüz bağlı bir kutu yok. Bir tane bağlayın, sonra burada seçin.",
-        "choose_mailbox": "İzleyeceği posta kutusunu seçin.",
+        "choose_mailbox": "Hangi posta kutusunu ve hangi postaları izleyeceğini henüz bilmiyor. Bunları burada seçin.",
         "add_sender": "Gönderen, adresinden tanınır; anlattıklarınızda adresi olmayan bir gönderen var. Aşağıdaki posta olayında adresi “Kimden” alanına ekleyin.",
         "result_in_chat": "Bir posta geldiğinde kendiliğinden başlar. Sonuçları ayrı bir sohbette bulursunuz; postayla gönderilmezler."
       }
@@ -397,7 +409,7 @@
     "searchPlaceholder": "Örnek ara",
     "all": "Tümü",
     "startEmpty": "Boş başla",
-    "startEmptyHint": "Boş bir ajan. Yönergeleri siz yazarsınız.",
+    "startEmptyHint": "Talimatları siz yazar, nerede çalışacağını söylersiniz.",
     "preview": "1 ajan oluşturur ve varsayılan sohbet modelinizi kullanır.",
     "previewAssistants": "{count} ajan oluşturur",
     "previewPrompts": "{count} yönerge",

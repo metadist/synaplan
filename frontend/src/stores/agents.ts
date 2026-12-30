@@ -137,12 +137,6 @@ export const useAgentsStore = defineStore('agents', () => {
     }
   }
 
-  async function create(name: string): Promise<Agent> {
-    const agent = await agentsApi.create({ name })
-    resetCurrent(agent)
-    return agent
-  }
-
   async function clone(id: number): Promise<Agent> {
     const agent = await agentsApi.clone(id)
     await loadGallery()
@@ -256,7 +250,6 @@ export const useAgentsStore = defineStore('agents', () => {
     setFieldError,
     loadGallery,
     load,
-    create,
     clone,
     remove,
     markDirty,

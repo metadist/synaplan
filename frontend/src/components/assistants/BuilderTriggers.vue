@@ -161,6 +161,7 @@ import { useAuthStore } from '@/stores/auth'
 import {
   eventSentence,
   mailFilter,
+  newTriggerId,
   scheduleSentence,
   type TriggerEvent,
   type TriggerSchedule,
@@ -336,7 +337,7 @@ async function addWidgetEvent(): Promise<void> {
       return
     }
     addEvent({
-      id: `wdg-${Math.random().toString(36).slice(2, 8)}`,
+      id: newTriggerId('wdg'),
       kind: 'widget',
       widget: `${ownerId}:${first.widgetId}`,
       enabled: true,
@@ -359,7 +360,7 @@ function chooseKind(kind: EventKind): void {
 function addSimpleEvent(kind: EventKind): void {
   const prefix = kind === 'whatsapp' ? 'wa' : kind
   addEvent({
-    id: `${prefix}-${Math.random().toString(36).slice(2, 8)}`,
+    id: newTriggerId(prefix),
     kind,
     enabled: true,
   })

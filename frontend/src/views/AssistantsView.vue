@@ -32,7 +32,6 @@
 
         <TemplateGallery
           v-if="pickingTemplate"
-          @start-empty="startEmpty"
           @installed="openInstalled"
           @described="openDescribed"
         />
@@ -100,8 +99,6 @@ async function openBuilder(id: string): Promise<void> {
     await router.replace({ name: 'ai-assistants' })
     return
   }
-  // Just created: loading it again could replace what is being typed.
-  if (store.current?.id === numericId) return
   try {
     await store.load(numericId)
   } catch {
@@ -112,19 +109,6 @@ async function openBuilder(id: string): Promise<void> {
 
 async function createAssistant(): Promise<void> {
   await router.push({ name: 'ai-assistant-builder', params: { id: 'new' } })
-}
-
-async function startEmpty(): Promise<void> {
-  try {
-    const agent = await store.create(t('assistants.untitled'))
-    if (agent.id == null) {
-      error(t('assistants.createFailed'))
-      return
-    }
-    await router.replace({ name: 'ai-assistant-builder', params: { id: String(agent.id) } })
-  } catch {
-    error(t('assistants.createFailed'))
-  }
 }
 
 async function openInstalled(id: number): Promise<void> {

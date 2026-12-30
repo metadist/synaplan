@@ -114,7 +114,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { useAuthStore } from '@/stores/auth'
 import { inboundEmailHandlersApi } from '@/services/api/inboundEmailHandlersApi'
-import type { TriggerEvent } from '@/utils/agentTriggerText'
+import { newTriggerId, type TriggerEvent } from '@/utils/agentTriggerText'
 
 const props = defineProps<{
   /** The mail event to change, or what is known of a new one when it has no id. */
@@ -151,6 +151,7 @@ onMounted(async () => {
       ref: ownerId ? `${ownerId}:${handler.id}` : String(handler.id),
       departments: (handler.departments ?? []).map((dept) => dept.email || dept.id),
     }))
+    if (!mailbox.value && mailboxes.value.length === 1) mailbox.value = mailboxes.value[0].ref
   } catch {
     mailboxes.value = []
   }
@@ -168,7 +169,7 @@ function onSave(): void {
     return
   }
   const payload: Record<string, unknown> = {
-    id: props.event?.id ?? `mail-${Math.random().toString(36).slice(2, 8)}`,
+    id: props.event?.id ?? newTriggerId('mail'),
     kind: 'mail',
     mailbox: mailbox.value,
     enabled: props.event?.enabled !== false,

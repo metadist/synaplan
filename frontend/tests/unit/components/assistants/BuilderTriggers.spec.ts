@@ -402,4 +402,17 @@ describe('BuilderTriggers', () => {
     expect(described.value?.openPoints).toEqual([])
     setDescribed(null)
   })
+
+  it('takes the only mailbox there is', async () => {
+    vi.mocked(inboundEmailHandlersApi.list).mockResolvedValue([
+      { id: '7', name: 'Invoices' },
+    ] as never)
+    const { wrapper } = mountTriggers()
+    await wrapper.get('[data-testid="btn-add-event-empty"]').trigger('click')
+    await wrapper.get('[data-testid="btn-kind-mail"]').trigger('click')
+    await flushPromises()
+
+    const mailbox = wrapper.get('[data-testid="select-mailbox"]').element as HTMLSelectElement
+    expect(mailbox.value).toBe('4:7')
+  })
 })

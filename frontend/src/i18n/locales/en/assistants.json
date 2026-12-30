@@ -131,6 +131,18 @@
       "failed": "The agent could not be created. Your text is still here, so please try again.",
       "tooMany": "Too many descriptions in a short time. Your text is still here, so please try again in a minute."
     },
+    "start": {
+      "task": "What should it do?",
+      "taskHint": "This becomes its instructions. You can change them any time.",
+      "place": "Where does it work?",
+      "chat": "In the chat",
+      "chatHint": "It answers when you write to it.",
+      "schedule": "At set times",
+      "scheduleHint": "It works by itself, for example every morning.",
+      "mail": "When mail arrives",
+      "mailHint": "It reads new mail in one of your mailboxes. You choose which one next.",
+      "failed": "The agent could not be created. Your entries are still here, so please try again."
+    },
     "described": {
       "title": "Set up from your description",
       "next": "Check what it will do, try it, then activate it.",
@@ -140,7 +152,7 @@
         "closest_times": "It cannot run at exactly the times you described. The closest ones are set, please check the schedule below.",
         "no_schedules": "Agents cannot work on their own on this server. This one answers when you chat with it.",
         "connect_mailbox": "It needs a mailbox to watch, and none is connected yet. Connect one, then choose it here.",
-        "choose_mailbox": "Choose the mailbox it should watch.",
+        "choose_mailbox": "It does not know yet which mailbox to watch, and which mails. Choose them here.",
         "add_sender": "A sender is recognized by the address, and your description names one without it. Add the address under “From” at the mail event below.",
         "result_in_chat": "It starts by itself when a mail comes in. You will find the results in a chat of their own; they are not sent by mail."
       }
@@ -397,7 +409,7 @@
     "searchPlaceholder": "Search examples",
     "all": "All",
     "startEmpty": "Start empty",
-    "startEmptyHint": "A blank agent. You write the instructions yourself.",
+    "startEmptyHint": "You write the instructions yourself, and say where it works.",
     "preview": "Creates 1 agent and uses your default chat model.",
     "previewAssistants": "Creates {count} agent | Creates {count} agents",
     "previewPrompts": "{count} instruction | {count} instructions",

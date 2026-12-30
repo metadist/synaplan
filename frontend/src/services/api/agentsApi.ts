@@ -60,6 +60,8 @@ export interface AgentWritePayload {
   description?: string | null
   icon?: string
   promptId?: number
+  /** Only when it is created: what the agent is told to do. */
+  instructions?: string
   draft?: AgentDraft
   routable?: boolean
   status?: 'archived' | 'paused' | 'published'

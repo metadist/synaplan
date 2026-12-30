@@ -35,7 +35,11 @@ function mountGallery(templates: AgentTemplate[]) {
     templates,
   })
   return mount(TemplateGallery, {
-    global: { plugins: [i18n], stubs: { TemplateDetail: true, DescribeAgent: true, Icon: true } },
+    attachTo: document.body,
+    global: {
+      plugins: [i18n],
+      stubs: { TemplateDetail: true, DescribeAgent: true, StartEmptyForm: true, Icon: true },
+    },
   })
 }
 
@@ -96,15 +100,36 @@ describe('TemplateGallery', () => {
 
   it('starts with the description, which steps aside for a ready-made one', async () => {
     const wrapper = mountGallery([template({ id: 'offer-writer' })])
-    const describeAgent = () => wrapper.findComponent({ name: 'DescribeAgent' })
+    const describeAgent = wrapper.findComponent({ name: 'DescribeAgent' })
     // It is there before the ready-made ones have loaded.
-    expect(describeAgent().exists()).toBe(true)
+    expect(describeAgent.isVisible()).toBe(true)
     const made = { success: true, agentId: 12, openPoints: [], mail: null }
-    describeAgent().vm.$emit('created', made)
+    describeAgent.vm.$emit('created', made)
     expect(wrapper.emitted('described')).toEqual([[made]])
 
     await flushPromises()
     await wrapper.get('[data-testid="card-template-offer-writer"]').trigger('click')
-    expect(describeAgent().exists()).toBe(false)
+    expect(describeAgent.isVisible()).toBe(false)
+    wrapper.findComponent({ name: 'TemplateDetail' }).vm.$emit('back')
+    await wrapper.vm.$nextTick()
+    expect(describeAgent.isVisible()).toBe(true)
+    expect(document.activeElement?.getAttribute('data-testid')).toBe('card-template-offer-writer')
+  })
+
+  it('starts empty with a short form, also when there is no ready-made one', async () => {
+    const wrapper = mountGallery([])
+    await flushPromises()
+    await wrapper.get('[data-testid="card-template-empty"]').trigger('click')
+    const form = wrapper.findComponent({ name: 'StartEmptyForm' })
+    expect(wrapper.findComponent({ name: 'DescribeAgent' }).isVisible()).toBe(false)
+    const made = { success: true, agentId: 13, openPoints: [], mail: null }
+    form.vm.$emit('created', made)
+    expect(wrapper.emitted('described')).toEqual([[made]])
+
+    form.vm.$emit('back')
+    await wrapper.vm.$nextTick()
+    expect(wrapper.findComponent({ name: 'StartEmptyForm' }).exists()).toBe(false)
+    expect(wrapper.findComponent({ name: 'DescribeAgent' }).isVisible()).toBe(true)
+    expect(document.activeElement?.getAttribute('data-testid')).toBe('card-template-empty')
   })
 })

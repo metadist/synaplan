@@ -73,7 +73,7 @@ describe('DescribedNotice', () => {
     ['closest_times', 'The closest ones are set'],
     ['no_schedules', 'cannot work on their own'],
     ['connect_mailbox', 'none is connected yet'],
-    ['choose_mailbox', 'Choose the mailbox'],
+    ['choose_mailbox', 'which mailbox to watch'],
     ['add_sender', 'Add the address under “From”'],
     ['result_in_chat', 'not sent by mail'],
   ] as const)('says what is open: %s', (point, text) => {

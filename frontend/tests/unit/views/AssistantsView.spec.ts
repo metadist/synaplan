@@ -115,15 +115,13 @@ function resetMocks(): void {
 }
 
 describe('AssistantsView, a new agent', () => {
-  beforeEach(() => {
-    resetMocks()
-    vi.mocked(agentsApi.create).mockResolvedValue(agent({ id: 8 }))
-  })
+  beforeEach(resetMocks)
 
   // It may hold work this page does not know of: a file, instructions, another tab.
-  it('stays when the person leaves, and is not loaded a second time', async () => {
+  it('stays when the person leaves', async () => {
+    vi.mocked(agentsApi.get).mockResolvedValue(agent({ id: 8 }))
     const { router, wrapper } = await openPage('/ai/agents/new')
-    wrapper.getComponent(TemplateGallery).vm.$emit('start-empty')
+    wrapper.getComponent(TemplateGallery).vm.$emit('installed', 8)
     await flushPromises()
     expect(router.currentRoute.value.path).toBe('/ai/agents/8')
     expect(wrapper.find('[data-testid="section-assistant-builder"]').exists()).toBe(true)
@@ -131,7 +129,6 @@ describe('AssistantsView, a new agent', () => {
     await router.push('/ai/agents')
     await flushPromises()
 
-    expect(agentsApi.get).not.toHaveBeenCalled()
     expect(agentsApi.remove).not.toHaveBeenCalled()
     expect(router.currentRoute.value.name).toBe('ai-assistants')
   })

@@ -5,6 +5,8 @@ import { emptyAgentDraft, type AgentDraft } from '@/services/api/agentsApi'
 import {
   scheduleName,
   scheduleSentence,
+  scheduleTime,
+  suggestAgentName,
   testMessages,
   type TriggerSchedule,
 } from '@/utils/agentTriggerText'
@@ -103,5 +105,31 @@ describe('scheduleName', () => {
     ['', ''],
   ])('names %j', (instruction, name) => {
     expect(scheduleName(instruction)).toBe(name)
+  })
+})
+
+describe('suggestAgentName', () => {
+  it.each([
+    ['answer customers politely', 'Answer customers politely'],
+    ['every morning at 7, mail me the open-source news', 'Every morning at 7, mail'],
+    [
+      'search the web for open-source news of the last 24 hours',
+      'Search the web for open-source news',
+    ],
+    ['nur mal so an uns zum von der wie das ist', 'Nur'],
+    ['ürünleri karşılaştır. Sonra listele.', 'Ürünleri karşılaştır'],
+    ['', ''],
+  ])('suggests a name for %j', (task, name) => {
+    expect(suggestAgentName(task)).toBe(name)
+  })
+})
+
+describe('scheduleTime', () => {
+  it('keeps the minute of an hourly schedule', () => {
+    expect(scheduleTime(schedule({ cron: '5 * * * *' }))).toEqual({
+      unit: 'hour',
+      on: '',
+      at: '00:05',
+    })
   })
 })

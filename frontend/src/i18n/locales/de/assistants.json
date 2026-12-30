@@ -131,6 +131,18 @@
       "failed": "Der Agent konnte nicht erstellt werden. Dein Text ist noch da, versuch es bitte noch einmal.",
       "tooMany": "Das waren viele Beschreibungen in kurzer Zeit. Dein Text ist noch da, versuch es bitte in einer Minute noch einmal."
     },
+    "start": {
+      "task": "Was soll er tun?",
+      "taskHint": "Daraus werden seine Anweisungen. Du kannst sie jederzeit ändern.",
+      "place": "Wo arbeitet er?",
+      "chat": "Im Chat",
+      "chatHint": "Er antwortet, wenn du ihm schreibst.",
+      "schedule": "Zu festen Zeiten",
+      "scheduleHint": "Er arbeitet von allein, zum Beispiel jeden Morgen.",
+      "mail": "Wenn Mails ankommen",
+      "mailHint": "Er liest neue Mails in einem deiner Postfächer. Welches, wählst du im nächsten Schritt.",
+      "failed": "Der Agent konnte nicht erstellt werden. Deine Angaben sind noch da, versuch es bitte noch einmal."
+    },
     "described": {
       "title": "Aus deiner Beschreibung eingerichtet",
       "next": "Schau nach, was er tun wird, probier ihn aus und aktivier ihn dann.",
@@ -140,7 +152,7 @@
         "closest_times": "Genau zu den beschriebenen Zeiten kann er nicht laufen. Die nächstliegenden sind eingestellt, bitte prüf den Zeitplan unten.",
         "no_schedules": "Auf diesem Server können Agenten nicht von allein arbeiten. Dieser antwortet, wenn du mit ihm chattest.",
         "connect_mailbox": "Er braucht ein Postfach, das er beobachtet, und es ist noch keins verbunden. Verbinde eins und wähl es dann hier.",
-        "choose_mailbox": "Wähle das Postfach, das er beobachten soll.",
+        "choose_mailbox": "Er weiß noch nicht, welches Postfach er beobachten soll und welche Mails. Wähl beides hier.",
         "add_sender": "Ein Absender wird an der Adresse erkannt, und deine Beschreibung nennt einen ohne Adresse. Trag die Adresse unten beim Mail-Ereignis unter „Von“ ein.",
         "result_in_chat": "Er startet von allein, wenn eine Mail kommt. Die Ergebnisse findest du in einem eigenen Chat, sie werden nicht per Mail verschickt."
       }
@@ -397,7 +409,7 @@
     "searchPlaceholder": "Beispiele suchen",
     "all": "Alle",
     "startEmpty": "Leer starten",
-    "startEmptyHint": "Ein leerer Agent. Die Anweisungen schreibst du selbst.",
+    "startEmptyHint": "Du schreibst die Anweisungen selbst und sagst, wo er arbeitet.",
     "preview": "Legt 1 Agenten an und nutzt dein Standard-Chat-Modell.",
     "previewAssistants": "Legt {count} Agenten an | Legt {count} Agenten an",
     "previewPrompts": "{count} Anweisung | {count} Anweisungen",

@@ -66,4 +66,48 @@ test.describe('@ci Agents from a sentence', () => {
       }
     }
   })
+
+  test('the short form makes one without a word from a model', async ({
+    page,
+    request,
+    credentials,
+  }) => {
+    test.skip(!(await isAgentsEnabled(request, credentials)), 'AGENTS.ENABLED is off')
+
+    let url = ''
+    try {
+      await page.goto('/ai/agents/new')
+      await page.getByTestId('card-template-empty').click()
+      await page.getByTestId('input-start-task').fill('Collect the news of the last 24 hours')
+      await expect(page.getByTestId('input-start-name')).toHaveValue(
+        'Collect the news of the last 24 hours'
+      )
+      const schedule = page.getByTestId('btn-place-schedule')
+      const works = await schedule.isVisible()
+      if (works) {
+        await schedule.click()
+        await page.getByTestId('input-schedule-at').fill('07:00')
+      }
+      await page.getByTestId('btn-start-create').click()
+
+      await expect(page).toHaveURL(/\/ai\/agents\/\d+$/, { timeout: TIMEOUTS.STANDARD })
+      url = `${getApiUrl()}/api/v1/agents/${page.url().split('/').pop()}`
+      const card = page.getByTestId('section-builder-activate')
+      await expect(card).toContainText(
+        works
+          ? 'Every day at 07:00. You get the result by email.'
+          : 'Answers when you chat with it.'
+      )
+      await page.getByTestId('btn-activate-assistant').click()
+      await expect(page.getByTestId('badge-assistant-status')).toHaveText('Active', {
+        timeout: TIMEOUTS.STANDARD,
+      })
+    } finally {
+      if (url) {
+        const headers = await getAuthHeaders(request, credentials)
+        await request.patch(url, { headers, data: { status: 'archived' } })
+        await request.delete(url, { headers })
+      }
+    }
+  })
 })

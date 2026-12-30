@@ -131,6 +131,18 @@
       "failed": "L’agent n’a pas pu être créé. Votre texte est toujours là, veuillez réessayer.",
       "tooMany": "Cela fait beaucoup de descriptions en peu de temps. Votre texte est toujours là, veuillez réessayer dans une minute."
     },
+    "start": {
+      "task": "Que doit-il faire ?",
+      "taskHint": "Ce texte devient ses instructions. Vous pouvez les modifier à tout moment.",
+      "place": "Où travaille-t-il ?",
+      "chat": "Dans le chat",
+      "chatHint": "Il répond quand vous lui écrivez.",
+      "schedule": "À heures fixes",
+      "scheduleHint": "Il travaille seul, par exemple chaque matin.",
+      "mail": "Quand un e-mail arrive",
+      "mailHint": "Il lit les nouveaux e-mails d’une de vos boîtes. Vous choisirez laquelle ensuite.",
+      "failed": "L’agent n’a pas pu être créé. Vos saisies sont toujours là, veuillez réessayer."
+    },
     "described": {
       "title": "Préparé d’après votre description",
       "next": "Vérifiez ce qu’il fera, essayez-le, puis activez-le.",
@@ -140,7 +152,7 @@
         "closest_times": "Il ne peut pas s’exécuter exactement aux heures décrites. Les plus proches sont réglées ; vérifiez l’horaire plus bas.",
         "no_schedules": "Sur ce serveur, les agents ne peuvent pas travailler seuls. Celui-ci répond quand vous discutez avec lui.",
         "connect_mailbox": "Il lui faut une boîte mail à surveiller, et aucune n’est encore connectée. Connectez-en une, puis choisissez-la ici.",
-        "choose_mailbox": "Choisissez la boîte mail qu’il doit surveiller.",
+        "choose_mailbox": "Il ne sait pas encore quelle boîte mail surveiller, ni quels e-mails. Choisissez-les ici.",
         "add_sender": "Un expéditeur est reconnu à son adresse, et votre description en cite un sans adresse. Ajoutez l’adresse sous « De » dans l’événement e-mail plus bas.",
         "result_in_chat": "Il démarre seul à l’arrivée d’un e-mail. Vous trouverez les résultats dans un chat à part ; ils ne sont pas envoyés par e-mail."
       }
@@ -397,7 +409,7 @@
     "searchPlaceholder": "Rechercher des exemples",
     "all": "Tous",
     "startEmpty": "Partir de zéro",
-    "startEmptyHint": "Un agent vide. Vous écrivez les consignes vous-même.",
+    "startEmptyHint": "Vous écrivez les instructions vous-même et dites où il travaille.",
     "preview": "Crée 1 agent et utilise votre modèle de chat par défaut.",
     "previewAssistants": "Crée {count} agent | Crée {count} agents",
     "previewPrompts": "{count} instruction | {count} instructions",
