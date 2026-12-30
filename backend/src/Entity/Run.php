@@ -19,6 +19,7 @@ use Doctrine\ORM\Mapping as ORM;
 #[ORM\Index(columns: ['BUSERID', 'BSTATUS', 'BCREATED'], name: 'idx_run_user_status')]
 #[ORM\Index(columns: ['BPARENTID'], name: 'idx_run_parent')]
 #[ORM\Index(columns: ['BAGENTID', 'BCREATED'], name: 'idx_run_agent')]
+#[ORM\Index(columns: ['BCHATID'], name: 'idx_run_chat')]
 class Run
 {
     public const KIND_ASSISTANT = 'assistant';
