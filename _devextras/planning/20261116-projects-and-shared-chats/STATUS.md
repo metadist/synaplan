@@ -6395,7 +6395,7 @@ The flag migration that turns projects and mails as files on is #3778.
 
 ## 2026-12-30 — PJ20, part 1: a project can be shared (server)
 
-Branch `feat/share-a-project`, behind `PROJECTS.SHARING_ENABLED` (off). The
+Pull request #4387, behind `PROJECTS.SHARING_ENABLED` (off). The
 owner decided the open questions the same day: §0 #55, #56, #99, #162 and
 #235–#238. No change of the database.
 
