@@ -11,6 +11,8 @@
   "AI/Provider/HiggsfieldProvider.php:sleep($this->pollIntervalSeconds);",
   "AI/Provider/HuggingFaceProvider.php:set_time_limit(max(30, $seconds));",
   "AI/Provider/HuggingFaceProvider.php:sleep(self::QUEUE_POLL_INTERVAL_SECONDS);",
+  "AI/Provider/LooplingProvider.php:$this->clock->sleep($seconds);",
+  "AI/Provider/LooplingProvider.php:set_time_limit(max(30, $seconds));",
   "AI/Provider/TestProvider.php:usleep(TestProviderChunkDelay::microseconds());",
   "AI/Provider/XaiProvider.php:set_time_limit(max(30, $seconds));",
   "AI/Provider/XaiProvider.php:sleep($this->pollIntervalSeconds);",

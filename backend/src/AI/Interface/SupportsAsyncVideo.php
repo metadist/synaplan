@@ -25,23 +25,37 @@ namespace App\AI\Interface;
 interface SupportsAsyncVideo extends VideoGenerationProviderInterface
 {
     /**
+     * Option of {@see startVideoOperation()}: the media job's random key, stored
+     * with the job before the submit. A provider that takes an idempotency key
+     * sends it, so a job that is submitted twice pays for one render.
+     */
+    public const OPT_JOB_KEY = 'job_key';
+
+    /**
      * Submit a render and return immediately with an opaque handle.
+     *
+     * `deadline_at` (unix time) is the latest moment the render can end, for a
+     * provider that names one: the job then waits that long. `poll_after_seconds`
+     * is the shortest pause the provider asks for between two polls.
      *
      * @param array<string, mixed> $options provider options (prompt extras,
      *                                      reference image, resolution,
      *                                      credentials, …)
      *
-     * @return array{operationName: string, model?: string, duration?: int, resolution?: ?string}
+     * @return array{operationName: string, model?: string, duration?: int, resolution?: ?string, deadline_at?: int, poll_after_seconds?: int}
      */
     public function startVideoOperation(string $prompt, array $options = []): array;
 
     /**
      * Poll a previously-submitted render exactly once (non-blocking).
      *
+     * `provider_cost` is what the provider charged for the finished render, in
+     * US dollars ({@see \App\Model\ProviderReportedCost}).
+     *
      * @param string               $operationName opaque handle from {@see startVideoOperation()}
      * @param array<string, mixed> $options       re-injected credentials etc
      *
-     * @return array{done: bool, videoUri: ?string, error: ?string, status?: ?string, percent?: ?int}
+     * @return array{done: bool, videoUri: ?string, error: ?string, status?: ?string, percent?: ?int, deadline_at?: int, poll_after_seconds?: int, provider_cost?: float}
      */
     public function pollVideoOperationOnce(string $operationName, array $options = []): array;
 

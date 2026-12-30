@@ -80,7 +80,7 @@ final class ProviderCatalogParityTest extends KernelTestCase
             }
         }
         self::assertGreaterThan(30, $seen);
-        self::assertCount(27, $this->catalog->all(), 'twenty-six adapters and the key-only ElevenLabs row');
+        self::assertCount(28, $this->catalog->all(), 'twenty-seven adapters and the key-only ElevenLabs row');
     }
 
     /** T1 — the store answers from the catalog */
@@ -92,7 +92,7 @@ final class ProviderCatalogParityTest extends KernelTestCase
             self::assertSame($descriptor->hasPlatformKey(), $store->supports($descriptor->name), $descriptor->name);
         }
         self::assertFalse($store->supports('not-a-provider'));
-        self::assertCount(20, $this->catalog->withKey());
+        self::assertCount(21, $this->catalog->withKey());
     }
 
     /** T2 — the key catalog is a projection of the key specs */
@@ -100,7 +100,7 @@ final class ProviderCatalogParityTest extends KernelTestCase
     {
         $keyCatalog = new ProviderKeyCatalog($this->catalog);
         self::assertSame($keyCatalog->providerNames(), self::names($this->catalog->withKey()), 'Admin → AI keys order');
-        self::assertSame(['groq', 'openai', 'anthropic', 'google', 'mistral', 'trustedtokens', 'a2agent', 'huggingface', 'meta', 'cerebras', 'xai', 'perplexity', 'thehive', 'higgsfield', 'elevenlabs', 'scaleway', 'llmtr', 'tensorx', 'openrouter', 'hetzner'], $keyCatalog->providerNames());
+        self::assertSame(['groq', 'openai', 'anthropic', 'google', 'mistral', 'trustedtokens', 'a2agent', 'huggingface', 'meta', 'cerebras', 'xai', 'perplexity', 'thehive', 'higgsfield', 'elevenlabs', 'scaleway', 'llmtr', 'tensorx', 'openrouter', 'hetzner', 'loopling'], $keyCatalog->providerNames());
 
         foreach ($this->catalog->withKey() as $descriptor) {
             $meta = $keyCatalog->get($descriptor->name);
@@ -497,7 +497,7 @@ final class ProviderCatalogParityTest extends KernelTestCase
             }
             self::assertSame([$descriptor->name], \App\AI\Catalog\ProviderPricing::byServiceName()->prefixesFor($descriptor->name));
         }
-        self::assertSameSet(['ollama', 'triton', 'test', 'piper', 'thehive', 'tensorx', 'openrouter', 'hetzner'], $skipped);
+        self::assertSameSet(['ollama', 'triton', 'test', 'piper', 'thehive', 'tensorx', 'openrouter', 'hetzner', 'loopling'], $skipped);
         self::assertSame(['anthropic' => ['anthropic'], 'google' => ['gemini', 'google'], 'groq' => ['groq'], 'huggingface' => ['huggingface'], 'openai' => ['openai']], self::sorted($prefixes));
         self::assertSame(['anthropic' => ['anthropic'], 'google' => ['gemini', 'google', 'vertex_ai'], 'openai' => ['openai']], self::sorted($vendors));
 
@@ -578,13 +578,13 @@ final class ProviderCatalogParityTest extends KernelTestCase
         foreach ($expected as $envVar => $placement) {
             self::assertSame($placement, $fields[$envVar] ?? null, $envVar);
         }
-        self::assertCount(20, $expected, 'nineteen key fields and one secret field are managed');
+        self::assertCount(21, $expected, 'twenty key fields and one secret field are managed');
         self::assertSame(
             ['OPENAI_API_KEY', 'ANTHROPIC_API_KEY', 'GROQ_API_KEY', 'GOOGLE_GEMINI_API_KEY', 'MISTRAL_API_KEY', 'XAI_API_KEY', 'META_API_KEY', 'CEREBRAS_API_KEY', 'TRUSTEDTOKENS_API_KEY', 'A2AGENT_API_KEY', 'HUGGINGFACE_API_KEY', 'SCALEWAY_API_KEY', 'LLMTR_API_KEY', 'TENSORX_API_KEY', 'OPENROUTER_API_KEY', 'HETZNER_API_KEY', 'GOOGLE_VERTEX_ACCESS_TOKEN'],
             array_keys($tab->sections()['cloud']->fields),
             'the shipped order of the cloud section',
         );
-        self::assertSame(['THEHIVE_API_KEY', 'HIGGSFIELD_API_KEY', 'HIGGSFIELD_API_SECRET'], array_keys($tab->sections()['media']->fields));
+        self::assertSame(['THEHIVE_API_KEY', 'HIGGSFIELD_API_KEY', 'HIGGSFIELD_API_SECRET', 'LOOPLING_API_KEY'], array_keys($tab->sections()['media']->fields));
         self::assertSame(['SYNAPLAN_TTS_URL', 'ELEVENLABS_API_KEY'], array_keys($tab->sections()['tts']->fields));
         self::assertNull($this->catalog->get('perplexity')->key?->presentation->configSection, 'Perplexity has no system-config field today');
         self::assertSame('Cloudflare API token with Workers AI access', $fields['CLOUDFLARE_API_TOKEN'][1], 'env-only token stays a hand-written field');

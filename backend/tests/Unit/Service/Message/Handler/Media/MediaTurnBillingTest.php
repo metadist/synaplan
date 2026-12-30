@@ -57,10 +57,12 @@ final class MediaTurnBillingTest extends TestCase
             [
                 ['duration_seconds' => 5.0, 'resolution' => '720p'],
                 ['duration_missing_fallback' => true, 'duration_seconds' => 6.0, 'resolution' => '1080p'],
+                ['duration_seconds' => 5.0, 'resolution' => '720p', 'provider_cost' => 0.385],
             ],
             [
                 $this->billing()->usageOf($this->request('video'), ['duration_seconds' => 5.0, 'resolution' => '720p'], []),
                 $this->billing()->usageOf($this->request('video', options: ['duration' => 6]), ['videos' => [['resolution' => '1080p']]], []),
+                $this->billing()->usageOf($this->request('video'), ['duration_seconds' => 5.0, 'resolution' => '720p'], [['provider_cost' => 0.385]]),
             ],
         );
     }

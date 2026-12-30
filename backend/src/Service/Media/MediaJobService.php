@@ -32,6 +32,9 @@ final class MediaJobService
 
     private const DEFAULT_DEADLINE_SECONDS = 900;
 
+    /** The rail for a render whose provider names its own deadline ({@see extendDeadline()}). */
+    private const MAX_DEADLINE_SECONDS = 21600; // 6 h
+
     public function __construct(
         private readonly MediaJobStore $store,
         private readonly LoggerInterface $logger,
@@ -485,7 +488,7 @@ final class MediaJobService
             'created_at' => $job->getCreated(),
             'updated_at' => $job->getUpdated(),
             'deadline_at' => $deadlineAt,
-            'max_wait_seconds' => $this->deadlineSecondsFor($job->getType()),
+            'max_wait_seconds' => max($this->deadlineSecondsFor($job->getType()), (int) $deadlineAt - $job->getCreated()),
             'remaining_seconds' => $remainingSeconds,
             'stalled' => $stalled,
             'stall_reason' => $stallReason,
@@ -527,6 +530,18 @@ final class MediaJobService
     public function deadlineSecondsFor(string $type): int
     {
         return self::DEADLINE_SECONDS[$type] ?? self::DEFAULT_DEADLINE_SECONDS;
+    }
+
+    /**
+     * Let a job wait as long as its provider says the render can take. The
+     * deadline only ever moves later. The caller saves the job.
+     */
+    public function extendDeadline(MediaJob $job, ?int $deadlineAt): void
+    {
+        $latest = min($deadlineAt ?? 0, $job->getCreated() + self::MAX_DEADLINE_SECONDS);
+        if ($latest > ($job->getDeadlineAt() ?? PHP_INT_MAX)) {
+            $job->setDeadlineAt($latest);
+        }
     }
 
     /**

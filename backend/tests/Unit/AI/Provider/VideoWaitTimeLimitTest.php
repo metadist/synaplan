@@ -13,10 +13,12 @@ use App\AI\Provider\Google\GoogleOmniVideo;
 use App\AI\Provider\Google\GoogleVideoGeneration;
 use App\AI\Provider\HiggsfieldProvider;
 use App\AI\Provider\HuggingFaceProvider;
+use App\AI\Provider\LooplingProvider;
 use App\AI\Provider\XaiProvider;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
+use Symfony\Component\Clock\MockClock;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
 
@@ -43,6 +45,7 @@ final class VideoWaitTimeLimitTest extends TestCase
         yield 'xAI' => ['xai'];
         yield 'Higgsfield' => ['higgsfield'];
         yield 'Hugging Face' => ['huggingface'];
+        yield 'loopling' => ['loopling'];
     }
 
     #[DataProvider('providers')]
@@ -93,7 +96,7 @@ final class VideoWaitTimeLimitTest extends TestCase
     {
         $queue = 'https://queue.example.com/requests/r1';
         $http = new MockHttpClient(static fn (string $method): MockResponse => new MockResponse((string) json_encode('POST' === $method
-            ? ['name' => 'operations/r1', 'status' => 'queued', 'request_id' => 'r1', 'status_url' => $queue.'/status', 'response_url' => $queue]
+            ? ['id' => 'r1', 'name' => 'operations/r1', 'status' => 'queued', 'request_id' => 'r1', 'status_url' => $queue.'/status', 'response_url' => $queue]
             : ['status' => 'higgsfield' === $name ? 'failed' : 'done', 'video' => ['url' => 'https://example.com/lake.mp4']])));
         $logger = new NullLogger();
         $google = new GoogleApiClient($http, $logger, 'fake-key', null, null, 'us-central1', null);
@@ -105,6 +108,7 @@ final class VideoWaitTimeLimitTest extends TestCase
             'google' => new GoogleVideoGeneration($google, $logger, new GoogleOmniVideo($google, $logger)),
             'xai' => new XaiProvider($http, $logger, 'fake-key', pollIntervalSeconds: 0),
             'higgsfield' => new HiggsfieldProvider($http, $logger, $keys, 0),
+            'loopling' => new LooplingProvider($http, $logger, 'fake-key', clock: new MockClock()),
             default => new HuggingFaceProvider($http, $logger, 'fake-key'),
         };
     }

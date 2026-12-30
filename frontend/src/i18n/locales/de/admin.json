@@ -1270,6 +1270,10 @@
       "title": "OpenRouter-API-Schlüssel",
       "message": "Erstelle einen API-Schlüssel bei OpenRouter und füge ihn hier ein. Ein Schlüssel erreicht Modelle vieler Anbieter. OpenRouter wählt für jede Anfrage den Host; Synaplan fragt nur Hosts an, die laut OpenRouter keine Prompt-Daten speichern. Hosts, die Prompts zur Missbrauchsprüfung aufbewahren („Safety Retention“), bleiben erlaubt, bis in den Datenschutzeinstellungen deines OpenRouter-Kontos „ZDR only“ gewählt ist. Hosts können außerhalb der EU liegen. Damit kommen GLM 5.4 für Chat und Bilder und DeepSeek V4.1 Flash für schnelle Antworten hinzu."
     },
+    "loopling": {
+      "title": "loopling-API-Schlüssel",
+      "message": "Erstelle einen API-Schlüssel bei loopling und füge ihn hier ein. Damit kommen Text-zu-Video und Bild-zu-Video mit HappyWan, Seedance 2.6, Seedance 2.6 Flash und PixVerse V7 hinzu. loopling berechnet die fertigen Videos deinem loopling-Konto."
+    },
     "huggingface": {
       "title": "HuggingFace-API-Token",
       "message": "Erstelle ein Access-Token in den HuggingFace-Einstellungen und füge es hier ein, um HuggingFace-Inference-Modelle zu nutzen."

@@ -1211,6 +1211,26 @@ class CostCalculationServiceTest extends TestCase
         $this->assertSame('0.320000', $this->service->calculateMediaCost(319, 0, 4.0, null, '480p')->totalCost);
     }
 
+    public function testAChargeTheProviderReportedReplacesThePriceOfTheSeconds(): void
+    {
+        $json = ['pricing_mode' => 'per_second', 'default_resolution' => '720p', 'resolution_prices' => ['720p' => 0.077]];
+        // @phpstan-ignore-next-line
+        $this->modelRepository->method('find')->willReturn(
+            $this->createModelMock('loopling', 0.0, 0.077, '-', 'persec', $json, 'happywan'),
+        );
+        // @phpstan-ignore-next-line
+        $this->priceHistoryRepository->method('findPriceAtTimestamp')->willReturn(null);
+        $usage = ['duration_seconds' => 5.0, 'resolution' => '720p'];
+
+        $charged = $this->service->calculateMediaUsageCost(487, 'per_second', $usage + ['provider_cost' => 0.39]);
+        $this->assertSame('0.390000', $charged->totalCost);
+        $this->assertSame('0.385000', $charged->priceSnapshot['catalog_cost']);
+
+        // No amount, or zero for a rendered video: the catalog price stays.
+        $this->assertSame('0.385000', $this->service->calculateMediaUsageCost(487, 'per_second', $usage)->totalCost);
+        $this->assertSame('0.385000', $this->service->calculateMediaUsageCost(487, 'per_second', $usage + ['provider_cost' => 0.0])->totalCost);
+    }
+
     public function testGrokImagineVideoBillsPerSecondAtTheRequestedResolution(): void
     {
         $json = [

@@ -598,7 +598,7 @@ class AiFacade
     }
 
     /**
-     * @return array{operationName: string, provider: string, model: string, duration: int, resolution: string}
+     * @return array{operationName: string, provider: string, model: string, duration: int, resolution: string, deadline_at?: int, poll_after_seconds?: int}
      */
     public function startVideoGeneration(string $prompt, ?int $userId = null, array $options = []): array
     {
@@ -629,7 +629,7 @@ class AiFacade
             options: AiCallOptions::fromArray($options + ['skip_circuit_breaker' => true, 'skip_model_health' => true]),
         );
 
-        /** @var array{operationName: string, model: string, duration: int, resolution: string} $operationData */
+        /** @var array{operationName: string, model: string, duration: int, resolution: string, deadline_at?: int, poll_after_seconds?: int} $operationData */
         $operationData = $this->pipeline()->run(
             $call,
             static fn (AiCall $c): array => $provider->startVideoOperation((string) $c->payload->prompt, array_diff_key($c->options->providerOptions, ['skip_circuit_breaker' => true, 'skip_model_health' => true])),
@@ -644,7 +644,7 @@ class AiFacade
     /**
      * @param array<string, mixed> $options
      *
-     * @return array{done: bool, videoUri: ?string, error: ?string, status?: ?string, percent?: ?int}
+     * @return array{done: bool, videoUri: ?string, error: ?string, status?: ?string, percent?: ?int, deadline_at?: int, poll_after_seconds?: int, provider_cost?: float}
      */
     public function pollVideoOperation(string $operationName, ?string $providerName = null, ?int $userId = null, array $options = []): array
     {
@@ -667,7 +667,7 @@ class AiFacade
             options: AiCallOptions::fromArray($options),
         );
 
-        /* @var array{done: bool, videoUri: ?string, error: ?string, status?: ?string, percent?: ?int} */
+        /* @var array{done: bool, videoUri: ?string, error: ?string, status?: ?string, percent?: ?int, deadline_at?: int, poll_after_seconds?: int, provider_cost?: float} */
         return $this->pipeline()->run(
             $call,
             static fn (AiCall $c): array => $provider->pollVideoOperationOnce((string) $c->payload->operationId, $c->options->providerOptions),

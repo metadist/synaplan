@@ -1270,6 +1270,10 @@
       "title": "Clé API OpenRouter",
       "message": "Créez une clé API chez OpenRouter, puis collez-la ici. Une seule clé donne accès aux modèles de nombreux laboratoires. OpenRouter choisit l'hébergeur de chaque requête ; Synaplan ne demande que des hébergeurs qui, selon OpenRouter, ne conservent aucune donnée des invites. Les hébergeurs qui conservent les invites pour la détection des abus (« Safety Retention ») restent autorisés, sauf si les paramètres de confidentialité de votre compte OpenRouter indiquent « ZDR only ». Les hébergeurs peuvent être hors de l'UE. Cela ajoute GLM 5.4 pour le chat et les images et DeepSeek V4.1 Flash pour les réponses rapides."
     },
+    "loopling": {
+      "title": "Clé API loopling",
+      "message": "Créez une clé API chez loopling, puis collez-la ici. Cela ajoute la création de vidéos à partir de texte et d'images avec HappyWan, Seedance 2.6, Seedance 2.6 Flash et PixVerse V7. loopling facture les vidéos terminées sur votre compte loopling."
+    },
     "huggingface": {
       "title": "Jeton API HuggingFace",
       "message": "Créez un jeton d’accès dans vos réglages HuggingFace, puis collez-le ici pour utiliser les modèles HuggingFace Inference."

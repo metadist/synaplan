@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit\MessageHandler;
 
 use App\AI\Exception\ProviderException;
+use App\AI\Interface\SupportsAsyncVideo;
 use App\AI\Service\AiFacade;
 use App\Message\AdvanceMediaJobCommand;
 use App\MessageHandler\AdvanceMediaJobCommandHandler;
@@ -150,6 +151,65 @@ final class AdvanceMediaJobCommandHandlerTest extends TestCase
         $this->handler->__invoke(new AdvanceMediaJobCommand($job->getJobKey()));
 
         self::assertSame('https://cdn/out.mp4', $job->getOptions()['_outputUri'] ?? null, 'output handle must be stashed for the finalize step');
+    }
+
+    public function testAProviderCanNameItsDeadlineAndTheNextPoll(): void
+    {
+        $queued = $this->job(MediaJob::STATUS_QUEUED);
+        $running = $this->job(MediaJob::STATUS_RUNNING)->setProviderRef('op-1');
+        $this->jobService->method('findByKey')->willReturnMap([[$queued->getJobKey(), $queued], [$running->getJobKey(), $running]]);
+
+        $this->aiFacade->method('startVideoGeneration')
+            ->willReturn(['operationName' => 'op-1', 'provider' => 'loopling', 'model' => 'happywan', 'duration' => 5, 'resolution' => '720p', 'deadline_at' => 5000, 'poll_after_seconds' => 13]);
+        // Fewer seconds than the platform's own interval change nothing.
+        $this->aiFacade->method('pollVideoOperation')
+            ->willReturn(['done' => false, 'videoUri' => null, 'error' => null, 'status' => 'running', 'percent' => 42, 'deadline_at' => 6000, 'poll_after_seconds' => 1]);
+
+        $deadlines = [];
+        $this->jobService->method('extendDeadline')->willReturnCallback(static function (MediaJob $job, ?int $at) use (&$deadlines): void {
+            $deadlines[] = $at;
+        });
+        $delays = [];
+        $this->dispatcher->method('dispatch')->willReturnCallback(static function (MediaJob $job, int $delay) use (&$delays): bool {
+            $delays[] = $delay;
+
+            return true;
+        });
+
+        $this->handler->__invoke(new AdvanceMediaJobCommand($queued->getJobKey()));
+        $this->handler->__invoke(new AdvanceMediaJobCommand($running->getJobKey()));
+
+        self::assertSame([5000, 6000], $deadlines);
+        self::assertSame([13, 3], $delays);
+    }
+
+    public function testASubmitCarriesTheKeyOfItsJob(): void
+    {
+        $job = $this->job(MediaJob::STATUS_SUBMITTING);
+        $this->jobService->method('findByKey')->willReturn($job);
+        $this->dispatcher->method('dispatch')->willReturn(true);
+
+        // A worker died after the submit: the second one asks under the same key.
+        $this->aiFacade->expects(self::once())
+            ->method('startVideoGeneration')
+            ->with(self::anything(), 7, self::callback(static fn (array $o): bool => $job->getJobKey() === ($o[SupportsAsyncVideo::OPT_JOB_KEY] ?? null)))
+            ->willReturn(['operationName' => 'op-1', 'provider' => 'loopling', 'model' => 'happywan', 'duration' => 5, 'resolution' => '720p']);
+
+        $this->handler->__invoke(new AdvanceMediaJobCommand($job->getJobKey()));
+    }
+
+    public function testTheAmountTheProviderChargedReachesTheUsageOfTheJob(): void
+    {
+        $job = $this->job(MediaJob::STATUS_RUNNING);
+        $job->setProviderRef('op-1')->setOptions(['media_usage' => ['duration_seconds' => 5]]);
+        $this->jobService->method('findByKey')->willReturn($job);
+        $this->dispatcher->method('dispatch')->willReturn(true);
+        $this->aiFacade->method('pollVideoOperation')
+            ->willReturn(['done' => true, 'videoUri' => 'https://cdn/out.mp4', 'error' => null, 'status' => 'succeeded', 'percent' => 100, 'provider_cost' => 0.385]);
+
+        $this->handler->__invoke(new AdvanceMediaJobCommand($job->getJobKey()));
+
+        self::assertSame(['duration_seconds' => 5, 'provider_cost' => 0.385], $job->getOptions()['media_usage'] ?? null);
     }
 
     public function testFinalizingDownloadsSavesAndMarksCompleted(): void

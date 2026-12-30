@@ -1400,6 +1400,16 @@
                 "tab": "ai",
                 "type": "password"
             },
+            "LOOPLING_API_KEY": {
+                "default": "",
+                "description": "loopling API key — text-to-video and image-to-video (HappyWan, Seedance, PixVerse)",
+                "managedBy": "ai-infrastructure",
+                "section": "media",
+                "sensitive": true,
+                "source": "database",
+                "tab": "ai",
+                "type": "password"
+            },
             "M365_CLIENT_ID": {
                 "dbGroup": "M365",
                 "dbKey": "CLIENT_ID",
@@ -2341,7 +2351,8 @@
                         "fields": [
                             "THEHIVE_API_KEY",
                             "HIGGSFIELD_API_KEY",
-                            "HIGGSFIELD_API_SECRET"
+                            "HIGGSFIELD_API_SECRET",
+                            "LOOPLING_API_KEY"
                         ],
                         "id": "media",
                         "label": "Image & Video Generation"
@@ -3722,6 +3733,12 @@
                 "keySource": "none",
                 "value": ""
             },
+            "LOOPLING_API_KEY": {
+                "isMasked": false,
+                "isSet": false,
+                "keySource": "none",
+                "value": ""
+            },
             "M365_CLIENT_ID": {
                 "isMasked": false,
                 "isSet": false,
@@ -5095,6 +5112,12 @@
                 "value": "5"
             },
             "LLMTR_API_KEY": {
+                "isMasked": false,
+                "isSet": false,
+                "keySource": "none",
+                "value": ""
+            },
+            "LOOPLING_API_KEY": {
                 "isMasked": false,
                 "isSet": false,
                 "keySource": "none",
@@ -7171,6 +7194,16 @@
                 "tab": "ai",
                 "type": "password"
             },
+            "LOOPLING_API_KEY": {
+                "default": "",
+                "description": "loopling API key — text-to-video and image-to-video (HappyWan, Seedance, PixVerse)",
+                "managedBy": "ai-infrastructure",
+                "section": "media",
+                "sensitive": true,
+                "source": "database",
+                "tab": "ai",
+                "type": "password"
+            },
             "M365_CLIENT_ID": {
                 "dbGroup": "M365",
                 "dbKey": "CLIENT_ID",
@@ -8112,7 +8145,8 @@
                         "fields": [
                             "THEHIVE_API_KEY",
                             "HIGGSFIELD_API_KEY",
-                            "HIGGSFIELD_API_SECRET"
+                            "HIGGSFIELD_API_SECRET",
+                            "LOOPLING_API_KEY"
                         ],
                         "id": "media",
                         "label": "Image & Video Generation"
@@ -9597,6 +9631,12 @@
                 "keySource": "none",
                 "value": ""
             },
+            "LOOPLING_API_KEY": {
+                "isMasked": false,
+                "isSet": false,
+                "keySource": "none",
+                "value": ""
+            },
             "M365_CLIENT_ID": {
                 "isMasked": false,
                 "isSet": false,
@@ -10874,6 +10914,12 @@
                 "value": "5"
             },
             "LLMTR_API_KEY": {
+                "isMasked": false,
+                "isSet": false,
+                "keySource": "none",
+                "value": ""
+            },
+            "LOOPLING_API_KEY": {
                 "isMasked": false,
                 "isSet": false,
                 "keySource": "none",
@@ -12174,6 +12220,12 @@
                 "value": "5"
             },
             "LLMTR_API_KEY": {
+                "isMasked": false,
+                "isSet": false,
+                "keySource": "none",
+                "value": ""
+            },
+            "LOOPLING_API_KEY": {
                 "isMasked": false,
                 "isSet": false,
                 "keySource": "none",
@@ -13545,6 +13597,12 @@
                 "keySource": "none",
                 "value": ""
             },
+            "LOOPLING_API_KEY": {
+                "isMasked": false,
+                "isSet": false,
+                "keySource": "none",
+                "value": ""
+            },
             "M365_CLIENT_ID": {
                 "isMasked": false,
                 "isSet": false,
@@ -14906,6 +14964,12 @@
                 "value": "5"
             },
             "LLMTR_API_KEY": {
+                "isMasked": false,
+                "isSet": false,
+                "keySource": "none",
+                "value": ""
+            },
+            "LOOPLING_API_KEY": {
                 "isMasked": false,
                 "isSet": false,
                 "keySource": "none",

@@ -1270,6 +1270,10 @@
       "title": "OpenRouter API key",
       "message": "Create an API key at OpenRouter, then paste it here. One key reaches models from many labs. OpenRouter picks the host for each request; Synaplan asks only for hosts that, according to OpenRouter, keep no prompt data. Hosts that keep prompts for abuse checks (\"Safety Retention\") stay allowed unless your OpenRouter privacy settings say \"ZDR only\". Hosts may be outside the EU. This adds GLM 5.4 for chat and images and DeepSeek V4.1 Flash for fast answers."
     },
+    "loopling": {
+      "title": "loopling API key",
+      "message": "Create an API key at loopling, then paste it here. This adds text-to-video and image-to-video with HappyWan, Seedance 2.6, Seedance 2.6 Flash and PixVerse V7. loopling charges the finished videos to your loopling account."
+    },
     "huggingface": {
       "title": "HuggingFace API token",
       "message": "Create an access token in your HuggingFace settings, then paste it here to use HuggingFace Inference models."
