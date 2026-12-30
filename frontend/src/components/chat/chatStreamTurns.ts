@@ -25,6 +25,7 @@ import type { UserMemory } from '@/services/api/userMemoriesApi'
 import { incognitoHistory } from '@/utils/incognitoHistory'
 import { recordThenShow } from '@/services/chat/recordThenShow'
 import { userTextBefore } from '@/utils/chatTurns'
+import { mayNameAi } from '@/utils/mention'
 import { isOwnTurn } from '@/utils/messagePeople'
 import { createSmoothStream, type SmoothStream } from '@/utils/smoothStream'
 import { stripThinkingBlocks } from '@/utils/stripThinkingBlocks'
@@ -265,11 +266,21 @@ export function memberTurnFor(
  * in a chat several people write in. A question that was stored before, or is
  * asked again, keeps the turn it has.
  */
-export function notePeople(ctx: TurnContext, canvas: StreamCanvas, trackId: number): void {
+export function notePeople(
+  ctx: TurnContext,
+  canvas: StreamCanvas,
+  trackId: number,
+  asked: { text: string; options?: StreamTurnOptions }
+): void {
   const { messages } = ctx.history
   const answer = messages.find((message) => message.id === canvas.messageId)
   if (!answer || !ctx.shared.active) return
   answer.people = ctx.shared.peopleOfNewTurn('assistant', trackId)
+  const { asksAi, isAgain, attach, linkVersion, quotedMessageId } = asked.options ?? {}
+  const calledOtherwise = asksAi || isAgain || attach || linkVersion || quotedMessageId
+  if (answer.people && !calledOtherwise && !mayNameAi(asked.text)) {
+    answer.people.unasked = ctx.shared.others.length > 0
+  }
   const own = messages.filter((row) => row !== answer && isOwnTurn(row, ctx.shared.readerId))
   const question = own.at(-1)
   if (question?.role === 'user' && question.backendMessageId === undefined) {

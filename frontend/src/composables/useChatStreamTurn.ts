@@ -110,7 +110,7 @@ function startMemberTurn(
   session.trackId = trackId
   session.chatId = chatId ?? undefined
 
-  notePeople(ctx, canvas, trackId)
+  notePeople(ctx, canvas, trackId, { text: userMessage, options })
   if (options?.linkVersion && ctx.shared.active) {
     ctx.shared.askedAgain.add(trackId)
   }

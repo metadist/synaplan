@@ -9,11 +9,7 @@
         {{ group.label }}
       </div>
     </div>
-    <div
-      v-for="message in group.messages"
-      :key="message.id"
-      :class="liveRows && !liveRows.has(message.id) ? 'max-md:hidden' : 'contents'"
-    >
+    <div v-for="message in group.messages" :key="message.id" :class="rowClass(message)">
       <RunStoppedRow
         v-if="stepsOnly(message) && !approvals.has(message.id)"
         :message-id="message.id"
@@ -264,6 +260,16 @@ const mayBeTalk = (message: Message): boolean =>
   message.people !== undefined &&
   isOwn(message) &&
   (message.people.amongPeople === true || message.backendMessageId === undefined)
+/** An answer nobody asked for is not announced: it shows once the server says that it writes one. */
+const isUnasked = (message: Message): boolean =>
+  message.people?.unasked === true &&
+  message.isStreaming === true &&
+  message.parts.every((part) => !part.content) &&
+  ['', 'started'].includes(props.processingStatus)
+const rowClass = (message: Message): string => {
+  if (isUnasked(message)) return 'hidden'
+  return props.liveRows && !props.liveRows.has(message.id) ? 'max-md:hidden' : 'contents'
+}
 /** The status line of the page belongs to the reader's own turn. */
 const streamsHere = (message: Message): boolean => message.isStreaming === true && isOwn(message)
 

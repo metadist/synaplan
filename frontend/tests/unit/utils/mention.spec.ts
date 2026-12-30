@@ -1,6 +1,13 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { AI_HANDLES, isAiHandle, openMention, withHandle, withoutMention } from '@/utils/mention'
+import {
+  AI_HANDLES,
+  isAiHandle,
+  mayNameAi,
+  openMention,
+  withHandle,
+  withoutMention,
+} from '@/utils/mention'
 
 describe('an "@" at the end of a message', () => {
   it('is found behind a space or at the start, and never inside a mail address', () => {
@@ -19,6 +26,11 @@ describe('an "@" at the end of a message', () => {
   it('knows the AI in any casing, also with a comma behind it', () => {
     expect(['AI', 'ki', 'IA,', 'yz:', 'Synaplan?'].every(isAiHandle)).toBe(true)
     expect(['', 'a', 'aix', 'ben'].some(isAiHandle)).toBe(false)
+  })
+
+  it('says no only where the server says no as well', () => {
+    expect(['@AI when?', 'so, @ki: when?', 'Write `@AI`'].every(mayNameAi)).toBe(true)
+    expect(['AI is fine', '@Ben when?', ''].some(mayNameAi)).toBe(false)
   })
 
   it.each(['en', 'de', 'es', 'fr', 'tr'])('offers a handle in %s that the server knows', (lang) => {

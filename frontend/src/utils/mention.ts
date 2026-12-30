@@ -7,6 +7,16 @@ const OPEN_MENTION = /(?:^|\s)@(\S*)$/
 /** What the AI is called by, as the server knows it (`ProjectChatAddressing::HANDLES`). */
 export const AI_HANDLES = ['ai', 'ki', 'ia', 'yz', 'synaplan'] as const
 
+const AI_HANDLE = new RegExp(`@(?:${AI_HANDLES.join('|')})`, 'i')
+
+/**
+ * Whether the message could name the AI. Only the server decides that, and it
+ * looks closer: quotes and code do not count there. Where this says no, it says no.
+ */
+export function mayNameAi(text: string): boolean {
+  return AI_HANDLE.test(text)
+}
+
 /** What stands behind that "@"; null when the message does not end with one. */
 export function openMention(text: string): string | null {
   return text.match(OPEN_MENTION)?.[1] ?? null

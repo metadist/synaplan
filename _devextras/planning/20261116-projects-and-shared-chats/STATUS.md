@@ -6418,4 +6418,16 @@ The flag migration that turns projects and mails as files on is #3778.
     unchanged.
   - **Left as it is:** a call over the voice gateway and the older routes
     `/messages/send` and `/messages/enqueue` speak to the AI by themselves.
+  - **Walked by hand** (2026-12-30, two accounts side by side): talk, `@AI`,
+    person plus AI, quote and code, edit in both directions, Again, Reply,
+    a reply to a person, a file without text, `/search`, the list by keyboard,
+    five languages at 320 px in dark, somebody removed, a reader. With a real
+    model: the board line and Undo under a message, words to the others
+    during an answer, a question that waits, the AI knowing what it had not
+    answered. An app without the new event neither hangs nor shows an error.
+    Found and fixed there: the "Just a moment" of an answer nobody asked for,
+    "Stopped" under words to the others, and a resting mouse that picked a
+    row of the `@` list.
+  - **Not tested:** a recording without text by microphone, and the native
+    apps on a device.
     The project brief is not updated from talk alone.

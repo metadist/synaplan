@@ -18,6 +18,8 @@ export interface MessagePeople {
   stopped: boolean
   /** Its person wrote to the others in the chat, not to the AI: no answer comes, and none is missing. */
   amongPeople?: boolean
+  /** Nobody called the AI, so most likely no answer comes: it shows once the server starts one. */
+  unasked?: boolean
   /** The answer asked its person something: nobody else can go on with it. */
   asksPerson?: boolean
 }

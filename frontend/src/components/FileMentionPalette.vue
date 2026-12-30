@@ -66,7 +66,7 @@
           :aria-selected="selectedIndex === index"
           data-testid="item-mention-target"
           @click="emit('mention', target.handle)"
-          @mouseenter="selectedIndex = index"
+          @mousemove="selectedIndex = index"
         >
           <MentionTargetRow :target="target" :selected="selectedIndex === index" />
         </button>
@@ -79,7 +79,7 @@
           type="button"
           :aria-selected="selectedIndex === index"
           @click="selectFile(file)"
-          @mouseenter="selectedIndex = index"
+          @mousemove="selectedIndex = index"
         >
           <div
             class="w-8 h-8 rounded-lg bg-gray-100 dark:bg-gray-800 flex items-center justify-center flex-shrink-0"

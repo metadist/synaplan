@@ -76,6 +76,16 @@ describe('the list an "@" opens', () => {
     expect(wrapper.emitted('select')?.[0]).toMatchObject([{ id: 9 }])
   })
 
+  it('is not steered by a mouse that only rests where the list opens', async () => {
+    const { wrapper, press } = await palette()
+    const ben = wrapper.findAll(TARGET)[1]
+    await ben.trigger('mouseenter')
+    await press('Enter')
+    await ben.trigger('mousemove')
+    await press('Enter')
+    expect(wrapper.emitted('mention')).toEqual([['AI'], ['Ben Smith']])
+  })
+
   it('finds people by any part of their name and the AI by any of its names', async () => {
     const { wrapper } = await palette('smi')
     expect(wrapper.findAll(TARGET).map((row) => row.text())).toEqual([
