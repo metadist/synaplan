@@ -38,7 +38,7 @@ final readonly class ProjectChatHandOver
     /**
      * Within a transaction that holds the project.
      *
-     * @return list<int> the chats that belong to the owner now; hand them to {@see searchAnew()} after the commit
+     * @return list<\Closure(): void> what is left to do after the commit, one for each chat that belongs to the owner now
      */
     public function settle(int $projectId, int $userId, int $ownerId): array
     {
@@ -57,25 +57,34 @@ final readonly class ProjectChatHandOver
             }
         }
         $this->em->flush();
+        $after = [];
         foreach ($passed as $chat) {
             $chatId = (int) $chat->getId();
-            $this->ogImages->deleteOgImage($chat);
+            $picture = $chat->getOgImagePath();
             // Whom the person let in one by one, they let into their own chat.
             $this->shares->deleteByResource(ConversationKind::KEY, (string) $chatId);
-            $this->digests->deletePoints($userId, $this->digests->deactivateRowsOfChats($userId, [$chatId]));
+            $digests = $this->digests->deactivateRowsOfChats($userId, [$chatId]);
             $this->rows->handOver($chatId, $ownerId);
             $this->em->refresh($chat);
+            $after[] = fn () => $this->finish($chatId, $userId, $ownerId, $picture, $digests);
         }
 
-        return array_map(static fn (Chat $chat): int => (int) $chat->getId(), $passed);
+        return $after;
     }
 
-    /** @param list<int> $chatIds */
-    public function searchAnew(array $chatIds, int $userId, int $ownerId): void
+    /**
+     * What a rollback could not bring back, and the search.
+     *
+     * @param string|null $picture the preview of the link the person handed out
+     * @param list<int>   $digests
+     */
+    private function finish(int $chatId, int $userId, int $ownerId, ?string $picture, array $digests): void
     {
-        foreach ($chatIds as $chatId) {
-            $this->bus->dispatch(new SearchIndexMessage(ChatDocumentSource::KIND, $userId, (string) $chatId));
-            $this->bus->dispatch(new SearchIndexMessage(ChatDocumentSource::KIND, $ownerId, (string) $chatId));
+        if (null !== $picture && '' !== $picture) {
+            $this->ogImages->deleteStoredImage($picture);
         }
+        $this->digests->deletePoints($userId, $digests);
+        $this->bus->dispatch(new SearchIndexMessage(ChatDocumentSource::KIND, $userId, (string) $chatId));
+        $this->bus->dispatch(new SearchIndexMessage(ChatDocumentSource::KIND, $ownerId, (string) $chatId));
     }
 }

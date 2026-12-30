@@ -19,6 +19,7 @@ use App\Service\Project\ProjectException;
 use App\Service\Project\ProjectsConfig;
 use App\Service\Project\Sharing\ProjectChatHandOver;
 use App\Service\Project\Sharing\ProjectChatSharing;
+use App\Service\Project\Sharing\ProjectDepartures;
 use App\Service\Project\Sharing\ProjectMembers;
 use App\Service\RAG\RagScopeResolver;
 use App\Tests\Trait\AuthenticatedTestTrait;
@@ -28,6 +29,7 @@ use Doctrine\ORM\Event\PostLoadEventArgs;
 use Doctrine\ORM\Events;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Symfony\Component\Filesystem\Filesystem;
 
 /**
  * Two things that happen to a shared project in the same moment, and what
@@ -190,6 +192,29 @@ final class SharedProjectMomentsTest extends WebTestCase
         self::assertTrue($move->isDone);
         self::assertSame((int) $bens->getId(), $this->placeOf($chat)[0]);
         self::assertSame((int) $this->ben->getId(), (int) $this->em->getConnection()->fetchOne('SELECT BUSERID FROM BCHATS WHERE BID = ?', [$chat->getId()]));
+    }
+
+    /** The deletion of an account can still fail after its chats have passed on; then its person has the chat again. */
+    public function testThePreviewPictureOfAPassedChatWaitsForTheCommitOfTheAccount(): void
+    {
+        $this->shareProject($this->project, $this->ana, $this->ben);
+        $picture = 'passed-chat-'.bin2hex(random_bytes(4)).'.png';
+        $stored = static::getContainer()->getParameter('app.upload_dir').'/'.$picture;
+        (new Filesystem())->dumpFile($stored, 'data');
+        $chat = $this->sharedChatOfBen()->setOgImagePath($picture);
+        $this->em->flush();
+
+        try {
+            $afterTheCommit = static::getContainer()->get(ProjectDepartures::class)->erase((int) $this->ben->getId());
+            self::assertSame((int) $this->ana->getId(), $chat->getUserId());
+            self::assertNull($chat->getOgImagePath());
+            self::assertFileExists($stored);
+
+            $afterTheCommit();
+            self::assertFileDoesNotExist($stored);
+        } finally {
+            (new Filesystem())->remove($stored);
+        }
     }
 
     /** An account without a name is called by its mail address elsewhere. */

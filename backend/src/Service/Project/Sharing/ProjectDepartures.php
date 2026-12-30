@@ -108,8 +108,8 @@ final readonly class ProjectDepartures
     {
         $projectId = (int) $project->getId();
         $ownerId = $project->getUserId();
-        /** @var list<int> $passed */
-        $passed = ReadCommitted::during($this->em->getConnection(), fn (): array => $this->em->wrapInTransaction(function () use ($project, $projectId, $userId, $ownerId, $isErased): array {
+        /** @var list<\Closure(): void> $steps */
+        $steps = ReadCommitted::during($this->em->getConnection(), fn (): array => $this->em->wrapInTransaction(function () use ($project, $projectId, $userId, $ownerId, $isErased): array {
             $held = $this->projects->held($projectId);
             // Invited again in the meantime: then there is nobody to clear up after.
             if (null === $held || (!$isErased && \in_array($userId, $this->members->invitedTo($project), true))) {
@@ -120,7 +120,11 @@ final readonly class ProjectDepartures
 
             return $this->chats->settle($projectId, $userId, $ownerId);
         }));
-        $after = fn () => $this->chats->searchAnew($passed, $userId, $ownerId);
+        $after = static function () use ($steps): void {
+            foreach ($steps as $step) {
+                $step();
+            }
+        };
         if (!$isErased) {
             $after();
         }
