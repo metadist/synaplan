@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Repository;
 
 use App\Entity\Approval;
+use App\Entity\CloudWatchItem;
+use App\Entity\SavedTask;
 use App\Entity\SavedTaskRun;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\DBAL\ArrayParameterType;
@@ -98,6 +100,29 @@ class SavedTaskRunRepository extends ServiceEntityRepository
             ->getResult();
 
         return $runs;
+    }
+
+    /**
+     * The run a new file started since then, when no file is listed with it
+     * yet. The files of one task run one after the other, so it is the run of
+     * the file that was taken at that time.
+     */
+    public function startedByFileSince(int $savedTaskId, int $since): ?SavedTaskRun
+    {
+        $run = $this->createQueryBuilder('r')
+            ->where('r.savedTaskId = :taskId')
+            ->andWhere('r.trigger = :file')
+            ->andWhere('r.created >= :since')
+            ->andWhere('NOT EXISTS (SELECT i.id FROM '.CloudWatchItem::class.' i WHERE i.runId = r.id)')
+            ->setParameter('taskId', $savedTaskId)
+            ->setParameter('file', SavedTask::TRIGGER_FILE_EVENT)
+            ->setParameter('since', $since)
+            ->orderBy('r.id', 'ASC')
+            ->setMaxResults(1)
+            ->getQuery()
+            ->getOneOrNullResult();
+
+        return $run instanceof SavedTaskRun ? $run : null;
     }
 
     public function hasActiveRunForTask(int $savedTaskId): bool

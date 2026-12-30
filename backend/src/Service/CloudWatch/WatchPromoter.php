@@ -18,6 +18,9 @@ use Symfony\Component\Messenger\MessageBusInterface;
  * keeps files searchable has it read, a watch with a task has the task run on
  * it. The sweep itself reads nothing and runs nothing, because it is stopped
  * after five minutes and a run cut off there would never end.
+ *
+ * This is where the hourly limits hold. What does not fit into the hour of
+ * its watch or its cloud is held back and comes in a later hour.
  */
 final readonly class WatchPromoter
 {
@@ -37,24 +40,38 @@ final readonly class WatchPromoter
 
     public function promote(int $now): int
     {
-        $ready = [
-            ...$this->items->due($now - QuietPeriod::SECONDS),
-            ...$this->released($now),
-            ...$this->items->lostInQueue($now - self::LOST_SECONDS),
-        ];
+        $hour = new WatchHour($this->items, $this->watches, $this->entityManager, $this->limits, $now - 3600);
         $messages = [];
-        foreach ($ready as $item) {
+        // These had their place in an earlier hour, so they are not held back again.
+        foreach ($this->items->lostInQueue($now - self::LOST_SECONDS) as $item) {
+            $watch = $this->watches->find($item->getWatchId());
+            if ($watch instanceof CloudWatch) {
+                $messages[] = $this->handOn($watch, $item, $hour);
+            }
+        }
+        foreach ($this->items->due($now - QuietPeriod::SECONDS) as $item) {
             $watch = $this->watches->find($item->getWatchId());
             if (!$watch instanceof CloudWatch) {
                 continue;
             }
-            if (CloudWatchItem::REASON_LIMIT_WAITING === $item->getReason()) {
-                $watch->takeCount('waiting');
+            if ($hour->room($watch) > 0) {
+                $messages[] = $this->handOn($watch, $item, $hour);
+                continue;
             }
-            $item->mark(CloudWatchItem::STATE_QUEUED, null);
-            $messages[] = $watch->isSearchable()
-                ? new ReadWatchedFile((int) $item->getId())
-                : new RunTaskOnWatchedFile((int) $item->getId());
+            $item->mark(CloudWatchItem::STATE_WAITING, CloudWatchItem::REASON_LIMIT_WAITING);
+            $watch->addCount('waiting');
+        }
+        $held = $now - self::LIMIT_WAIT_SECONDS;
+        foreach ($this->items->watchesHeldByLimit($held) as $watchId) {
+            $watch = $this->watches->find($watchId);
+            $room = $watch instanceof CloudWatch ? $hour->room($watch) : 0;
+            if (!$watch instanceof CloudWatch || 0 === $room) {
+                continue;
+            }
+            foreach ($this->items->heldByLimit($watchId, $held, $room) as $item) {
+                $watch->takeCount('waiting');
+                $messages[] = $this->handOn($watch, $item, $hour);
+            }
         }
         // Written before the hand-over, so a fast worker finds the file queued.
         $this->entityManager->flush();
@@ -65,30 +82,13 @@ final readonly class WatchPromoter
         return count($messages);
     }
 
-    /**
-     * Files over the hourly limit of their watch, as many as fit into this hour.
-     *
-     * @return list<CloudWatchItem>
-     */
-    private function released(int $now): array
+    private function handOn(CloudWatch $watch, CloudWatchItem $item, WatchHour $hour): ReadWatchedFile|RunTaskOnWatchedFile
     {
-        $released = [];
-        $room = [];
-        foreach ($this->items->heldByLimit($now - self::LIMIT_WAIT_SECONDS) as $item) {
-            $watchId = $item->getWatchId();
-            if (!isset($room[$watchId])) {
-                $watch = $this->watches->find($watchId);
-                $room[$watchId] = $watch instanceof CloudWatch
-                    ? $this->limits->perHour($watch->isSearchable()) - $this->items->countHandledSince($watchId, $now - self::LIMIT_WAIT_SECONDS)
-                    : 0;
-            }
-            if ($room[$watchId] <= 0) {
-                continue;
-            }
-            --$room[$watchId];
-            $released[] = $item;
-        }
+        $hour->use($watch);
+        $item->mark(CloudWatchItem::STATE_QUEUED, null);
 
-        return $released;
+        return $watch->isSearchable()
+            ? new ReadWatchedFile((int) $item->getId())
+            : new RunTaskOnWatchedFile((int) $item->getId());
     }
 }

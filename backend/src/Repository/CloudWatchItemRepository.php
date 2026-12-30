@@ -30,37 +30,58 @@ class CloudWatchItemRepository extends ServiceEntityRepository
         return $item instanceof CloudWatchItem ? $item : null;
     }
 
-    public function countSince(int $watchId, int $since): int
+    /**
+     * Files of these watches that were handed to the worker since then,
+     * whatever became of them.
+     *
+     * @param list<int> $watchIds
+     */
+    public function countHandedOnSince(array $watchIds, int $since): int
     {
-        return (int) $this->createQueryBuilder('i')
-            ->select('COUNT(i.id)')
-            ->where('i.watchId = :watch')
-            ->andWhere('i.created >= :since')
-            ->andWhere('i.state != :skipped')
-            ->setParameter('watch', $watchId)
-            ->setParameter('since', $since)
-            ->setParameter('skipped', CloudWatchItem::STATE_SKIPPED)
-            ->getQuery()
-            ->getSingleScalarResult();
+        return $this->countInHour($watchIds, $since, 'i.updated >= :since AND i.state NOT IN (:open)', ['open' => [CloudWatchItem::STATE_WAITING, CloudWatchItem::STATE_SKIPPED]]);
     }
 
-    /** @param list<int> $watchIds */
-    public function countForWatchesSince(array $watchIds, int $since): int
+    /**
+     * The same, with the files that settle and are handed on next. A file held
+     * back by a limit is in neither count.
+     *
+     * @param list<int> $watchIds
+     */
+    public function countTakenInSince(array $watchIds, int $since): int
+    {
+        return $this->countInHour(
+            $watchIds,
+            $since,
+            '(i.updated >= :since AND i.state NOT IN (:open)) OR (i.state = :waiting AND i.reason IS NULL AND w.state = :active)',
+            [
+                'open' => [CloudWatchItem::STATE_WAITING, CloudWatchItem::STATE_SKIPPED],
+                'waiting' => CloudWatchItem::STATE_WAITING,
+                'active' => CloudWatch::STATE_ACTIVE,
+            ],
+        );
+    }
+
+    /**
+     * @param list<int>                          $watchIds
+     * @param array<string, string|list<string>> $parameters
+     */
+    private function countInHour(array $watchIds, int $since, string $which, array $parameters): int
     {
         if ([] === $watchIds) {
             return 0;
         }
-
-        return (int) $this->createQueryBuilder('i')
+        $query = $this->createQueryBuilder('i')
             ->select('COUNT(i.id)')
+            ->innerJoin(CloudWatch::class, 'w', 'WITH', 'w.id = i.watchId')
             ->where('i.watchId IN (:watches)')
-            ->andWhere('i.created >= :since')
-            ->andWhere('i.state != :skipped')
+            ->andWhere($which)
             ->setParameter('watches', $watchIds)
-            ->setParameter('since', $since)
-            ->setParameter('skipped', CloudWatchItem::STATE_SKIPPED)
-            ->getQuery()
-            ->getSingleScalarResult();
+            ->setParameter('since', $since);
+        foreach ($parameters as $name => $value) {
+            $query->setParameter($name, $value);
+        }
+
+        return (int) $query->getQuery()->getSingleScalarResult();
     }
 
     /** @return list<CloudWatchItem> */
@@ -116,14 +137,16 @@ class CloudWatchItemRepository extends ServiceEntityRepository
     }
 
     /**
-     * Files kept back by a limit since $cutoff or longer, oldest first.
+     * Watches with files kept back by a limit since $cutoff or longer, the one
+     * that waits longest first.
      *
-     * @return list<CloudWatchItem>
+     * @return list<int>
      */
-    public function heldByLimit(int $cutoff): array
+    public function watchesHeldByLimit(int $cutoff): array
     {
-        /** @var list<CloudWatchItem> $rows */
-        $rows = $this->createQueryBuilder('i')
+        /** @var list<int|string> $ids */
+        $ids = $this->createQueryBuilder('i')
+            ->select('i.watchId')
             ->innerJoin(CloudWatch::class, 'w', 'WITH', 'w.id = i.watchId')
             ->where('i.state = :waiting')
             ->andWhere('i.reason = :held')
@@ -133,27 +156,37 @@ class CloudWatchItemRepository extends ServiceEntityRepository
             ->setParameter('held', CloudWatchItem::REASON_LIMIT_WAITING)
             ->setParameter('cutoff', $cutoff)
             ->setParameter('active', CloudWatch::STATE_ACTIVE)
+            ->groupBy('i.watchId')
+            ->orderBy('MIN(i.id)', 'ASC')
+            ->getQuery()
+            ->getSingleColumnResult();
+
+        return array_map(static fn (int|string $id): int => (int) $id, $ids);
+    }
+
+    /**
+     * Files of one watch kept back by a limit since $cutoff or longer, oldest first.
+     *
+     * @return list<CloudWatchItem>
+     */
+    public function heldByLimit(int $watchId, int $cutoff, int $limit): array
+    {
+        /** @var list<CloudWatchItem> $rows */
+        $rows = $this->createQueryBuilder('i')
+            ->where('i.watchId = :watch')
+            ->andWhere('i.state = :waiting')
+            ->andWhere('i.reason = :held')
+            ->andWhere('i.updated <= :cutoff')
+            ->setParameter('watch', $watchId)
+            ->setParameter('waiting', CloudWatchItem::STATE_WAITING)
+            ->setParameter('held', CloudWatchItem::REASON_LIMIT_WAITING)
+            ->setParameter('cutoff', $cutoff)
             ->orderBy('i.id', 'ASC')
-            ->setMaxResults(100)
+            ->setMaxResults($limit)
             ->getQuery()
             ->getResult();
 
         return $rows;
-    }
-
-    /** How many files of the watch were handed on or finished since then. */
-    public function countHandledSince(int $watchId, int $since): int
-    {
-        return (int) $this->createQueryBuilder('i')
-            ->select('COUNT(i.id)')
-            ->where('i.watchId = :watch')
-            ->andWhere('i.updated >= :since')
-            ->andWhere('i.state NOT IN (:open)')
-            ->setParameter('watch', $watchId)
-            ->setParameter('since', $since)
-            ->setParameter('open', [CloudWatchItem::STATE_WAITING, CloudWatchItem::STATE_SKIPPED])
-            ->getQuery()
-            ->getSingleScalarResult();
     }
 
     /**
@@ -200,6 +233,30 @@ class CloudWatchItemRepository extends ServiceEntityRepository
         }
 
         return $item;
+    }
+
+    /**
+     * Back into the queue after a try that did not end. False when the file
+     * is no longer with a worker. Written past the entities: after a database
+     * error they cannot be saved any more.
+     */
+    public function putBack(int $itemId, ?string $reason = null): bool
+    {
+        return $this->intoQueue($itemId, CloudWatchItem::STATE_RUNNING, $reason);
+    }
+
+    /** The file waits for another one, so its place in the queue is not lost. */
+    public function keepInQueue(int $itemId): bool
+    {
+        return $this->intoQueue($itemId, CloudWatchItem::STATE_QUEUED, null);
+    }
+
+    private function intoQueue(int $itemId, string $from, ?string $reason): bool
+    {
+        return 1 === (int) $this->getEntityManager()->getConnection()->executeStatement(
+            'UPDATE BCLOUDWATCHITEMS SET BSTATE = :queued, BUPDATED = GREATEST(BUPDATED + 1, :now), BREASON = COALESCE(:reason, BREASON) WHERE BID = :id AND BSTATE = :from',
+            ['queued' => CloudWatchItem::STATE_QUEUED, 'now' => time(), 'reason' => $reason, 'id' => $itemId, 'from' => $from],
+        );
     }
 
     /**

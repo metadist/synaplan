@@ -339,8 +339,8 @@ class FileRepository extends ServiceEntityRepository
      * Primary match is the stable external identity (user, source, source_id);
      * when the source carries no id we fall back to (user, group_key,
      * original_name) so a re-sync of the same document still overwrites in place
-     * instead of duplicating. Returns the most recent match, or null when this
-     * is genuinely a new file.
+     * instead of duplicating. Returns the most recent match, or null for a new
+     * file. A hidden copy that is deleted later (ephemeral) is never the match.
      */
     public function findForOverwrite(
         int $userId,
@@ -352,7 +352,7 @@ class FileRepository extends ServiceEntityRepository
     ): ?File {
         if (null !== $sourceId && '' !== trim($sourceId)) {
             $qb = $this->createQueryBuilder('f')
-                ->where('f.userId = :userId')
+                ->where('f.userId = :userId AND f.ephemeral = false')
                 ->andWhere('f.source = :source')
                 ->andWhere('f.sourceId = :sourceId')
                 ->setParameter('userId', $userId)
@@ -365,7 +365,7 @@ class FileRepository extends ServiceEntityRepository
 
         if (null !== $originalName && '' !== trim($originalName)) {
             $qb = $this->createQueryBuilder('f')
-                ->where('f.userId = :userId')
+                ->where('f.userId = :userId AND f.ephemeral = false')
                 ->andWhere('f.source = :source')
                 ->andWhere('f.originalName = :originalName')
                 ->setParameter('userId', $userId)
@@ -400,7 +400,7 @@ class FileRepository extends ServiceEntityRepository
         }
 
         $qb = $this->createQueryBuilder('f')
-            ->where('f.userId = :userId')
+            ->where('f.userId = :userId AND f.ephemeral = false')
             ->andWhere('f.source = :source')
             ->andWhere('f.sourceId IN (:sourceIds)')
             ->setParameter('userId', $userId)

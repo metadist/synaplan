@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Service\Multitask\Execution;
 
 use App\Entity\Message;
+use App\Service\Message\AttachedFileText;
 use App\Service\Message\Chat\FreshInfoRequest;
 use App\Service\Multitask\Plan\TaskNode;
 use App\Service\Multitask\Plan\TaskPlan;
@@ -326,7 +327,7 @@ final class NodeContext
         if (1 === preg_match('/^\$(?:message\.(text|fileText|files)|[A-Za-z0-9_]+\.(?:'.self::TEXT_FIELD_PATTERN.'|file|files))$/', $value)) {
             return match (true) {
                 '$message.text' === $value => $this->message->getText(),
-                '$message.fileText' === $value => $this->message->getFileText() ?: '',
+                '$message.fileText' === $value => $this->messageFileText(),
                 '$message.files' === $value => $this->messageFiles(),
                 default => $this->resolveNodeRef($value),
             };
@@ -364,7 +365,7 @@ final class NodeContext
                 if ('' !== $m[1]) {
                     $resolved = 'text' === $m[1]
                         ? $this->message->getText()
-                        : ($this->message->getFileText() ?: '');
+                        : $this->messageFileText();
                 } else {
                     $resolved = $this->resolveNodeRef('$'.$m[2].'.'.$m[3]);
                 }
@@ -391,6 +392,12 @@ final class NodeContext
             'files' => $result->files,
             default => $result->text, // `text` and its aliases
         };
+    }
+
+    /** The text of the attached files; a message of an older channel carries it itself. */
+    private function messageFileText(): string
+    {
+        return $this->message->getFileText() ?: AttachedFileText::of($this->message);
     }
 
     /**

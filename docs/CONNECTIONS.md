@@ -54,7 +54,11 @@ files, with the new file attached. Synaplan stores the watch
 A file is handled once it has been quiet for a minute; the scheduler hands it
 to the worker, so a watch needs both running. A cloud file is one file in
 Synaplan: its new version replaces the one before, and a file the person had
-made searchable by hand moves to the folder of the watch. Each person also chooses a read ceiling:
+made searchable by hand moves to the folder of the watch. A file that could not
+be read because a service was down is tried again for about an hour. A watch
+with a task takes 100 files an hour, one that keeps files searchable 500, and
+all watches of one cloud together 1,000; the rest follows in the hours after.
+The files of one task run one after the other. Each person also chooses a read ceiling:
 only what they watch, also folders they allow, or all of their files.
 
 A watch belongs to one Synaplan person. OpenCloud refuses the watch routes

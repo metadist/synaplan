@@ -10,15 +10,23 @@ use App\Entity\ExternalIdentity;
 use App\Entity\File;
 use App\Entity\SavedTask;
 use App\Entity\SavedTaskRun;
+use App\Message\RunTaskOnWatchedFile;
 use App\Repository\CloudWatchItemRepository;
 use App\Repository\CloudWatchRepository;
 use App\Repository\FileRepository;
+use App\Service\File\FileStorageService;
 use App\Service\SavedTask\SavedTaskRunner;
 use Doctrine\ORM\EntityManagerInterface;
+use Symfony\Component\Lock\LockFactory;
+use Symfony\Component\Messenger\MessageBusInterface;
+use Symfony\Component\Messenger\Stamp\DelayStamp;
 
 /**
  * Runs the task of a watch on one file. The file is attached to the run like
  * a file a person attaches in a chat, so every step of the task has it.
+ *
+ * The files of one task run one after the other: the first run opens the chat
+ * of the task, and each failure counts towards its automatic pause.
  *
  * A failure is a terminal state. A watch whose task is gone or no longer
  * bound to it stops here and tells the cloud why, instead of failing every
@@ -26,6 +34,10 @@ use Doctrine\ORM\EntityManagerInterface;
  */
 final readonly class WatchedFileRun
 {
+    private const LOCK_PREFIX = 'watched-task-run-';
+    private const LOCK_SECONDS = 3600;
+    private const BUSY_MILLISECONDS = 30000;
+
     public function __construct(
         private CloudWatchItemRepository $items,
         private CloudWatchRepository $watches,
@@ -34,19 +46,42 @@ final readonly class WatchedFileRun
         private EntityManagerInterface $entityManager,
         private WatchTasks $tasks,
         private WatchPublisher $publisher,
+        private FileStorageService $storage,
+        private LockFactory $locks,
+        private MessageBusInterface $bus,
     ) {
     }
 
     public function run(int $itemId, int $now): void
     {
+        $watchId = $this->items->find($itemId)?->getWatchId();
+        $watch = null !== $watchId ? $this->watches->find($watchId) : null;
+        if (!$watch instanceof CloudWatch) {
+            return;
+        }
+        $lock = $this->locks->createLock(self::LOCK_PREFIX.($watch->getTaskId() ?? 'of-watch-'.$watchId), self::LOCK_SECONDS);
+        if (!$lock->acquire()) {
+            if ($this->items->keepInQueue($itemId)) {
+                $this->bus->dispatch(new RunTaskOnWatchedFile($itemId), [new DelayStamp(self::BUSY_MILLISECONDS)]);
+            }
+
+            return;
+        }
+        try {
+            $this->runLocked($watch, $itemId, $now);
+        } finally {
+            $lock->release();
+        }
+    }
+
+    private function runLocked(CloudWatch $watch, int $itemId, int $now): void
+    {
         $item = $this->items->take($itemId, $now);
         if (!$item instanceof CloudWatchItem) {
             return;
         }
-        $watch = $this->watches->find($item->getWatchId());
-        if (!$watch instanceof CloudWatch) {
-            return;
-        }
+        // The run before this one may have changed the watch in another worker.
+        $this->entityManager->refresh($watch);
         if (CloudWatch::STATE_ACTIVE !== $watch->getState()) {
             // Paused since the hand-over: the file waits for its watch.
             $item->mark(CloudWatchItem::STATE_WAITING, null);
@@ -74,7 +109,7 @@ final readonly class WatchedFileRun
             return $this->stop($watch, $lost);
         }
         $file = null !== $item->getFileId() ? $this->files->find($item->getFileId()) : null;
-        if (!$file instanceof File) {
+        if (!$file instanceof File || !$this->hasContent($file)) {
             // A task that is told to work on a file never runs without it.
             $item->mark(CloudWatchItem::STATE_FAILED, CloudWatchItem::REASON_GONE);
             $watch->addCount('failed');
@@ -107,6 +142,11 @@ final readonly class WatchedFileRun
         }
 
         return $failed ? $this->stopWhenFailing($watch) : null;
+    }
+
+    private function hasContent(File $file): bool
+    {
+        return '' !== trim($file->getFileText()) || $this->storage->fileExists($file->getFilePath());
     }
 
     /**

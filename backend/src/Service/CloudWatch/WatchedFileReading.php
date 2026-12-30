@@ -12,13 +12,14 @@ use App\Message\ReadWatchedFile;
 use App\Repository\CloudWatchItemRepository;
 use App\Repository\CloudWatchRepository;
 use App\Repository\FileRepository;
-use App\Repository\UserRepository;
 use App\Service\File\CloudFileState;
 use App\Service\File\CloudFileStatusCache;
+use App\Service\File\FileFailure;
 use App\Service\File\FileUploadService;
 use App\Service\File\UploadRefusal;
 use App\Service\RAG\VectorStorage\VectorStorageFacade;
 use Doctrine\ORM\EntityManagerInterface;
+use Psr\Log\LoggerInterface;
 use Symfony\Component\Lock\LockFactory;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Messenger\Stamp\DelayStamp;
@@ -30,123 +31,167 @@ use Symfony\Component\Messenger\Stamp\DelayStamp;
  * One cloud file is one file in Synaplan, whatever version it has. Two
  * versions are therefore read one after the other, and the one that is no
  * longer the current version is left out.
+ *
+ * A file without text is a final answer. A reader or a vector store that is
+ * down is not: the file is tried again, and says that it failed only after
+ * the last try.
  */
 final readonly class WatchedFileReading
 {
+    public const ATTEMPTS = 5;
+    /** The try after the last one reads nothing: it says that the file could not be read. */
+    public const GIVE_UP = self::ATTEMPTS + 1;
+
     private const LOCK_PREFIX = 'watched-file-read-';
-    private const LOCK_SECONDS = 1800;
-    private const RETRY_MILLISECONDS = 30000;
+    /** Longer than the sweep waits for a file that is being read, so a slow read is not joined by a second one. */
+    private const LOCK_SECONDS = 3600;
+    private const BUSY_MILLISECONDS = 30000;
+    /** Seconds after each try. All shorter than WatchPromoter::LOST_SECONDS, so a file that waits here is not taken for lost. */
+    private const PAUSES = [1 => 60, 2 => 300, 3 => 900, 4 => 2700];
 
     public function __construct(
         private CloudWatchItemRepository $items,
         private CloudWatchRepository $watches,
         private FileRepository $files,
-        private UserRepository $users,
         private FileUploadService $uploads,
         private VectorStorageFacade $vectors,
         private CloudFileStatusCache $states,
         private EntityManagerInterface $entityManager,
         private LockFactory $locks,
         private MessageBusInterface $bus,
+        private LoggerInterface $logger,
     ) {
     }
 
-    public function read(int $itemId, int $now): void
+    public function read(int $itemId, int $now, int $attempt = 1): void
     {
         $fileId = $this->items->find($itemId)?->getFileId();
         if (null === $fileId) {
-            $this->finish($itemId, $now, CloudWatchItem::STATE_FAILED, CloudWatchItem::REASON_GONE);
+            $item = $this->items->take($itemId, $now);
+            $item?->mark(CloudWatchItem::STATE_FAILED, CloudWatchItem::REASON_GONE);
+            $this->entityManager->flush();
 
             return;
         }
         $lock = $this->locks->createLock(self::LOCK_PREFIX.$fileId, self::LOCK_SECONDS);
         if (!$lock->acquire()) {
-            $this->bus->dispatch(new ReadWatchedFile($itemId), [new DelayStamp(self::RETRY_MILLISECONDS)]);
+            if ($this->items->keepInQueue($itemId)) {
+                $this->bus->dispatch(new ReadWatchedFile($itemId, $attempt), [new DelayStamp(self::BUSY_MILLISECONDS)]);
+            }
 
             return;
         }
         try {
-            $this->readLocked($itemId, $fileId, $now);
+            $again = $this->readLocked($itemId, $fileId, $now, $attempt);
+        } catch (\Throwable $error) {
+            $this->logger->warning('A watched file could not be read', ['item_id' => $itemId, 'attempt' => $attempt, 'error' => $error->getMessage()]);
+            $again = true;
         } finally {
             $lock->release();
         }
+        if ($again && $attempt <= self::ATTEMPTS && $this->items->putBack($itemId)) {
+            $this->bus->dispatch(new ReadWatchedFile($itemId, $attempt + 1), [new DelayStamp(1000 * (self::PAUSES[$attempt] ?? 0))]);
+        }
     }
 
-    private function readLocked(int $itemId, int $fileId, int $now): void
+    /** @return bool whether the file has to be tried again */
+    private function readLocked(int $itemId, int $fileId, int $now, int $attempt): bool
     {
         $item = $this->items->take($itemId, $now);
         if (!$item instanceof CloudWatchItem) {
-            return;
+            return false;
         }
         $watch = $this->watches->find($item->getWatchId());
         $file = $this->files->find($fileId);
-        $user = $watch instanceof CloudWatch ? $this->users->find($watch->getOwnerId()) : null;
+        $user = $watch instanceof CloudWatch ? $this->entityManager->find(User::class, $watch->getOwnerId()) : null;
         if (!$watch instanceof CloudWatch || !$user instanceof User || !$file instanceof File) {
             $item->mark(CloudWatchItem::STATE_FAILED, CloudWatchItem::REASON_GONE);
             $this->entityManager->flush();
 
-            return;
+            return false;
         }
         $this->entityManager->refresh($file);
+        $again = false;
         if (CloudWatch::STATE_ACTIVE !== $watch->getState()) {
             // Paused since the hand-over: the file waits for its watch.
             $item->mark(CloudWatchItem::STATE_WAITING, null);
         } elseif (!$this->isCurrent($file, $item)) {
             $item->mark(CloudWatchItem::STATE_SKIPPED, CloudWatchItem::REASON_GONE);
+        } elseif ($attempt > self::ATTEMPTS) {
+            $file->setStatus('error');
+            $file->setVectorState(File::VECTOR_STATE_FAILED, FileFailure::NOT_SAVED);
+            $this->failed($watch, $item, CloudWatchItem::REASON_NOT_READ);
         } else {
-            $this->index($watch, $item, $file, $user);
+            $again = $this->index($watch, $item, $file, $user, $attempt);
         }
         $this->entityManager->flush();
         $this->states->bumpUser($watch->getOwnerId());
+
+        return $again;
     }
 
-    private function index(CloudWatch $watch, CloudWatchItem $item, File $file, User $user): void
+    /** @return bool whether the file has to be tried again */
+    private function index(CloudWatch $watch, CloudWatchItem $item, File $file, User $user, int $attempt): bool
     {
         if (CloudFileState::SEARCHABLE !== CloudFileState::of($file, $item->getVersion())) {
-            // Text and vectors of the version before must not mix with this one.
-            $this->vectors->deleteByFile($file->getUserId(), (int) $file->getId());
-            $file->setStatus('uploaded');
-            $file->setFileText('');
-            $this->entityManager->flush();
-
-            $result = $this->uploads->processFile($file, $user);
+            // The first try starts from nothing. A later one keeps the text the
+            // one before it got, so an outage of the vectors costs no second reading.
+            $this->startOver($file, $attempt > 1);
+            $result = $this->uploads->processFile($file, $user, null, $item->getVersion());
             $this->entityManager->refresh($file);
             if (!$this->isCurrent($file, $item)) {
-                // A newer version came in while this one was read. It is read next.
+                // A newer version came in while this one was read. What was read
+                // here must not pass for it; it is read next.
+                $this->startOver($file, false);
                 $item->mark(CloudWatchItem::STATE_SKIPPED, CloudWatchItem::REASON_GONE);
 
-                return;
+                return false;
             }
             if (true !== $result['success']) {
-                $this->notRead($watch, $item, UploadRefusal::RATE === ($result['code'] ?? null));
-
-                return;
+                return $this->notRead($watch, $item, $file, UploadRefusal::RATE === ($result['code'] ?? null));
             }
         }
         $item->mark(CloudWatchItem::STATE_DONE, null);
         $watch->addCount('done');
+
+        return false;
     }
 
-    private function notRead(CloudWatch $watch, CloudWatchItem $item, bool $limitUsedUp): void
+    /** Text and vectors of what was read before must not mix with what is read next. */
+    private function startOver(File $file, bool $keepText): void
+    {
+        $hasText = $keepText && '' !== trim($file->getFileText());
+        if (!$hasText) {
+            $file->setFileText('');
+        }
+        $file->setStatus($hasText ? 'extracted' : 'uploaded');
+        $file->setVectorState(File::VECTOR_STATE_PENDING);
+        $this->entityManager->flush();
+        $this->vectors->deleteByFile($file->getUserId(), (int) $file->getId());
+    }
+
+    /** @return bool whether the file has to be tried again */
+    private function notRead(CloudWatch $watch, CloudWatchItem $item, File $file, bool $limitUsedUp): bool
     {
         if ($limitUsedUp) {
             // The person's own limit for reading files: tried again later.
             $item->mark(CloudWatchItem::STATE_WAITING, CloudWatchItem::REASON_LIMIT_WAITING);
             $watch->addCount('waiting');
 
-            return;
+            return false;
         }
-        $item->mark(CloudWatchItem::STATE_FAILED, CloudWatchItem::REASON_NO_TEXT);
-        $watch->addCount('failed');
+        if (File::VECTOR_STATE_FAILED !== $file->getVectorState()) {
+            return true;
+        }
+        $this->failed($watch, $item, CloudWatchItem::REASON_NO_TEXT);
+
+        return false;
     }
 
-    private function finish(int $itemId, int $now, string $state, string $reason): void
+    private function failed(CloudWatch $watch, CloudWatchItem $item, string $reason): void
     {
-        $item = $this->items->take($itemId, $now);
-        if ($item instanceof CloudWatchItem) {
-            $item->mark($state, $reason);
-            $this->entityManager->flush();
-        }
+        $item->mark(CloudWatchItem::STATE_FAILED, $reason);
+        $watch->addCount('failed');
     }
 
     private function isCurrent(File $file, CloudWatchItem $item): bool

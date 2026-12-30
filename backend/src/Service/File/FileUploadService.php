@@ -20,6 +20,9 @@ use Symfony\Component\HttpFoundation\File\UploadedFile;
 
 final readonly class FileUploadService
 {
+    /** Level for callers whose worker reads the file and keeps to the reading limit then. No request can name it. */
+    public const string STORE_FOR_WORKER = 'store_for_worker';
+
     public function __construct(
         private FileStorageService $storageService,
         private FileProcessor $fileProcessor,
@@ -217,7 +220,7 @@ final readonly class FileUploadService
         string $processLevel,
         UploadOptions $options,
     ): array {
-        $refusal = FileReadingLimit::refusal($this->rateLimitService, $user);
+        $refusal = self::STORE_FOR_WORKER === $processLevel ? null : FileReadingLimit::refusal($this->rateLimitService, $user);
         if (null !== $refusal) {
             return ['success' => false, ...$refusal];
         }
@@ -273,7 +276,7 @@ final readonly class FileUploadService
             'source_id' => $file->getSourceId(),
         ];
 
-        if ('store' === $processLevel) {
+        if (in_array($processLevel, ['store', self::STORE_FOR_WORKER], true)) {
             return $result;
         }
 
@@ -606,11 +609,11 @@ final readonly class FileUploadService
     }
 
     /**
-     * Run extraction + vectorization for a stored file (used for async processing after fast upload).
+     * Run extraction + vectorization for a stored file (used for async processing after fast upload). A `$version` is metered once for each version of the file.
      *
      * @return array{success: bool, status: string, error?: string, code?: string, resetAt?: int, extracted_text_length?: int, chunks_created?: int, extraction_skipped?: bool, message?: string}
      */
-    public function processFile(File $file, User $user, ?ProcessModelHints $hints = null): array
+    public function processFile(File $file, User $user, ?ProcessModelHints $hints = null, ?string $version = null): array
     {
         if (in_array($file->getStatus(), ['extracting', 'vectorizing'], true)) {
             return ['success' => true, 'status' => $file->getStatus(), 'message' => 'File is already being processed'];
@@ -684,11 +687,11 @@ final readonly class FileUploadService
                 $file->markVectorized();
                 $this->em->flush();
 
-                // Dedup on (user_id, file_id) — issue #887 RAG double-count.
+                // Dedup on (user_id, file_id, version) — issue #887 RAG double-count.
                 $this->rateLimitService->recordFileAnalysisOnce($user, (int) $file->getId(), [
                     'filename' => $file->getFileName(),
                     'source' => 'WEB_ASYNC',
-                ]);
+                ], $version);
 
                 return [
                     'success' => true,

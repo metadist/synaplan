@@ -17,6 +17,6 @@ final readonly class ReadWatchedFileHandler
 
     public function __invoke(ReadWatchedFile $message): void
     {
-        $this->reading->read($message->itemId, time());
+        $this->reading->read($message->itemId, time(), $message->attempt);
     }
 }

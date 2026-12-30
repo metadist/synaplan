@@ -274,6 +274,26 @@ class FileRepositoryTest extends KernelTestCase
         self::assertNull($plain);
     }
 
+    public function testAHiddenCopyIsNotTheFileOfTheCloud(): void
+    {
+        $user = $this->createUser('hidden-copy');
+        $rows = [];
+        foreach ([false, true] as $hidden) {
+            $file = $this->createFile($user, 'contract.txt');
+            $file->setSource('nextcloud');
+            $file->setSourceId('5678');
+            $file->setSourceInstance('inst-a');
+            $file->setOriginalName('contract.txt');
+            $file->setEphemeral($hidden);
+            $rows[] = $file;
+        }
+        $this->em->flush();
+
+        self::assertSame($rows[0], $this->repository->findForOverwrite((int) $user->getId(), 'nextcloud', '5678', null, null, 'inst-a'));
+        self::assertSame($rows[0], $this->repository->findForOverwrite((int) $user->getId(), 'nextcloud', null, null, 'contract.txt', 'inst-a'));
+        self::assertSame(['5678' => $rows[0]], $this->repository->findByUserSourceIds((int) $user->getId(), 'nextcloud', ['5678'], 'inst-a'));
+    }
+
     public function testAnUnscopedFileIsClaimedOnlyForAnOwnerWithOneCloud(): void
     {
         $one = $this->createUser('one-cloud');

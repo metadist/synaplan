@@ -229,11 +229,15 @@ final class RateLimitService implements ResetInterface
      *   - `false` → a row for the same (user, file) already existed and
      *               the call was a no-op (deduplicated).
      *
+     * A file whose content is replaced in place keeps its id. A caller that
+     * reads it again for each version passes the version: that is one row for
+     * each version of the file, and none for reading the same version again.
+     *
      * Callers that pass `fileId <= 0` get the legacy non-deduped
      * `recordUsage()` path and always receive `true` — see the comment
      * inside the early return below for the rationale.
      */
-    public function recordFileAnalysisOnce(User $user, int $fileId, array $metadata = []): bool
+    public function recordFileAnalysisOnce(User $user, int $fileId, array $metadata = [], ?string $version = null): bool
     {
         if ($fileId <= 0) {
             // Defensive: callers that don't have a file id yet (e.g. a
@@ -250,6 +254,9 @@ final class RateLimitService implements ResetInterface
         // and the BMETADATA we INSERT line up regardless of whether the
         // caller remembered to include it in `$metadata`.
         $metadata['file_id'] = $fileId;
+        if (null !== $version) {
+            $metadata['file_version'] = $version;
+        }
 
         $storedMetadata = self::storableMetadata($metadata);
 
@@ -274,6 +281,7 @@ final class RateLimitService implements ResetInterface
                  WHERE BUSERID = :user_id
                    AND BACTION = 'FILE_ANALYSIS'
                    AND JSON_EXTRACT(BMETADATA, '$.file_id') = :file_id
+                   AND (:version IS NULL OR JSON_UNQUOTE(JSON_EXTRACT(BMETADATA, '$.file_version')) = :version)
             )
             SQL,
             [
@@ -281,6 +289,7 @@ final class RateLimitService implements ResetInterface
                 'timestamp' => time(),
                 'metadata' => json_encode($storedMetadata, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
                 'file_id' => $fileId,
+                'version' => $version,
             ]
         );
 

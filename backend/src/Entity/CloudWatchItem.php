@@ -33,6 +33,10 @@ class CloudWatchItem
     public const REASON_FAILED_RUN = 'failed_run';
     /** The task did not take the file: its owner turned it off, or its agent is paused. No run failed. */
     public const REASON_NOT_STARTED = 'not_started';
+    /** The worker that had the file ended in the middle. It is with the worker once more. */
+    public const REASON_INTERRUPTED = 'interrupted';
+    /** The file was tried several times, and reading it or making its vectors did not work. */
+    public const REASON_NOT_READ = 'not_read';
     public const REASON_OWN_WRITE = 'own_write';
     public const REASON_LANGUAGE_SUFFIX = 'language_suffix';
 

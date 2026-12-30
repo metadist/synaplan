@@ -18,6 +18,7 @@ use App\Service\ModelConfigService;
 use App\Service\Multitask\Execution\NodeContext;
 use App\Service\Multitask\Execution\NodeResult;
 use App\Service\Multitask\Execution\StepConversation;
+use App\Service\Multitask\Execution\TaskFileText;
 use App\Service\Multitask\Execution\TaskRunner;
 use App\Service\Multitask\Execution\UpstreamHandover;
 use App\Service\Multitask\Plan\Capability;
@@ -140,7 +141,7 @@ final readonly class ChatRunner implements TaskRunner
         $messages = [
             ['role' => 'system', 'content' => $systemPrompt],
             ...StepConversation::forStep($node, $context),
-            ['role' => 'user', 'content' => $text.UpstreamHandover::render($handover, $node, $context, $text)],
+            ['role' => 'user', 'content' => $text.TaskFileText::render($node, $context, $text.UpstreamHandover::renderBlocks($handover)).UpstreamHandover::render($handover, $node, $context, $text)],
         ];
 
         // Stream tokens into the node's card (task_chunk) while accumulating the

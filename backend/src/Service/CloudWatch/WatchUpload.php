@@ -199,6 +199,8 @@ final readonly class WatchUpload
         if (!$item instanceof CloudWatchItem) {
             return ['state' => 'already_handled'];
         }
+        // The person may have added it by hand. From now on it follows the cloud.
+        $file->setKeepSynced(true);
         $item->setFileId($file->getId())->mark(CloudWatchItem::STATE_DONE, null);
         $watch->addCount('done');
         $this->entityManager->flush();
@@ -221,16 +223,19 @@ final readonly class WatchUpload
         return $item instanceof CloudWatchItem ? $item : 'already_handled';
     }
 
-    /** @param list<int> $instanceWatchIds */
+    /**
+     * Whether this file has to wait for a later hour. The sweep holds the
+     * limit ({@see WatchPromoter}); this tells the cloud right away.
+     *
+     * @param list<int> $instanceWatchIds
+     */
     private function overLimit(CloudWatch $watch, array $instanceWatchIds, int $now): bool
     {
         $since = $now - 3600;
-        $watchCount = $this->items->countSince((int) $watch->getId(), $since);
-        if ($watchCount >= $this->limits->perHour($watch->isSearchable())) {
-            return true;
-        }
 
-        return $this->items->countForWatchesSince($instanceWatchIds, $since) >= WatchLimits::INSTANCE_PER_HOUR;
+        // Both counts have this file in them already: its row is written first.
+        return $this->items->countTakenInSince([(int) $watch->getId()], $since) > $this->limits->perHour($watch->isSearchable())
+            || $this->items->countTakenInSince($instanceWatchIds, $since) > WatchLimits::INSTANCE_PER_HOUR;
     }
 
     /** @return array{item_id: int, state: string, reason: string} */
@@ -247,13 +252,14 @@ final readonly class WatchUpload
     /**
      * One cloud file is one file in Synaplan: a new version takes the place of
      * the one before, also when the person made that one searchable by hand.
-     * The worker reads it once it has settled.
+     * The worker reads it once it has settled, and waits there when the
+     * person's limit for reading files is used up.
      */
     private function storeSearchable(CloudWatch $watch, User $user, PlatformInstance $instance, UploadedFile $upload, string $sourceId, string $version, string $name, string $path): int
     {
-        $answer = $this->uploads->uploadBatch([$upload], $user, $watch->getGroupKey(), 'store', new UploadOptions(
+        $answer = $this->uploads->uploadBatch([$upload], $user, $watch->getGroupKey(), FileUploadService::STORE_FOR_WORKER, new UploadOptions(
             source: $instance->getClient(),
-            originalName: substr('' !== $path ? $path : $name, 0, 255),
+            originalName: mb_substr('' !== $path ? $path : $name, 0, 255),
             sourceId: $sourceId,
             sourceEtag: $version,
             overwrite: true,
@@ -263,7 +269,6 @@ final readonly class WatchUpload
         $refused = $answer['errors'][0] ?? null;
         if (null !== $refused) {
             throw match ($refused['code']) {
-                UploadRefusal::RATE => new CloudWatchException(429, $refused['error'], 'reading_limit'),
                 UploadRefusal::STORAGE_FULL => new CloudWatchException(409, $refused['error'], 'storage_quota'),
                 default => new CloudWatchException(400, $refused['error']),
             };
