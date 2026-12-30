@@ -70,6 +70,17 @@ function writePayload(agent: Agent, nameIsValid: boolean): AgentWritePayload {
   return payload
 }
 
+/** What the server answered, with the fields the person is still editing. */
+export function withEdits(saved: Agent, local: Agent): Agent {
+  return {
+    ...saved,
+    name: local.name,
+    description: local.description,
+    icon: local.icon,
+    draft: local.draft,
+  }
+}
+
 export const useAgentsStore = defineStore('agents', () => {
   const gallery = ref<GalleryCard[]>([])
   const current = ref<Agent | null>(null)
@@ -181,13 +192,7 @@ export const useAgentsStore = defineStore('agents', () => {
           return
         }
         if (dirty.value) {
-          current.value = {
-            ...saved,
-            name: local.name,
-            description: local.description,
-            icon: local.icon,
-            draft: local.draft,
-          }
+          current.value = withEdits(saved, local)
           saveTimer.restart()
           return
         }

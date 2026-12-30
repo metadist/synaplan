@@ -94,7 +94,9 @@ async function mountCard(current: Agent, answer = state()) {
     locale: 'en',
     messages: { en: asI18nSchema(loadAllMessages('en')) },
   })
-  const wrapper = mount(BuilderActivate, { global: { plugins: [i18n] } })
+  const wrapper = mount(BuilderActivate, {
+    global: { plugins: [i18n], stubs: { RouterLink: { template: '<a><slot /></a>' } } },
+  })
   await flushPromises()
   const has = (id: string) => wrapper.find(`[data-testid="${id}"]`).exists()
   const click = async (id: string) => {
@@ -217,19 +219,61 @@ describe('BuilderActivate', () => {
     )
   })
 
+  it('does not promise a mail rule while saved tasks are off, but a channel stays', async () => {
+    const draft = emptyAgentDraft()
+    draft.triggers.events = [
+      { id: 'mail-1', kind: 'mail', mailbox: '4:7', enabled: true, rule: { match: 'any' } },
+      { id: 'mcp-1', kind: 'mcp', enabled: true },
+    ] as unknown as typeof draft.triggers.events
+    const { wrapper } = await mountCard(agent({ draft }), state({ savedTasksEnabled: false }))
+    const does = wrapper.get('[data-testid="list-activate-does"]').text()
+    expect(does).not.toContain('mail')
+    expect(wrapper.findAll('[data-testid="list-activate-does"] li')).toHaveLength(2)
+  })
+
+  it.each([
+    ['off', 'Its saved task is off. Open tasks'],
+    ['paused_auto', 'Its saved task was paused automatically. Open tasks'],
+  ])('says so when the task of a schedule is %s', async (status, text) => {
+    const answer = state({
+      rows: [
+        { id: 'sch-1', status, savedTaskId: 5, live: true },
+      ] as unknown as AgentTriggers['rows'],
+    })
+    const { wrapper } = await mountCard(agent({ status: 'published' }), answer)
+    expect(wrapper.get('[data-testid="text-stopped-sch-1"]').text()).toBe(text)
+
+    const { has } = await mountCard(agent({ status: 'archived' }), answer)
+    expect(has('text-stopped-sch-1')).toBe(false)
+  })
+
   it('pauses after a yes and resumes straight away', async () => {
     const { wrapper, click } = await mountCard(agent({ status: 'published' }), running)
     confirmMock.mockResolvedValueOnce(false)
     await click('btn-pause-assistant')
     expect(agentsApi.update).not.toHaveBeenCalled()
 
-    vi.mocked(agentsApi.get).mockResolvedValue(agent({ status: 'paused' }))
+    vi.mocked(agentsApi.update).mockResolvedValue(agent({ status: 'paused' }))
     await click('btn-pause-assistant')
     expect(agentsApi.update).toHaveBeenCalledWith(3, { status: 'paused' })
     expect(wrapper.get('[data-testid="badge-assistant-status"]').text()).toBe('Paused')
 
     await click('btn-resume-assistant')
     expect(agentsApi.update).toHaveBeenLastCalledWith(3, { status: 'published' })
+  })
+
+  it('keeps what was typed a moment before the pause', async () => {
+    const { wrapper, click } = await mountCard(agent({ status: 'published' }), running)
+    const store = useAgentsStore()
+    store.current!.name = 'Morning news'
+    store.dirty = true
+    vi.mocked(agentsApi.update).mockResolvedValue(agent({ status: 'paused' }))
+
+    await click('btn-pause-assistant')
+
+    expect(store.current?.name).toBe('Morning news')
+    expect(store.dirty).toBe(true)
+    expect(wrapper.get('[data-testid="badge-assistant-status"]').text()).toBe('Paused')
   })
 
   it('names what a restore turns on and restores only after a yes', async () => {

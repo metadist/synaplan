@@ -151,7 +151,12 @@ async function tryRequested(): Promise<void> {
   }
   const agentId = store.current?.id
   // The test answers from the saved draft, so what was just typed is saved first.
-  await flushEdits().catch(() => undefined)
+  try {
+    await flushEdits()
+  } catch {
+    // The store or the field of the instructions said what went wrong.
+    return
+  }
   if (store.current?.id === agentId) run(testRequest.value)
 }
 

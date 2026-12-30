@@ -24,6 +24,12 @@
           :data-testid="`text-next-run-${line.id}`"
           >{{ line.next }}</span
         >
+        <span v-if="line.stopped" class="block" :data-testid="`text-stopped-${line.id}`">
+          {{ line.stopped }}
+          <router-link to="/tasks" class="txt-brand hover:underline">{{
+            $t('templates.openTasks')
+          }}</router-link>
+        </span>
       </li>
     </ul>
     <p v-if="hint" class="txt-secondary text-sm" data-testid="text-activate-hint">{{ hint }}</p>
@@ -101,21 +107,22 @@ import {
   onRestore,
   useAgentPublishing,
 } from '@/composables/useAgentPublishing'
-import { useAgentTriggerState } from '@/composables/useAgentTriggerState'
+import { TASK_STATUS_KEYS, useAgentTriggerState } from '@/composables/useAgentTriggerState'
 import { useDialog } from '@/composables/useDialog'
 import { useNotification } from '@/composables/useNotification'
 import { agentsApi } from '@/services/api/agentsApi'
-import { useAgentsStore } from '@/stores/agents'
+import { useAgentsStore, withEdits } from '@/stores/agents'
 import { eventSentence, scheduleSentence, testMessages } from '@/utils/agentTriggerText'
 
-type Line = { id: string; text: string; next?: string }
+type Line = { id: string; text: string; next?: string; stopped?: string }
 
 const store = useAgentsStore()
 const { t, locale } = useI18n()
 const { confirm } = useDialog()
 const { success, error } = useNotification()
 const { publishing, waiting, flushEdits, confirmTaskStarts, publishAgent } = useAgentPublishing()
-const { savedTasksEnabled, changed, nextRun, placeName, reload } = useAgentTriggerState()
+const { savedTasksEnabled, changed, taskStatus, nextRun, placeName, reload } =
+  useAgentTriggerState()
 const { tryNow } = useAgentBuilder()
 
 const status = computed(() => store.current?.status ?? 'draft')
@@ -128,6 +135,12 @@ const saveState = computed(() => {
   if (store.saving) return t('assistants.saving')
   return unsaved.value ? t('assistants.unsaved') : t('assistants.saved')
 })
+
+/** An agent in use whose task does not run keeps no promise. An archived one has all of them off. */
+function stoppedLine(id: string | undefined): string | undefined {
+  const task = status.value === 'published' ? taskStatus(id) : null
+  return task && task !== 'on' ? t(TASK_STATUS_KEYS[task]) : undefined
+}
 
 const lines = computed((): Line[] => {
   const triggers = store.current?.draft?.triggers
@@ -142,13 +155,15 @@ const lines = computed((): Line[] => {
         next: next
           ? t('assistants.activate.nextRun', { when: formatWhen(next, item.tz) })
           : undefined,
+        stopped: stoppedLine(item.id),
       }
     })
   const events = (triggers?.events ?? [])
-    .filter((event) => event.enabled !== false)
+    .filter((event) => event.enabled !== false && (savedTasksEnabled.value || !event.rule))
     .map((event) => ({
       id: String(event.id),
       text: `${eventSentence(event, store.current?.slug ?? '', placeName(event.id), t)}.`,
+      stopped: stoppedLine(event.id),
     }))
   const chat = { id: 'chat', text: t('assistants.activate.chat') }
   return [...schedules, ...events, chat]
@@ -208,8 +223,11 @@ async function change(next: 'paused' | 'published', done: string): Promise<void>
   const id = store.current?.id
   if (id == null) return
   try {
-    await agentsApi.update(id, { status: next })
-    await store.load(id)
+    const saved = await agentsApi.update(id, { status: next })
+    // What was typed and is not saved yet stays, and is saved in its turn.
+    if (store.current?.id === id) {
+      store.current = store.hasUnsavedWork ? withEdits(saved, store.current) : saved
+    }
     success(done)
   } catch {
     error(t('assistants.archiveFailed'))
