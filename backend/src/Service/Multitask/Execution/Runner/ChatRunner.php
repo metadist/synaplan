@@ -15,6 +15,7 @@ use App\Service\Exception\StreamCancelledException;
 use App\Service\Knowledge\KnowledgeContextFormatter;
 use App\Service\Message\SlashCommandCopy;
 use App\Service\ModelConfigService;
+use App\Service\Multitask\Execution\FoundOnTheWeb;
 use App\Service\Multitask\Execution\NodeContext;
 use App\Service\Multitask\Execution\NodeResult;
 use App\Service\Multitask\Execution\StepConversation;
@@ -476,7 +477,8 @@ final readonly class ChatRunner implements TaskRunner
 
         return $this->withAssistantInstructions($task, $context)
             .$this->pipelineDirective($context)
-            .$this->promptService->connectedFolderReadHonestyForRunner($node, $context, $inputs);
+            .$this->promptService->connectedFolderReadHonestyForRunner($node, $context, $inputs)
+            .FoundOnTheWeb::forStep($node, $context);
     }
 
     /**
