@@ -21,6 +21,7 @@ test.describe('@ci Agents knowledge upload', () => {
     })
     await page.getByTestId('card-template-empty').click()
     await expect(page).toHaveURL(/\/ai\/agents\/\d+/, { timeout: TIMEOUTS.STANDARD })
+    await page.getByTestId('details-builder-more').locator('> summary').click()
     await expect(page.getByTestId('section-builder-knowledge')).toBeVisible({
       timeout: TIMEOUTS.STANDARD,
     })

@@ -160,7 +160,7 @@ describe('AssistantsView, deleting an agent', () => {
     await wrapper.get('[data-testid="btn-delete-assistant"]').trigger('click')
     await flushPromises()
 
-    expect(confirmMock.mock.calls[0][0].message).toContain('This agent is published.')
+    expect(confirmMock.mock.calls[0][0].message).toContain('This agent is active.')
     expect(agentsApi.update).toHaveBeenCalledWith(3, { status: 'archived' })
     expect(agentsApi.remove).toHaveBeenCalledWith(3)
     expect(vi.mocked(agentsApi.update).mock.invocationCallOrder[0]).toBeLessThan(

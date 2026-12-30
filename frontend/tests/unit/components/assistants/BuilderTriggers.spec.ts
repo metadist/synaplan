@@ -105,13 +105,13 @@ describe('BuilderTriggers', () => {
     expect(wrapper.text().toLowerCase()).not.toContain('cron')
   })
 
-  it('says once that the agent runs as you and keeps identity words off personal rows', () => {
+  it('says once that the agent works in your name and keeps identity words off personal rows', () => {
     const { wrapper } = mountTriggers({
       events: [{ id: 'wdg-1', kind: 'widget', widget: '4:main', enabled: true }],
       schedules: [{ id: 'sch-1', name: 'Morning news', enabled: true }],
     })
 
-    expect(wrapper.get('[data-testid="text-runs-as-line"]').text()).toBe('Runs as you.')
+    expect(wrapper.get('[data-testid="text-runs-as-line"]').text()).toBe('It works in your name.')
     const text = wrapper.text()
     expect(text).not.toContain('Runs as the person talking')
     expect(text).not.toContain('Runs as the person using the app')
@@ -198,7 +198,7 @@ describe('BuilderTriggers', () => {
     )
   })
 
-  it('says that switching off counts from the next publish while the task is still on', async () => {
+  it('says that switching off counts once the changes are applied while the task is still on', async () => {
     answerRows([
       { id: 'sch-1', kind: 'schedule', status: 'on', savedTaskId: 12, live: true },
       { id: 'sch-2', kind: 'schedule', status: 'off', savedTaskId: 13, live: true },
@@ -223,7 +223,7 @@ describe('BuilderTriggers', () => {
 
     await wrapper.get('[data-testid="row-schedule-sch-1"] input[type="checkbox"]').setValue(false)
     expect(wrapper.get('[data-testid="hint-off-after-publish-sch-1"]').text()).toBe(
-      'This takes effect when you publish the agent. Until then its task stays on.'
+      'This takes effect when you press “Apply changes”. Until then its task stays on.'
     )
   })
 

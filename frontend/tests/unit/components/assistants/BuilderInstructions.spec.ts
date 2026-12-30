@@ -4,7 +4,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { createI18n } from 'vue-i18n'
 import BuilderInstructions from '@/components/assistants/BuilderInstructions.vue'
 import { agentsApi, emptyAgentDraft, type Agent } from '@/services/api/agentsApi'
-import { useAgentPublishing } from '@/composables/useAgentPublishing'
+import { instructionsUnsaved, useAgentPublishing } from '@/composables/useAgentPublishing'
 import { useAgentsStore } from '@/stores/agents'
 import { asI18nSchema, loadAllMessages } from '@/i18n/loadAllMessages'
 
@@ -70,6 +70,13 @@ async function writeInstructions(
   await field.setValue(text)
   await field.trigger('change')
   await flushPromises()
+}
+
+/** Types without leaving the field: setValue() would also send the change event. */
+async function type(wrapper: ReturnType<typeof mountInstructions>['wrapper'], text: string) {
+  const field = wrapper.get('[data-testid="input-assistant-instructions"]')
+  ;(field.element as HTMLTextAreaElement).value = text
+  await field.trigger('input')
 }
 
 describe('BuilderInstructions derived texts', () => {
@@ -168,5 +175,63 @@ describe('BuilderInstructions derived texts', () => {
       3,
       expect.objectContaining({ description: 'You plan removals.' })
     )
+  })
+
+  it('saves while typing, in order, and derives nothing from half a sentence', async () => {
+    vi.useFakeTimers()
+    getPromptMock.mockResolvedValue({ prompt: 'Old.' })
+    const answers: (() => void)[] = []
+    updatePromptMock.mockImplementation(() => new Promise<void>((resolve) => answers.push(resolve)))
+    const { wrapper, store } = mountInstructions(agent())
+    await flushPromises()
+    await type(wrapper, 'You plan')
+    expect(instructionsUnsaved.value).toBe(true)
+    await vi.advanceTimersByTimeAsync(1000)
+    await type(wrapper, 'You plan removals.')
+    await vi.advanceTimersByTimeAsync(1000)
+
+    // The second text waits for the first one.
+    expect(updatePromptMock.mock.calls).toEqual([[9, { prompt: 'You plan' }]])
+    answers[0]()
+    await flushPromises()
+    expect(instructionsUnsaved.value).toBe(true)
+    expect(updatePromptMock).toHaveBeenLastCalledWith(9, { prompt: 'You plan removals.' })
+    answers[1]()
+    await flushPromises()
+
+    expect(instructionsUnsaved.value).toBe(false)
+    expect(store.current?.description).toBeNull()
+    vi.useRealTimers()
+  })
+
+  it('lets nothing go on with the old instructions when the new ones could not be saved', async () => {
+    getPromptMock.mockResolvedValue({ prompt: 'Old.' })
+    updatePromptMock.mockRejectedValue(new Error('offline'))
+    const { wrapper } = mountInstructions(agent())
+    await writeInstructions(wrapper, 'You plan removals.')
+    let publishing!: ReturnType<typeof useAgentPublishing>
+    mount(
+      { setup: () => ((publishing = useAgentPublishing()), () => null) },
+      { global: { plugins: [createI18n({ legacy: false, locale: 'en', messages: {} })] } }
+    )
+    await expect(publishing.flushEdits()).rejects.toThrow('instructions_unsaved')
+
+    // Trying again is enough once the server answers.
+    updatePromptMock.mockResolvedValue({})
+    await publishing.flushEdits()
+    expect(updatePromptMock).toHaveBeenLastCalledWith(9, { prompt: 'You plan removals.' })
+  })
+
+  it('saves what was typed last when the page is left', async () => {
+    getPromptMock.mockResolvedValue({ prompt: 'Old.' })
+    const { wrapper, store } = mountInstructions(agent())
+    await flushPromises()
+    await type(wrapper, 'You plan removals.')
+    store.clear()
+    wrapper.unmount()
+    await flushPromises()
+
+    expect(updatePromptMock).toHaveBeenCalledWith(9, { prompt: 'You plan removals.' })
+    expect(instructionsUnsaved.value).toBe(false)
   })
 })

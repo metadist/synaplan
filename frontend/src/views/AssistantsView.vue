@@ -1,7 +1,7 @@
 <template>
   <MainLayout data-testid="view-assistants">
     <!-- clip, not hidden: hidden would make this box the scroller the sticky test panel looks at. -->
-    <div class="min-h-screen overflow-x-clip bg-chat px-3 py-4 sm:p-4 md:p-8">
+    <div ref="pageRef" class="min-h-screen overflow-x-clip bg-chat px-3 py-4 sm:p-4 md:p-8">
       <div class="mx-auto w-full max-w-[100rem]">
         <PageHeader
           :title="headerTitle"
@@ -50,7 +50,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import MainLayout from '@/components/MainLayout.vue'
@@ -72,6 +72,7 @@ const chatsStore = useChatsStore()
 const { confirm } = useDialog()
 const { error, success } = useNotification()
 
+const pageRef = ref<HTMLElement | null>(null)
 const builderMode = computed(() => route.name === 'ai-assistant-builder')
 const pickingTemplate = computed(() => builderMode.value && String(route.params.id ?? '') === 'new')
 const headerTitle = computed(() =>
@@ -263,6 +264,12 @@ watch(
     }
   }
 )
+
+// The list, the choice of examples and the builder share one page: each starts at its top.
+watch([() => route.name, () => route.params.id], async () => {
+  await nextTick()
+  pageRef.value?.scrollIntoView?.({ block: 'start' })
+})
 
 onUnmounted(() => {
   stopLeaveGuard?.()

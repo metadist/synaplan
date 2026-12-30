@@ -62,7 +62,9 @@
           class="rounded-lg border border-light-border/30 dark:border-dark-border/20 p-3 space-y-1"
           :data-testid="`row-event-${event.id}`"
         >
-          <p class="txt-primary text-sm">{{ sentenceForEvent(event) }}</p>
+          <p class="txt-primary text-sm">
+            {{ eventSentence(event, store.current?.slug ?? '', placeName(event.id), t) }}
+          </p>
           <p v-if="isDepartmentMail(event)" class="txt-secondary text-sm">
             {{ $t('assistants.triggers.runsAsDepartmentMail') }}
           </p>
@@ -119,10 +121,8 @@
             class="rounded-lg border border-light-border/30 dark:border-dark-border/20 p-3 space-y-1"
             :data-testid="`row-schedule-${item.id}`"
           >
-            <p class="txt-primary text-sm">{{ sentenceForSchedule(item) }}</p>
-            <p class="txt-secondary text-sm">
-              {{ $t('assistants.triggers.savedUnderAutomations') }}
-            </p>
+            <p class="txt-primary text-sm">{{ scheduleSentence(item, t) }}</p>
+            <p class="txt-secondary text-sm line-clamp-2">{{ item.instruction ?? item.name }}</p>
             <div class="flex flex-wrap items-center gap-2">
               <label class="inline-flex items-center gap-2 text-sm txt-primary">
                 <input
@@ -242,11 +242,15 @@ import { emptyAgentDraft, type AgentDraft } from '@/services/api/agentsApi'
 import { listWidgets } from '@/services/api/widgetsApi'
 import { useAgentsStore } from '@/stores/agents'
 import { useAuthStore } from '@/stores/auth'
+import {
+  eventSentence,
+  scheduleSentence,
+  type TriggerEvent,
+  type TriggerSchedule,
+} from '@/utils/agentTriggerText'
 import AddEventMailForm from './AddEventMailForm.vue'
 import AddScheduleForm from './AddScheduleForm.vue'
 
-type TriggerEvent = AgentDraft['triggers']['events'][number]
-type TriggerSchedule = AgentDraft['triggers']['schedules'][number]
 type EventKind = NonNullable<TriggerEvent['kind']>
 
 const store = useAgentsStore()
@@ -254,7 +258,7 @@ const auth = useAuthStore()
 const { t } = useI18n()
 const picker = ref('')
 const eventKind = ref('')
-const { savedTasksEnabled, availableKinds, taskStatus, isLive } = useAgentTriggerState()
+const { savedTasksEnabled, availableKinds, taskStatus, isLive, placeName } = useAgentTriggerState()
 
 /** How the saved task behind a schedule or mail rule is right now, in words. */
 function taskLine(id: string | undefined): string {
@@ -372,57 +376,6 @@ function addSimpleEvent(kind: EventKind): void {
     id: `${prefix}-${Math.random().toString(36).slice(2, 8)}`,
     kind,
     enabled: true,
-  })
-}
-
-function sentenceForEvent(event: TriggerEvent): string {
-  if (event.kind === 'mail') {
-    return t('assistants.triggers.sentenceMail', { mailbox: String(event.mailbox ?? '') })
-  }
-  if (event.kind === 'widget') {
-    return t('assistants.triggers.sentenceWidget', { widget: String(event.widget ?? '') })
-  }
-  if (event.kind === 'whatsapp') {
-    return t('assistants.triggers.sentenceWhatsapp')
-  }
-  if (event.kind === 'api') {
-    return t('assistants.triggers.sentenceApi', { slug: store.current?.slug ?? '' })
-  }
-  if (event.kind === 'mcp') {
-    return t('assistants.triggers.sentenceMcp')
-  }
-  if (event.kind === 'desktop') {
-    return t('assistants.triggers.sentenceDesktop')
-  }
-  return t('assistants.triggers.sentenceEvent')
-}
-
-const WEEKDAYS = [
-  'monday',
-  'tuesday',
-  'wednesday',
-  'thursday',
-  'friday',
-  'saturday',
-  'sunday',
-] as const
-
-function weekdayLabel(day: string | undefined): string {
-  const known = WEEKDAYS.find((weekday) => weekday === day) ?? 'monday'
-
-  return t(`assistants.triggers.${known}`)
-}
-
-function sentenceForSchedule(item: TriggerSchedule): string {
-  const every = item.every as { unit?: string; on?: string; at?: string } | undefined
-  if (every?.unit === 'week') {
-    return t('assistants.triggers.sentenceWeekly', {
-      day: weekdayLabel(every.on),
-      at: every.at ?? '08:00',
-    })
-  }
-  return t('assistants.triggers.sentenceSchedule', {
-    name: String(item.name ?? item.instruction ?? ''),
   })
 }
 

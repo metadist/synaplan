@@ -88,6 +88,7 @@ import {
 } from '@/composables/useAccountTimezone'
 import DeliveryChoice from '@/components/config/DeliveryChoice.vue'
 import type { SavedTaskDeliveryChoice } from '@/services/api/savedTasksApi'
+import { scheduleName } from '@/utils/agentTriggerText'
 
 const emit = defineEmits<{
   cancel: []
@@ -138,7 +139,7 @@ function onSave(): void {
   }
   const payload: Record<string, unknown> = {
     id: `sch-${Math.random().toString(36).slice(2, 8)}`,
-    name: instruction.value.trim().slice(0, 80),
+    name: scheduleName(instruction.value),
     tz: zone.value,
     instruction: instruction.value.trim(),
     allowUnattended: false,

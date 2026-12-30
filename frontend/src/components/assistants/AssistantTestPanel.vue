@@ -4,6 +4,7 @@
     above it, so the input is in the window before anything is scrolled.
   -->
   <aside
+    ref="panelRef"
     class="surface-card rounded-xl p-5 flex flex-col min-h-[20rem] lg:h-[calc(100dvh-12rem-var(--keyboard-inset-height,0px))] lg:max-h-[40rem] lg:sticky lg:top-4 lg:self-start"
     data-testid="section-test-panel"
   >
@@ -26,6 +27,20 @@
       @keydown.page-up="leaveToReader"
       @keydown.home="leaveToReader"
     >
+      <div v-if="lines.length === 0" class="space-y-3" data-testid="section-test-suggestions">
+        <p v-if="greeting" class="text-sm txt-primary">{{ greeting }}</p>
+        <button
+          v-for="(message, index) in suggestions"
+          :key="message.text"
+          type="button"
+          class="btn-secondary px-4 py-2.5 rounded-xl text-sm text-left w-full"
+          :disabled="sending"
+          :data-testid="`btn-test-suggestion-${index}`"
+          @click="run(message)"
+        >
+          <span class="line-clamp-3">{{ message.text }}</span>
+        </button>
+      </div>
       <p
         v-for="(line, index) in lines"
         :key="index"
@@ -64,14 +79,21 @@
 
 <script setup lang="ts">
 import { computed, onUnmounted, ref, watch } from 'vue'
+import { useAgentBuilder } from '@/composables/useAgentBuilder'
+import { useAgentPublishing } from '@/composables/useAgentPublishing'
 import { useAuthStore } from '@/stores/auth'
 import { chatApi } from '@/services/api/chatApi'
 import { useAgentsStore } from '@/stores/agents'
+import { testMessages, type TestMessage } from '@/utils/agentTriggerText'
 import { createSmoothStream, type SmoothStream } from '@/utils/smoothStream'
 import { consumeVisibleAnswer } from '@/utils/processingTimeline'
 
 const store = useAgentsStore()
 const authStore = useAuthStore()
+const { flushEdits } = useAgentPublishing()
+const { testRequest, testRequests } = useAgentBuilder()
+const MAX_SUGGESTIONS = 4
+const panelRef = ref<HTMLElement | null>(null)
 const draft = ref('')
 const draftInputRef = ref<HTMLInputElement | null>(null)
 const sending = ref(false)
@@ -112,18 +134,47 @@ const usingDefaultChat = computed(() => {
   return chat == null || chat === ''
 })
 
+const greeting = computed(() => store.current?.draft?.behaviour.greeting ?? '')
+const suggestions = computed(() => testMessages(store.current?.draft).slice(0, MAX_SUGGESTIONS))
+
 function send(): void {
-  const userId = authStore.user?.id
-  const agentId = store.current?.id
-  const message = draft.value.trim()
-  if (!userId || !agentId || !message || sending.value) {
+  const text = draft.value.trim()
+  if (run({ text, searches: false })) draft.value = ''
+}
+
+/** Tries what the person asked for on the card at the top, or puts the cursor here. */
+async function tryRequested(): Promise<void> {
+  panelRef.value?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' })
+  if (!testRequest.value) {
+    draftInputRef.value?.focus({ preventScroll: true })
     return
   }
-  draft.value = ''
+  const agentId = store.current?.id
+  // The test answers from the saved draft, so what was just typed is saved first.
+  await flushEdits().catch(() => undefined)
+  if (store.current?.id === agentId) run(testRequest.value)
+}
+
+watch(testRequests, () => void tryRequested())
+// The answers belong to the agent they came from.
+watch(
+  () => store.current?.id,
+  () => {
+    lines.value = []
+  }
+)
+
+/** False when nothing was sent. */
+function run({ text: message, searches }: TestMessage): boolean {
+  const userId = authStore.user?.id
+  const agentId = store.current?.id
+  if (!userId || !agentId || !message || sending.value) {
+    return false
+  }
   followsAnswer = true
   // Submitting focuses the send button, which is then disabled while the reply
   // streams — keep the caret in the field so the next message can just be typed.
-  draftInputRef.value?.focus()
+  draftInputRef.value?.focus({ preventScroll: true })
   lines.value.push(message)
   sending.value = true
   liveReply.value = ''
@@ -144,6 +195,7 @@ function send(): void {
     draft: true,
     incognito: true,
     history: [],
+    ...(searches ? { webSearch: true } : {}),
     onUpdate: (data) => {
       if (data.status === 'data' && data.chunk) {
         const visible = consumeVisibleAnswer(data.chunk, insideThink, pendingThink)
@@ -164,5 +216,6 @@ function send(): void {
       }
     },
   })
+  return true
 }
 </script>

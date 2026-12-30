@@ -233,11 +233,13 @@ final class AgentPublishFlowTest extends WebTestCase
         $this->postJson('/api/v1/agents/'.$id.'/publish', ['changelog' => 'First cut']);
         self::assertResponseStatusCodeSame(Response::HTTP_OK, (string) $this->client->getResponse()->getContent());
         self::assertSame('on', $this->scheduleRow($id)['status']);
+        self::assertSame($this->tasksOfTheOwner()[0]['nextRunAt'], $this->scheduleRow($id)['nextRunAt'], 'The page cannot say when the agent runs next.');
 
         $this->patchJson('/api/v1/agents/'.$id, ['status' => 'archived']);
         self::assertResponseStatusCodeSame(Response::HTTP_OK, (string) $this->client->getResponse()->getContent());
         self::assertFalse($this->tasksOfTheOwner()[0]['enabled']);
         self::assertSame('off', $this->scheduleRow($id)['status'], 'The list says "on" for a schedule whose task is turned off.');
+        self::assertNull($this->scheduleRow($id)['nextRunAt'], 'The page names a next run that will not happen.');
         self::assertSame(['Morning briefing'], $this->json()['startsOnRestore'], 'The page cannot say what a restore starts.');
 
         // The way the app restores an agent.
@@ -373,7 +375,7 @@ final class AgentPublishFlowTest extends WebTestCase
         self::assertResponseStatusCodeSame(Response::HTTP_OK, (string) $this->client->getResponse()->getContent());
         self::assertTrue($this->tasksOfTheOwner()[0]['enabled']);
         self::assertSame('on', $this->scheduleRow($id)['status'], 'The list says "off" for a schedule that still runs.');
-        self::assertSame('schedule', $this->cardParams($id)['when'], 'The card hides a schedule that still runs.');
+        self::assertSame('daily', $this->cardParams($id)['when'], 'The card hides a schedule that still runs.');
 
         $this->postJson('/api/v1/agents/'.$id.'/publish', ['changelog' => 'Without the morning run']);
         self::assertResponseStatusCodeSame(Response::HTTP_OK, (string) $this->client->getResponse()->getContent());
@@ -393,7 +395,7 @@ final class AgentPublishFlowTest extends WebTestCase
         $id = (int) $this->json()['agent']['id'];
         $this->postJson('/api/v1/agents/'.$id.'/publish', ['changelog' => 'First cut']);
         self::assertResponseStatusCodeSame(Response::HTTP_OK, (string) $this->client->getResponse()->getContent());
-        self::assertSame(['when' => 'schedule', 'reads' => 'knowledge', 'saves' => 'reply'], $this->cardParams($id));
+        self::assertSame(['when' => 'daily', 'at' => '07:00', 'tz' => 'Europe/Berlin', 'reads' => 'knowledge', 'saves' => 'reply'], $this->cardParams($id));
 
         $this->patchJson('/api/v1/saved-tasks/'.$this->tasksOfTheOwner()[0]['id'], ['enabled' => false]);
         self::assertResponseStatusCodeSame(Response::HTTP_OK, (string) $this->client->getResponse()->getContent());
@@ -425,7 +427,7 @@ final class AgentPublishFlowTest extends WebTestCase
         $this->postJson('/api/v1/agents', ['name' => 'Daily briefing', 'draft' => ['triggers' => $this->dailyAt('0 7 * * *')]]);
         $id = (int) $this->json()['agent']['id'];
         $this->postJson('/api/v1/agents/'.$id.'/publish', ['changelog' => 'First cut']);
-        self::assertSame('schedule', $this->cardParams($id)['when']);
+        self::assertSame('daily', $this->cardParams($id)['when']);
 
         static::getContainer()->get(ConfigRepository::class)->setValue((int) $owner->getId(), SavedTaskConfig::CONFIG_GROUP, SavedTaskConfig::KEY_ENABLED, '0');
         static::getContainer()->get('doctrine')->getManager()->flush();

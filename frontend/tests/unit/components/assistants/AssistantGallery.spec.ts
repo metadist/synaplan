@@ -114,6 +114,26 @@ describe('AssistantGallery', () => {
   })
 
   it.each([
+    ['onDay', 'friday', 'every Friday at 16:00 (Europe/Berlin)'],
+    ['monthly', '15', 'every month on day 15 at 16:00 (Europe/Berlin)'],
+  ])('says the day of a schedule: %s', async (when, day, words) => {
+    const { wrapper, store } = mountGallery()
+    store.gallery = [
+      {
+        ...card,
+        status: 'published',
+        summary: {
+          key: 'assistants.cardSummary.sentence',
+          params: { when, day, at: '16:00', tz: 'Europe/Berlin', reads: 'knowledge' },
+        },
+      },
+    ]
+    await wrapper.vm.$nextTick()
+
+    expect(wrapper.get('[data-testid="text-assistant-card-summary"]').text()).toContain(words)
+  })
+
+  it.each([
     ['off', 'Its saved task is off.'],
     ['paused_auto', 'Its saved task was paused automatically.'],
   ])('says it when its saved task is %s', async (task, reason) => {

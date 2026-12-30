@@ -159,7 +159,11 @@ const summaryPart = (
   params: Record<string, unknown> | undefined
 ): string => {
   const key = `assistants.cardSummary.${group}.${code || fallback}`
+  // A weekday arrives in English, a day of the month as its number.
+  const day = summaryParam(params, 'day')
+  const weekday = `assistants.triggers.${day}`
   return t(te(key) ? key : `assistants.cardSummary.${group}.${fallback}`, {
+    day: code === 'onDay' && te(weekday) ? t(weekday) : day,
     at: summaryParam(params, 'at'),
     tz: summaryParam(params, 'tz'),
     minutes: summaryParam(params, 'minutes'),
