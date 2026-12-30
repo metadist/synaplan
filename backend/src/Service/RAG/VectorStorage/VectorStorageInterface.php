@@ -40,6 +40,14 @@ interface VectorStorageInterface
     public function deleteByFile(int $userId, int $fileId): int;
 
     /**
+     * Drop what was stored for a file after its first `$keep` chunks, so a
+     * window whose place in the file was never saved can be stored again.
+     *
+     * @return int Number of chunks deleted
+     */
+    public function keepFirstChunks(int $userId, int $fileId, int $keep): int;
+
+    /**
      * Delete all chunks of several files in one call.
      *
      * @param int       $userId  User ID (required for isolation)

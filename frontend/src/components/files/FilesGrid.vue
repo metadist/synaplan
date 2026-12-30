@@ -146,7 +146,10 @@
             >
               <ShareIcon class="w-4 h-4" />
             </button>
-            <div v-if="vectorStateOf(file) !== 'vectorized'" class="relative shrink-0">
+            <div
+              v-if="vectorStateOf(file) !== 'vectorized' && !isBeingRead(file)"
+              class="relative shrink-0"
+            >
               <button
                 type="button"
                 class="btn-secondary w-8 h-8 flex items-center justify-center disabled:opacity-50 disabled:cursor-not-allowed"
@@ -292,7 +295,7 @@ import { previewKindForFile } from '@/services/filePreview'
 import FileVectorPill from '@/components/files/FileVectorPill.vue'
 import filesService, { type FileItem, type FileOriginKind } from '@/services/filesService'
 import { AI_CREATED_SOURCE_QUERY } from '@/services/fileSources'
-import { fileDisplayName, vectorPillOf, vectorStateOf } from '@/utils/fileDisplayName'
+import { fileDisplayName, isBeingRead, vectorPillOf, vectorStateOf } from '@/utils/fileDisplayName'
 import { useNotification } from '@/composables/useNotification'
 import { useFileRefusal } from '@/composables/useFileRefusal'
 import { useFilesBeingRead } from '@/composables/useFilesBeingRead'

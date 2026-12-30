@@ -15,6 +15,7 @@ use App\Service\Message\SpokenInput;
 use App\Service\RateLimitService;
 use App\Service\Stt\WhisperService;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
@@ -396,7 +397,9 @@ class MessagePreProcessorTest extends TestCase
      * vectors are still valid, so flipping the DB status to 'processed' would
      * make the two stores inconsistent.
      */
-    public function testProcessFileEntityDoesNotDowngradeVectorizedStatusOnReAttach(): void
+    #[TestWith(['vectorized'])]
+    #[TestWith(['vectorizing'])] // another status would end the run that indexes it
+    public function testProcessFileEntityDoesNotDowngradeVectorizedStatusOnReAttach(string $status): void
     {
         $tempDir = sys_get_temp_dir();
         $tempFile = $tempDir.'/test_vec_'.uniqid().'.pdf';
@@ -411,7 +414,7 @@ class MessagePreProcessorTest extends TestCase
             $file->method('getFileSize')->willReturn(2048);
             $file->method('getFileText')->willReturn('Vectorized knowledge contents');
             $file->method('getUserId')->willReturn(7);
-            $file->method('getStatus')->willReturn('vectorized');
+            $file->method('getStatus')->willReturn($status);
 
             // The status must never be touched for an already-vectorized file.
             $file->expects($this->never())->method('setStatus');

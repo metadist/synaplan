@@ -76,21 +76,30 @@ final readonly class IndexSpool
 
     /**
      * @return bool false when the run was discarded or replaced meanwhile
+     *
+     * @throws \RuntimeException when the storage does not take it; the run is still the current one
      */
     public function save(string $filePath, IndexRun $run): bool
     {
-        if ($this->load($filePath, $run->fileId)?->token !== $run->token) {
+        $current = $this->load($filePath, $run->fileId);
+        if (null !== $current && $current->token !== $run->token) {
             return false;
         }
-        $handle = @fopen($this->paths($filePath)[0], 'r+');
+        $path = $this->paths($filePath)[0];
+        $handle = null === $current ? false : @fopen($path, 'r+');
         if (false === $handle) {
-            return false;
+            clearstatcache(true, $path);
+
+            return file_exists($path) ? throw new \RuntimeException('The state of the index run could not be read') : false;
         }
         $json = json_encode($run, \JSON_THROW_ON_ERROR);
         $written = @fwrite($handle, $json);
         ftruncate($handle, \strlen($json));
+        if (!fclose($handle) || \strlen($json) !== $written) {
+            throw new \RuntimeException('The state of the index run could not be saved');
+        }
 
-        return fclose($handle) && \strlen($json) === $written;
+        return true;
     }
 
     public function chunks(string $filePath, IndexRun $run): SpooledChunks

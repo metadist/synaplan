@@ -118,6 +118,7 @@
     "selectAll": "Alle auswählen ({count})",
     "deselectAll": "Auswahl aufheben",
     "deleteSelected": "Ausgewählte löschen",
+    "deleteFileConfirmMessage": "Möchtest du diese Datei wirklich löschen? Diese Aktion kann nicht rückgängig gemacht werden.",
     "deleteSelectedConfirmTitle": "Ausgewählte Dateien löschen?",
     "deleteSelectedConfirmMessage": "Möchtest du wirklich {count} ausgewählte Datei(en) löschen? Diese Aktion kann nicht rückgängig gemacht werden und die Dateien werden dauerhaft gelöscht.",
     "deleteFolder": "Ordner löschen",
@@ -594,7 +595,7 @@
       "invalid_response": "{filename}: Der Server hat eine unerwartete Antwort zurückgegeben. Bitte erneut versuchen.",
       "http_error": "{filename}: Upload fehlgeschlagen (Fehler {status}). Bitte erneut versuchen."
     },
-    "helper": "Angehängte Dateien werden für diese Nachricht an die KI gesendet. Mit ✅ markierte Dateien sind außerdem in all deinen Chats durchsuchbar.",
+    "helper": "Angehängte Dateien werden für diese Nachricht an die KI gesendet. Als „KI-durchsuchbar“ markierte Dateien sind außerdem in all deinen Chats durchsuchbar.",
     "searchYourFiles": "Deine Dateien durchsuchen",
     "typeAll": "Alle",
     "typeDocs": "Dok.",

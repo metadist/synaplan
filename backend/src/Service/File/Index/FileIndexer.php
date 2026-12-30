@@ -59,16 +59,28 @@ final readonly class FileIndexer
         $fileId = (int) $file->getId();
         $path = $file->getFilePath();
         $rowGroup = $file->getGroupKey();
-        $free = $this->dropEarlierRun($file);
-        $file->setStatus(FileIndexingRow::STATUS);
-        $file->setVectorState(File::VECTOR_STATE_PENDING);
-        $this->em->flush();
 
         try {
+            $free = $this->dropEarlierRun($file);
+            $file->setStatus(FileIndexingRow::STATUS);
+            $file->setVectorState(File::VECTOR_STATE_PENDING);
+            $this->em->flush();
             if (!$free) {
                 return $this->leaveToWorker($file, $request, $rowGroup, $this->storage->getProviderName());
             }
             $until = $request->until ?? self::deadline();
+            $silent = false;
+            [$stored, $failed] = [0, 0];
+            $pause = static function (IndexedPart $part) use ($until, &$silent, &$stored, &$failed): bool {
+                if ($silent) {
+                    // The end of a file may be text the model does not take. This was not the end.
+                    throw new \RuntimeException('The model did not answer for a part of the file');
+                }
+                $silent = $part->stored === $stored && $part->failed > $failed;
+                [$stored, $failed] = [$part->stored, $part->failed];
+
+                return !$silent && microtime(true) >= $until;
+            };
             $result = $this->vectors->vectorizeAndStore(
                 $request->text,
                 $request->userId,
@@ -78,14 +90,15 @@ final readonly class FileIndexer
                 $request->markdown,
                 $request->modelId,
                 // Without a stored file there is no place for the rest.
-                '' === $path ? null : static fn (): bool => microtime(true) >= $until,
+                '' === $path ? null : $pause,
             );
             $part = $result['part'];
-            if (!$result['success'] && '' !== $path && null !== $part && $part->stored > 0) {
+            $done = $result['success'] && !($silent && null !== $result['rest']);
+            if (!$done && '' !== $path && null !== $part && $part->stored > 0) {
                 // It broke off in between: a worker starts again, once the model and the store answer.
                 return $this->leaveToWorker($file, $request, $rowGroup, $part->store);
             }
-            if (!$result['success']) {
+            if (!$done) {
                 $this->completion->fail($file, $request->userId, FileFailure::NOT_SAVED);
 
                 return IndexOutcome::failed($request->groupKey);
@@ -125,7 +138,7 @@ final readonly class FileIndexer
         $run = $this->spool->load($file->getFilePath(), $fileId);
         if (null !== $run && $run->nudges < self::MAX_NUDGES) {
             ++$run->nudges;
-            if ($this->spool->save($file->getFilePath(), $run)) {
+            if ($this->saved($file->getFilePath(), $run)) {
                 $this->rows->touch($fileId);
                 $this->bus->dispatch(new IndexFileChunks($run->userId, $fileId, $run->token, $run->step));
 
@@ -136,6 +149,18 @@ final readonly class FileIndexer
         $this->completion->fail($file, $run->userId ?? $file->getUserId(), FileFailure::INTERRUPTED);
 
         return false;
+    }
+
+    /** The reaper goes on with the next file when the storage takes nothing. */
+    private function saved(string $path, IndexRun $run): bool
+    {
+        try {
+            return $this->spool->save($path, $run);
+        } catch (\RuntimeException $e) {
+            $this->logger->error('FileIndexer: the state of a run could not be saved', ['file_id' => $run->fileId, 'error' => $e->getMessage()]);
+
+            return false;
+        }
     }
 
     /**

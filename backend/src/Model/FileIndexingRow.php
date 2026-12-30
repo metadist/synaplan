@@ -21,4 +21,10 @@ final readonly class FileIndexingRow
     {
         return self::STATUS === $this->status;
     }
+
+    /** The status of a file that a message uses. While its text still goes into the index it keeps its own: another one ends the run. */
+    public static function statusInMessage(string $current, string $status): string
+    {
+        return self::STATUS === $current ? $current : $status;
+    }
 }

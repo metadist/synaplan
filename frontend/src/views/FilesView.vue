@@ -1285,10 +1285,10 @@
     <!-- Confirm Delete Dialog (Single File) -->
     <ConfirmDialog
       :is-open="isConfirmOpen"
-      title="Delete File"
-      message="Are you sure you want to delete this file? This action cannot be undone."
-      confirm-text="Delete"
-      cancel-text="Cancel"
+      :title="$t('fileSelection.deleteFile')"
+      :message="$t('files.deleteFileConfirmMessage')"
+      :confirm-text="$t('common.delete')"
+      :cancel-text="$t('common.cancel')"
       variant="danger"
       @confirm="confirmDelete"
       @cancel="cancelDelete"
@@ -2445,6 +2445,13 @@ const deleteSelected = () => {
   isDeleteSelectedOpen.value = true
 }
 
+/** After the question is closed: loading a long list again can take a moment. */
+const showWhatIsLeft = async () => {
+  await loadFiles()
+  await loadFileGroups()
+  if (storageWidget.value) await storageWidget.value.refresh()
+}
+
 const confirmDeleteSelected = async () => {
   if (selectedFileIds.value.length === 0 || isDeletingFiles.value) return
   isDeletingFiles.value = true
@@ -2463,9 +2470,6 @@ const confirmDeleteSelected = async () => {
     }
 
     selectedFileIds.value = []
-    await loadFiles()
-    await loadFileGroups()
-    if (storageWidget.value) await storageWidget.value.refresh()
   } catch (error) {
     console.error('Delete error:', error)
     showError(t('fileSelection.deleteFailed'))
@@ -2473,6 +2477,7 @@ const confirmDeleteSelected = async () => {
     isDeletingFiles.value = false
     isDeleteSelectedOpen.value = false
   }
+  await showWhatIsLeft()
 }
 
 const cancelDeleteSelected = () => {
@@ -2490,9 +2495,6 @@ const confirmDelete = async () => {
   try {
     await filesService.deleteFile(fileToDelete.value)
     showSuccess(t('fileSelection.fileDeleted'))
-    await loadFiles()
-    await loadFileGroups()
-    if (storageWidget.value) await storageWidget.value.refresh()
   } catch (error) {
     console.error('Delete error:', error)
     showError(t('fileSelection.deleteFailed'))
@@ -2501,6 +2503,7 @@ const confirmDelete = async () => {
     isConfirmOpen.value = false
     fileToDelete.value = null
   }
+  await showWhatIsLeft()
 }
 
 const cancelDelete = () => {

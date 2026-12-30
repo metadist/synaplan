@@ -77,6 +77,7 @@
     "selectAll": "Tout sélectionner ({count})",
     "deselectAll": "Tout désélectionner",
     "deleteSelected": "Supprimer la sélection",
+    "deleteFileConfirmMessage": "Voulez-vous vraiment supprimer ce fichier ? Cette action est irréversible.",
     "deleteSelectedConfirmTitle": "Supprimer les fichiers sélectionnés ?",
     "deleteSelectedConfirmMessage": "Voulez-vous vraiment supprimer {count} fichier(s) sélectionné(s) ? Cette action est irréversible et les fichiers seront définitivement supprimés.",
     "deleteFolder": "Supprimer le dossier",
@@ -553,7 +554,7 @@
       "invalid_response": "{filename} : le serveur a renvoyé une réponse inattendue. Veuillez réessayer.",
       "http_error": "{filename} : le téléversement a échoué (erreur {status}). Veuillez réessayer."
     },
-    "helper": "Les fichiers joints sont envoyés à l’IA pour ce message. Les fichiers marqués ✅ sont également recherchables dans tous vos chats.",
+    "helper": "Les fichiers joints sont envoyés à l’IA pour ce message. Les fichiers marqués « Recherchable par l’IA » sont également recherchables dans tous vos chats.",
     "searchYourFiles": "Rechercher dans vos fichiers",
     "typeAll": "Tous",
     "typeDocs": "Docs",

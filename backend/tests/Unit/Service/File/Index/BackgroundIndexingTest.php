@@ -32,7 +32,9 @@ use Doctrine\ORM\EntityRepository;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use Symfony\Component\EventDispatcher\EventDispatcher;
+use Symfony\Component\Lock\Exception\LockStorageException;
 use Symfony\Component\Lock\LockFactory;
+use Symfony\Component\Lock\PersistingStoreInterface;
 use Symfony\Component\Lock\Store\InMemoryStore;
 use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\MessageBusInterface;
@@ -60,6 +62,11 @@ final class BackgroundIndexingTest extends TestCase
     /** Run in place of storing a window: an outage, or what somebody else does meanwhile. */
     private ?\Closure $onStore = null;
     private bool $modelAnswers = true;
+    private int $batches = 0;
+    /** @var list<string> texts the model never takes, although it answers */
+    private array $refusedTexts = [];
+    /** Entries without a fixed ID, as MariaDB keeps them. */
+    private bool $rowsAreAppended = false;
     private bool $storeTakes = true;
     private string $store = 'qdrant';
 
@@ -136,6 +143,152 @@ final class BackgroundIndexingTest extends TestCase
 
         self::assertSame(24, min($stored), 'no window is stored twice');
         self::assertSame('vectorized', $this->file()->getStatus());
+    }
+
+    public function testAWindowStoredByAWorkerThatDiedBeforeItSavedItsPlaceIsNotThereTwice(): void
+    {
+        $this->rowsAreAppended = true;
+        $this->start(microtime(true) + 60);
+        $atOnce = $this->entries();
+        $this->index = [];
+        $this->start(0.0);
+        $state = $this->dir.'/a.txt.index.json';
+        $before = (string) file_get_contents($state);
+        $message = $this->queue[0];
+        $windows = 0;
+        $this->onStore = static function () use (&$windows): void {
+            if (2 === ++$windows) {
+                throw new \RuntimeException('killed');
+            }
+        };
+        $this->step($message);
+        self::assertCount(16, $this->index);
+        // As if the worker had been killed right after it stored the window.
+        file_put_contents($state, $before);
+        $this->onStore = null;
+
+        $this->step($message);
+
+        self::assertSame($atOnce, $this->entries());
+        self::assertSame('vectorized', $this->file()->getStatus());
+    }
+
+    public function testAStateThatCannotBeWrittenIsNotTakenForADeletedFile(): void
+    {
+        $this->start(0.0);
+        $state = $this->dir.'/a.txt.index.json';
+        $good = (string) file_get_contents($state);
+        $this->onStore = function () use ($state): void {
+            $this->onStore = null;
+            file_put_contents($state, 'half of a st');
+        };
+        $this->step(array_shift($this->queue));
+        self::assertNotSame([], $this->index, 'what is in the index stays');
+        self::assertCount(1, $this->queue, 'the step is tried again');
+        file_put_contents($state, $good);
+
+        $this->work();
+
+        self::assertSame('vectorized', $this->file()->getStatus());
+        self::assertSame(range(0, $this->file()->getChunkCount() - 1), array_keys($this->entries()));
+    }
+
+    public function testAPlaceTheModelNeverTakesIsLeftOutAndTheRestIsSearchable(): void
+    {
+        $this->start(microtime(true) + 60);
+        $texts = array_column($this->entries(), 0);
+        $all = \count($texts);
+        $this->index = [];
+        $this->start(0.0);
+        $this->refusedTexts = \array_slice($texts, 16, 8);
+
+        $this->work();
+
+        self::assertSame('vectorized', $this->file()->getStatus());
+        self::assertSame([...range(0, 15), ...range(24, $all - 1)], array_keys($this->entries()));
+        self::assertSame($all - 8, $this->file()->getChunkCount());
+    }
+
+    public function testAPauseOfTheModelDuringTheRequestLeavesNothingOut(): void
+    {
+        $this->start(microtime(true) + 60);
+        $atOnce = $this->entries();
+        $this->index = [];
+        $this->refusedTexts = \array_slice(array_column($atOnce, 0), 16, 8);
+
+        self::assertTrue($this->start(microtime(true) + 60)->pending);
+        $this->refusedTexts = [];
+        $this->work();
+
+        self::assertSame($atOnce, $this->entries());
+        self::assertSame('vectorized', $this->file()->getStatus());
+    }
+
+    public function testARequestStopsAskingAModelThatDoesNotAnswer(): void
+    {
+        $this->modelAnswers = false;
+
+        self::assertFalse($this->start(microtime(true) + 60)->success);
+
+        self::assertFailed($this->file(), FileFailure::NOT_SAVED);
+        self::assertSame(2, $this->batches, 'not once for every part of a large file');
+    }
+
+    public function testABeginningTheModelNeverTakesIsLeftOut(): void
+    {
+        $this->start(microtime(true) + 60);
+        $texts = array_column($this->entries(), 0);
+        $this->index = [];
+        $this->refusedTexts = \array_slice($texts, 0, 8);
+
+        $this->start(microtime(true) + 60);
+        $this->work();
+
+        self::assertSame('vectorized', $this->file()->getStatus());
+        self::assertSame(range(8, \count($texts) - 1), array_keys($this->entries()));
+    }
+
+    public function testAnEndTheModelNeverTakesIsLeftOutToo(): void
+    {
+        $this->start(microtime(true) + 60);
+        $texts = array_column($this->entries(), 0);
+        $all = \count($texts);
+        $this->index = [];
+        $this->start(0.0);
+        $this->refusedTexts = \array_slice($texts, -($all % 8));
+
+        $this->work();
+
+        self::assertSame('vectorized', $this->file()->getStatus());
+        self::assertSame(range(0, $all - 1 - $all % 8), array_keys($this->entries()));
+        self::assertGreaterThan(0, $all % 8);
+    }
+
+    public function testTextSavedWhileAWindowIsOnItsWayLeavesNothingOfTheOldOne(): void
+    {
+        $this->start(0.0);
+        // The office editor stores the new document and drops the entries, but not this window.
+        $this->onStore = function (): void {
+            $this->index = [];
+            $this->file()->setStatus('uploaded');
+        };
+
+        $this->work();
+
+        self::assertSame([], $this->index);
+        self::assertSame(['a.txt'], $this->storedNames());
+        self::assertSame('uploaded', $this->file()->getStatus());
+    }
+
+    public function testARunThatDiedAfterItWasDoneKeepsItsEntries(): void
+    {
+        $this->start(0.0);
+        $this->file()->setStatus('vectorized');
+
+        $this->work();
+
+        self::assertCount(8, $this->index);
+        self::assertSame(['a.txt'], $this->storedNames());
     }
 
     public function testAMessageThatArrivesTwiceDoesNothingTheSecondTime(): void
@@ -361,6 +514,16 @@ final class BackgroundIndexingTest extends TestCase
         self::assertFailed($this->file(), FileFailure::INTERRUPTED);
     }
 
+    public function testARequestWithoutALockStoreEndsAsFailed(): void
+    {
+        $store = $this->createStub(PersistingStoreInterface::class);
+        $store->method('save')->willThrowException(new LockStorageException('Redis is away'));
+        $this->locks = new LockFactory($store);
+
+        self::assertFalse($this->start(microtime(true) + 60)->success);
+        self::assertFailed($this->file(), FileFailure::NOT_SAVED);
+    }
+
     public function testAnErrorInTheRequestLeavesAFailedFileThatKeepsItsText(): void
     {
         $this->file()->setFileText('text');
@@ -484,7 +647,11 @@ final class BackgroundIndexingTest extends TestCase
                 return 0;
             }
             foreach ($chunks as $chunk) {
-                $this->index[$chunk->chunkIndex] = $chunk;
+                if ($this->rowsAreAppended) {
+                    $this->index[] = $chunk;
+                } else {
+                    $this->index[$chunk->chunkIndex] = $chunk;
+                }
             }
 
             return \count($chunks);
@@ -493,6 +660,15 @@ final class BackgroundIndexingTest extends TestCase
             $this->index = [];
 
             return 1;
+        });
+        $storage->method('keepFirstChunks')->willReturnCallback(function (int $user, int $file, int $keep): int {
+            if (!$this->rowsAreAppended) {
+                return 0;
+            }
+            $dropped = \count($this->index) - $keep;
+            $this->index = \array_slice($this->index, 0, $keep);
+
+            return $dropped;
         });
         $storage->method('updateGroupKey')->willReturnCallback(function (int $user, int $file, string $folder): int {
             $this->index = array_map(static fn (VectorChunk $c): VectorChunk => new VectorChunk($c->userId, $c->fileId, $folder, $c->fileType, $c->chunkIndex, $c->startLine, $c->endLine, $c->text, $c->vector), $this->index);
@@ -516,10 +692,12 @@ final class BackgroundIndexingTest extends TestCase
         $config->method('getDefaultModel')->willReturn(99);
         $ai = $this->createStub(AiFacade::class);
         $ai->method('embedBatch')->willReturnCallback(fn (array $texts): array => [
-            'embeddings' => $this->modelAnswers ? array_fill(0, \count($texts), array_fill(0, 1024, 0.1)) : throw new \RuntimeException('model is away'),
+            'embeddings' => ++$this->batches && $this->modelAnswers && [] === array_intersect($texts, $this->refusedTexts) ? array_fill(0, \count($texts), array_fill(0, 1024, 0.1)) : throw new \RuntimeException('model is away'),
             'usage' => ['prompt_tokens' => 1, 'total_tokens' => 1],
         ]);
-        $ai->method('embed')->willThrowException(new \RuntimeException('model is away'));
+        $ai->method('embed')->willReturnCallback(fn (string $text): array => $this->modelAnswers && !\in_array($text, $this->refusedTexts, true)
+            ? ['embedding' => array_fill(0, 1024, 0.1), 'usage' => ['prompt_tokens' => 1, 'total_tokens' => 1]]
+            : throw new \RuntimeException('model is away'));
 
         return new VectorizationService($ai, new TextChunker(500, 50, 100), $config, $this->storage(), $this->createStub(RateLimitService::class), $em, new NullLogger());
     }

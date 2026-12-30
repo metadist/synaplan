@@ -45,7 +45,7 @@
       "invalid_response": "{filename}: Sunucu beklenmeyen bir yanıt döndürdü. Lütfen tekrar deneyin.",
       "http_error": "{filename}: Yükleme başarısız oldu (hata {status}). Lütfen tekrar deneyin."
     },
-    "helper": "Eklenen dosyalar bu mesaj için yapay zekâya gönderilir. ✅ ile işaretli dosyalar ayrıca tüm sohbetlerinizde aranabilir.",
+    "helper": "Eklenen dosyalar bu mesaj için yapay zekâya gönderilir. “Yapay zekâ ile aranabilir” olarak işaretlenen dosyalar ayrıca tüm sohbetlerinizde aranabilir.",
     "searchYourFiles": "Dosyalarınızda ara",
     "typeAll": "Tümü",
     "typeDocs": "Belge",
@@ -153,6 +153,7 @@
     "selectAll": "Tümünü seç ({count})",
     "deselectAll": "Seçimi kaldır",
     "deleteSelected": "Seçilenleri Sil",
+    "deleteFileConfirmMessage": "Bu dosyayı silmek istediğinizden emin misiniz? Bu işlem geri alınamaz.",
     "deleteSelectedConfirmTitle": "Seçili Dosyalar Silinsin mi?",
     "deleteSelectedConfirmMessage": "{count} seçili dosyayı silmek istediğinizden emin misiniz? Bu işlem geri alınamaz ve dosyalar kalıcı olarak silinecektir.",
     "deleteFolder": "Klasörü sil",

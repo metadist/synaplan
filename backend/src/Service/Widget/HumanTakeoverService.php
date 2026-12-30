@@ -7,6 +7,7 @@ namespace App\Service\Widget;
 use App\Entity\Message;
 use App\Entity\User;
 use App\Entity\WidgetSession;
+use App\Model\FileIndexingRow;
 use App\Repository\ChatRepository;
 use App\Repository\FileRepository;
 use App\Repository\WidgetSessionRepository;
@@ -185,7 +186,7 @@ final readonly class HumanTakeoverService
                 $file = $this->fileRepository->find($fileId);
                 if ($file && $file->getUserId() === $operator->getId()) {
                     $message->addFile($file);
-                    $file->setStatus('attached');
+                    $file->setStatus(FileIndexingRow::statusInMessage($file->getStatus(), 'attached'));
                     $attachedFiles[] = [
                         'id' => $file->getId(),
                         'filename' => $file->getFileName(),

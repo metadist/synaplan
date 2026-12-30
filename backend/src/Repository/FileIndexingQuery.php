@@ -27,6 +27,15 @@ final readonly class FileIndexingQuery
         return false === $row ? null : new FileIndexingRow((int) $row['BUSERID'], (string) $row['BFILEPATH'], (string) $row['BSTATUS'], $row['BGROUPKEY']);
     }
 
+    /** Whether the cloud the file came from has deleted it. The entity would come from memory, as it was before. */
+    public function isDeletedAtSource(int $fileId): bool
+    {
+        $statement = $this->connection->prepare('SELECT 1 FROM BFILES WHERE BID = :id AND BSOURCEDELETEDAT IS NOT NULL');
+        $statement->bindValue('id', $fileId, ParameterType::INTEGER);
+
+        return false !== $statement->executeQuery()->fetchOne();
+    }
+
     /** Says that the file is still being worked on. */
     public function touch(int $fileId): void
     {

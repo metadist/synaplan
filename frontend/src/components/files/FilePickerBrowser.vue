@@ -137,6 +137,7 @@
             </div>
             <div class="text-xs sm:text-sm txt-secondary flex items-center gap-1.5 mt-0.5 min-w-0">
               <span class="shrink-0">{{ formatFileSize(file.file_size) }}</span>
+              <FileVectorPill v-bind="vectorPillOf(file)" />
               <FileSourceBadge v-if="scope === 'ai'" :source="file.source" />
             </div>
           </div>
@@ -211,6 +212,8 @@ import { getApiBaseUrl } from '@/services/api/httpClient'
 import { useMediaSrc } from '@/services/api/mediaAuth'
 import { extensionOf, skipsExtraction } from '@/services/filePreview'
 import FileSourceBadge from '@/components/files/FileSourceBadge.vue'
+import FileVectorPill from '@/components/files/FileVectorPill.vue'
+import { vectorPillOf } from '@/utils/fileDisplayName'
 import { PICKER_TYPE_QUERIES, useFilePickerList } from '@/composables/useFilePickerList'
 
 const props = defineProps<{ selectedIds: number[] }>()

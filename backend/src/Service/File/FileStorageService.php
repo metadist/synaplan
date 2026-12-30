@@ -348,14 +348,15 @@ final readonly class FileStorageService
     {
         $absolutePath = $this->getAbsolutePath($relativePath);
 
+        // They hold the text of the file, also of one whose binary was not kept.
+        foreach (IndexSpool::relativePaths($relativePath) as $rest) {
+            @unlink($this->getAbsolutePath($rest));
+        }
         if (!is_file($absolutePath)) {
             return false;
         }
 
         $this->thumbnailService->deleteThumbnail($relativePath);
-        foreach (IndexSpool::relativePaths($relativePath) as $rest) {
-            @unlink($this->getAbsolutePath($rest));
-        }
         foreach (DocumentExportService::cachedRelativePaths($relativePath) as $exportRelative) {
             $exportAbsolute = $this->getAbsolutePath($exportRelative);
             if (is_file($exportAbsolute)) {

@@ -105,8 +105,14 @@ final readonly class IndexStep
         if (0 === $run->next) {
             // Nothing of this run is saved: whatever is there is of an earlier one.
             $this->storage->deleteByFile($run->userId, $run->fileId);
+        } else {
+            // A worker that died after storing a window and before saving its place left that window behind.
+            $this->storage->keepFirstChunks($run->userId, $run->fileId, $run->stored);
         }
         $stalled = false;
+        // Chunks passed over at the last attempt; they count once the next ones are in the index.
+        $passed = 0;
+        $passedToEnd = false;
         $current = true;
         // How far the run is saved: less than what was read when the model broke off in between.
         $saved = $run->offset;
@@ -114,16 +120,23 @@ final readonly class IndexStep
             $until = microtime(true) + self::STEP_SECONDS;
             [$stored, $failed] = [0, 0];
             $this->vectors->indexChunks($chunks, $run->userId, $run->fileId, $run->groupKey, $run->fileType, $run->modelId,
-                function (IndexedPart $part) use ($run, $row, $lock, $chunks, $until, &$stored, &$failed, &$stalled, &$current, &$saved): bool {
+                function (IndexedPart $part) use ($run, $row, $lock, $chunks, $until, &$stored, &$failed, &$passed, &$passedToEnd, &$stalled, &$current, &$saved): bool {
                     [$gained, $lost] = [$part->stored - $stored, $part->failed - $failed];
                     [$stored, $failed] = [$part->stored, $part->failed];
                     if (0 === $gained && $lost > 0) {
+                        if (self::MAX_ATTEMPTS === $run->attempts && 0 === $passed) {
+                            // Waiting did not help. The next chunks tell a model that is away from a text it cannot take.
+                            [$passed, $passedToEnd] = [$lost, self::atEnd($chunks)];
+
+                            return false;
+                        }
                         // The model answers nothing at all: wait for it instead of leaving the text out.
                         $stalled = true;
 
                         return true;
                     }
-                    $run->advance($chunks->offset(), $chunks->key(), $gained, $lost);
+                    $run->advance($chunks->offset(), $chunks->key(), $gained, $lost + $passed);
+                    $passed = 0;
                     $folder = $run->groupKey;
                     $current = $this->spool->save($row->path, $run)
                         ? $this->isCurrent($run, $this->rows->find($run->fileId))
@@ -143,6 +156,13 @@ final readonly class IndexStep
         if (!$current) {
             return;
         }
+        if ($passedToEnd) {
+            // What the model does not take is the end of the file.
+            $run->failed += $passed;
+            $this->finish($run);
+
+            return;
+        }
         if ($stalled || $saved !== $chunks->offset()) {
             $this->bus->dispatch(new IndexFileChunks($run->userId, $run->fileId, $run->token, $run->step), [new DelayStamp(self::RETRY_DELAY_MS * 2 ** $run->attempts)]);
 
@@ -160,6 +180,11 @@ final readonly class IndexStep
         $this->finish($run);
     }
 
+    private static function atEnd(SpooledChunks $chunks): bool
+    {
+        return !$chunks->valid();
+    }
+
     /**
      * The file was deleted or is read again. That took the entries along, but
      * not those of the window that was on its way.
@@ -173,7 +198,8 @@ final readonly class IndexStep
 
     /**
      * Whether the file still waits for this run. A deleted file takes its
-     * entries along, a moved one gets them in its new folder.
+     * entries along, and so does one that got new text or left its source; a
+     * moved one gets them in its new folder.
      */
     private function isCurrent(IndexRun $run, ?FileIndexingRow $row): bool
     {
@@ -183,7 +209,8 @@ final readonly class IndexStep
         if (!$row->isIndexing()) {
             $this->spool->discard($row->path);
 
-            return false;
+            // Only a run that was done and died before it could clean up has entries that count.
+            return 'vectorized' !== $row->status && $this->discarded($run);
         }
         if ($row->groupKey !== $run->rowGroup) {
             $run->groupKey = $row->groupKey ?? '';
