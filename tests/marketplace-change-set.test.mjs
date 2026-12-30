@@ -7,6 +7,7 @@ import test from 'node:test'
 import {
   ARCHITECTURES,
   PUBLIC_VERSIONS_KEPT,
+  RESTRICT_DELIVERY_OPTIONS_MAX,
   buildChangeSet,
   buildRestrictChangeSet,
   missingArchitectures,
@@ -187,28 +188,115 @@ test('restricts every version older than the pinned release once it is live', ()
   assert.equal(PUBLIC_VERSIONS_KEPT, 1)
 })
 
-// Without the pinned release there is nothing newer to offer in place of what
-// would be closed — and a release AWS is still ingesting is not on the listing.
-test('restricts nothing while the pinned release is not on the listing', () => {
-  assert.deepEqual(versionsToRestrict(listing(), '6.4.0'), {
-    live: false,
-    versions: [],
-  })
-  assert.deepEqual(versionsToRestrict({ Versions: [] }, '6.4.0'), {
-    live: false,
-    versions: [],
-  })
+// A pinned release whose image fails its smoke test never reaches the listing.
+// Waiting for it left 59 old versions public beside the release that had
+// replaced them, so the newest public version is the anchor then.
+test('restricts everything older than the newest public version while the pin is not live', () => {
+  const result = versionsToRestrict(listing(), '6.4.0')
+
+  assert.equal(result.live, false)
+  assert.equal(result.anchor, '6.0.0 (x86_64)')
+  assert.deepEqual(titles(result), ['4.2.4', '5.10.5 (x86_64)'])
+})
+
+test('restricts nothing on a listing without a public version', () => {
+  const nothing = { live: false, anchor: null, versions: [], remaining: 0 }
+
+  assert.deepEqual(versionsToRestrict({ Versions: [] }, '6.4.0'), nothing)
+  assert.deepEqual(
+    versionsToRestrict(
+      { Versions: [listed('6.0.0 (x86_64)', '2026-11-27T18:08:50.847Z', [['opt-600', 'Restricted']])] },
+      '6.0.0'
+    ),
+    nothing
+  )
 })
 
 test('does not take a pinned release that is itself restricted for live', () => {
   const entity = listing(
     listed('6.4.0 (x86_64)', '2026-12-20T10:00:00.000Z', [['opt-640', 'Restricted']])
   )
+  const result = versionsToRestrict(entity, '6.4.0')
+
+  assert.equal(result.live, false)
+  assert.equal(result.anchor, '6.0.0 (x86_64)')
+  assert.deepEqual(titles(result), ['4.2.4', '5.10.5 (x86_64)'])
+})
+
+test('never restricts the only public version', () => {
+  const entity = { Versions: [listed('6.0.0 (x86_64)', '2026-11-27T18:08:50.847Z')] }
 
   assert.deepEqual(versionsToRestrict(entity, '6.4.0'), {
     live: false,
+    anchor: '6.0.0 (x86_64)',
     versions: [],
+    remaining: 0,
   })
+})
+
+// AWS rejects a change that names more than 50 delivery options. The listing
+// had 59 old versions with 60 options when the first restriction was due.
+test('restricts in batches of whole versions that fit one change', () => {
+  const day = (n) => new Date(Date.UTC(2026, 0, 1 + n)).toISOString()
+  const entity = {
+    Versions: [
+      listed('1.0.0', day(0), [
+        ['opt-a', 'Public'],
+        ['opt-b', 'Public'],
+      ]),
+      ...Array.from({ length: 58 }, (_, n) => listed(`1.0.${n + 1} (x86_64)`, day(n + 1))),
+      listed('2.0.0 (x86_64)', day(100)),
+    ],
+  }
+
+  const first = versionsToRestrict(entity, '2.0.0')
+  const ids = first.versions.flatMap((entry) => entry.deliveryOptionIds)
+  assert.equal(RESTRICT_DELIVERY_OPTIONS_MAX, 50)
+  assert.equal(ids.length, 50)
+  assert.equal(first.versions.length, 49)
+  assert.equal(first.remaining, 10)
+  assert.equal(first.versions[0].title, '1.0.0')
+  assert.doesNotThrow(() => buildRestrictChangeSet({ product: 'prod-example', deliveryOptionIds: ids }))
+
+  // The next run sees those as restricted and takes the rest.
+  const done = new Set(ids)
+  for (const entry of entity.Versions) {
+    for (const option of entry.DeliveryOptions) {
+      if (done.has(option.Id)) option.Visibility = 'Restricted'
+    }
+  }
+  const second = versionsToRestrict(entity, '2.0.0')
+  assert.equal(second.versions.length, 10)
+  assert.equal(second.remaining, 0)
+  assert.equal(second.versions.at(-1).title, '1.0.58 (x86_64)')
+})
+
+test('does not split a version across two changes', () => {
+  const entity = {
+    Versions: [
+      listed('1.0.0', '2026-01-01T00:00:00.000Z'),
+      listed('1.0.1', '2026-01-02T00:00:00.000Z', [
+        ['opt-a', 'Public'],
+        ['opt-b', 'Public'],
+      ]),
+      listed('2.0.0 (x86_64)', '2026-02-01T00:00:00.000Z'),
+    ],
+  }
+
+  const result = versionsToRestrict(entity, '2.0.0', 1, 2)
+  assert.deepEqual(titles(result), ['1.0.0'])
+  assert.equal(result.remaining, 1)
+  assert.throws(() => versionsToRestrict(entity, '2.0.0', 1, 1), /1\.0\.1 has more delivery options/)
+  assert.throws(() => versionsToRestrict(entity, '2.0.0', 1, 0), /at least one delivery option/)
+})
+
+test('refuses to build a change longer than AWS accepts', () => {
+  const deliveryOptionIds = Array.from({ length: 51 }, (_, n) => `opt-${n}`)
+
+  assert.throws(
+    () => buildRestrictChangeSet({ product: 'prod-example', deliveryOptionIds }),
+    /at most 50 delivery options, got 51/
+  )
 })
 
 // A pin can point behind the listing, after a rollback. What is newer than the
@@ -285,7 +373,7 @@ test('refuses to decide on a document that is not the listing', () => {
   assert.throws(() => versionsToRestrict(null, '6.0.0'), /no Versions array/)
 })
 
-test('restricts all of them in one change', () => {
+test('restricts a batch in one change', () => {
   const changeSet = buildRestrictChangeSet({
     product: 'prod-example',
     deliveryOptionIds: ['opt-a', 'opt-b', 'opt-a'],
@@ -332,6 +420,13 @@ test('prints what to restrict from the entity document in a file', (t) => {
     'opt-5.10.5 (x86_64)',
   ])
 
-  assert.deepEqual(run('6.4.0'), { live: false, titles: [], changeSet: [] })
+  assert.equal(live.anchor, '6.0.0 (x86_64)')
+  assert.equal(live.remaining, 0)
+
+  // Not on the listing: the newest public version is the anchor instead.
+  const notLive = run('6.4.0')
+  assert.equal(notLive.live, false)
+  assert.equal(notLive.anchor, '6.0.0 (x86_64)')
+  assert.deepEqual(notLive.titles, ['4.2.4', '5.10.5 (x86_64)'])
   assert.throws(() => runCli(['restrict', '--version', '6.0.0']), /missing: entity-file/)
 })
