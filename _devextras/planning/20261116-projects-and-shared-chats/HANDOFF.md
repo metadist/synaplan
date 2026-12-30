@@ -46,14 +46,14 @@ Built, behind `PROJECTS.SHARING_ENABLED`, off. Detail: `STATUS.md`,
 - **Three places decide, each one thing.** `ProjectChatAddressing` whether
   a text names the AI (no model, no database), `TalkAmongPeople` whether a
   turn gets an answer, `ChatMembers::othersWhoMayWrite()` who else may write
-  now. PJ20 reaches the rule by extending the last one, nothing else.
+  now. PJ20 reached the rule by extending the last one, nothing else.
 - **It is asked while the chat is locked, for every message**, and never
   remembered. A message for the others does not wait for a running answer.
 - **`among_people` marks such a message** (`MessageMeta`). Whoever looks for
   "the last question" of a chat has to pass it over.
-- **Whose words fill the board** is decided in `ProjectBoardDispatcher::afterTalk()`
-  for talk and in `StreamTurnFinisher::afterReply()` for answered turns: the
-  owner's only. PJ20 has to change both, and `ProjectBoardExchange`.
+- **Whose words fill the board** is decided in `ProjectBoardVoices` and
+  nowhere else: the owner's, and in a shared project its members' too.
+  `ProjectBoardExchange` only finds what a person said.
 - **A control that asks the AI sends `asksAi=1`.** A new button that starts
   an answer needs it, or it stays silent where others may write.
 - **`TalkAmongPeople` needs the names of the others** to tell "@Ki Nguyen"

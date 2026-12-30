@@ -701,7 +701,7 @@ writing into calendars (§0 #103).
   first is the server without the files of members: a member gets 403 on
   every route that adds, moves or removes a source. In a member's chat a
   file stays an attachment of the chat, and the board learns from the
-  owner's own messages only until PJ59 and the second pull request. A
+  messages of the members as well (`ProjectBoardVoices`, with PJ59). A
   member who leaves keeps their files in their own library; this replaces
   "takes every file with them" above.
 

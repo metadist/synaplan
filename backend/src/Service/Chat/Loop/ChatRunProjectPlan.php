@@ -8,10 +8,9 @@ use App\Entity\Project;
 use App\Entity\ProjectItem;
 use App\Repository\RunRepository;
 use App\Service\Project\Board\ProjectBoardExchange;
+use App\Service\Project\Board\ProjectBoardVoices;
 use App\Service\Project\Board\ProjectPlanWriter;
 use App\Service\Project\Item\ProjectZone;
-use App\Service\Project\ProjectChatScope;
-use App\Service\Project\ProjectsAccess;
 use App\Service\Project\Sharing\ProjectLive;
 
 /**
@@ -37,8 +36,7 @@ final readonly class ChatRunProjectPlan
         .'Say in two or three sentences what the plan covers and what comes first. Do not list every step again, and do not say that you cannot add things to the project.';
 
     public function __construct(
-        private ProjectsAccess $access,
-        private ProjectChatScope $projects,
+        private ProjectBoardVoices $voices,
         private ProjectBoardExchange $exchange,
         private ProjectZone $zone,
         private RunRepository $runs,
@@ -49,7 +47,7 @@ final readonly class ChatRunProjectPlan
 
     public function offered(ChatRunScope $scope): bool
     {
-        return null !== $scope->project && null !== $scope->chat && !$scope->isIncognito() && $scope->project->isOwnOf((int) $scope->user->getId()) && $this->access->allowsBoardOwner((int) $scope->user->getId());
+        return null !== $scope->project && !$scope->isIncognito() && null !== $this->voices->projectOf($scope->chat, (int) $scope->user->getId());
     }
 
     /** @return array<string, mixed> */
@@ -89,7 +87,7 @@ final readonly class ChatRunProjectPlan
     public function run(ChatRunScope $scope, ChatRunState $state, array $args): ChatToolResult
     {
         $userId = (int) $scope->user->getId();
-        $project = $this->offered($scope) ? $this->projects->projectOf($scope->chat) : null;
+        $project = $scope->isIncognito() || null === $scope->project ? null : $this->voices->projectOf($scope->chat, $userId);
         $exchange = $project instanceof Project ? $this->exchange->asking($scope->chatId(), $userId, $state->runId) : null;
         if (!$project instanceof Project || null === $exchange) {
             return ChatToolResult::failed(self::NOT_AVAILABLE);

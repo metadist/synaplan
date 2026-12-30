@@ -28,17 +28,15 @@ use App\Service\Project\Board\ProjectBoardExchange;
 use App\Service\Project\Board\ProjectBoardExtractor;
 use App\Service\Project\Board\ProjectBoardStage;
 use App\Service\Project\Board\ProjectBoardUndo;
+use App\Service\Project\Board\ProjectBoardVoices;
 use App\Service\Project\Board\ProjectBoardWriter;
 use App\Service\Project\Board\ProjectPlanWriter;
 use App\Service\Project\Board\ProjectQuickAdd;
 use App\Service\Project\Item\ProjectItemService;
 use App\Service\Project\Item\ProjectZone;
-use App\Service\Project\ProjectChatScope;
 use App\Service\Project\ProjectCurrency;
-use App\Service\Project\ProjectOverview;
 use App\Service\Project\ProjectsAccess;
 use App\Service\Project\ProjectsConfig;
-use App\Service\Project\Sharing\ProjectChatReaders;
 use App\Service\Project\Sharing\ProjectLive;
 use App\Service\Project\Sharing\ProjectMembers;
 use App\Service\Project\Sharing\ProjectPrivacy;
@@ -1026,8 +1024,7 @@ final class ProjectBoardExtractionTest extends KernelTestCase
         $zone = $container->get(ProjectZone::class);
 
         return new ProjectBoardExtractor(
-            $access,
-            new ProjectChatScope($config, $container->get(ProjectRepository::class), $access, $container->get(ProjectOverview::class), $container->get(\App\Repository\ProjectBriefRepository::class), $container->get(\App\Service\Project\Board\ProjectBoardContext::class), $container->get(\App\Service\Project\Board\ProjectNotesContext::class), $container->get(\App\Service\Chat\Shared\SharedChats::class), $container->get(ProjectChatReaders::class)),
+            new ProjectBoardVoices($access, $container->get(ProjectRepository::class), $container->get(ProjectMembers::class), $container->get(ChatRepository::class)),
             new ProjectBoardExchange($container->get(ChatRepository::class), $container->get(MessageRepository::class), $container->get(UserRepository::class), $container->get(\App\Repository\RunRepository::class), new MockClock($this->now)),
             $this->items,
             $container->get(ProjectItemLogRepository::class),

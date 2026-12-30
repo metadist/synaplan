@@ -51,6 +51,12 @@ final readonly class ProjectPrivacy
         return $this->place($project, $userId, fn (): bool => ProjectFile::VISIBILITY_PROJECT === $this->files->visibilityOf((int) $project->getId(), $fileId));
     }
 
+    /** Whether the person is the owner or a member now. */
+    public function isIn(Project $project, int $userId): bool
+    {
+        return $this->members->has($project, $userId);
+    }
+
     public function isShared(Project $project): bool
     {
         return $this->members->isShared($project);

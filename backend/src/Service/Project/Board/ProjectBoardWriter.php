@@ -107,6 +107,10 @@ final readonly class ProjectBoardWriter
             $project = $this->currency->hold($project);
             // The items are held before anything is read without a lock: from the first such read on, one the person changes meanwhile could not be held any more.
             $locked = $this->lock($ops, $listed, $turn->projectId);
+            if (!$this->privacy->isIn($project, $turn->userId)) {
+                // Removed while the model was asked.
+                return;
+            }
             $place = $this->privacy->ofMessage($project, $turn->questionId, $turn->userId);
             foreach ($ops as $op) {
                 $item = $locked[self::idOf($op, $listed)] ?? null;

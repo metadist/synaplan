@@ -115,7 +115,7 @@ final class SharedProjectMomentsTest extends WebTestCase
         (new \ReflectionProperty(StreamController::class, 'sseCaptureMode'))->setValue(static::getContainer()->get(StreamController::class), true);
         $this->authenticateClient($this->client, $this->ben);
         $this->client->request('POST', '/api/v1/messages/stream', server: ['CONTENT_TYPE' => 'application/json'], content: json_encode(
-            ['message' => 'How wide is it?', 'chatId' => $chat->getId(), 'trackId' => random_int(1, 1_000_000_000)],
+            ['message' => '@AI how wide is it?', 'chatId' => $chat->getId(), 'trackId' => random_int(1, 1_000_000_000)],
             \JSON_THROW_ON_ERROR,
         ));
         self::assertResponseIsSuccessful();

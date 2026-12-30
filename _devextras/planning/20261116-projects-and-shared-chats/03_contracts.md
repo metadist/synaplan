@@ -1673,6 +1673,9 @@ Adds to §6, §7 and §13, for §0 #55 and #99.
   invited again, the same happens again.
 - **Sharing a chat** shows its files and items. An item a second, private
   chat changed too stays private. Taking the chat back hides the chat only.
+- The board learns from the owner's messages, and in a shared project from
+  those of its members too, answered or not (2026-12-30). Who may only write
+  in a single chat never changes it (`ProjectBoardVoices`).
 - What the board, the status and the brief are written from is what
   everybody sees; a private chat writes private items and nothing else.
 - A chat shared with the project and with nobody else gets the notes, the

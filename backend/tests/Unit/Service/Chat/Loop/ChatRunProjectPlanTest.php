@@ -14,10 +14,9 @@ use App\Service\Chat\Loop\ChatRunProjectPlan;
 use App\Service\Chat\Loop\ChatRunScope;
 use App\Service\Chat\Loop\ChatRunState;
 use App\Service\Project\Board\ProjectBoardExchange;
+use App\Service\Project\Board\ProjectBoardVoices;
 use App\Service\Project\Board\ProjectPlanWriter;
 use App\Service\Project\Item\ProjectZone;
-use App\Service\Project\ProjectChatScope;
-use App\Service\Project\ProjectsAccess;
 use App\Service\Project\ProjectTurnContext;
 use App\Service\Project\Sharing\ProjectLive;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -154,13 +153,10 @@ final class ChatRunProjectPlanTest extends TestCase
 
     private function tool(?ProjectPlanWriter $writer = null, ?ProjectLive $live = null, bool $board = true, bool $project = true, bool $exchange = true, bool $reply = true): ChatRunProjectPlan
     {
-        $access = $this->createStub(ProjectsAccess::class);
-        $access->method('allowsBoardOwner')->willReturn($board);
-
         $found = $this->createStub(Project::class);
         $found->method('getUuid')->willReturn('project-uuid');
-        $projects = $this->createStub(ProjectChatScope::class);
-        $projects->method('projectOf')->willReturn($project ? $found : null);
+        $voices = $this->createStub(ProjectBoardVoices::class);
+        $voices->method('projectOf')->willReturnCallback(static fn (?Chat $chat, int $personId): ?Project => null !== $chat && self::USER === $personId && $board && $project ? $found : null);
 
         $question = $this->createStub(Message::class);
         $question->method('getId')->willReturn(501);
@@ -182,8 +178,7 @@ final class ChatRunProjectPlanTest extends TestCase
         $runs->method('findOneForUser')->willReturn($run);
 
         return new ChatRunProjectPlan(
-            $access,
-            $projects,
+            $voices,
             $exchanges,
             $zone,
             $runs,

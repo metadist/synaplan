@@ -6,6 +6,7 @@ namespace App\Tests\Controller;
 
 use App\Entity\Chat;
 use App\Entity\File;
+use App\Entity\MessageMeta;
 use App\Entity\ModerationBlock;
 use App\Entity\Project;
 use App\Entity\ProjectFile;
@@ -24,6 +25,8 @@ use App\Repository\ProjectItemRepository;
 use App\Repository\ProjectMemberFeedRepository;
 use App\Repository\ProjectRepository;
 use App\Service\File\Mail\MailFileIntake;
+use App\Service\Project\Board\ProjectBoardCall;
+use App\Service\Project\Board\ProjectBoardExtractor;
 use App\Service\Project\Calendar\ProjectFeedToken;
 use App\Service\Project\File\ProjectFileRows;
 use App\Service\Project\ProjectChatScope;
@@ -107,6 +110,36 @@ final class SharedProjectPrivacyTest extends WebTestCase
 
         foreach ($this->crawl($this->ben) as $way => $said) {
             self::assertStringNotContainsString(self::SECRET, $said, 'A private chat of Ana reaches Ben through '.$way);
+        }
+    }
+
+    /** The other way round: what a member says in a chat of their own fills the board for them alone. */
+    public function testThePrivateChatOfAMemberReachesNobodyElse(): void
+    {
+        $this->shareProject($this->project, $this->ana, $this->ben);
+        $dora = $this->newPerson('Dora Lang');
+        $this->shareProject($this->project, $this->ana, $dora);
+        $words = 'We keep the walrus in the garage and pay on Monday';
+        $call = $this->createStub(ProjectBoardCall::class);
+        $call->method('ask')->willReturn((string) json_encode(['items' => array_map(
+            static fn (string $kind): array => ['op' => 'add', 'kind' => $kind, 'ref' => null, 'said' => 'stated', 'from' => 'message', 'quote' => $words, 'title' => 'Walrus '.$kind],
+            [ProjectItem::KIND_TASK, ProjectItem::KIND_NOTE, ProjectItem::KIND_DECISION],
+        )]));
+        static::getContainer()->set(ProjectBoardCall::class, $call);
+        $chat = $this->newChat($this->ben, $this->project);
+        $said = $this->said($chat, $words, $this->ben)->setMeta(MessageMeta::KEY_AMONG_PEOPLE, '1');
+        $this->em->flush();
+
+        $changes = static::getContainer()->get(ProjectBoardExtractor::class)->afterTalk((int) $chat->getId(), (int) $this->ben->getId(), (int) $said->getId());
+
+        self::assertCount(3, $changes);
+        self::assertStringContainsString('walrus task', $this->crawl($this->ben)['api_projects_items_list']);
+        foreach ([$this->ana, $dora] as $other) {
+            foreach ($this->crawl($other) as $way => $told) {
+                self::assertStringNotContainsString('walrus', $told, 'A private chat of Ben reaches others through '.$way);
+            }
+            $this->read('/api/v1/projects/'.$this->project->getUuid().'/search?q=walrus');
+            self::assertStringNotContainsString('Walrus ', (string) $this->client->getResponse()->getContent());
         }
     }
 

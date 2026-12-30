@@ -9,14 +9,14 @@ use App\Entity\Message;
 use App\Message\ExtractProjectItemsCommand;
 use App\Message\ExtractProjectItemsFromTalkCommand;
 use App\Message\ExtractProjectItemsWhileAskingCommand;
-use App\Service\Project\ProjectsAccess;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Messenger\MessageBusInterface;
 
 /**
  * Queues the board's extraction once an answer in a project chat is
- * stored. With the board off for the chat's owner, or in a chat outside a
- * project, nothing is queued. A failed dispatch is logged and never reaches the answer.
+ * stored. Whose words count is {@see ProjectBoardVoices}: with the board off,
+ * outside a project or for anybody else, nothing is queued. A failed dispatch
+ * is logged and never reaches the answer.
  *
  * An answer that asks the person something back is not stored until they
  * reply, which may be days later or never. What they said is read for the
@@ -31,44 +31,41 @@ final readonly class ProjectBoardDispatcher
     private const ANSWERED_CHARS = 2000;
 
     public function __construct(
-        private ProjectsAccess $access,
+        private ProjectBoardVoices $voices,
         private MessageBusInterface $bus,
         private LoggerInterface $logger,
     ) {
     }
 
     /**
+     * @param int    $personId who was answered; not always the owner of the chat
      * @param string $answered what the person answered when the assistant asked them back, or ''
      */
-    public function afterAnswer(?Chat $chat, string $answered = ''): void
+    public function afterAnswer(?Chat $chat, int $personId, string $answered = ''): void
     {
         $chatId = $chat?->getId();
-        if (null === $chat || null === $chatId || null === $chat->getProjectId() || !$this->access->allowsBoardOwner($chat->getUserId())) {
+        if (null === $chatId || null === $this->voices->projectOf($chat, $personId)) {
             return;
         }
 
         try {
-            $this->bus->dispatch(new ExtractProjectItemsCommand($chatId, $chat->getUserId(), mb_substr($answered, 0, self::ANSWERED_CHARS)));
+            $this->bus->dispatch(new ExtractProjectItemsCommand($chatId, $personId, mb_substr($answered, 0, self::ANSWERED_CHARS)));
         } catch (\Throwable $e) {
             $this->logger->warning('ProjectBoardDispatcher: dispatch failed', ['chat_id' => $chatId, 'error' => $e->getMessage()]);
         }
     }
 
-    /**
-     * Whose messages fill the board is decided here for what is said without
-     * the AI, and in {@see \App\Service\Chat\Stream\StreamTurnFinisher} for
-     * what it answered: a project learns from its owner only.
-     */
+    /** What a person said to the others, without the AI. */
     public function afterTalk(?Chat $chat, Message $message, bool $reworded = false): void
     {
         $chatId = $chat?->getId();
-        if (null === $chat || null === $chatId || null === $chat->getProjectId() || Message::personOf($message) !== $chat->getUserId()
-            || '' === trim($message->getText()) || !$this->access->allowsBoardOwner($chat->getUserId())) {
+        $personId = Message::personOf($message);
+        if (null === $chatId || '' === trim($message->getText()) || null === $this->voices->projectOf($chat, $personId)) {
             return;
         }
 
         try {
-            $this->bus->dispatch(new ExtractProjectItemsFromTalkCommand($chatId, $chat->getUserId(), (int) $message->getId(), $reworded));
+            $this->bus->dispatch(new ExtractProjectItemsFromTalkCommand($chatId, $personId, (int) $message->getId(), $reworded));
         } catch (\Throwable $e) {
             $this->logger->warning('ProjectBoardDispatcher: dispatch failed', ['chat_id' => $chatId, 'error' => $e->getMessage()]);
         }
@@ -80,8 +77,7 @@ final readonly class ProjectBoardDispatcher
      */
     public function whileAsking(int $chatId, int $userId, string $runId, string $asked, string $answered = ''): void
     {
-        // Whether the chat is in a project is the worker's to read: the run knows only its ids.
-        if ($chatId < 1 || !$this->access->allowsBoardOwner($userId)) {
+        if (!$this->voices->hasIn($chatId, $userId)) {
             return;
         }
 

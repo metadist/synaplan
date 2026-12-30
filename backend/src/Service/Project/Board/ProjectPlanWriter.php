@@ -71,6 +71,10 @@ final readonly class ProjectPlanWriter
             $project = $this->privacy->hold($project);
             // Held before anything is read without a lock, see ProjectBoardWriter::write().
             $waiting = $this->suggestions->waiting($projectId, $made);
+            if (!$this->privacy->isIn($project, $userId)) {
+                // Removed while the run worked.
+                return;
+            }
             $place = $this->privacy->ofMessage($project, $questionId, $userId);
             $waiting = array_filter($waiting, $place->mayChange(...));
             $sort = $this->items->countInProject($projectId);

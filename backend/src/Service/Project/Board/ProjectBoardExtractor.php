@@ -13,8 +13,6 @@ use App\Repository\ProjectItemLogRepository;
 use App\Repository\ProjectItemRepository;
 use App\Service\Chat\Loop\ChatRunQuestions;
 use App\Service\Project\Item\ProjectZone;
-use App\Service\Project\ProjectChatScope;
-use App\Service\Project\ProjectsAccess;
 use App\Service\Project\Sharing\ProjectLive;
 use Psr\Clock\ClockInterface;
 
@@ -25,7 +23,7 @@ use Psr\Clock\ClockInterface;
  * stage rule.
  *
  * Nothing here reaches the answer. The board off, a chat outside a
- * project, no model, no budget, a failed call or an answer that is no
+ * project, a person whose words do not count ({@see ProjectBoardVoices}), no model, no budget, a failed call or an answer that is no
  * JSON: the board stays as it is. An answer is read once; a retried job
  * writes nothing twice.
  */
@@ -43,8 +41,7 @@ final readonly class ProjectBoardExtractor
     private const TOLD_THE_OTHERS = '(No answer. The person wrote this to the other people in the chat, not to the assistant.)';
 
     public function __construct(
-        private ProjectsAccess $access,
-        private ProjectChatScope $scope,
+        private ProjectBoardVoices $voices,
         private ProjectBoardExchange $exchange,
         private ProjectItemRepository $items,
         private ProjectItemLogRepository $logs,
@@ -68,11 +65,8 @@ final readonly class ProjectBoardExtractor
      */
     public function afterAnswer(int $chatId, int $userId, string $answered = ''): array
     {
-        if (!$this->access->allowsBoardOwner($userId)) {
-            return [];
-        }
         $exchange = $this->exchange->last($chatId, $userId);
-        $project = null === $exchange ? null : $this->scope->projectOf($exchange['chat']);
+        $project = null === $exchange ? null : $this->voices->projectOf($exchange['chat'], $userId);
         if (null === $exchange || !$project instanceof Project) {
             return [];
         }
@@ -113,11 +107,8 @@ final readonly class ProjectBoardExtractor
      */
     public function whileAsking(int $chatId, int $userId, string $runId, string $asked, string $answered = ''): array
     {
-        if (!$this->access->allowsBoardOwner($userId)) {
-            return [];
-        }
         $exchange = $this->exchange->asking($chatId, $userId, $runId);
-        $project = null === $exchange ? null : $this->scope->projectOf($exchange['chat']);
+        $project = null === $exchange ? null : $this->voices->projectOf($exchange['chat'], $userId);
         if (null === $exchange || !$project instanceof Project) {
             return [];
         }
@@ -142,11 +133,8 @@ final readonly class ProjectBoardExtractor
      */
     public function afterTalk(int $chatId, int $userId, int $messageId, bool $reworded = false): array
     {
-        if (!$this->access->allowsBoardOwner($userId)) {
-            return [];
-        }
         $talk = $this->exchange->said($chatId, $userId, $messageId);
-        $project = null === $talk ? null : $this->scope->projectOf($talk['chat']);
+        $project = null === $talk ? null : $this->voices->projectOf($talk['chat'], $userId);
         if (null === $talk || !$project instanceof Project || (!$reworded && $this->logs->hasForMessage((int) $project->getId(), $messageId))) {
             return [];
         }

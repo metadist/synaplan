@@ -289,7 +289,7 @@ final class ChatRunDeliveryTest extends TestCase
         $state = $this->finished();
         $state->messages[] = ['role' => 'tool', 'tool_call_id' => 'c1', 'name' => ChatRunQuestions::NAME, 'content' => ChatRunQuestions::result($questions, $answers)];
         $board = $this->createMock(ProjectBoardDispatcher::class);
-        $board->expects(self::once())->method('afterAnswer')->with(self::isInstanceOf(Chat::class), '- time (What time on Friday?): 10:00');
+        $board->expects(self::once())->method('afterAnswer')->with(self::isInstanceOf(Chat::class), self::OWNER, '- time (What time on Friday?): 10:00');
 
         self::assertTrue($this->delivery($this->row(self::CHAT_ID, self::OWNER), $board)->deliver($state));
     }
@@ -297,7 +297,7 @@ final class ChatRunDeliveryTest extends TestCase
     public function testAnAnswerWithoutACardHandsTheBoardNothingMore(): void
     {
         $board = $this->createMock(ProjectBoardDispatcher::class);
-        $board->expects(self::once())->method('afterAnswer')->with(self::isInstanceOf(Chat::class), '');
+        $board->expects(self::once())->method('afterAnswer')->with(self::isInstanceOf(Chat::class), self::OWNER, '');
 
         self::assertTrue($this->delivery($this->row(self::CHAT_ID, self::OWNER), $board)->deliver($this->finished()));
     }
@@ -313,13 +313,13 @@ final class ChatRunDeliveryTest extends TestCase
         self::assertSame('The answer.', $row->getText());
         self::assertSame([self::OWNER, self::MEMBER], [$row->getUserId(), $row->replyTo()]);
         self::assertSame('complete', $question->getStatus());
-        self::assertSame([0, 1, ['The answer.']], [$this->briefQueued, $this->titled, $this->memorySteps], 'a project learns from the exchanges of its owner only');
+        self::assertSame([0, 1, ['The answer.']], [$this->briefQueued, $this->titled, $this->memorySteps], 'the brief learns from the exchanges of the owner only');
     }
 
     public function testTheirAnswerIsPostedAnewWhenItsMessageIsGone(): void
     {
         $board = $this->createMock(ProjectBoardDispatcher::class);
-        $board->expects(self::never())->method('afterAnswer');
+        $board->expects(self::once())->method('afterAnswer')->with(self::isInstanceOf(Chat::class), self::MEMBER, '');
         $state = $this->finished(self::MEMBER, self::QUESTION_ID);
         $state->replyMessageId = 999;
 

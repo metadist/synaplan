@@ -68,8 +68,8 @@ final readonly class ProjectChatScope
             $this->notes->notes($project, $readerId),
             $this->board->block($project, $readerId, $screen),
             $isShared ? 0 : (int) $project->getId(),
-            // Only the chats of the owner alone fill the board so far.
-            !$isShared && $chat->getUserId() === $project->getUserId() && $this->access->allowsBoardOwner($project->getUserId()),
+            // Whoever writes here is the owner or a member, and what they say fills the board.
+            $this->access->allowsBoardOwner($project->getUserId()),
             $folder,
         );
     }
