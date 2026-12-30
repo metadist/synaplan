@@ -15,9 +15,10 @@ use App\Repository\SubscriptionRepository;
  *
  * A plan is for sale when all of this holds: billing is on, the level is
  * one a checkout may buy ({@see AccountLevel::SELLABLE}, so never Legacy
- * Pro), its price slot holds a price, no price id sits in two slots, and
- * an operator has not deactivated its row in BSUBSCRIPTIONS. A level
- * without a row is for sale.
+ * Pro), it is not kept for the mobile app ({@see AppOnlyPlans}), its price
+ * slot holds a price, no price id sits in two slots, and an operator has
+ * not deactivated its row in BSUBSCRIPTIONS. A level without a row is for
+ * sale.
  *
  * PRO has one more condition. While accounts still pay for the Pro plan of
  * before and its price has no slot of its own, the price in the PRO slot
@@ -30,6 +31,7 @@ final readonly class PlanAvailability
         private SubscriptionRepository $subscriptions,
         private StripePriceMap $prices,
         private LegacyPriceSlot $legacySlot,
+        private AppOnlyPlans $appOnly,
     ) {
     }
 
@@ -53,6 +55,9 @@ final readonly class PlanAvailability
         }
         $price = $this->prices->priceOf($plan);
         if (null === $price) {
+            return null;
+        }
+        if ($this->appOnly->contains($plan)) {
             return null;
         }
         // The price in the PRO slot may still be the one of the Pro plan of before: PRO is not sold until that has a slot.

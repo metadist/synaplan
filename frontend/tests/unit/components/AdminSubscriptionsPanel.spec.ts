@@ -162,6 +162,24 @@ describe('AdminSubscriptionsPanel', () => {
     })
   })
 
+  it('marks a plan that is sold only in the app and names the variable behind it', async () => {
+    const team = { ...mockSubscriptions[1], id: 3, name: 'Team', level: 'TEAM', appOnly: true }
+    mockList.mockResolvedValue({ success: true, subscriptions: [...mockSubscriptions, team] })
+    const wrapper = mount(AdminSubscriptionsPanel, mountOptions)
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="app-only-3"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="app-only-2"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="app-only-hint"]').exists()).toBe(true)
+  })
+
+  it('says nothing about the app when no plan is kept for it', async () => {
+    const wrapper = mount(AdminSubscriptionsPanel, mountOptions)
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="app-only-hint"]').exists()).toBe(false)
+  })
+
   it('should toggle active status', async () => {
     const wrapper = mount(AdminSubscriptionsPanel, mountOptions)
     await flushPromises()

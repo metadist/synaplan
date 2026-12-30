@@ -437,7 +437,9 @@
       "saveError": "Plan güncellenemedi",
       "loadError": "Abonelikler yüklenemedi",
       "noSubscriptions": "Abonelik planı bulunamadı. Önce veritabanında abonelik planları oluşturun.",
-      "budgetHint": "Bütçe, fatura dönemi başına izin verilen maksimum token maliyetini (EUR cinsinden) tanımlar. Sınırsız kullanım için 0 olarak ayarlayın. Fiyatlar herkese açık gösterim fiyatlarıdır; mobil uygulamadaki satın almalar uygulama mağazası fiyatını kullanır."
+      "budgetHint": "Bütçe, fatura dönemi başına izin verilen maksimum token maliyetini (EUR cinsinden) tanımlar. Sınırsız kullanım için 0 olarak ayarlayın. Fiyatlar herkese açık gösterim fiyatlarıdır; mobil uygulamadaki satın almalar uygulama mağazası fiyatını kullanır.",
+      "appOnly": "Yalnızca uygulamada",
+      "appOnlyHint": "“Yalnızca uygulamada” işaretli planlar mobil uygulamada satılır, web’de satılmaz. “Aktif” anahtarı onları uygulamada satışa açar. Liste {variable} ile belirlenir."
     },
     "moderation": {
       "title": "İçerik moderasyonu",

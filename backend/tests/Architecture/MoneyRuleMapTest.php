@@ -28,6 +28,7 @@ use App\Tests\Integration\Stripe\StripeReloadChargeGatewayTest;
 use App\Tests\Migration\LegacyProRenameMigrationTest;
 use App\Tests\Service\Seed\SubscriptionPlanSeederTest;
 use App\Tests\Unit\Repository\LedgerWritesOnAClusterTest;
+use App\Tests\Unit\Service\Billing\AppOnlyPlansTest;
 use App\Tests\Unit\Service\Billing\BillingSettingsTest;
 use App\Tests\Unit\Service\Billing\LegacyPriceSlotTest;
 use App\Tests\Unit\Service\Billing\MarkupDefaultTest;
@@ -97,6 +98,7 @@ final class MoneyRuleMapTest extends TestCase
             PlanAvailabilityTest::class,
             SeatMatrixTest::class,
             LegacyPriceSlotTest::class,
+            AppOnlyPlansTest::class,
         ],
         'M2' => [ReloadControllerTest::class, ReloadSettingsTest::class, ReloadChoiceWriteTest::class],
         'M3' => [
@@ -124,6 +126,7 @@ final class MoneyRuleMapTest extends TestCase
         ],
         'M10' => [AutoReloadSwitchTest::class, ReloadLimitsTest::class, SeatModelEnforcementTest::class, SeatModelPolicyTest::class],
         'M11' => [
+            AppOnlyPlansTest::class,
             BillingSettingsTest::class,
             MarkupFromEnvTest::class,
             MarkupDefaultTest::class,

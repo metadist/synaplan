@@ -7,6 +7,8 @@ namespace App\Tests\Integration\Stripe;
 use App\Entity\Subscription;
 use App\Entity\User;
 use App\Repository\SubscriptionRepository;
+use App\Service\Billing\BillingService;
+use App\Service\Billing\BillingSetting;
 use App\Service\Billing\StripePriceMap;
 use App\Service\Iap\IapPricingService;
 use App\Tests\Trait\AuthenticatedTestTrait;
@@ -104,6 +106,54 @@ final class GetPlansPerChannelTest extends WebTestCase
 
         self::assertSame(['EDU', 'CORE', 'PRO', 'BUSINESS'], array_column($this->plans(null)['plans'], 'id'));
         self::assertSame(['LPRO', 'BUSINESS'], array_column($this->plans(self::APP_V62)['plans'], 'id'));
+    }
+
+    /**
+     * Team and Business keep their Stripe price and their active row. The
+     * variable alone takes them off the web, and the app sells them on.
+     */
+    public function testAPlanKeptForTheAppIsListedInTheAppAndNotOnTheWeb(): void
+    {
+        $this->keepForTheApp('team, business');
+
+        self::assertSame(['EDU', 'CORE', 'PRO'], array_column($this->plans(null)['plans'], 'id'));
+        $app = array_column($this->plans(self::APP_V62)['plans'], null, 'id');
+        self::assertSame(['LPRO', 'TEAM', 'BUSINESS'], array_keys($app));
+        self::assertSame(self::STORE_TEAM, $app['TEAM']['iapProductId']);
+        self::assertNull($app['TEAM']['stripePriceId'], 'The app is not handed a price no checkout takes');
+    }
+
+    /**
+     * The list is chosen by the User-Agent, which anyone can send. The
+     * checkout is not: it refuses the plan whoever asks, before anything
+     * reaches Stripe.
+     */
+    #[DataProvider('checkoutCallers')]
+    public function testNoRequestCanBuyAPlanKeptForTheAppThroughStripe(?string $userAgent, int $status): void
+    {
+        $this->keepForTheApp('TEAM');
+        self::ensureKernelShutdown();
+        $client = static::createClient();
+        $slots = new StripePriceMap(self::EVERY_SLOT);
+        $client->getContainer()->set(StripePriceMap::class, $slots);
+        $client->getContainer()->set(BillingService::class, new BillingService('sk_test_valid_key', $slots));
+        $server = ['CONTENT_TYPE' => 'application/json', 'HTTP_AUTHORIZATION' => 'Bearer '.$this->signIn($client, [])];
+        if (null !== $userAgent) {
+            $server['HTTP_USER_AGENT'] = $userAgent;
+        }
+
+        $client->request('POST', '/api/v1/subscription/checkout', server: $server, content: '{"planId":"TEAM"}');
+
+        self::assertResponseStatusCodeSame($status);
+    }
+
+    /**
+     * @return iterable<string, array{?string, int}>
+     */
+    public static function checkoutCallers(): iterable
+    {
+        yield 'the web' => [null, 400];
+        yield 'a caller that says it is the app' => [self::APP_V62, 403];
     }
 
     public function testTheAppOffersNothingToAnAccountThatStripeBills(): void
@@ -226,6 +276,17 @@ final class GetPlansPerChannelTest extends WebTestCase
         $row = static::getContainer()->get(SubscriptionRepository::class)->findByLevelAnyState($level);
 
         return $row instanceof Subscription ? $row->getName() : null;
+    }
+
+    /** Stores the setting as an operator does; the rows of Team and Business stay active. */
+    private function keepForTheApp(string $plans): void
+    {
+        self::ensureKernelShutdown();
+        $connection = static::createClient()->getContainer()->get('doctrine')->getManager()->getConnection();
+        $connection->executeStatement(
+            'INSERT INTO BCONFIG (BOWNERID, BGROUP, BSETTING, BVALUE) VALUES (0, ?, ?, ?)',
+            [BillingSetting::GROUP, BillingSetting::APP_ONLY_PLANS->value, $plans],
+        );
     }
 
     private function deactivateTeam(): void

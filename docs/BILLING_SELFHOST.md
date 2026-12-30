@@ -186,6 +186,21 @@ plan when its row is active and its price slot is filled. The mobile app gets
 the plans that have a store product instead (`docs/PAYMENTS_CHANNELS.md`,
 "What each channel lists").
 
+## Selling a plan only in the mobile app
+
+`CONFIG_BILLING_APP_ONLY_PLANS` names the plans the web no longer sells and
+the app still does, for example `TEAM,BUSINESS`. People who already pay for
+such a plan through Stripe keep it.
+
+1. Set the variable and restart the containers. Do this first: a plan that is
+   active and not named here is on sale on the web at once.
+2. Open the admin page "Subscription plans". The plans carry the mark "App
+   only". Switch them to active if they were off.
+3. Leave their `STRIPE_PRICE_*` filled. The slot maps the renewals of existing
+   subscribers to their level.
+4. Take their prices out of the plan list of the Stripe customer portal. The
+   portal sells what its own settings list and does not ask this variable.
+
 ## Reload invoices
 
 A reload is one Stripe invoice that the app creates and charges itself

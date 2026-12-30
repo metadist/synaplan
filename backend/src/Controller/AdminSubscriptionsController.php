@@ -57,6 +57,7 @@ final class AdminSubscriptionsController extends AbstractController
                             new OA\Property(property: 'currency', type: 'string', example: 'EUR'),
                             new OA\Property(property: 'description', type: 'string', example: 'Professional plan'),
                             new OA\Property(property: 'active', type: 'boolean', example: true),
+                            new OA\Property(property: 'appOnly', type: 'boolean', example: false, description: 'True for a plan the operator sells in the mobile app and not on the web (`CONFIG_BILLING_APP_ONLY_PLANS`). A server from before this setting does not send it.'),
                             new OA\Property(property: 'costBudgetMonthly', type: 'string', example: '15.00'),
                             new OA\Property(property: 'costBudgetYearly', type: 'string', example: '150.00'),
                         ]
@@ -129,6 +130,7 @@ final class AdminSubscriptionsController extends AbstractController
                         new OA\Property(property: 'currency', type: 'string', example: 'EUR'),
                         new OA\Property(property: 'description', type: 'string', example: 'Professional plan'),
                         new OA\Property(property: 'active', type: 'boolean', example: true),
+                        new OA\Property(property: 'appOnly', type: 'boolean', example: false, description: 'True for a plan the operator sells in the mobile app and not on the web (`CONFIG_BILLING_APP_ONLY_PLANS`). A server from before this setting does not send it.'),
                         new OA\Property(property: 'costBudgetMonthly', type: 'string', example: '15.00'),
                         new OA\Property(property: 'costBudgetYearly', type: 'string', example: '150.00'),
                     ],

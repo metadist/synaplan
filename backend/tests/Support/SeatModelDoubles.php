@@ -122,6 +122,7 @@ trait SeatModelDoubles
             $this->createStub(SubscriptionRepository::class),
             $prices,
             new LegacyPriceSlot($prices, $this->createStub(UserLevelGrantRepository::class)),
+            $this->appOnlyPlans(),
         );
     }
 

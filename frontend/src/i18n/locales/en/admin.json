@@ -438,7 +438,9 @@
       "saveError": "Failed to update plan",
       "loadError": "Failed to load subscriptions",
       "noSubscriptions": "No subscription plans found. Create subscription plans in the database first.",
-      "budgetHint": "Budget defines the maximum token cost (in EUR) allowed per billing period. Set to 0 for unlimited usage. Prices are the public display prices; purchases in the mobile app use the app store price."
+      "budgetHint": "Budget defines the maximum token cost (in EUR) allowed per billing period. Set to 0 for unlimited usage. Prices are the public display prices; purchases in the mobile app use the app store price.",
+      "appOnly": "App only",
+      "appOnlyHint": "“App only” plans are sold in the mobile app and not on the web. The Active switch puts them on sale in the app. The list is set with {variable}."
     },
     "moderation": {
       "title": "Content moderation",

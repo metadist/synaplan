@@ -13,6 +13,7 @@ use App\Service\Billing\PayFirst\PayFirstCheckout;
 use App\Service\Billing\PayFirst\PayFirstException;
 use App\Service\Billing\PlanAvailability;
 use App\Service\Billing\StripePriceMap;
+use App\Tests\Support\BillingSettingsDoubles;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use Symfony\Component\RateLimiter\RateLimiterFactory;
@@ -24,6 +25,8 @@ use Symfony\Component\RateLimiter\Storage\InMemoryStorage;
  */
 final class PayFirstCheckoutTest extends TestCase
 {
+    use BillingSettingsDoubles;
+
     private RecordingGateway $gateway;
 
     protected function setUp(): void
@@ -132,7 +135,15 @@ final class PayFirstCheckoutTest extends TestCase
         $checkout->start('ada@example.com', 'PRO', '198.51.100.7');
     }
 
-    private function checkout(int $perIp = 100, int $perEmail = 100, string $team = 'price_test_team', ?Subscription $proRow = null): PayFirstCheckout
+    public function testAPlanThatIsSoldOnlyInTheAppStartsNoPayment(): void
+    {
+        $checkout = $this->checkout(appOnly: 'TEAM');
+
+        $this->expectException(PayFirstException::class);
+        $checkout->start('ada@example.com', 'TEAM', '198.51.100.7');
+    }
+
+    private function checkout(int $perIp = 100, int $perEmail = 100, string $team = 'price_test_team', ?Subscription $proRow = null, string $appOnly = ''): PayFirstCheckout
     {
         $billing = $this->createStub(BillingService::class);
         $billing->method('isEnabled')->willReturn(true);
@@ -142,7 +153,7 @@ final class PayFirstCheckoutTest extends TestCase
 
         return new PayFirstCheckout(
             $this->gateway,
-            new PlanAvailability($billing, $catalogue, $prices, new LegacyPriceSlot($prices, $this->createStub(UserLevelGrantRepository::class))),
+            new PlanAvailability($billing, $catalogue, $prices, new LegacyPriceSlot($prices, $this->createStub(UserLevelGrantRepository::class)), $this->appOnlyPlans($appOnly)),
             new RateLimiterFactory(['id' => 'checkout_start_ip', 'policy' => 'sliding_window', 'limit' => $perIp, 'interval' => '1 hour'], new InMemoryStorage()),
             new RateLimiterFactory(['id' => 'checkout_start_email', 'policy' => 'sliding_window', 'limit' => $perEmail, 'interval' => '1 day'], new InMemoryStorage()),
             new NullLogger(),

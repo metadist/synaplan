@@ -22,7 +22,8 @@ use App\Service\Iap\IapPricingService;
  * User-Agent token, {@see ClientContext}) lists the plans that have a store
  * product. Every other caller lists the plans that have a Stripe price
  * ({@see PlanAvailability}). A plan whose row an operator deactivated is in
- * neither list. So a seat without a price is not shown on the web, the
+ * neither list. A plan the operator keeps for the app ({@see AppOnlyPlans})
+ * is in the app's list only. So a seat without a price is not shown on the web, the
  * seats are not shown in the app while they have no store product, and
  * Legacy Pro is shown only in the app: the store product "Pro" grants it,
  * and no Stripe checkout may buy it.

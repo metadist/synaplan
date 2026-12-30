@@ -160,6 +160,9 @@ enum BillingSetting: string
     /** The models a level starts on: a JSON object, level code to a JSON object of capability and catalog key. */
     case SEAT_DEFAULT_MODELS = 'SEAT_DEFAULT_MODELS';
 
+    /** The plans that are sold in the mobile app and not through Stripe: level codes, comma-separated. {@see AppOnlyPlans} reads it. */
+    case APP_ONLY_PLANS = 'APP_ONLY_PLANS';
+
     /** What the stored text must be to count as a value. */
     public function kind(): BillingSettingKind
     {
@@ -168,7 +171,7 @@ enum BillingSetting: string
             self::PAY_FIRST, self::AUTO_RELOAD, self::SEAT_MODEL_RULES => BillingSettingKind::Bool,
             self::RELOAD_MAX_PER_PERIOD, self::RELOAD_MIN_EUR, self::RELOAD_MAX_EUR => BillingSettingKind::Int,
             self::PROVIDER_FEE_PERCENT, self::RELOAD_DEFAULT_EUR, self::PLAN_MODELS, self::SEAT_DEFAULT_CHAT, self::SEAT_DEFAULT_MODELS => BillingSettingKind::Json,
-            self::RELOAD_TAX_BEHAVIOR, self::FRONTIER_SERVICES => BillingSettingKind::Text,
+            self::RELOAD_TAX_BEHAVIOR, self::FRONTIER_SERVICES, self::APP_ONLY_PLANS => BillingSettingKind::Text,
         };
     }
 
@@ -201,6 +204,8 @@ enum BillingSetting: string
             self::SEAT_DEFAULT_CHAT => '{}',
             // A level that is not named here starts on the defaults of the installation.
             self::SEAT_DEFAULT_MODELS => (string) json_encode(self::PACKAGE_DEFAULT_MODELS, \JSON_UNESCAPED_SLASHES),
+            // Every plan with a price is sold on the web.
+            self::APP_ONLY_PLANS => '',
         };
     }
 

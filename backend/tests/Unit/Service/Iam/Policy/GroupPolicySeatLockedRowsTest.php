@@ -122,6 +122,7 @@ final class GroupPolicySeatLockedRowsTest extends TestCase
             $subscriptions,
             $prices,
             new LegacyPriceSlot($prices, $this->createStub(UserLevelGrantRepository::class)),
+            $this->appOnlyPlans(),
         );
         $users = $this->createStub(UserRepository::class);
         $users->method('find')->willReturnCallback(static fn (mixed $id): ?User => isset(self::LEVELS[$id]) ? self::accountOn(self::LEVELS[$id]) : null);

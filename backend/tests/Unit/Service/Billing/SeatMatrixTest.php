@@ -108,6 +108,7 @@ final class SeatMatrixTest extends TestCase
             $this->createStub(SubscriptionRepository::class),
             $prices,
             new LegacyPriceSlot($prices, $this->createStub(UserLevelGrantRepository::class)),
+            $this->appOnlyPlans(),
         );
         $reload = new ReloadLimits($this->billingSettings(), new NullLogger());
         $limitGroups = $this->seededLimitGroups();

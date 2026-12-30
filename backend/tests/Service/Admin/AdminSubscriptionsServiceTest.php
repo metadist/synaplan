@@ -9,11 +9,14 @@ use App\Repository\SubscriptionRepository;
 use App\Service\Admin\AdminSubscriptionsService;
 use App\Service\Admin\SubscriptionNotFoundException;
 use Doctrine\ORM\EntityManagerInterface;
+use App\Tests\Support\BillingSettingsDoubles;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 
 class AdminSubscriptionsServiceTest extends TestCase
 {
+    use BillingSettingsDoubles;
+
     private AdminSubscriptionsService $service;
     private EntityManagerInterface&MockObject $em;
     private SubscriptionRepository&MockObject $subscriptionRepository;
@@ -26,6 +29,7 @@ class AdminSubscriptionsServiceTest extends TestCase
         $this->service = new AdminSubscriptionsService(
             $this->em,
             $this->subscriptionRepository,
+            $this->appOnlyPlans('TEAM'),
         );
     }
 
@@ -88,6 +92,20 @@ class AdminSubscriptionsServiceTest extends TestCase
         $result = $this->service->updateSubscription(1, ['active' => false]);
 
         self::assertFalse($result['active']);
+    }
+
+    /** The switch of such a plan puts it on sale in the app, so the page has to be able to say so. */
+    public function testAPlanThatIsSoldOnlyInTheAppIsMarkedInTheListAndAfterAnUpdate(): void
+    {
+        $team = $this->createRealSubscription(2, 'Team', 'TEAM', '49.95', '499.00', false, '30.00', '300.00');
+        $pro = $this->createRealSubscription(1, 'Pro', 'PRO', '19.99', '199.00', true, '15.00', '150.00');
+        $this->subscriptionRepository->expects(self::any())->method('findBy')->willReturn([$pro, $team]);
+        $this->subscriptionRepository->expects(self::any())->method('find')->with(2)->willReturn($team);
+
+        self::assertSame(['PRO' => false, 'TEAM' => true], array_column($this->service->listSubscriptions(), 'appOnly', 'level'));
+        $updated = $this->service->updateSubscription(2, ['active' => true]);
+        self::assertTrue($updated['active']);
+        self::assertTrue($updated['appOnly']);
     }
 
     public function testUpdateMultipleFields(): void

@@ -12,6 +12,7 @@ use App\Service\Billing\BillingService;
 use App\Service\Billing\LegacyPriceSlot;
 use App\Service\Billing\PlanAvailability;
 use App\Service\Billing\StripePriceMap;
+use App\Tests\Support\BillingSettingsDoubles;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -25,6 +26,8 @@ use PHPUnit\Framework\TestCase;
  */
 final class PlanAvailabilityTest extends TestCase
 {
+    use BillingSettingsDoubles;
+
     private const EVERY_SLOT = [
         'EDU' => 'price_test_edu',
         'CORE' => 'price_test_core',
@@ -82,7 +85,7 @@ final class PlanAvailabilityTest extends TestCase
     public function testNothingIsForSaleWhileBillingIsOff(): void
     {
         $map = new StripePriceMap(self::EVERY_SLOT);
-        $plans = new PlanAvailability(new BillingService('', $map), $this->rows([]), $map, $this->legacySlot($map, false));
+        $plans = new PlanAvailability(new BillingService('', $map), $this->rows([]), $map, $this->legacySlot($map, false), $this->appOnlyPlans());
 
         self::assertFalse($plans->isPurchasable('EDU'));
         self::assertFalse($plans->isPurchasable('TEAM'));
@@ -96,6 +99,32 @@ final class PlanAvailabilityTest extends TestCase
 
         self::assertFalse($plans->isPurchasable('TEAM'));
         self::assertTrue($plans->isPurchasable('BUSINESS'));
+    }
+
+    /** Price filled, row active: the setting alone keeps the checkout from selling the plan. */
+    public function testAPlanKeptForTheAppHasNoCheckoutPriceThoughItsSlotAndItsRowSaySo(): void
+    {
+        $rows = ['TEAM' => (new Subscription())->setLevel('TEAM')->setActive(true)];
+
+        $plans = $this->plans(self::EVERY_SLOT, $rows, appOnly: 'TEAM,BUSINESS');
+
+        foreach (['TEAM', 'BUSINESS'] as $kept) {
+            self::assertFalse($plans->isPurchasable($kept));
+            self::assertNull($plans->checkoutPrice($kept));
+        }
+        foreach (['EDU', 'CORE', 'PRO'] as $other) {
+            self::assertTrue($plans->isPurchasable($other), $other.' is not affected');
+        }
+    }
+
+    /** The people who bought the plan on the web keep it at their next renewal. */
+    public function testTheSlotOfAPlanKeptForTheAppStillMapsARenewalToItsLevel(): void
+    {
+        $map = new StripePriceMap(self::EVERY_SLOT);
+        $plans = new PlanAvailability(new BillingService('sk_test_valid_key', $map), $this->rows([]), $map, $this->legacySlot($map, false), $this->appOnlyPlans('TEAM'));
+
+        self::assertNull($plans->checkoutPrice('TEAM'));
+        self::assertSame('TEAM', $map->levelOf('price_test_team'));
     }
 
     public function testTheCodeIsMatchedAsWritten(): void
@@ -160,11 +189,11 @@ final class PlanAvailabilityTest extends TestCase
      * @param array<string, string>       $slots
      * @param array<string, Subscription> $rows  level to its plan row; a level without one has no row
      */
-    private function plans(array $slots, array $rows = [], bool $legacyProIsPaidFor = false): PlanAvailability
+    private function plans(array $slots, array $rows = [], bool $legacyProIsPaidFor = false, string $appOnly = ''): PlanAvailability
     {
         $map = new StripePriceMap($slots);
 
-        return new PlanAvailability(new BillingService('sk_test_valid_key', $map), $this->rows($rows), $map, $this->legacySlot($map, $legacyProIsPaidFor));
+        return new PlanAvailability(new BillingService('sk_test_valid_key', $map), $this->rows($rows), $map, $this->legacySlot($map, $legacyProIsPaidFor), $this->appOnlyPlans($appOnly));
     }
 
     /** The slot of Legacy Pro, on an install where an account pays for Legacy Pro through Stripe or where none does. */
