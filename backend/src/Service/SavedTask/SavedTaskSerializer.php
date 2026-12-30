@@ -57,7 +57,7 @@ final readonly class SavedTaskSerializer
             'stoppedAgent' => $this->stoppedAgent($task),
             'summary' => $summary,
             'delivery' => $this->delivery->summaryCode($task),
-            'instructionPreview' => $this->instructionPreview($task->getPromptId()),
+            'instructionPreview' => $this->instructionPreview($task),
             'waitingApprovalCount' => $this->waitingApprovalCount($task),
         ];
         if (null !== $revealWebhookSecret && '' !== $revealWebhookSecret) {
@@ -147,14 +147,14 @@ final readonly class SavedTaskSerializer
         return null !== $agent && $agent->isStopped() ? $agent->getStatus() : null;
     }
 
-    private function instructionPreview(int $promptId): ?string
+    private function instructionPreview(SavedTask $task): ?string
     {
-        $prompt = $this->prompts->find($promptId);
+        $prompt = $this->prompts->find($task->getPromptId());
         if (!$prompt instanceof Prompt) {
             return null;
         }
 
-        $text = trim((string) preg_replace('/\s+/u', ' ', $prompt->getPrompt()));
+        $text = trim((string) preg_replace('/\s+/u', ' ', SavedTaskInstruction::forRun($task, $prompt, '', SavedTask::TRIGGER_MANUAL)));
         if ('' === $text) {
             return null;
         }

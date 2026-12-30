@@ -61,8 +61,8 @@ final readonly class SavedTaskRunner
     /**
      * Runs the task as its owner. `$messageText` is an OPTIONAL extra
      * instruction for this one run — when blank, the task's stored instruction
-     * (the pinned prompt body) is used, so "Run now" and scheduled runs never
-     * need a synthetic message.
+     * is used ({@see SavedTaskInstruction}), so "Run now" and scheduled runs
+     * never need a synthetic message.
      *
      * A task that is turned off starts by hand only ("Run now" tries a task
      * before it is turned on, or after it was paused). Every automatic start
@@ -107,10 +107,7 @@ final readonly class SavedTaskRunner
             return $this->fail($task, $run, $this->outcomeNarrator->notStarted('instruction_missing', $user->getLocale()));
         }
 
-        $text = trim($messageText);
-        if ('' === $text) {
-            $text = trim($prompt->getPrompt());
-        }
+        $text = SavedTaskInstruction::forRun($task, $prompt, $messageText, $trigger);
         if ('' === $text) {
             return $this->fail($task, $run, $this->outcomeNarrator->notStarted('instruction_empty', $user->getLocale()));
         }

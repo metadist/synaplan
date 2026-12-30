@@ -7,6 +7,7 @@ namespace App\Tests\Controller;
 use App\Entity\Agent;
 use App\Entity\Group;
 use App\Entity\GroupMember;
+use App\Entity\Message;
 use App\Entity\SavedTask;
 use App\Entity\SavedTaskRun;
 use App\Entity\Share;
@@ -491,6 +492,27 @@ final class AgentPublishFlowTest extends WebTestCase
             }
         }
         self::fail('The trigger list holds no schedule.');
+    }
+
+    /** The text under "Ask it to" was stored and never reached a run. */
+    public function testAScheduleRunsWhatItsOwnerAskedFor(): void
+    {
+        $owner = $this->createUser('agent-asked-'.uniqid().'@synaplan.internal');
+        static::getContainer()->get(ConfigRepository::class)->setValue((int) $owner->getId(), SavedTaskConfig::CONFIG_GROUP, SavedTaskConfig::KEY_ENABLED, '1');
+        $this->em->flush();
+        $this->authenticateClient($this->client, $owner);
+        $this->postJson('/api/v1/agents', ['name' => 'Daily briefing', 'draft' => ['triggers' => $this->dailyAt('0 7 * * *')]]);
+        $this->postJson('/api/v1/agents/'.(int) $this->json()['agent']['id'].'/publish', ['changelog' => 'First cut']);
+        self::assertResponseStatusCodeSame(Response::HTTP_OK, (string) $this->client->getResponse()->getContent());
+        $task = $this->tasksOfTheOwner()[0];
+
+        $this->postJson('/api/v1/saved-tasks/'.$task['id'].'/run', []);
+
+        self::assertResponseIsSuccessful((string) $this->client->getResponse()->getContent());
+        $run = $this->json()['run'];
+        self::assertSame('completed', $run['status'], (string) $run['error']);
+        $asked = $this->em->find(Message::class, $run['messageId']);
+        self::assertSame('Prepare the briefing of the day.', $asked?->getText());
     }
 
     /**
