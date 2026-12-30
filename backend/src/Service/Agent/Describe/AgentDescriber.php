@@ -10,6 +10,7 @@ use App\Repository\InboundEmailHandlerRepository;
 use App\Service\Agent\AgentService;
 use App\Service\Agent\Definition\AgentDefinition;
 use App\Service\SavedTask\SavedTaskConfig;
+use App\Service\SavedTask\SavedTaskDelivery;
 
 /**
  * Turns one sentence into the draft of an agent: its name, instructions, what
@@ -93,6 +94,9 @@ final readonly class AgentDescriber
         }
 
         $open = $start->senderKnown ? [] : [DescribedAgent::ADD_SENDER];
+        if (SavedTaskDelivery::EMAIL === $start->delivery) {
+            $open[] = DescribedAgent::RESULT_IN_CHAT;
+        }
         $mailboxes = $this->mailboxes->findActiveByUser((int) $user->getId());
         if (1 !== count($mailboxes)) {
             return [$none, [[] === $mailboxes ? DescribedAgent::CONNECT_MAILBOX : DescribedAgent::CHOOSE_MAILBOX, ...$open]];

@@ -68,6 +68,8 @@ final readonly class DescribedStart
                 ReplyText::lines($reply['mail_from'] ?? null, self::MOST_WORDS, self::WORD_LENGTH),
                 ReplyText::lines($reply['mail_contains'] ?? null, self::MOST_WORDS, self::WORD_LENGTH),
                 $task,
+                $delivery,
+                $sentence,
             ),
             default => self::byChat(),
         };
@@ -120,35 +122,65 @@ final readonly class DescribedStart
     /**
      * A mail is recognized by an address or a domain, not by a name. A name is
      * looked for in the mail when nothing else narrows it down: an agent that
-     * works on every mail is not what was asked for.
+     * works on every mail is not what was asked for. An address the person did
+     * not write is made up, however likely it looks.
      *
      * @param list<string> $senders
      * @param list<string> $words
      */
-    private static function byMail(array $senders, array $words, string $task): self
+    private static function byMail(array $senders, array $words, string $task, string $delivery, string $sentence): self
     {
         $addresses = [];
         $names = [];
         foreach ($senders as $sender) {
             // "Ada <ada@example.org>" and "*@example.org" say an address too.
-            $sender = 1 === preg_match('/<([^<>\s]+@[^<>\s]+)>/', $sender, $inside) ? $inside[1] : $sender;
-            $sender = str_starts_with($sender, '*@') ? substr($sender, 1) : $sender;
-            if (1 === preg_match('/^[^\s@]*@[^\s@]+\.[^\s@]+$/', $sender)) {
-                $addresses[] = $sender;
-            } elseif (1 === preg_match('/^(?:[a-z0-9-]+\.)+[a-z]{2,}$/i', $sender)) {
-                $addresses[] = '@'.$sender;
-            } else {
+            $address = 1 === preg_match('/<([^<>\s]+@[^<>\s]+)>/', $sender, $inside) ? $inside[1] : $sender;
+            $address = str_starts_with($address, '*@') ? substr($address, 1) : $address;
+            if (1 === preg_match('/^(?:[a-z0-9-]+\.)+[a-z]{2,}$/i', $address)) {
+                $address = '@'.$address;
+            }
+            if (1 !== preg_match('/^[^\s@]*@[^\s@]+\.[^\s@]+$/', $address)) {
                 $names[] = $sender;
+            } elseif (null !== self::written(ltrim($address, '@'), $sentence)) {
+                $addresses[] = $address;
+            } else {
+                $names[] = self::nameIn($sender, $sentence);
             }
         }
+        $known = [] === $names;
+        $names = array_values(array_unique(array_filter($names, static fn (string $name): bool => '' !== $name)));
 
         return new self(
             self::MAIL,
             task: $task,
+            delivery: $delivery,
             mailFrom: $addresses,
             mailContains: [] === $words && [] === $addresses ? $names : $words,
-            senderKnown: [] === $names,
+            senderKnown: $known,
         );
+    }
+
+    /** The name an address was made up from, empty when the person wrote none of its parts. */
+    private static function nameIn(string $sender, string $sentence): string
+    {
+        [$person, $domain] = explode('@', preg_replace('/^[^<]*<|>.*$/', '', $sender) ?? '') + ['', ''];
+        // "telekom" of "mail.telekom.de": what a company is called is the longest part.
+        $labels = array_slice(explode('.', '' !== $domain ? $domain : $person), 0, -1);
+        usort($labels, static fn (string $one, string $other): int => strlen($other) <=> strlen($one));
+        foreach ([trim(explode('<', $sender)[0]), ...$labels, $person] as $part) {
+            $written = '' !== $part ? self::written($part, $sentence) : null;
+            if (null !== $written) {
+                return $written;
+            }
+        }
+
+        return '';
+    }
+
+    /** These words as they stand in the sentence, null when they are only a part of a word there or not at all. */
+    private static function written(string $words, string $sentence): ?string
+    {
+        return 1 === preg_match('/(?<![\p{L}\p{N}])'.preg_quote($words, '/').'(?![\p{L}\p{N}])/iu', $sentence, $found) ? $found[0] : null;
     }
 
     private static function said(mixed $value): string

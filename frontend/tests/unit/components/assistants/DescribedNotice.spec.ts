@@ -75,6 +75,7 @@ describe('DescribedNotice', () => {
     ['connect_mailbox', 'none is connected yet'],
     ['choose_mailbox', 'Choose the mailbox'],
     ['add_sender', 'Add the address under “From”'],
+    ['result_in_chat', 'not sent by mail'],
   ] as const)('says what is open: %s', (point, text) => {
     const { wrapper } = mountNotice([point])
     expect(wrapper.get(`[data-testid="text-open-point-${point}"]`).text()).toContain(text)

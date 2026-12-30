@@ -23,8 +23,13 @@ final readonly class DescribedAgent
     public const CHOOSE_MAILBOX = 'choose_mailbox';
     /** A sender was named without an address, and only an address is exact. */
     public const ADD_SENDER = 'add_sender';
+    /** The result was wanted by mail, and what a mail starts puts it into a chat. */
+    public const RESULT_IN_CHAT = 'result_in_chat';
 
-    public const OPEN_POINTS = [self::AS_TYPED, self::ALLOWANCE_USED, self::CLOSEST_TIMES, self::NO_SCHEDULES, self::CONNECT_MAILBOX, self::CHOOSE_MAILBOX, self::ADD_SENDER];
+    public const OPEN_POINTS = [
+        self::AS_TYPED, self::ALLOWANCE_USED, self::CLOSEST_TIMES, self::NO_SCHEDULES,
+        self::CONNECT_MAILBOX, self::CHOOSE_MAILBOX, self::ADD_SENDER, self::RESULT_IN_CHAT,
+    ];
 
     /**
      * @param list<string>                                                                $openPoints of {@see OPEN_POINTS}

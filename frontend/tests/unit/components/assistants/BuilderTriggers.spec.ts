@@ -321,6 +321,9 @@ describe('BuilderTriggers', () => {
       schedules: [],
     })
     expect(wrapper.get('[data-testid="row-event-mail-1"]').text()).toContain('Note the amount')
+    expect(wrapper.get('[data-testid="text-trigger-filter-mail-1"]').text()).toBe(
+      'From: @acme.com · Containing: invoice'
+    )
     await wrapper.get('[data-testid="btn-edit-trigger-mail-1"]').trigger('click')
     await flushPromises()
     const from = wrapper.get('[data-testid="input-mail-from"]')

@@ -6,6 +6,13 @@
     <slot v-if="editing" />
     <template v-else>
       <p class="txt-primary text-sm">{{ sentence }}</p>
+      <p
+        v-if="filter"
+        class="txt-secondary text-sm break-words"
+        :data-testid="`text-trigger-filter-${trigger.id}`"
+      >
+        {{ filter }}
+      </p>
       <p v-if="detail" class="txt-secondary text-sm line-clamp-2">{{ detail }}</p>
       <div class="flex flex-wrap items-center gap-2">
         <label class="inline-flex items-center gap-2 text-sm txt-primary">
@@ -62,6 +69,8 @@ const props = defineProps<{
   kind: 'event' | 'schedule'
   trigger: { id?: string; enabled?: boolean }
   sentence: string
+  /** Which of them, when not every one counts. */
+  filter?: string
   detail?: string
   /** How the saved task behind it is right now; null when no task carries it out. */
   status: TriggerTaskStatus | null

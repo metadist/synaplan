@@ -62,6 +62,7 @@
           kind="event"
           :trigger="event"
           :sentence="eventSentence(event, store.current?.slug ?? '', placeName(event.id), t)"
+          :filter="event.department ? '' : mailFilter(event, t)"
           :detail="eventDetail(event)"
           :status="taskStatus(event.id)"
           :live="isLive(event.id)"
@@ -159,6 +160,7 @@ import { useAgentsStore } from '@/stores/agents'
 import { useAuthStore } from '@/stores/auth'
 import {
   eventSentence,
+  mailFilter,
   scheduleSentence,
   type TriggerEvent,
   type TriggerSchedule,

@@ -141,7 +141,8 @@
         "no_schedules": "Auf diesem Server können Agenten nicht von allein arbeiten. Dieser antwortet, wenn du mit ihm chattest.",
         "connect_mailbox": "Er braucht ein Postfach, das er beobachtet, und es ist noch keins verbunden. Verbinde eins und wähl es dann hier.",
         "choose_mailbox": "Wähle das Postfach, das er beobachten soll.",
-        "add_sender": "Ein Absender wird an der Adresse erkannt, und deine Beschreibung nennt einen ohne Adresse. Trag die Adresse unten beim Mail-Ereignis unter „Von“ ein."
+        "add_sender": "Ein Absender wird an der Adresse erkannt, und deine Beschreibung nennt einen ohne Adresse. Trag die Adresse unten beim Mail-Ereignis unter „Von“ ein.",
+        "result_in_chat": "Er startet von allein, wenn eine Mail kommt. Die Ergebnisse findest du in einem eigenen Chat, sie werden nicht per Mail verschickt."
       }
     },
     "publishTitle": "Teilen und Versionen",

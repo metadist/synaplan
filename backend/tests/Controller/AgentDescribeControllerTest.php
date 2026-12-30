@@ -138,6 +138,9 @@ final class AgentDescribeControllerTest extends WebTestCase
         $this->mailbox($user);
         $two = $this->describe($user, $text);
         self::assertSame([DescribedAgent::CHOOSE_MAILBOX, DescribedAgent::ADD_SENDER], $two['openPoints']);
+
+        $wanted = $this->describe($user, ['text' => 'When a mail arrives with an invoice from Ada, mail me the amount.']);
+        self::assertSame([DescribedAgent::CHOOSE_MAILBOX, DescribedAgent::ADD_SENDER, DescribedAgent::RESULT_IN_CHAT], $wanted['openPoints'], 'What a mail starts answers in a chat, and that is not what was asked for.');
     }
 
     public function testADescriptionCountsAsAMessageAndNoneLeftIsSaid(): void

@@ -141,7 +141,8 @@
         "no_schedules": "En este servidor los agentes no pueden trabajar solos. Este responde cuando chateas con él.",
         "connect_mailbox": "Necesita un buzón que vigilar y todavía no hay ninguno conectado. Conecta uno y elígelo aquí.",
         "choose_mailbox": "Elige el buzón que debe vigilar.",
-        "add_sender": "Un remitente se reconoce por su dirección, y tu descripción nombra uno sin ella. Añade la dirección en «De» en el evento de correo de abajo."
+        "add_sender": "Un remitente se reconoce por su dirección, y tu descripción nombra uno sin ella. Añade la dirección en «De» en el evento de correo de abajo.",
+        "result_in_chat": "Se inicia solo cuando llega un correo. Encontrarás los resultados en un chat propio; no se envían por correo."
       }
     },
     "publishTitle": "Compartir y versiones",

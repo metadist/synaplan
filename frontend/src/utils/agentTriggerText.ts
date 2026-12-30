@@ -123,6 +123,14 @@ export function eventSentence(
   }
 }
 
+/** Which mails start it: "From: ada@example.org · Containing: invoice". Empty when every mail does. */
+export function mailFilter(event: TriggerEvent, t: Translate): string {
+  const say = (label: string, words: string[] | undefined): string[] =>
+    words?.length ? [`${t(`assistants.triggers.${label}`)}: ${words.join(', ')}`] : []
+
+  return [...say('from', event.rule?.from), ...say('containing', event.rule?.contains)].join(' · ')
+}
+
 export type TestMessage = { text: string; searches: boolean }
 
 /**

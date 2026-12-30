@@ -141,7 +141,8 @@
         "no_schedules": "Sur ce serveur, les agents ne peuvent pas travailler seuls. Celui-ci répond quand vous discutez avec lui.",
         "connect_mailbox": "Il lui faut une boîte mail à surveiller, et aucune n’est encore connectée. Connectez-en une, puis choisissez-la ici.",
         "choose_mailbox": "Choisissez la boîte mail qu’il doit surveiller.",
-        "add_sender": "Un expéditeur est reconnu à son adresse, et votre description en cite un sans adresse. Ajoutez l’adresse sous « De » dans l’événement e-mail plus bas."
+        "add_sender": "Un expéditeur est reconnu à son adresse, et votre description en cite un sans adresse. Ajoutez l’adresse sous « De » dans l’événement e-mail plus bas.",
+        "result_in_chat": "Il démarre seul à l’arrivée d’un e-mail. Vous trouverez les résultats dans un chat à part ; ils ne sont pas envoyés par e-mail."
       }
     },
     "publishTitle": "Partage et versions",

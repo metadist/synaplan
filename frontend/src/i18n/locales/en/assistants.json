@@ -141,7 +141,8 @@
         "no_schedules": "Agents cannot work on their own on this server. This one answers when you chat with it.",
         "connect_mailbox": "It needs a mailbox to watch, and none is connected yet. Connect one, then choose it here.",
         "choose_mailbox": "Choose the mailbox it should watch.",
-        "add_sender": "A sender is recognized by the address, and your description names one without it. Add the address under “From” at the mail event below."
+        "add_sender": "A sender is recognized by the address, and your description names one without it. Add the address under “From” at the mail event below.",
+        "result_in_chat": "It starts by itself when a mail comes in. You will find the results in a chat of their own; they are not sent by mail."
       }
     },
     "publishTitle": "Sharing and versions",

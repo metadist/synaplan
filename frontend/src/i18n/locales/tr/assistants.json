@@ -141,7 +141,8 @@
         "no_schedules": "Bu sunucuda ajanlar kendi başına çalışamaz. Bu ajan, onunla sohbet ettiğinizde yanıt verir.",
         "connect_mailbox": "İzleyeceği bir posta kutusu gerekiyor ve henüz bağlı bir kutu yok. Bir tane bağlayın, sonra burada seçin.",
         "choose_mailbox": "İzleyeceği posta kutusunu seçin.",
-        "add_sender": "Gönderen, adresinden tanınır; anlattıklarınızda adresi olmayan bir gönderen var. Aşağıdaki posta olayında adresi “Kimden” alanına ekleyin."
+        "add_sender": "Gönderen, adresinden tanınır; anlattıklarınızda adresi olmayan bir gönderen var. Aşağıdaki posta olayında adresi “Kimden” alanına ekleyin.",
+        "result_in_chat": "Bir posta geldiğinde kendiliğinden başlar. Sonuçları ayrı bir sohbette bulursunuz; postayla gönderilmezler."
       }
     },
     "publishTitle": "Paylaşım ve sürümler",

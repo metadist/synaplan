@@ -109,6 +109,10 @@ final class AgentDescriptionTest extends TestCase
         yield 'a name alone is looked for in the mail' => [['Ada'], [], [], ['Ada'], false];
         yield 'a name beside words leaves the words' => [['Ada'], ['invoice'], [], ['invoice'], false];
         yield 'a name beside an address' => [['Ada', 'ben@example.org'], [], ['ben@example.org'], [], false];
+        yield 'an address made up for a person' => [['Ada <ada@ada-lovelace.example>'], [], [], ['Ada'], false];
+        yield 'an address made up for a company' => [['billing@mail.telekom.example'], [], [], ['Telekom'], false];
+        yield 'a domain made up for a company, beside words' => [['telekom.example'], ['invoice'], [], ['invoice'], false];
+        yield 'an address nobody spoke of' => [['info@nobody.example'], [], [], [], false];
     }
 
     /**
@@ -120,7 +124,8 @@ final class AgentDescriptionTest extends TestCase
     #[DataProvider('senders')]
     public function testAMailIsRecognizedByWhatTheFilterCanMatch(array $named, array $words, array $from, array $contains, bool $known): void
     {
-        $start = $this->read(['when' => 'mail', 'mail_from' => $named, 'mail_contains' => $words])->start;
+        $sentence = 'Name the amount when Ada, ada@example.org, ben@example.org, somebody at example.org or @example.com, or the Telekom sends a mail.';
+        $start = $this->read(['when' => 'mail', 'mail_from' => $named, 'mail_contains' => $words], $sentence)->start;
 
         self::assertSame(DescribedStart::MAIL, $start->kind);
         self::assertSame($from, $start->mailFrom);
@@ -167,7 +172,7 @@ final class AgentDescriptionTest extends TestCase
     /**
      * @param array<string, mixed> $said
      */
-    private function read(array $said): AgentDescription
+    private function read(array $said, string $sentence = self::SENTENCE): AgentDescription
     {
         $read = AgentDescription::fromReply(json_encode($said + [
             'name' => 'News',
@@ -176,7 +181,7 @@ final class AgentDescriptionTest extends TestCase
             'greeting' => 'Hi.',
             'internet' => true,
             'exact' => true,
-        ], JSON_THROW_ON_ERROR), self::SENTENCE);
+        ], JSON_THROW_ON_ERROR), $sentence);
         self::assertInstanceOf(AgentDescription::class, $read);
 
         return $read;
