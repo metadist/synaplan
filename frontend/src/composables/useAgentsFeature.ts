@@ -3,9 +3,8 @@ import { getConfigSync } from '@/services/api/httpClient'
 /**
  * Assistants feature flag (AGENTS.ENABLED, delivered via runtime config).
  *
- * Lives here instead of stores/config.ts on purpose: that store is on the
- * store-required list in .github/mobile-impact-policy.json, and this flag is a
- * pure web-layer concern that must stay OTA-deliverable.
+ * Lives here instead of stores/config.ts on purpose: that store holds the
+ * runtime config itself, and a feature flag only reads it.
  *
  * getConfigSync() reads a reactive ref, so calls inside computed() or template
  * expressions re-evaluate when the runtime config loads.

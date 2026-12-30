@@ -24,6 +24,8 @@ permissions:
   attestations: write
   contents: read
   id-token: write
+  # The classifier reads the labels of the pull requests merged into a release.
+  pull-requests: read
 
 jobs:
   publish:
@@ -132,12 +134,20 @@ jobs:
         id: manifest
         env:
           BASE_REF: ${{ steps.previous.outputs.base_ref }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          # --release-pull-requests carries two decisions from the merged pull
+          # requests into the release: an escalation label on any of them, and
+          # the approval label on every one that changed purchase or sign-in
+          # transport code. Without the latter such a change stays
+          # store-required. A failed lookup fails this step; it never approves.
           node scripts/mobile-impact.mjs \
             --base "$BASE_REF" \
             --head "$RELEASE_SHA" \
             --tag "$RELEASE_TAG" \
+            --repository "$GITHUB_REPOSITORY" \
+            --release-pull-requests \
             --api-contract mobile-release/openapi-spec.json \
             --output mobile-release/mobile-release-manifest.json
           test -s mobile-release/mobile-release-manifest.json

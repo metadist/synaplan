@@ -63,6 +63,8 @@ concurrency:
 permissions:
   actions: read
   contents: read
+  # The classifier reads the labels of the pull requests merged into a release.
+  pull-requests: read
 
 jobs:
   tag:
@@ -160,6 +162,8 @@ jobs:
       - name: Classify the release
         if: steps.config.outputs.configured == 'true'
         id: classify
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           # Only a release tag blocks a new one. Any other ref pointing at the
@@ -186,9 +190,14 @@ jobs:
           # route, but the tag is always created. The binding classification is
           # computed by mobile-release-artifacts.yml when the release is
           # published, against the previously PUBLISHED release.
+          # --release-pull-requests reads the labels of the merged pull
+          # requests, as the binding run does, so the preview shows the same
+          # route and names the pull requests that still lack an approval.
           node scripts/mobile-impact.mjs \
             --base "$base_ref" \
             --head "$HEAD_SHA" \
+            --repository "$GITHUB_REPOSITORY" \
+            --release-pull-requests \
             --output mobile-impact-manifest.json
           classification="$(jq -r '.classification' mobile-impact-manifest.json)"
           echo "classification=$classification" >> "$GITHUB_OUTPUT"
