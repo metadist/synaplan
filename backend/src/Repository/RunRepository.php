@@ -171,8 +171,8 @@ class RunRepository extends ServiceEntityRepository
     }
 
     /**
-     * By their unique id: `BCHATID` has no index, so a deletion by chat would
-     * lock the rows of everybody's runs.
+     * By the ids read before, not by the chat: a run that opened in between
+     * would lose its row while its steps, checkpoint and approvals stay.
      *
      * @param list<string> $uuids
      */

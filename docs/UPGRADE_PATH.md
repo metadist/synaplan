@@ -129,7 +129,7 @@ A chat run keeps the question it was asked, the notes it took, and what its tool
     AND NOT EXISTS (SELECT 1 FROM BMESSAGES m WHERE m.BCHATID = r.BCHATID);
   ```
 
-  After the update the command counts the same without deleting. The first deletion comes with the next daily run, at 03:30 UTC unless you set `SYNAPLAN_SCHEDULER_DAILY_AT`, or right after the start if the last daily run was missed:
+  After the update the command counts the same without deleting. This release adds an index to `BRUNS`, which makes that table new, so nothing is deleted in the first 24 hours after the update. After that the job deletes the next time it runs: daily at 03:30 UTC unless you set `SYNAPLAN_SCHEDULER_DAILY_AT`, or right after the scheduler starts if the last daily run was missed:
 
   ```bash
   docker compose exec -T backend php bin/console app:runs:prune --dry-run
