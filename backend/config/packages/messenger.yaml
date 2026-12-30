@@ -193,6 +193,9 @@ framework:
             # Sidecar folder of a deleted account. The row is gone, so this
             # message is the only reference left: retried, then parked in failed.
             'App\Message\DeleteComputeWorkspaceCommand': async_index
+            # Chats and uploads of a deleted widget, in short pieces. The
+            # hourly app:widget:reap-tests finds what a lost message left.
+            'App\Message\DeleteWidgetConversations': async_index
             'App\Message\ResumeApprovalCommand': async_ai_high
             'App\Message\ResumeSavedTaskRunCommand': async_ai_high
             'App\Message\ResumeMediaPlanCommand': async_ai_high

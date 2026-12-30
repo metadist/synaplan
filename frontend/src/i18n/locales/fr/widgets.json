@@ -93,7 +93,7 @@
     "selectAll": "Tout sélectionner",
     "deselectAll": "Tout désélectionner",
     "deleteSelectedTitle": "Supprimer les chats sélectionnés ?",
-    "deleteSelectedConfirm": "Voulez-vous vraiment supprimer {count} chat(s) sélectionné(s) ? Cette action est irréversible.",
+    "deleteSelectedConfirm": "Voulez-vous vraiment supprimer {count} chat(s) sélectionné(s) ? Les fichiers que les visiteurs y ont envoyés seront aussi supprimés. Cette action est irréversible.",
     "deleteSuccess": "{count} chat(s) supprimé(s) avec succès",
     "deleteFailed": "Échec de la suppression des chats"
   },
@@ -904,7 +904,8 @@
     "deleteSuccess": "Widget supprimé avec succès",
     "viewSessions": "Voir les sessions",
     "deleteTitle": "Supprimer le widget ?",
-    "deleteDescription": "Voulez-vous vraiment supprimer « {name} » ? Cette action est irréversible.",
+    "deleteDescription": "« {name} » sera supprimé, avec toutes les conversations des visiteurs et les fichiers qu’ils ont envoyés. Cette action est irréversible. Si vous avez encore besoin des conversations, exportez-les d’abord.",
+    "deleteFailed": "Le widget n’a pas pu être supprimé. Veuillez réessayer.",
     "deleteConfirm": "Supprimer",
     "buttonIcon": "Icône du bouton",
     "customIcon": "Envoi d’icône personnalisée",

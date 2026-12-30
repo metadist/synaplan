@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Repository;
 
+use App\Entity\Widget;
 use App\Entity\WidgetSummary;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\Persistence\ManagerRegistry;
@@ -71,5 +72,17 @@ class WidgetSummaryRepository extends ServiceEntityRepository
             ->orderBy('ws.date', 'DESC')
             ->getQuery()
             ->getResult();
+    }
+
+    /**
+     * Summaries quote the visitors' chats, so they go with the widget.
+     */
+    public function deleteOfDeletedWidgets(): int
+    {
+        return (int) $this->getEntityManager()->createQuery(sprintf(
+            'DELETE FROM %s s WHERE NOT EXISTS (SELECT w.id FROM %s w WHERE w.widgetId = s.widgetId)',
+            WidgetSummary::class,
+            Widget::class,
+        ))->execute();
     }
 }

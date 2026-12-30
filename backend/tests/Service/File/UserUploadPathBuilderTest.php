@@ -3,6 +3,7 @@
 namespace App\Tests\Service\File;
 
 use App\Service\File\UserUploadPathBuilder;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 class UserUploadPathBuilderTest extends TestCase
@@ -37,5 +38,26 @@ class UserUploadPathBuilderTest extends TestCase
 
         // First 6-digit ID
         $this->assertSame('00/000/100000', $builder->buildUserBaseRelativePath(100000));
+    }
+
+    #[DataProvider('storedPaths')]
+    public function testUserIdOfReadsTheAccountFromAStoredPath(?int $expected, string $path): void
+    {
+        $this->assertSame($expected, (new UserUploadPathBuilder())->userIdOf($path));
+    }
+
+    /**
+     * @return iterable<string, array{int|null, string}>
+     */
+    public static function storedPaths(): iterable
+    {
+        yield 'padded id' => [13, '13/000/00013/2026/12/order_1.pdf'];
+        yield 'long id' => [1234567, '67/345/1234567/2026/12/order_1.pdf'];
+        yield 'first releases' => [13, '13/2025/11/order_1.pdf'];
+        yield 'folders that do not match the id' => [null, '14/000/00013/2026/12/order_1.pdf'];
+        yield 'no account' => [null, '00/000/00000/2026/12/order_1.pdf'];
+        yield 'no account in the first releases' => [null, '0/2025/11/order_1.pdf'];
+        yield 'another folder' => [null, 'widget-test/order.txt'];
+        yield 'no file' => [null, ''];
     }
 }

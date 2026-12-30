@@ -345,7 +345,8 @@
       }
     },
     "deleteTitle": "¿Eliminar Widget?",
-    "deleteDescription": "¿Estás seguro de que deseas eliminar \"{name}\"? Esta acción no se puede deshacer.",
+    "deleteDescription": "Se eliminará «{name}», junto con todos los chats de los visitantes y los archivos que subieron. Esta acción no se puede deshacer. Si aún necesitas los chats, expórtalos antes.",
+    "deleteFailed": "No se pudo eliminar el widget. Inténtalo de nuevo.",
     "deleteConfirm": "Eliminar",
     "buttonIcon": "Ícono del Botón",
     "customIcon": "Subir Ícono Personalizado",
@@ -486,7 +487,7 @@
     "selectAll": "Seleccionar todo",
     "deselectAll": "Deseleccionar todo",
     "deleteSelectedTitle": "¿Eliminar chats seleccionados?",
-    "deleteSelectedConfirm": "¿Estás seguro de que deseas eliminar {count} chat(s) seleccionados? Esta acción no se puede deshacer.",
+    "deleteSelectedConfirm": "¿Estás seguro de que deseas eliminar {count} chat(s) seleccionados? También se eliminarán los archivos que los visitantes subieron en ellos. Esta acción no se puede deshacer.",
     "deleteSuccess": "{count} chat(s) eliminados con éxito",
     "deleteFailed": "Error al eliminar chats"
   }

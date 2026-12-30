@@ -477,7 +477,7 @@ import EmptyState from '@/components/common/EmptyState.vue'
 import WidgetConversations from '@/components/widgets/WidgetConversations.vue'
 import * as widgetsApi from '@/services/api/widgetsApi'
 import { useNotification } from '@/composables/useNotification'
-import { useDialog } from '@/composables/useDialog'
+import { useWidgetDeletion } from '@/composables/useWidgetDeletion'
 import WidgetSetupWizard from '@/components/widgets/setup-wizard/WidgetSetupWizard.vue'
 import WidgetSuccessModal from '@/components/widgets/WidgetSuccessModal.vue'
 import SetupChatModal from '@/components/widgets/SetupChatModal.vue'
@@ -503,7 +503,6 @@ import { useWidgetTestSession } from '@/composables/useWidgetTestSession'
 const router = useRouter()
 const route = useRoute()
 const { success, error } = useNotification()
-const { confirm } = useDialog()
 const { t } = useI18n()
 const configStore = useConfigStore()
 
@@ -766,28 +765,7 @@ const showEmbed = async (widget: widgetsApi.Widget) => {
   }
 }
 
-/**
- * Confirm delete
- */
-const confirmDelete = async (widget: widgetsApi.Widget) => {
-  const confirmed = await confirm({
-    title: t('widgets.deleteTitle'),
-    message: t('widgets.deleteDescription', { name: widget.name }),
-    confirmText: t('widgets.deleteConfirm'),
-    cancelText: t('common.cancel'),
-    danger: true,
-  })
-
-  if (confirmed) {
-    try {
-      await widgetsApi.deleteWidget(widget.widgetId)
-      success(t('widgets.deleteSuccess'))
-      await loadWidgets()
-    } catch (err: unknown) {
-      error(getErrorMessage(err) || 'Failed to delete widget')
-    }
-  }
-}
+const { confirmDelete } = useWidgetDeletion(loadWidgets)
 
 /**
  * Check query params and open widget settings if specified

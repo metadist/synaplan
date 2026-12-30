@@ -204,20 +204,6 @@ final readonly class WidgetService
     }
 
     /**
-     * Delete widget.
-     */
-    public function deleteWidget(Widget $widget): void
-    {
-        $widgetId = $widget->getWidgetId();
-        $this->em->remove($widget);
-        $this->em->flush();
-
-        $this->logger->info('Widget deleted', [
-            'widget_id' => $widgetId,
-        ]);
-    }
-
-    /**
      * Get widget by widgetId.
      */
     public function getWidgetById(string $widgetId): ?Widget

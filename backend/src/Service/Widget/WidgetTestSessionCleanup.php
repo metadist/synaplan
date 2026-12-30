@@ -7,13 +7,8 @@ namespace App\Service\Widget;
 use App\Entity\Chat;
 use App\Entity\WidgetSession;
 use App\Repository\ChatRepository;
-use App\Repository\VisitorUploadRepository;
 use App\Repository\WidgetRepository;
 use App\Repository\WidgetSessionRepository;
-use App\Service\Chat\ChatDeletionService;
-use App\Service\File\FileGroupDeletionService;
-use Doctrine\DBAL\LockMode;
-use Doctrine\ORM\EntityManagerInterface;
 
 /**
  * Deletes what a widget test left behind: its chat with the messages, and
@@ -25,16 +20,11 @@ use Doctrine\ORM\EntityManagerInterface;
  */
 final readonly class WidgetTestSessionCleanup
 {
-    private const CHAT_SOURCE = 'widget';
-
     public function __construct(
         private WidgetSessionRepository $sessions,
         private WidgetRepository $widgets,
         private ChatRepository $chats,
-        private ChatDeletionService $chatDeletion,
-        private VisitorUploadRepository $uploads,
-        private FileGroupDeletionService $files,
-        private EntityManagerInterface $em,
+        private WidgetSessionErasure $erasure,
     ) {
     }
 
@@ -71,15 +61,7 @@ final readonly class WidgetTestSessionCleanup
         $chat = $this->ownChat($session, $widgetOwnerId);
         // Uploads of earlier releases sit in the owner's search index. Once
         // the widget is deleted, the test's chat still names the account.
-        $ownerId = $widgetOwnerId ?? $chat?->getUserId() ?? 0;
-
-        if (null !== $chat) {
-            $this->deleteChat($chat);
-        }
-        $this->deleteUploads($session, $ownerId);
-
-        $session->forgetTest();
-        $this->em->flush();
+        $this->erasure->erase($session, $chat, $widgetOwnerId ?? $chat?->getUserId() ?? 0);
     }
 
     /**
@@ -91,7 +73,7 @@ final readonly class WidgetTestSessionCleanup
     {
         $chatId = $session->getChatId();
         $chat = null !== $chatId ? $this->chats->find($chatId) : null;
-        if (!$chat instanceof Chat || self::CHAT_SOURCE !== $chat->getSource()) {
+        if (!$chat instanceof Chat || WidgetSessionErasure::CHAT_SOURCE !== $chat->getSource()) {
             return null;
         }
         if (null !== $widgetOwnerId && $chat->getUserId() !== $widgetOwnerId) {
@@ -99,22 +81,5 @@ final readonly class WidgetTestSessionCleanup
         }
 
         return $this->sessions->isVisitorChat((int) $chatId) ? null : $chat;
-    }
-
-    private function deleteChat(Chat $chat): void
-    {
-        $this->em->wrapInTransaction(function () use ($chat): void {
-            // An answer stored meanwhile waits for this lock and then finds
-            // no chat; without it, its row would outlive the chat.
-            $this->em->lock($chat, LockMode::PESSIMISTIC_WRITE);
-            $this->chatDeletion->deleteOwnedChat($chat->getUserId(), $chat);
-        });
-    }
-
-    private function deleteUploads(WidgetSession $session, int $ownerId): void
-    {
-        foreach ($this->uploads->ofSession((int) $session->getId()) as $upload) {
-            $this->files->deleteFile($ownerId, $upload);
-        }
     }
 }

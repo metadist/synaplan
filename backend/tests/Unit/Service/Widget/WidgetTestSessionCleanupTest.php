@@ -14,6 +14,9 @@ use App\Repository\WidgetRepository;
 use App\Repository\WidgetSessionRepository;
 use App\Service\Chat\ChatDeletionService;
 use App\Service\File\FileGroupDeletionService;
+use App\Service\File\UserUploadPathBuilder;
+use App\Service\Widget\VisitorUploadDeletion;
+use App\Service\Widget\WidgetSessionErasure;
 use App\Service\Widget\WidgetTestSessionCleanup;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\TestCase;
@@ -94,6 +97,6 @@ final class WidgetTestSessionCleanupTest extends TestCase
         $em = $this->createStub(EntityManagerInterface::class);
         $em->method('wrapInTransaction')->willReturnCallback(static fn (callable $work): mixed => $work());
 
-        return new WidgetTestSessionCleanup($sessions, $widgets, $chats, $this->createStub(ChatDeletionService::class), $uploads, $files, $em);
+        return new WidgetTestSessionCleanup($sessions, $widgets, $chats, new WidgetSessionErasure($this->createStub(ChatDeletionService::class), $uploads, new VisitorUploadDeletion($files, new UserUploadPathBuilder()), $em));
     }
 }

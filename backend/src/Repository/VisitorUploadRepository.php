@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Repository;
 
 use App\Entity\File;
+use App\Entity\Message;
+use App\Entity\WidgetSession;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\Persistence\ManagerRegistry;
 
@@ -49,6 +51,31 @@ final class VisitorUploadRepository extends ServiceEntityRepository
     public function ofSession(int $sessionRowId): array
     {
         return $this->findBy(['userSessionId' => $sessionRowId], ['id' => 'ASC']);
+    }
+
+    /**
+     * Uploads whose session is deleted and that no stored message shows, in
+     * id order: nobody can open them any more. A visitor has no account, so a
+     * file that names one is never among them.
+     *
+     * @return list<int>
+     */
+    public function idsWithoutSessionAfter(int $afterId, int $createdBefore, int $limit): array
+    {
+        return array_map(intval(...), $this->createQueryBuilder('f')
+            ->select('f.id')
+            ->where('f.id > :after')
+            ->andWhere('f.userId = 0')
+            ->andWhere('f.userSessionId > 0')
+            ->andWhere('f.createdAt < :createdBefore')
+            ->andWhere(sprintf('NOT EXISTS (SELECT ws.id FROM %s ws WHERE ws.id = f.userSessionId)', WidgetSession::class))
+            ->andWhere(sprintf('NOT EXISTS (SELECT m.id FROM %s m JOIN m.files mf WHERE mf.id = f.id)', Message::class))
+            ->setParameter('after', $afterId)
+            ->setParameter('createdBefore', $createdBefore)
+            ->orderBy('f.id', 'ASC')
+            ->setMaxResults($limit)
+            ->getQuery()
+            ->getSingleColumnResult());
     }
 
     /**

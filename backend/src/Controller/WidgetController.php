@@ -8,7 +8,6 @@ use App\Entity\User;
 use App\Entity\Widget;
 use App\Message\CrawlWidgetUrlMessage;
 use App\Repository\PromptRepository;
-use App\Repository\ShareRepository;
 use App\Repository\WidgetRepository;
 use App\Service\Agent\AgentAccess;
 use App\Service\Agent\AgentConfig;
@@ -22,6 +21,7 @@ use App\Service\Iam\ResourceKind\WidgetKind;
 use App\Service\Memory\UserMemoryService;
 use App\Service\Notification\SlackNotificationService;
 use App\Service\Research\UrlContentService;
+use App\Service\Widget\WidgetDeletion;
 use App\Service\Widget\WidgetEditorConfig;
 use App\Service\Widget\WidgetService;
 use App\Service\Widget\WidgetSessionService;
@@ -68,7 +68,6 @@ class WidgetController extends AbstractController
         private string $uploadDir,
         private AccessGate $accessGate,
         private IamConfig $iamConfig,
-        private ShareRepository $shareRepository,
         private ?AgentAccess $agentAccess = null,
         private ?AgentConfig $agentConfig = null,
     ) {
@@ -438,10 +437,11 @@ class WidgetController extends AbstractController
     #[OA\Delete(
         path: '/api/v1/widgets/{widgetId}',
         summary: 'Delete widget',
+        description: 'Deletes the widget. Its chats, the files visitors uploaded and its summaries are deleted in the background right after.',
         security: [['Bearer' => []]],
         tags: ['Widgets']
     )]
-    public function delete(string $widgetId, #[CurrentUser] ?User $user): JsonResponse
+    public function delete(string $widgetId, #[CurrentUser] ?User $user, WidgetDeletion $deletion): JsonResponse
     {
         if (!$user) {
             return $this->json(['error' => 'Not authenticated'], Response::HTTP_UNAUTHORIZED);
@@ -460,8 +460,7 @@ class WidgetController extends AbstractController
         }
 
         try {
-            $this->shareRepository->deleteByResource(WidgetKind::KEY, (string) $widget->getId());
-            $this->widgetService->deleteWidget($widget);
+            $deletion->delete($widget);
 
             return $this->json([
                 'success' => true,

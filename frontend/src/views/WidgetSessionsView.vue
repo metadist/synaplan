@@ -1364,8 +1364,8 @@ const deleteSelectedSessions = async () => {
 
     // Reload stats
     await loadSessions()
-  } catch (err: unknown) {
-    error(getErrorMessage(err) || t('widgetSessions.deleteFailed'))
+  } catch {
+    error(t('widgetSessions.deleteFailed'))
   } finally {
     deletingSessions.value = false
   }

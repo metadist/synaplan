@@ -6,8 +6,9 @@ namespace App\Command;
 
 use App\Entity\WidgetSession;
 use App\Repository\WidgetSessionRepository;
+use App\Service\Infrastructure\EntityManagerRecovery;
+use App\Service\Widget\DeletedWidgetCleanup;
 use App\Service\Widget\WidgetTestSessionCleanup;
-use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
@@ -22,20 +23,28 @@ use Symfony\Component\Lock\LockFactory;
  * had run out. Tests from before they were deleted on closing go the same
  * way. The test tab says "after a day at the latest"; {@see self::IDLE_HOURS}
  * leaves the hourly lane room to keep that.
+ *
+ * Then what is left of deleted widgets goes: their chats, the uploads and
+ * the summaries. Deleting a widget starts that at once; this run finishes it
+ * and covers widgets that earlier releases deleted without their chats.
  */
 #[AsCommand(
     name: 'app:widget:reap-tests',
-    description: 'Delete chat widget tests that were left open for 12 hours'
+    description: 'Delete chat widget tests that were left open for 12 hours, and the chats of deleted widgets'
 )]
 final class ReapWidgetTestsCommand extends Command
 {
     public const IDLE_HOURS = 12;
     public const PAGE_SIZE = 50;
 
+    /** Ends before the scheduler stops the job after 900 s; the next run goes on. */
+    private const SECONDS = 600;
+
     public function __construct(
         private readonly WidgetSessionRepository $sessions,
         private readonly WidgetTestSessionCleanup $cleanup,
-        private readonly EntityManagerInterface $em,
+        private readonly DeletedWidgetCleanup $deletedWidgets,
+        private readonly EntityManagerRecovery $recovery,
         private readonly LockFactory $lockFactory,
         private readonly LoggerInterface $logger,
     ) {
@@ -44,7 +53,7 @@ final class ReapWidgetTestsCommand extends Command
 
     protected function configure(): void
     {
-        $this->addOption('dry-run', null, InputOption::VALUE_NONE, 'Count the tests that would be deleted, delete nothing');
+        $this->addOption('dry-run', null, InputOption::VALUE_NONE, 'Count what would be deleted, delete nothing');
     }
 
     protected function execute(InputInterface $input, OutputInterface $output): int
@@ -60,12 +69,20 @@ final class ReapWidgetTestsCommand extends Command
         }
 
         try {
+            $until = time() + self::SECONDS;
             [$deleted, $failed] = $this->sweep(time() - self::IDLE_HOURS * 3600, $dryRun);
+            $orphans = $this->deletedWidgets->ofAll($until, $dryRun);
         } finally {
             $lock->release();
         }
 
-        $this->logger->info('Widget test reaper finished', ['dry_run' => $dryRun, 'deleted' => $deleted, 'failed' => $failed]);
+        $this->logger->info('Widget test reaper finished', [
+            'dry_run' => $dryRun,
+            'deleted' => $deleted,
+            'failed' => $failed,
+            'deleted_widget_sessions' => $orphans->sessions,
+            'deleted_widget_failures' => $orphans->failed,
+        ]);
         $io->writeln(sprintf(
             '%s %d widget test(s) idle for %d hours; %d failed.',
             $dryRun ? 'Would delete' : 'Deleted',
@@ -73,8 +90,15 @@ final class ReapWidgetTestsCommand extends Command
             self::IDLE_HOURS,
             $failed,
         ));
+        $io->writeln(sprintf(
+            '%s %d session(s) of deleted widgets; %d failed.%s',
+            $dryRun ? 'Would clean up' : 'Cleaned up',
+            $orphans->sessions,
+            $orphans->failed,
+            null !== $orphans->continueAfter ? ' The next run goes on.' : '',
+        ));
 
-        return $failed > 0 ? Command::FAILURE : Command::SUCCESS;
+        return $failed + $orphans->failed > 0 ? Command::FAILURE : Command::SUCCESS;
     }
 
     /**
@@ -100,10 +124,6 @@ final class ReapWidgetTestsCommand extends Command
                     continue;
                 }
                 ++$failed;
-                if (!$this->em->isOpen()) {
-                    // A failed write closes the entity manager; the next run goes on.
-                    return [$deleted, $failed];
-                }
             }
         } while (self::PAGE_SIZE === \count($page));
 
@@ -127,7 +147,7 @@ final class ReapWidgetTestsCommand extends Command
 
             return false;
         } finally {
-            $this->em->clear();
+            $this->recovery->betweenRows();
         }
     }
 }
