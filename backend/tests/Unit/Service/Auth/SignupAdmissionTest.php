@@ -16,8 +16,8 @@ use App\Service\Billing\BillingService;
 use App\Service\Billing\LegacyPriceSlot;
 use App\Service\Billing\PlanAvailability;
 use App\Service\Billing\StripePriceMap;
-use Doctrine\ORM\EntityManagerInterface;
 use App\Tests\Support\BillingSettingsDoubles;
+use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\TestCase;
 
 final class SignupAdmissionTest extends TestCase

@@ -8,8 +8,8 @@ use App\Entity\Subscription;
 use App\Repository\SubscriptionRepository;
 use App\Service\Admin\AdminSubscriptionsService;
 use App\Service\Admin\SubscriptionNotFoundException;
-use Doctrine\ORM\EntityManagerInterface;
 use App\Tests\Support\BillingSettingsDoubles;
+use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 
