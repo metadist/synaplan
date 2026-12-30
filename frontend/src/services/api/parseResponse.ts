@@ -81,11 +81,8 @@ export function parseResponse<S extends z.ZodType>(
   for (const { path, value, standIn } of unknown) {
     if (!replaceAt(tolerant.data, path, standIn, value)) throw strict.error
   }
-  console.warn(
-    `Unknown values in the answer of ${source}, kept as they are:`,
-    [
-      ...new Set(unknown.map(({ path, value }) => `${String(path[path.length - 1])}=${value}`)),
-    ].join(', ')
-  )
+  const codes = unknown.map(({ path, value }) => `${String(path[path.length - 1])}=${value}`)
+  // The first argument is a format string, so it stays constant.
+  console.warn('Unknown values in an answer, kept as they are:', source, [...new Set(codes)])
   return tolerant.data
 }

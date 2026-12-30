@@ -46,7 +46,7 @@ describe('parseResponse', () => {
       { id: 2, level: 'GOLD', via: 'watch', note: 'none' },
     ])
     expect(data).toEqual(answer({ level: 'GOLD', via: 'watch' }))
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining('/api/v1/x'), 'level=GOLD, via=watch')
+    expect(warn).toHaveBeenCalledWith(expect.any(String), '/api/v1/x', ['level=GOLD', 'via=watch'])
   })
 
   it.each([
