@@ -3,7 +3,7 @@ import { createPinia, setActivePinia } from 'pinia'
 
 import { emptyAgentDraft, type Agent } from '@/services/api/agentsApi'
 import { ApiError } from '@/services/api/httpClient'
-import { useAgentsStore } from '@/stores/agents'
+import { takeAgent, useAgentsStore } from '@/stores/agents'
 
 const updateMock = vi.fn()
 const getMock = vi.fn()
@@ -145,6 +145,46 @@ describe('agents store autosave', () => {
     store.markDirty()
     await vi.advanceTimersByTimeAsync(600)
     expect(updateMock.mock.calls[2][1]).not.toHaveProperty('draft')
+  })
+
+  it('takes what the tasks page wrote into the draft while only the name is being typed', async () => {
+    const written = (greeting: string) => {
+      const draft = emptyAgentDraft()
+      draft.behaviour.greeting = greeting
+      return draft
+    }
+    const store = useAgentsStore()
+    getMock.mockResolvedValueOnce(agent())
+    await store.load(7)
+
+    // A pause answers with the agent, and so does the save after it.
+    store.current!.name = 'Helper v2'
+    store.markDirty()
+    takeAgent(store, agent({ status: 'paused', draft: written('From the tasks page') }))
+    expect(store.current).toMatchObject({ name: 'Helper v2', status: 'paused' })
+    expect(store.current!.draft!.behaviour.greeting).toBe('From the tasks page')
+
+    updateMock.mockImplementationOnce(async () => {
+      store.current!.name = 'Helper v3'
+      store.markDirty()
+      return agent({ name: 'Helper v2', draft: written('Changed there again') })
+    })
+    await store.saveDraft()
+    expect(updateMock.mock.calls[0][1]).not.toHaveProperty('draft')
+    expect(store.current!.name).toBe('Helper v3')
+    expect(store.current!.draft!.behaviour.greeting).toBe('Changed there again')
+
+    // What is typed here stays, also when it is what was there before.
+    store.current!.draft!.behaviour.greeting = 'Typed here'
+    store.markDirty()
+    updateMock.mockImplementationOnce(async (_id: number, payload: Partial<Agent>) => {
+      store.current!.draft!.behaviour.greeting = 'Changed there again'
+      store.markDirty()
+      return agent({ ...payload, draft: written('Typed here') })
+    })
+    await store.saveDraft()
+    expect(store.current!.draft!.behaviour.greeting).toBe('Changed there again')
+    store.clear()
   })
 
   it('leaves the draft dirty when the save fails', async () => {

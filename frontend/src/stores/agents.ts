@@ -76,14 +76,14 @@ function writePayload(agent: Agent, nameIsValid: boolean, savedDraft: string): A
   return payload
 }
 
-/** What the server answered, with the fields the person is still editing. */
-function withEdits(saved: Agent, local: Agent): Agent {
+/** What the server answered, with the fields the person is still editing. A draft that is still `known` is none of them. */
+function withEdits(saved: Agent, local: Agent, known: string): Agent {
   return {
     ...saved,
     name: local.name,
     description: local.description,
     icon: local.icon,
-    draft: local.draft,
+    draft: JSON.stringify(local.draft) === known ? saved.draft : local.draft,
   }
 }
 
@@ -99,14 +99,15 @@ export const useAgentsStore = defineStore('agents', () => {
   // nameless failures also toast so the builder is never silent.
   const saveTimer = createSaveTimer(() => void saveDraft().catch(() => undefined))
   let inFlightSave: Promise<void> | null = null
-  let savedDraft = ''
+  /** The draft of the open agent as the server has it. */
+  const savedDraft = ref('')
 
   const currentId = computed(() => current.value?.id ?? null)
   const hasUnsavedWork = computed(() => dirty.value || saving.value)
 
   function resetCurrent(agent: Agent | null): void {
     current.value = agent
-    savedDraft = JSON.stringify(agent?.draft)
+    savedDraft.value = JSON.stringify(agent?.draft) ?? ''
     ownFileCount.value = 0
     dirty.value = false
     fieldErrors.value = {}
@@ -184,7 +185,8 @@ export const useAgentsStore = defineStore('agents', () => {
     saving.value = true
     dirty.value = false
     fieldErrors.value = nameError ? { name: nameError } : {}
-    const payload = writePayload(agent, !nameError, savedDraft)
+    const payload = writePayload(agent, !nameError, savedDraft.value)
+    const sent = JSON.stringify(agent.draft)
     const run = (async () => {
       try {
         const saved = await agentsApi.update(agent.id!, payload)
@@ -193,9 +195,9 @@ export const useAgentsStore = defineStore('agents', () => {
           if (local?.id != null && dirty.value) saveTimer.restart()
           return
         }
-        savedDraft = JSON.stringify(saved.draft)
+        savedDraft.value = JSON.stringify(saved.draft)
         if (dirty.value) {
-          current.value = withEdits(saved, local)
+          current.value = withEdits(saved, local, sent)
           saveTimer.restart()
           return
         }
@@ -253,6 +255,7 @@ export const useAgentsStore = defineStore('agents', () => {
     saving,
     loading,
     fieldErrors,
+    savedDraft,
     hasUnsavedWork,
     NAME_MAX_LENGTH,
     nameValidationError,
@@ -272,6 +275,7 @@ export const useAgentsStore = defineStore('agents', () => {
 export function takeAgent(store: ReturnType<typeof useAgentsStore>, saved: Agent): void {
   const local = store.current
   if (!local || local.id !== saved.id) return
-  store.current = store.hasUnsavedWork ? withEdits(saved, local) : saved
+  store.current = store.hasUnsavedWork ? withEdits(saved, local, store.savedDraft) : saved
+  store.savedDraft = JSON.stringify(saved.draft)
   if (!store.hasUnsavedWork) store.fieldErrors = {}
 }

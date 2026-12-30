@@ -95,8 +95,8 @@ final readonly class AgentTriggerTasks
      * A definition of the agent as its tasks carry it out now. A publish wrote
      * it into them, and on the tasks page a person may since have deleted one,
      * or chosen where its result goes. Those two are theirs to change there,
-     * so they count as part of what runs: a trigger without its task is off,
-     * and where its results would go is what the page of the agent says.
+     * so they count as part of what runs: a trigger without its task is off.
+     * Where the results of one that is off would go changes nothing that runs.
      *
      * @param array<string, mixed> $definition
      *
@@ -116,13 +116,14 @@ final readonly class AgentTriggerTasks
         foreach (['events', 'schedules'] as $list) {
             foreach ($triggers[$list] ?? [] as $i => $trigger) {
                 $id = is_array($trigger) ? (string) ($trigger['id'] ?? '') : '';
-                if (!isset($on[$id])) {
+                if ('' === $id) {
                     continue;
                 }
-                if (!isset($tasks[$id])) {
+                $task = isset($on[$id]) ? $tasks[$id] ?? null : null;
+                if (isset($on[$id]) && null === $task) {
                     $definition['triggers'][$list][$i]['enabled'] = false;
                 }
-                $delivery = isset($tasks[$id]) ? (new SavedTaskDelivery())->choice($tasks[$id]) : (self::inDraft($agent, $id)['delivery'] ?? null);
+                $delivery = null !== $task ? (new SavedTaskDelivery())->choice($task) : (self::inDraft($agent, $id)['delivery'] ?? null);
                 if ('schedules' === $list && null !== $delivery) {
                     $definition['triggers'][$list][$i]['delivery'] = $delivery;
                 }

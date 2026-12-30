@@ -118,7 +118,7 @@
         "setByAgent": "Una programación del agente «{agent}»: {when} ({tz}).",
         "mailRuleByAgent": "Una regla de correo del agente «{agent}» inicia esta tarea.",
         "goneFromAgent": "El agente «{agent}» ya no usa esta tarea. Si tú tampoco la necesitas, elimínala.",
-        "removedOnAgent": "El agente «{agent}» dejará de usar esta tarea en cuanto pulses «Aplicar cambios» allí. Hasta entonces, sigue ejecutándose.",
+        "removedOnAgent": "Esta tarea ya no aparece en la página del agente «{agent}», pero se sigue ejecutando. Desactívala aquí si ya no la necesitas.",
         "openAgent": "Abrir el agente",
         "mailOption": "Correo nuevo",
         "custom": "Programación propia: {expression} ({tz})",

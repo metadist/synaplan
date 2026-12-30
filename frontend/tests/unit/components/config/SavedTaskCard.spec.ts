@@ -389,7 +389,7 @@ describe('SavedTaskCard', () => {
     )
 
     expect(wrapper.get('[data-testid="saved-task-fixed-trigger"]').text()).toBe(
-      'The agent “News” stops using this task when you press “Apply changes” there. Until then it keeps running.'
+      'The page of the agent “News” no longer lists this task, but it still runs. Turn it off here if you no longer need it.'
     )
   })
 

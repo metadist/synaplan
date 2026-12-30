@@ -621,6 +621,23 @@ final class AgentPublishFlowTest extends WebTestCase
         self::assertFalse($this->json()['unpublishedChanges']);
     }
 
+    public function testNothingIsLeftToApplyAfterATaskThatIsOffGotAnotherDelivery(): void
+    {
+        $id = $this->publishedBriefing('agent-off-');
+        $off = $this->dailyAt('0 7 * * *');
+        $off['schedules'][0]['enabled'] = false;
+        $this->patchJson('/api/v1/agents/'.$id, ['draft' => ['triggers' => $off]]);
+        $this->postJson('/api/v1/agents/'.$id.'/publish', ['changelog' => 'A pause']);
+        self::assertResponseIsSuccessful((string) $this->client->getResponse()->getContent());
+        $task = $this->tasksOfTheOwner()[0];
+        self::assertFalse($task['enabled']);
+
+        $this->patchJson('/api/v1/saved-tasks/'.$task['id'], ['delivery' => 'email']);
+
+        $this->scheduleRow($id);
+        self::assertFalse($this->json()['unpublishedChanges']);
+    }
+
     /** Back to what the published version says, which the task no longer does. */
     public function testTheChoiceIsTakenBackOnThePageOfTheAgent(): void
     {

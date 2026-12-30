@@ -588,7 +588,7 @@
         "setByAgent": "Un planning de l’agent « {agent} » : {when} ({tz}).",
         "mailRuleByAgent": "Une règle e-mail de l’agent « {agent} » lance cette tâche.",
         "goneFromAgent": "L’agent « {agent} » n’utilise plus cette tâche. Si vous n’en avez pas besoin non plus, supprimez-la.",
-        "removedOnAgent": "L’agent « {agent} » n’utilisera plus cette tâche dès que vous y appuierez sur « Appliquer les modifications ». D’ici là, elle continue de s’exécuter.",
+        "removedOnAgent": "Cette tâche ne figure plus sur la page de l’agent « {agent} », mais elle continue de s’exécuter. Désactivez-la ici si vous n’en avez plus besoin.",
         "openAgent": "Ouvrir l’agent",
         "mailOption": "Nouveaux e-mails",
         "custom": "Planning personnalisé : {expression} ({tz})",
