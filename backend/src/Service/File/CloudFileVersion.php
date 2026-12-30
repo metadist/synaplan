@@ -18,8 +18,10 @@ final class CloudFileVersion
     /**
      * Marks a file that was read as searchable, unless it holds another
      * version or belongs to another knowledge folder by now: its vectors were
-     * made for the one before. The row is locked, so an upload comes before
-     * this or after it, never in between.
+     * made for the one before. The same version stored once more, for another
+     * watch, took the vectors made so far with it; it has another path. The
+     * row is locked, so an upload comes before this or after it, never in
+     * between.
      *
      * @param string|null $version the version that was read; null for a file that is no cloud file
      */
@@ -33,9 +35,9 @@ final class CloudFileVersion
         }
 
         return $entityManager->wrapInTransaction(static function () use ($entityManager, $file, $version): bool {
-            $folder = $file->getGroupKey();
+            $read = [$version, $file->getGroupKey(), $file->getFilePath()];
             $entityManager->refresh($file, LockMode::PESSIMISTIC_WRITE);
-            if ($file->getSourceEtag() !== $version || $file->getGroupKey() !== $folder) {
+            if ([$file->getSourceEtag(), $file->getGroupKey(), $file->getFilePath()] !== $read) {
                 return false;
             }
             $file->markVectorized();

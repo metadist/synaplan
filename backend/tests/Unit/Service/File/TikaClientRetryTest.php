@@ -86,6 +86,10 @@ final class TikaClientRetryTest extends TestCase
         file_put_contents($this->file, '');
         [, $meta] = $this->extract([new MockResponse('', ['http_code' => 200])]);
         self::assertTrue($meta['refused'], 'An empty file was taken for an outage.');
+
+        unlink($this->file);
+        [, $meta] = $this->extract([new MockResponse('', ['http_code' => 200])]);
+        self::assertFalse($meta['refused'], 'A storage that is away was taken for an answer about the file.');
     }
 
     /**

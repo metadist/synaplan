@@ -86,15 +86,26 @@ class CloudWatchItemRepository extends ServiceEntityRepository
         return (int) $query->getQuery()->getSingleScalarResult();
     }
 
-    /** @return list<CloudWatchItem> */
-    public function waitingForSource(int $watchId, string $sourceId): array
+    /**
+     * The versions of the same file that came before this one and still wait.
+     * One that came after it is newer, also when it is stored first.
+     *
+     * @return list<CloudWatchItem>
+     */
+    public function waitingBefore(CloudWatchItem $item): array
     {
         /** @var list<CloudWatchItem> $rows */
-        $rows = $this->findBy([
-            'watchId' => $watchId,
-            'sourceId' => $sourceId,
-            'state' => CloudWatchItem::STATE_WAITING,
-        ]);
+        $rows = $this->createQueryBuilder('i')
+            ->where('i.watchId = :watch')
+            ->andWhere('i.sourceId = :source')
+            ->andWhere('i.state = :waiting')
+            ->andWhere('i.id < :item')
+            ->setParameter('watch', $item->getWatchId())
+            ->setParameter('source', $item->getSourceId())
+            ->setParameter('waiting', CloudWatchItem::STATE_WAITING)
+            ->setParameter('item', $item->getId())
+            ->getQuery()
+            ->getResult();
 
         return $rows;
     }

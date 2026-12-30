@@ -99,14 +99,18 @@ final readonly class WatchUpload
             throw $e;
         }
         $item = $claimed;
-        if (null === $stored) {
-            // The cloud sent this version late: a newer one is here already.
+        if (null !== $stored) {
+            $this->leaveOutPrevious($item, $now);
+            $this->entityManager->refresh($item);
+        }
+        if (null === $stored || CloudWatchItem::STATE_SKIPPED === $item->getState()) {
+            // The cloud sent this version late, or a newer one was stored while this one was.
+            $this->store->dropWorkingCopy($stored);
             $item->mark(CloudWatchItem::STATE_SKIPPED, CloudWatchItem::REASON_GONE);
             $this->entityManager->flush();
 
             return ['item_id' => (int) $item->getId(), 'state' => $item->getState(), 'reason' => $item->getReason()];
         }
-        $this->leaveOutPrevious($item, $now);
         $item->setFileId($stored);
         if ($waiting) {
             $item->mark(CloudWatchItem::STATE_WAITING, CloudWatchItem::REASON_LIMIT_WAITING);
@@ -130,8 +134,8 @@ final readonly class WatchUpload
      */
     private function leaveOutPrevious(CloudWatchItem $new, int $now): void
     {
-        foreach ($this->items->waitingForSource($new->getWatchId(), $new->getSourceId()) as $previous) {
-            if ($previous->getId() !== $new->getId() && !$this->quiet->due($previous->getUpdated(), $now)) {
+        foreach ($this->items->waitingBefore($new) as $previous) {
+            if (!$this->quiet->due($previous->getUpdated(), $now)) {
                 $previous->mark(CloudWatchItem::STATE_SKIPPED, CloudWatchItem::REASON_GONE);
                 $this->store->dropWorkingCopy($previous->getFileId());
             }

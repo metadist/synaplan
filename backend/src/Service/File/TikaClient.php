@@ -50,10 +50,12 @@ class TikaClient
         // One-time health check
         $this->maybePingHealth();
 
-        if (!is_file($absoluteFilePath) || 0 === filesize($absoluteFilePath)) {
+        $found = is_file($absoluteFilePath);
+        if (!$found || 0 === filesize($absoluteFilePath)) {
             $this->logger->warning('Tika: Input file missing or empty', ['file' => $absoluteFilePath]);
 
-            return [null, ['endpoint' => $this->tikaUrl, 'error' => 'File missing or empty', 'refused' => true]];
+            // A file that is not there may be on a storage that is away just now.
+            return [null, ['endpoint' => $this->tikaUrl, 'error' => 'File missing or empty', 'refused' => $found]];
         }
 
         $size = filesize($absoluteFilePath);

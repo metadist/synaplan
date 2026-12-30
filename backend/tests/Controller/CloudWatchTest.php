@@ -55,6 +55,8 @@ use App\Service\SavedTask\SavedTaskService;
 use App\Tests\Support\KeptMessages;
 use App\Tests\Trait\AuthenticatedTestTrait;
 use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\ORM\Event\PostPersistEventArgs;
+use Doctrine\ORM\Events;
 use Psr\Log\NullLogger;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
@@ -434,6 +436,51 @@ final class CloudWatchTest extends WebTestCase
         self::assertNull(static::getContainer()->get(CloudWatchItemRepository::class)->findVersion($watchId, 'doc-1', 'v2'), 'The cloud cannot send the version again.');
     }
 
+    /** Two requests of the cloud may overlap: the older version is then stored after the newer one arrived. */
+    public function testOnlyVersionsThatCameBeforeAreLeftOut(): void
+    {
+        $this->enable();
+        $cloud = $this->cloud('overlap');
+        $watchId = $this->watchFor($this->taskOf($cloud['user']), $cloud['server']);
+        foreach (['v1', 'v2', 'v3'] as $version) {
+            $this->em->persist(new CloudWatchItem($watchId, 'doc-1', $version, CloudWatchItem::STATE_WAITING));
+            $this->em->flush();
+        }
+
+        $before = static::getContainer()->get(CloudWatchItemRepository::class)->waitingBefore($this->itemOf($watchId, 'doc-1', 'v2'));
+
+        self::assertSame(['v1'], array_map(static fn (CloudWatchItem $item): string => $item->getVersion(), $before), 'A version that arrived later is lost.');
+    }
+
+    public function testAVersionANewerOneOvertookStaysLeftOut(): void
+    {
+        $this->enable();
+        $cloud = $this->cloud('overtaken');
+        $watchId = $this->watchFor($this->taskOf($cloud['user']), $cloud['server']);
+        $this->client->disableReboot();
+        $overtake = new class($watchId) {
+            public function __construct(private readonly int $watchId)
+            {
+            }
+
+            public function postPersist(PostPersistEventArgs $stored): void
+            {
+                if ($stored->getObject() instanceof File) {
+                    $stored->getObjectManager()->getConnection()->executeStatement(
+                        'UPDATE BCLOUDWATCHITEMS SET BSTATE = ?, BREASON = ? WHERE BWATCHID = ? AND BVERSION = ?',
+                        [CloudWatchItem::STATE_SKIPPED, CloudWatchItem::REASON_GONE, $this->watchId, 'v1'],
+                    );
+                }
+            }
+        };
+        $this->em->getEventManager()->addEventListener(Events::postPersist, $overtake);
+
+        $this->sendWatchFile($watchId, $cloud['server'], 'doc-1', 'v1', $this->notes());
+
+        self::assertSame(['skipped', 'gone'], [$this->json()['state'], $this->json()['reason']]);
+        self::assertNull($this->itemOf($watchId, 'doc-1', 'v1')->getFileId());
+    }
+
     public function testAnOldVersionThatComesLateDoesNotReplaceTheNewOne(): void
     {
         $this->enable();
@@ -520,12 +567,12 @@ final class CloudWatchTest extends WebTestCase
     }
 
     /** A worker can end right after it wrote the vectors, so nothing later could put this right. */
-    public function testWhatWasReadNeverPassesForAnotherVersionOrFolder(): void
+    public function testWhatWasReadNeverPassesForAnotherVersionFolderOrCopy(): void
     {
         $this->enable();
         $cloud = $this->cloud('publish');
         $item = $this->queued($this->searchableWatch($cloud['server'], 'Contracts'), $cloud['server']);
-        foreach (['BSOURCEETAG' => 'v2', 'BGROUPKEY' => 'Archive'] as $column => $value) {
+        foreach (['BSOURCEETAG' => 'v2', 'BGROUPKEY' => 'Archive', 'BFILEPATH' => 'the/same/version/stored/again.txt'] as $column => $value) {
             $this->em->clear();
             $file = $this->em->find(File::class, $item->getFileId());
             self::assertInstanceOf(File::class, $file);
