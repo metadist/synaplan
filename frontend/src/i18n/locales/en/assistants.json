@@ -117,6 +117,31 @@
       "changedHint": "The agent still works the way it did before. Press “Apply changes” to use what you changed.",
       "pausedHint": "It does nothing until you resume it."
     },
+    "describe": {
+      "title": "Describe what it should do",
+      "hint": "One or two sentences are enough. Say when it should work and where the result goes.",
+      "examples": "For example:",
+      "example": {
+        "news": "Every morning at 7, email me the open-source news",
+        "contracts": "Read the contracts I send you and list the deadlines and risks",
+        "invoices": "When an invoice arrives by mail, tell me the amount and the due date"
+      },
+      "creating": "Setting up your agent…",
+      "nothingRuns": "Nothing runs before you activate it.",
+      "failed": "The agent could not be created. Your text is still here, so please try again."
+    },
+    "described": {
+      "title": "Set up from your description",
+      "next": "Check what it will do, try it, then activate it.",
+      "point": {
+        "as_typed": "Your description could not be split into settings, so it stands under “Instructions” as you wrote it. Add a schedule or an event below if the agent should work on its own.",
+        "closest_times": "It cannot run at exactly the times you described. The closest ones are set, please check the schedule below.",
+        "no_schedules": "Agents cannot work on their own on this server. This one answers when you chat with it.",
+        "connect_mailbox": "It needs a mailbox to watch, and none is connected yet. Connect one, then choose it here.",
+        "choose_mailbox": "You have more than one mailbox. Choose the one it should watch.",
+        "add_sender": "A sender is recognized by the address, and your description names one without it. Press “Edit” at the mail event below and add the address under “From”."
+      }
+    },
     "publishTitle": "Sharing and versions",
     "moreSettings": "More settings",
     "moreSettingsHint": "Files, tools, sharing and versions. You do not need them to start.",
@@ -240,7 +265,7 @@
       "mailsMatchingRule": "Mails matching a rule",
       "mailsInDepartment": "Mails the mailbox sorts into a department",
       "from": "From",
-      "fromPlaceholder": "@acme.com or name@example.com",
+      "fromPlaceholder": "{'@'}acme.com or name{'@'}example.com",
       "containing": "Containing",
       "containsPlaceholder": "contract, NDA",
       "match": "Match",
@@ -256,6 +281,7 @@
       "everyWeek": "Every week",
       "everyMonth": "Every month",
       "onDay": "On",
+      "onMonthDay": "On day",
       "atTime": "At",
       "timezoneHint": "Time zone: {tz}",
       "timezoneLoading": "Loading your time zone…",
@@ -359,7 +385,8 @@
   },
   "templates": {
     "pickTitle": "What should your agent do?",
-    "pickSubtitle": "Pick a ready-made one and make it yours, or start with an empty one.",
+    "pickSubtitle": "Describe it in your own words, or pick a ready-made one below.",
+    "readyMade": "Or start from a ready-made one",
     "groups": {
       "schedule": "Runs by itself",
       "chat": "Answers in the chat"

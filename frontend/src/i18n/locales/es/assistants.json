@@ -117,6 +117,31 @@
       "changedHint": "El agente sigue trabajando como antes. Pulsa «Aplicar cambios» para usar lo que cambiaste.",
       "pausedHint": "No hace nada hasta que lo reanudes."
     },
+    "describe": {
+      "title": "Describe qué debe hacer",
+      "hint": "Bastan una o dos frases. Di también cuándo debe trabajar y adónde va el resultado.",
+      "examples": "Por ejemplo:",
+      "example": {
+        "news": "Cada mañana a las 7, envíame por correo las noticias de código abierto",
+        "contracts": "Lee los contratos que te doy y enumera los plazos y los riesgos",
+        "invoices": "Cuando llegue una factura por correo, dime el importe y el vencimiento"
+      },
+      "creating": "Preparando tu agente…",
+      "nothingRuns": "Nada se ejecuta antes de que lo actives.",
+      "failed": "No se pudo crear el agente. Tu texto sigue aquí; inténtalo de nuevo."
+    },
+    "described": {
+      "title": "Preparado a partir de tu descripción",
+      "next": "Revisa lo que hará, pruébalo y después actívalo.",
+      "point": {
+        "as_typed": "Tu descripción no se pudo dividir en ajustes, así que está en «Instrucciones» tal como la escribiste. Añade abajo un horario o un evento si el agente debe trabajar solo.",
+        "closest_times": "No puede ejecutarse exactamente a las horas que describiste. Están puestas las más cercanas; revisa el horario de abajo.",
+        "no_schedules": "En este servidor los agentes no pueden trabajar solos. Este responde cuando chateas con él.",
+        "connect_mailbox": "Necesita un buzón que vigilar y todavía no hay ninguno conectado. Conecta uno y elígelo aquí.",
+        "choose_mailbox": "Tienes más de un buzón. Elige el que debe vigilar.",
+        "add_sender": "Un remitente se reconoce por su dirección, y tu descripción nombra uno sin ella. Pulsa «Editar» en el evento de correo de abajo y añade la dirección en «De»."
+      }
+    },
     "publishTitle": "Compartir y versiones",
     "moreSettings": "Más ajustes",
     "moreSettingsHint": "Archivos, herramientas, compartir y versiones. No los necesitas para empezar.",
@@ -240,7 +265,7 @@
       "mailsMatchingRule": "Correos que coinciden con una regla",
       "mailsInDepartment": "Correos que el buzón clasifica en un departamento",
       "from": "De",
-      "fromPlaceholder": "@acme.com o name@example.com",
+      "fromPlaceholder": "{'@'}acme.com o name{'@'}example.com",
       "containing": "Que contenga",
       "containsPlaceholder": "contrato, NDA",
       "match": "Coincidencia",
@@ -256,6 +281,7 @@
       "everyWeek": "Cada semana",
       "everyMonth": "Cada mes",
       "onDay": "El",
+      "onMonthDay": "El día",
       "atTime": "A las",
       "timezoneHint": "Zona horaria: {tz}",
       "timezoneLoading": "Cargando tu zona horaria…",
@@ -359,7 +385,8 @@
   },
   "templates": {
     "pickTitle": "¿Qué debe hacer tu agente?",
-    "pickSubtitle": "Elige uno listo y adáptalo, o empieza con uno vacío.",
+    "pickSubtitle": "Descríbelo con tus palabras o elige uno listo más abajo.",
+    "readyMade": "O empieza con uno listo",
     "groups": {
       "schedule": "Funciona por su cuenta",
       "chat": "Responde en el chat"

@@ -35,7 +35,7 @@ function mountGallery(templates: AgentTemplate[]) {
     templates,
   })
   return mount(TemplateGallery, {
-    global: { plugins: [i18n], stubs: { TemplateDetail: true, Icon: true } },
+    global: { plugins: [i18n], stubs: { TemplateDetail: true, DescribeAgent: true, Icon: true } },
   })
 }
 
@@ -92,5 +92,19 @@ describe('TemplateGallery', () => {
     expect(wrapper.find('[data-testid="heading-template-group-schedule"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="card-template-offer-writer"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="card-template-daily-briefing"]').exists()).toBe(false)
+  })
+
+  it('starts with the description, which steps aside for a ready-made one', async () => {
+    const wrapper = mountGallery([template({ id: 'offer-writer' })])
+    const describeAgent = () => wrapper.findComponent({ name: 'DescribeAgent' })
+    // It is there before the ready-made ones have loaded.
+    expect(describeAgent().exists()).toBe(true)
+    const made = { success: true, agentId: 12, openPoints: [], mail: null }
+    describeAgent().vm.$emit('created', made)
+    expect(wrapper.emitted('described')).toEqual([[made]])
+
+    await flushPromises()
+    await wrapper.get('[data-testid="card-template-offer-writer"]').trigger('click')
+    expect(describeAgent().exists()).toBe(false)
   })
 })

@@ -117,6 +117,31 @@
       "changedHint": "Der Agent arbeitet noch wie bisher. Drücke „Änderungen übernehmen“, damit deine Änderungen gelten.",
       "pausedHint": "Er tut nichts, bis du ihn fortsetzt."
     },
+    "describe": {
+      "title": "Beschreib, was er tun soll",
+      "hint": "Ein oder zwei Sätze reichen. Sag dazu, wann er arbeiten soll und wohin das Ergebnis geht.",
+      "examples": "Zum Beispiel:",
+      "example": {
+        "news": "Schick mir jeden Morgen um 7 die Open-Source-News per Mail",
+        "contracts": "Lies die Verträge, die ich dir gebe, und liste Fristen und Risiken auf",
+        "invoices": "Wenn eine Rechnung per Mail kommt, sag mir Betrag und Fälligkeit"
+      },
+      "creating": "Dein Agent wird eingerichtet …",
+      "nothingRuns": "Es läuft nichts, bevor du ihn aktivierst.",
+      "failed": "Der Agent konnte nicht erstellt werden. Dein Text ist noch da, versuch es bitte noch einmal."
+    },
+    "described": {
+      "title": "Aus deiner Beschreibung eingerichtet",
+      "next": "Schau nach, was er tun wird, probier ihn aus und aktivier ihn dann.",
+      "point": {
+        "as_typed": "Deine Beschreibung ließ sich nicht in Einstellungen aufteilen. Sie steht deshalb so, wie du sie geschrieben hast, unter „Anweisungen“. Füg unten einen Zeitplan oder ein Ereignis hinzu, wenn der Agent von allein arbeiten soll.",
+        "closest_times": "Genau zu den beschriebenen Zeiten kann er nicht laufen. Die nächstliegenden sind eingestellt, bitte prüf den Zeitplan unten.",
+        "no_schedules": "Auf diesem Server können Agenten nicht von allein arbeiten. Dieser antwortet, wenn du mit ihm chattest.",
+        "connect_mailbox": "Er braucht ein Postfach, das er beobachtet, und es ist noch keins verbunden. Verbinde eins und wähl es dann hier.",
+        "choose_mailbox": "Du hast mehrere Postfächer. Wähl das, das er beobachten soll.",
+        "add_sender": "Ein Absender wird an der Adresse erkannt, und deine Beschreibung nennt einen ohne Adresse. Klick unten beim Mail-Ereignis auf „Bearbeiten“ und trag die Adresse bei „Von“ ein."
+      }
+    },
     "publishTitle": "Teilen und Versionen",
     "moreSettings": "Weitere Einstellungen",
     "moreSettingsHint": "Dateien, Werkzeuge, Teilen und Versionen. Für den Anfang brauchst du sie nicht.",
@@ -240,7 +265,7 @@
       "mailsMatchingRule": "Mails nach einer Regel",
       "mailsInDepartment": "Mails, die das Postfach einer Abteilung zuordnet",
       "from": "Von",
-      "fromPlaceholder": "@acme.com oder name@example.com",
+      "fromPlaceholder": "{'@'}acme.com oder name{'@'}example.com",
       "containing": "Enthält",
       "containsPlaceholder": "Vertrag, NDA",
       "match": "Treffer",
@@ -256,6 +281,7 @@
       "everyWeek": "Jede Woche",
       "everyMonth": "Jeden Monat",
       "onDay": "Am",
+      "onMonthDay": "Am Tag",
       "atTime": "Um",
       "timezoneHint": "Zeitzone: {tz}",
       "timezoneLoading": "Zeitzone wird geladen…",
@@ -359,7 +385,8 @@
   },
   "templates": {
     "pickTitle": "Was soll dein Agent tun?",
-    "pickSubtitle": "Such dir einen fertigen aus und pass ihn an — oder fang mit einem leeren an.",
+    "pickSubtitle": "Beschreib ihn in deinen eigenen Worten oder such dir unten einen fertigen aus.",
+    "readyMade": "Oder fang mit einem fertigen an",
     "groups": {
       "schedule": "Läuft von selbst",
       "chat": "Antwortet im Chat"

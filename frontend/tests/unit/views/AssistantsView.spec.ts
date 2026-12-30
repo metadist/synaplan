@@ -135,6 +135,24 @@ describe('AssistantsView, a new agent', () => {
     expect(agentsApi.remove).not.toHaveBeenCalled()
     expect(router.currentRoute.value.name).toBe('ai-assistants')
   })
+
+  it('opens the agent a description became, and says so above it', async () => {
+    vi.mocked(agentsApi.get).mockResolvedValue(agent({ id: 12 }))
+    const { router, wrapper } = await openPage('/ai/agents/new')
+    wrapper.getComponent(TemplateGallery).vm.$emit('described', {
+      success: true,
+      agentId: 12,
+      openPoints: ['closest_times'],
+      mail: null,
+    })
+    await flushPromises()
+
+    expect(router.currentRoute.value.path).toBe('/ai/agents/12')
+    expect(agentsApi.get).toHaveBeenCalledWith(12)
+    expect(wrapper.get('[data-testid="notice-described-agent"]').text()).toContain(
+      'The closest ones are set'
+    )
+  })
 })
 
 describe('AssistantsView, deleting an agent', () => {

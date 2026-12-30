@@ -104,7 +104,7 @@
         data-testid="btn-save-mail-event"
         @click="onSave"
       >
-        {{ $t('assistants.triggers.addEvent') }}
+        {{ event?.id ? $t('common.save') : $t('assistants.triggers.addEvent') }}
       </button>
     </div>
   </div>
@@ -114,6 +114,12 @@
 import { computed, onMounted, ref } from 'vue'
 import { useAuthStore } from '@/stores/auth'
 import { inboundEmailHandlersApi } from '@/services/api/inboundEmailHandlersApi'
+import type { TriggerEvent } from '@/utils/agentTriggerText'
+
+const props = defineProps<{
+  /** The mail event to change, or what is known of a new one when it has no id. */
+  event?: TriggerEvent
+}>()
 
 const emit = defineEmits<{
   cancel: []
@@ -121,13 +127,13 @@ const emit = defineEmits<{
 }>()
 
 const auth = useAuthStore()
-const mailbox = ref('')
-const mode = ref<'rule' | 'department'>('rule')
-const fromText = ref('')
-const containsText = ref('')
-const match = ref<'any' | 'all'>('any')
-const department = ref('')
-const instruction = ref('')
+const mailbox = ref(props.event?.mailbox ?? '')
+const mode = ref<'rule' | 'department'>(props.event?.department ? 'department' : 'rule')
+const fromText = ref((props.event?.rule?.from ?? []).join(', '))
+const containsText = ref((props.event?.rule?.contains ?? []).join(', '))
+const match = ref<'any' | 'all'>(props.event?.rule?.match === 'all' ? 'all' : 'any')
+const department = ref(props.event?.department ?? '')
+const instruction = ref(String(props.event?.instruction ?? ''))
 const mailboxes = ref<{ id: string; name: string; ref: string; departments: string[] }[]>([])
 
 const departments = computed(() => {
@@ -162,10 +168,10 @@ function onSave(): void {
     return
   }
   const payload: Record<string, unknown> = {
-    id: `mail-${Math.random().toString(36).slice(2, 8)}`,
+    id: props.event?.id ?? `mail-${Math.random().toString(36).slice(2, 8)}`,
     kind: 'mail',
     mailbox: mailbox.value,
-    enabled: true,
+    enabled: props.event?.enabled !== false,
   }
   if (instruction.value.trim()) {
     payload.instruction = instruction.value.trim()

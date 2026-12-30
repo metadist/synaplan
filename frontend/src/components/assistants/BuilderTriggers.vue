@@ -27,7 +27,7 @@
           type="button"
           class="btn-secondary px-4 py-2.5 rounded-xl text-sm font-medium"
           data-testid="btn-add-event-empty"
-          @click="picker = 'event'"
+          @click="openPicker('event')"
         >
           {{ $t('assistants.triggers.addEvent') }}
         </button>
@@ -36,7 +36,7 @@
           type="button"
           class="btn-secondary px-4 py-2.5 rounded-xl text-sm font-medium"
           data-testid="btn-add-schedule-empty"
-          @click="picker = 'schedule'"
+          @click="openPicker('schedule')"
         >
           {{ $t('assistants.triggers.addSchedule') }}
         </button>
@@ -50,56 +50,29 @@
           type="button"
           class="btn-secondary px-4 py-2.5 rounded-xl text-sm font-medium"
           data-testid="btn-add-event"
-          @click="picker = 'event'"
+          @click="openPicker('event')"
         >
           {{ $t('assistants.triggers.addEvent') }}
         </button>
       </div>
       <ul class="space-y-2">
-        <li
+        <TriggerRow
           v-for="event in events"
           :key="event.id"
-          class="rounded-lg border border-light-border/30 dark:border-dark-border/20 p-3 space-y-1"
-          :data-testid="`row-event-${event.id}`"
+          kind="event"
+          :trigger="event"
+          :sentence="eventSentence(event, store.current?.slug ?? '', placeName(event.id), t)"
+          :detail="eventDetail(event)"
+          :status="taskStatus(event.id)"
+          :live="isLive(event.id)"
+          :editable="event.kind === 'mail'"
+          :editing="editing === event.id"
+          @toggle="(enabled) => toggleEvent(event.id, enabled)"
+          @edit="openForm(event.id)"
+          @remove="removeEvent(event.id)"
         >
-          <p class="txt-primary text-sm">
-            {{ eventSentence(event, store.current?.slug ?? '', placeName(event.id), t) }}
-          </p>
-          <p v-if="isDepartmentMail(event)" class="txt-secondary text-sm">
-            {{ $t('assistants.triggers.runsAsDepartmentMail') }}
-          </p>
-          <div class="flex flex-wrap items-center gap-2">
-            <label class="inline-flex items-center gap-2 text-sm txt-primary">
-              <input
-                type="checkbox"
-                :checked="event.enabled !== false"
-                @change="toggleEvent(event.id, ($event.target as HTMLInputElement).checked)"
-              />
-              {{ $t('assistants.triggers.on') }}
-            </label>
-            <span
-              v-if="taskLine(event.id)"
-              class="txt-secondary text-sm"
-              :data-testid="`text-task-status-${event.id}`"
-            >
-              {{ taskLine(event.id) }}
-            </span>
-            <p
-              v-if="stillOn(event)"
-              class="w-full txt-primary text-sm"
-              :data-testid="`hint-off-after-publish-${event.id}`"
-            >
-              {{ $t('assistants.triggers.offAfterPublish') }}
-            </p>
-            <button
-              type="button"
-              class="btn-secondary px-4 py-2.5 rounded-xl text-sm font-medium"
-              @click="removeEvent(event.id)"
-            >
-              {{ $t('assistants.triggers.remove') }}
-            </button>
-          </div>
-        </li>
+          <AddEventMailForm :event="event" @cancel="editing = ''" @save="changeEvent" />
+        </TriggerRow>
       </ul>
 
       <div v-if="savedTasksEnabled" class="space-y-2">
@@ -109,52 +82,29 @@
             type="button"
             class="btn-secondary px-4 py-2.5 rounded-xl text-sm font-medium"
             data-testid="btn-add-schedule"
-            @click="picker = 'schedule'"
+            @click="openPicker('schedule')"
           >
             {{ $t('assistants.triggers.addSchedule') }}
           </button>
         </div>
         <ul class="space-y-2">
-          <li
+          <TriggerRow
             v-for="item in schedules"
             :key="item.id"
-            class="rounded-lg border border-light-border/30 dark:border-dark-border/20 p-3 space-y-1"
-            :data-testid="`row-schedule-${item.id}`"
+            kind="schedule"
+            :trigger="item"
+            :sentence="scheduleSentence(item, t)"
+            :detail="String(item.instruction ?? item.name ?? '')"
+            :status="taskStatus(item.id)"
+            :live="isLive(item.id)"
+            editable
+            :editing="editing === item.id"
+            @toggle="(enabled) => toggleSchedule(item.id, enabled)"
+            @edit="openForm(item.id)"
+            @remove="removeSchedule(item.id)"
           >
-            <p class="txt-primary text-sm">{{ scheduleSentence(item, t) }}</p>
-            <p class="txt-secondary text-sm line-clamp-2">{{ item.instruction ?? item.name }}</p>
-            <div class="flex flex-wrap items-center gap-2">
-              <label class="inline-flex items-center gap-2 text-sm txt-primary">
-                <input
-                  type="checkbox"
-                  :checked="item.enabled !== false"
-                  @change="toggleSchedule(item.id, ($event.target as HTMLInputElement).checked)"
-                />
-                {{ $t('assistants.triggers.on') }}
-              </label>
-              <span
-                v-if="taskLine(item.id)"
-                class="txt-secondary text-sm"
-                :data-testid="`text-task-status-${item.id}`"
-              >
-                {{ taskLine(item.id) }}
-              </span>
-              <p
-                v-if="stillOn(item)"
-                class="w-full txt-primary text-sm"
-                :data-testid="`hint-off-after-publish-${item.id}`"
-              >
-                {{ $t('assistants.triggers.offAfterPublish') }}
-              </p>
-              <button
-                type="button"
-                class="btn-secondary px-4 py-2.5 rounded-xl text-sm font-medium"
-                @click="removeSchedule(item.id)"
-              >
-                {{ $t('assistants.triggers.remove') }}
-              </button>
-            </div>
-          </li>
+            <AddScheduleForm :schedule="item" @cancel="editing = ''" @save="changeSchedule" />
+          </TriggerRow>
         </ul>
       </div>
     </div>
@@ -165,79 +115,44 @@
       data-testid="picker-add-event"
     >
       <p class="txt-primary text-sm font-medium">{{ $t('assistants.triggers.whatReacts') }}</p>
-      <button
-        v-if="availableKinds.includes('mail')"
-        type="button"
-        class="btn-secondary px-4 py-2.5 rounded-xl text-sm font-medium w-full text-left"
-        data-testid="btn-kind-mail"
-        @click="eventKind = 'mail'"
-      >
-        {{ $t('assistants.triggers.kindMail') }}
-      </button>
-      <button
-        v-if="availableKinds.includes('widget')"
-        type="button"
-        class="btn-secondary px-4 py-2.5 rounded-xl text-sm font-medium w-full text-left"
-        data-testid="btn-kind-widget"
-        @click="addWidgetEvent"
-      >
-        {{ $t('assistants.triggers.kindWidget') }}
-      </button>
-      <button
-        v-if="availableKinds.includes('whatsapp')"
-        type="button"
-        class="btn-secondary px-4 py-2.5 rounded-xl text-sm font-medium w-full text-left"
-        data-testid="btn-kind-whatsapp"
-        @click="addWhatsappEvent"
-      >
-        {{ $t('assistants.triggers.kindWhatsapp') }}
-      </button>
-      <button
-        v-if="availableKinds.includes('api')"
-        type="button"
-        class="btn-secondary px-4 py-2.5 rounded-xl text-sm font-medium w-full text-left"
-        data-testid="btn-kind-api"
-        @click="addSimpleEvent('api')"
-      >
-        {{ $t('assistants.triggers.kindApi') }}
-      </button>
-      <button
-        v-if="availableKinds.includes('mcp')"
-        type="button"
-        class="btn-secondary px-4 py-2.5 rounded-xl text-sm font-medium w-full text-left"
-        data-testid="btn-kind-mcp"
-        @click="addSimpleEvent('mcp')"
-      >
-        {{ $t('assistants.triggers.kindMcp') }}
-      </button>
-      <button
-        v-if="availableKinds.includes('desktop')"
-        type="button"
-        class="btn-secondary px-4 py-2.5 rounded-xl text-sm font-medium w-full text-left"
-        data-testid="btn-kind-desktop"
-        @click="addSimpleEvent('desktop')"
-      >
-        {{ $t('assistants.triggers.kindDesktop') }}
-      </button>
-      <AddEventMailForm v-if="eventKind === 'mail'" @cancel="eventKind = ''" @save="addEvent" />
+      <template v-if="eventKind !== 'mail'">
+        <button
+          v-for="kind in offeredKinds"
+          :key="kind.id"
+          type="button"
+          class="btn-secondary px-4 py-2.5 rounded-xl text-sm font-medium w-full text-left"
+          :data-testid="`btn-kind-${kind.id}`"
+          @click="chooseKind(kind.id)"
+        >
+          {{ $t(kind.label) }}
+        </button>
+      </template>
+      <AddEventMailForm
+        v-if="eventKind === 'mail'"
+        ref="mailForm"
+        :event="wanted"
+        @cancel="closePicker"
+        @save="addEvent"
+      />
       <button
         v-if="eventKind !== 'mail'"
         type="button"
         class="btn-secondary px-4 py-2.5 rounded-xl text-sm font-medium"
-        @click="picker = ''"
+        @click="closePicker"
       >
         {{ $t('common.cancel') }}
       </button>
     </div>
 
-    <AddScheduleForm v-if="picker === 'schedule'" @cancel="picker = ''" @save="addSchedule" />
+    <AddScheduleForm v-if="picker === 'schedule'" @cancel="closePicker" @save="addSchedule" />
   </section>
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { TASK_STATUS_KEYS, useAgentTriggerState } from '@/composables/useAgentTriggerState'
+import { useAgentBuilder } from '@/composables/useAgentBuilder'
+import { useAgentTriggerState } from '@/composables/useAgentTriggerState'
 import { emptyAgentDraft, type AgentDraft } from '@/services/api/agentsApi'
 import { listWidgets } from '@/services/api/widgetsApi'
 import { useAgentsStore } from '@/stores/agents'
@@ -250,31 +165,30 @@ import {
 } from '@/utils/agentTriggerText'
 import AddEventMailForm from './AddEventMailForm.vue'
 import AddScheduleForm from './AddScheduleForm.vue'
+import TriggerRow from './TriggerRow.vue'
 
 type EventKind = NonNullable<TriggerEvent['kind']>
 
 const store = useAgentsStore()
 const auth = useAuthStore()
 const { t } = useI18n()
+const { described, settle, mailFormRequests } = useAgentBuilder()
 const picker = ref('')
 const eventKind = ref('')
+/** The trigger whose form is open. */
+const editing = ref('')
+const mailForm = ref<InstanceType<typeof AddEventMailForm> | null>(null)
 const { savedTasksEnabled, availableKinds, taskStatus, isLive, placeName } = useAgentTriggerState()
 
-/** How the saved task behind a schedule or mail rule is right now, in words. */
-function taskLine(id: string | undefined): string {
-  const status = taskStatus(id)
-
-  return status ? t(TASK_STATUS_KEYS[status]) : ''
-}
-
-/**
- * Switched off here, while its task is on: the agent's page changes the task
- * only with a publish. Where the published version has it off already, its
- * owner turned the task on elsewhere, and a publish may have nothing to change.
- */
-function stillOn(trigger: { id?: string; enabled?: boolean }): boolean {
-  return trigger.enabled === false && taskStatus(trigger.id) === 'on' && isLive(trigger.id)
-}
+const KINDS = [
+  { id: 'mail', label: 'assistants.triggers.kindMail' },
+  { id: 'widget', label: 'assistants.triggers.kindWidget' },
+  { id: 'whatsapp', label: 'assistants.triggers.kindWhatsapp' },
+  { id: 'api', label: 'assistants.triggers.kindApi' },
+  { id: 'mcp', label: 'assistants.triggers.kindMcp' },
+  { id: 'desktop', label: 'assistants.triggers.kindDesktop' },
+] as const satisfies readonly { id: EventKind; label: string }[]
+const offeredKinds = computed(() => KINDS.filter(({ id }) => availableKinds.value.includes(id)))
 
 const events = computed((): TriggerEvent[] => store.current?.draft?.triggers.events ?? [])
 const schedules = computed((): TriggerSchedule[] => store.current?.draft?.triggers.schedules ?? [])
@@ -289,13 +203,60 @@ function patchTriggers(next: AgentDraft['triggers']): void {
   store.markDirty()
 }
 
+/** What a description said about the mails, while nobody has chosen the mailbox yet. */
+const wanted = computed((): TriggerEvent | undefined => {
+  const mail = described.value?.mail
+  if (!mail) return undefined
+
+  return {
+    kind: 'mail',
+    instruction: mail.instruction,
+    rule: { from: mail.from, contains: mail.contains, match: 'any' },
+  }
+})
+
+function openPicker(kind: 'event' | 'schedule'): void {
+  editing.value = ''
+  eventKind.value = ''
+  picker.value = kind
+}
+
+function closePicker(): void {
+  picker.value = ''
+  eventKind.value = ''
+}
+
+function openForm(id: string | undefined): void {
+  closePicker()
+  editing.value = id ?? ''
+}
+
+// The notice above the builder asks for the mailbox, and this is where it is chosen.
+watch(mailFormRequests, async () => {
+  openPicker('event')
+  eventKind.value = 'mail'
+  await nextTick()
+  mailForm.value?.$el.scrollIntoView?.({ block: 'center', behavior: 'smooth' })
+})
+
 function addEvent(payload: Record<string, unknown>): void {
   patchTriggers({
     events: [...events.value, payload as TriggerEvent],
     schedules: schedules.value,
   })
-  picker.value = ''
-  eventKind.value = ''
+  closePicker()
+  if (payload.kind === 'mail') settle(['connect_mailbox', 'choose_mailbox', 'add_sender'])
+}
+
+function changeEvent(payload: Record<string, unknown>): void {
+  patchTriggers({
+    events: events.value.map((event) =>
+      event.id === payload.id ? (payload as TriggerEvent) : event
+    ),
+    schedules: schedules.value,
+  })
+  editing.value = ''
+  settle(['add_sender'])
 }
 
 function addSchedule(payload: Record<string, unknown>): void {
@@ -303,7 +264,18 @@ function addSchedule(payload: Record<string, unknown>): void {
     events: events.value,
     schedules: [...schedules.value, payload as TriggerSchedule],
   })
-  picker.value = ''
+  closePicker()
+}
+
+function changeSchedule(payload: Record<string, unknown>): void {
+  patchTriggers({
+    events: events.value,
+    schedules: schedules.value.map((item) =>
+      item.id === payload.id ? (payload as TriggerSchedule) : item
+    ),
+  })
+  editing.value = ''
+  settle(['closest_times'])
 }
 
 function toggleEvent(id: string | undefined, enabled: boolean): void {
@@ -352,7 +324,7 @@ async function addWidgetEvent(): Promise<void> {
     const widgets = await listWidgets()
     const first = widgets[0]
     if (!first || !ownerId) {
-      picker.value = ''
+      closePicker()
       return
     }
     addEvent({
@@ -362,12 +334,18 @@ async function addWidgetEvent(): Promise<void> {
       enabled: true,
     })
   } catch {
-    picker.value = ''
+    closePicker()
   }
 }
 
-function addWhatsappEvent(): void {
-  addSimpleEvent('whatsapp')
+function chooseKind(kind: EventKind): void {
+  if (kind === 'mail') {
+    eventKind.value = 'mail'
+  } else if (kind === 'widget') {
+    void addWidgetEvent()
+  } else {
+    addSimpleEvent(kind)
+  }
 }
 
 function addSimpleEvent(kind: EventKind): void {
@@ -379,7 +357,11 @@ function addSimpleEvent(kind: EventKind): void {
   })
 }
 
-function isDepartmentMail(event: TriggerEvent): boolean {
-  return event.kind === 'mail' && Boolean(event.department)
+/** What it does with a mail, or that it answers the mails of its department. */
+function eventDetail(event: TriggerEvent): string {
+  if (event.kind !== 'mail') return ''
+  if (event.department) return t('assistants.triggers.runsAsDepartmentMail')
+
+  return String(event.instruction ?? '')
 }
 </script>

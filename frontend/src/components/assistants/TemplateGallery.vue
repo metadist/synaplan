@@ -1,5 +1,10 @@
 <template>
   <div data-testid="section-template-gallery">
+    <template v-if="!selected">
+      <DescribeAgent @created="(agent) => emit('described', agent)" />
+      <h2 class="txt-primary text-lg font-semibold mb-3">{{ $t('templates.readyMade') }}</h2>
+    </template>
+
     <div v-if="loading" class="surface-card rounded-xl p-12 text-center">
       <Icon icon="mdi:loading" class="w-8 h-8 animate-spin mx-auto txt-secondary" />
     </div>
@@ -128,6 +133,8 @@
 import { computed, onMounted, ref } from 'vue'
 import { Icon } from '@iconify/vue'
 import { useI18n } from 'vue-i18n'
+import type { DescribedAgent } from '@/services/api/agentsApi'
+import DescribeAgent from './DescribeAgent.vue'
 import TemplateDetail from './TemplateDetail.vue'
 import {
   agentTemplatesApi,
@@ -140,6 +147,7 @@ import { templatePreview } from './templatePreview'
 const emit = defineEmits<{
   'start-empty': []
   installed: [id: number]
+  described: [agent: DescribedAgent]
 }>()
 
 const { t } = useI18n()

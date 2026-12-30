@@ -58,6 +58,7 @@ final readonly class AgentService
 
     /**
      * @param array<string, mixed>|null $draft
+     * @param string|null               $instruction the text of a new instruction prompt; a prompt that is given keeps its own
      */
     public function create(
         User $owner,
@@ -66,6 +67,7 @@ final readonly class AgentService
         ?array $draft = null,
         ?string $description = null,
         ?string $icon = null,
+        ?string $instruction = null,
     ): Agent {
         $ownerId = (int) $owner->getId();
         $name = trim($name);
@@ -83,7 +85,7 @@ final readonly class AgentService
         $slug = $this->uniqueSlug($ownerId, AgentSlugger::from($name));
         $resolvedPromptId = null !== $promptId
             ? $this->assertOwnedPrompt($promptId, $ownerId)
-            : $this->createInstructionPrompt($ownerId, $slug, $name);
+            : $this->createInstructionPrompt($ownerId, $slug, $name, $instruction);
 
         $agent = new Agent($ownerId, $resolvedPromptId, $slug, $name, $definition->toArray());
         if (null !== $description) {

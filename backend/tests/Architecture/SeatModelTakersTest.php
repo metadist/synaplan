@@ -126,6 +126,7 @@ final class SeatModelTakersTest extends TestCase
         'Service/Admin/ModelImportService.php#provider' => [1, 'ModelConfigService::getDefaultModel'],
         'Service/Agent/AgentRuntimeResolver.php#row' => [1, 'Translates the model keys of an agent into ids; ChatModelSelector asks before the turn uses one.'],
         'Service/Agent/AssistantAliasResolver.php#row' => [1, 'ModelAllowListGuard::assertInPlan'],
+        'Service/Agent/Describe/AgentDescriptionReader.php#provider' => [1, 'ModelConfigService::getDefaultModel'],
         'Service/AgentTemplate/AgentTemplateModelBinder.php#row' => [1, 'Translates between the id and the catalog key of a model for an agent template; the chat turn asks when the agent runs.'],
         'Service/AgentTemplate/AgentTemplateRequirementChecker.php#list' => [1, 'Tells whether the installation has an active model of a tag; it picks none.'],
         'Service/Api/OpenAiGatewayModels.php#row' => [1, 'ModelAllowListGuard::assertAllowed'],

@@ -117,6 +117,31 @@
       "changedHint": "Ajan hâlâ eskisi gibi çalışıyor. Değişikliklerinizi kullanmak için “Değişiklikleri uygula”ya basın.",
       "pausedHint": "Siz sürdürene kadar hiçbir şey yapmaz."
     },
+    "describe": {
+      "title": "Ne yapması gerektiğini anlatın",
+      "hint": "Bir iki cümle yeter. Ne zaman çalışacağını ve sonucun nereye gideceğini de yazın.",
+      "examples": "Örneğin:",
+      "example": {
+        "news": "Her sabah saat 7’de açık kaynak haberlerini bana e-postayla gönder",
+        "contracts": "Verdiğim sözleşmeleri oku, süreleri ve riskleri listele",
+        "invoices": "Postayla fatura geldiğinde bana tutarı ve son ödeme tarihini söyle"
+      },
+      "creating": "Ajanınız hazırlanıyor…",
+      "nothingRuns": "Siz etkinleştirmeden hiçbir şey çalışmaz.",
+      "failed": "Ajan oluşturulamadı. Metniniz hâlâ burada, lütfen yeniden deneyin."
+    },
+    "described": {
+      "title": "Anlattıklarınıza göre hazırlandı",
+      "next": "Ne yapacağına bakın, deneyin, sonra etkinleştirin.",
+      "point": {
+        "as_typed": "Anlattıklarınız ayarlara bölünemedi, bu yüzden yazdığınız gibi “Talimatlar” altında duruyor. Ajan kendi başına çalışacaksa aşağıdan bir zamanlama ya da olay ekleyin.",
+        "closest_times": "Tam olarak anlattığınız saatlerde çalışamaz. En yakın saatler ayarlandı, lütfen aşağıdaki zamanlamayı kontrol edin.",
+        "no_schedules": "Bu sunucuda ajanlar kendi başına çalışamaz. Bu ajan, onunla sohbet ettiğinizde yanıt verir.",
+        "connect_mailbox": "İzleyeceği bir posta kutusu gerekiyor ve henüz bağlı bir kutu yok. Bir tane bağlayın, sonra burada seçin.",
+        "choose_mailbox": "Birden fazla posta kutunuz var. İzlemesi gerekeni seçin.",
+        "add_sender": "Gönderen, adresinden tanınır; anlattıklarınızda adresi olmayan bir gönderen var. Aşağıdaki posta olayında “Düzenle”ye basıp adresi “Kimden” alanına ekleyin."
+      }
+    },
     "publishTitle": "Paylaşım ve sürümler",
     "moreSettings": "Diğer ayarlar",
     "moreSettingsHint": "Dosyalar, araçlar, paylaşım ve sürümler. Başlamak için bunlara ihtiyacınız yok.",
@@ -240,7 +265,7 @@
       "mailsMatchingRule": "Bir kurala uyan e-postalar",
       "mailsInDepartment": "Posta kutusunun bir birime ayırdığı e-postalar",
       "from": "Kimden",
-      "fromPlaceholder": "@acme.com veya name@example.com",
+      "fromPlaceholder": "{'@'}acme.com veya name{'@'}example.com",
       "containing": "İçeren",
       "containsPlaceholder": "sözleşme, NDA",
       "match": "Eşleşme",
@@ -256,6 +281,7 @@
       "everyWeek": "Her hafta",
       "everyMonth": "Her ay",
       "onDay": "Gün",
+      "onMonthDay": "Ayın günü",
       "atTime": "Saat",
       "timezoneHint": "Saat dilimi: {tz}",
       "timezoneLoading": "Saat dilimin yükleniyor…",
@@ -359,7 +385,8 @@
   },
   "templates": {
     "pickTitle": "Ajanın ne yapsın?",
-    "pickSubtitle": "Hazır birini seçip kendine uyarla ya da boş bir ajanla başla.",
+    "pickSubtitle": "Kendi sözlerinizle anlatın ya da aşağıdan hazır birini seçin.",
+    "readyMade": "Ya da hazır biriyle başlayın",
     "groups": {
       "schedule": "Kendi kendine çalışır",
       "chat": "Sohbette yanıt verir"

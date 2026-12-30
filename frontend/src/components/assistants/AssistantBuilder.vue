@@ -4,6 +4,7 @@
     data-testid="section-assistant-builder"
   >
     <div class="space-y-4 min-w-0">
+      <DescribedNotice />
       <BuilderActivate />
       <div
         v-if="otherFieldErrors.length > 0"
@@ -48,6 +49,7 @@ import { computed, watch } from 'vue'
 import { useAgentBuilder } from '@/composables/useAgentBuilder'
 import { useAgentsStore } from '@/stores/agents'
 import BuilderActivate from './BuilderActivate.vue'
+import DescribedNotice from './DescribedNotice.vue'
 import TemplateChecklist from './TemplateChecklist.vue'
 import BuilderBasics from './BuilderBasics.vue'
 import BuilderInstructions from './BuilderInstructions.vue'

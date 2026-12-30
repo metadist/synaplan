@@ -4,7 +4,9 @@ import { createPinia, setActivePinia } from 'pinia'
 import { createI18n } from 'vue-i18n'
 import BuilderTriggers from '@/components/assistants/BuilderTriggers.vue'
 import { resetAccountTimezone } from '@/composables/useAccountTimezone'
+import { useAgentBuilder } from '@/composables/useAgentBuilder'
 import { agentsApi, emptyAgentDraft, type AgentTriggers } from '@/services/api/agentsApi'
+import { inboundEmailHandlersApi } from '@/services/api/inboundEmailHandlersApi'
 import { useAgentsStore } from '@/stores/agents'
 import { asI18nSchema, loadAllMessages } from '@/i18n/loadAllMessages'
 
@@ -271,5 +273,102 @@ describe('BuilderTriggers', () => {
     expect(wrapper.get('[data-testid="text-task-status-sch-1"]').text()).toBe(
       'Its saved task is on.'
     )
+  })
+
+  it('changes a schedule in its own row', async () => {
+    const { wrapper, store } = mountTriggers({
+      events: [],
+      schedules: [
+        { id: 'sch-1', cron: '0 7 * * *', tz: 'Europe/Berlin', instruction: 'News', enabled: true },
+        {
+          id: 'sch-2',
+          cron: '0 9 * * *',
+          tz: 'Europe/Berlin',
+          instruction: 'Mails',
+          enabled: true,
+        },
+      ],
+    })
+    await wrapper.get('[data-testid="btn-edit-trigger-sch-1"]').trigger('click')
+    const row = wrapper.get('[data-testid="row-schedule-sch-1"]')
+    await row.get('[data-testid="input-schedule-at"]').setValue('06:15')
+    await row.get('[data-testid="btn-save-schedule"]').trigger('click')
+
+    expect(wrapper.find('[data-testid="form-add-schedule"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="row-schedule-sch-1"]').text()).toContain('Every day at 06:15')
+    expect(store.current?.draft?.triggers.schedules.map((item) => item.id)).toEqual([
+      'sch-1',
+      'sch-2',
+    ])
+    expect(store.dirty).toBe(true)
+  })
+
+  it('shows what a mail rule does and changes it', async () => {
+    vi.mocked(inboundEmailHandlersApi.list).mockResolvedValue([
+      { id: '7', name: 'Invoices' },
+    ] as never)
+    const { wrapper, store } = mountTriggers({
+      events: [
+        {
+          id: 'mail-1',
+          kind: 'mail',
+          mailbox: '4:7',
+          instruction: 'Note the amount',
+          rule: { from: ['@acme.com'], contains: ['invoice'], match: 'all' },
+          enabled: false,
+        },
+      ],
+      schedules: [],
+    })
+    expect(wrapper.get('[data-testid="row-event-mail-1"]').text()).toContain('Note the amount')
+    await wrapper.get('[data-testid="btn-edit-trigger-mail-1"]').trigger('click')
+    await flushPromises()
+    const from = wrapper.get('[data-testid="input-mail-from"]')
+    expect((from.element as HTMLInputElement).value).toBe('@acme.com')
+    await from.setValue('@acme.com, tax@example.org')
+    await wrapper.get('[data-testid="btn-save-mail-event"]').trigger('click')
+
+    expect(store.current?.draft?.triggers.events).toEqual([
+      {
+        id: 'mail-1',
+        kind: 'mail',
+        mailbox: '4:7',
+        instruction: 'Note the amount',
+        rule: { from: ['@acme.com', 'tax@example.org'], contains: ['invoice'], match: 'all' },
+        enabled: false,
+      },
+    ])
+  })
+
+  it('opens the mail form with what the description said, and settles it once the mailbox is chosen', async () => {
+    vi.mocked(inboundEmailHandlersApi.list).mockResolvedValue([
+      { id: '7', name: 'Invoices' },
+      { id: '8', name: 'Support' },
+    ] as never)
+    const { wrapper, store } = mountTriggers()
+    const { setDescribed, described, openMailForm } = useAgentBuilder()
+    setDescribed({
+      success: true,
+      agentId: 3,
+      openPoints: ['choose_mailbox'],
+      mail: { instruction: 'Tell me the amount', from: ['@acme.com'], contains: ['invoice'] },
+    })
+    openMailForm()
+    await flushPromises()
+    expect(
+      (wrapper.get('[data-testid="input-mail-instruction"]').element as HTMLTextAreaElement).value
+    ).toBe('Tell me the amount')
+    await wrapper.get('[data-testid="select-mailbox"]').setValue('4:8')
+    await wrapper.get('[data-testid="btn-save-mail-event"]').trigger('click')
+
+    expect(store.current?.draft?.triggers.events[0]).toMatchObject({
+      kind: 'mail',
+      mailbox: '4:8',
+      instruction: 'Tell me the amount',
+      rule: { from: ['@acme.com'], contains: ['invoice'], match: 'any' },
+      enabled: true,
+    })
+    expect(described.value?.openPoints).toEqual([])
+    setDescribed(null)
   })
 })

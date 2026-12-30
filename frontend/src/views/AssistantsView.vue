@@ -34,6 +34,7 @@
           v-if="pickingTemplate"
           @start-empty="startEmpty"
           @installed="openInstalled"
+          @described="openDescribed"
         />
         <AssistantBuilder v-else-if="builderMode && store.current" @delete="deleteOpenAssistant" />
         <AssistantGallery
@@ -60,15 +61,17 @@ import AssistantBuilder from '@/components/assistants/AssistantBuilder.vue'
 import TemplateGallery from '@/components/assistants/TemplateGallery.vue'
 import { useAgentsStore } from '@/stores/agents'
 import { useChatsStore } from '@/stores/chats'
+import { useAgentBuilder } from '@/composables/useAgentBuilder'
 import { useDialog } from '@/composables/useDialog'
 import { useNotification } from '@/composables/useNotification'
-import { agentsApi, type Agent } from '@/services/api/agentsApi'
+import { agentsApi, type Agent, type DescribedAgent } from '@/services/api/agentsApi'
 
 const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const store = useAgentsStore()
 const chatsStore = useChatsStore()
+const { setDescribed } = useAgentBuilder()
 const { confirm } = useDialog()
 const { error, success } = useNotification()
 
@@ -126,6 +129,11 @@ async function startEmpty(): Promise<void> {
 
 async function openInstalled(id: number): Promise<void> {
   await router.replace({ name: 'ai-assistant-builder', params: { id: String(id) } })
+}
+
+async function openDescribed(agent: DescribedAgent): Promise<void> {
+  setDescribed(agent)
+  await openInstalled(agent.agentId)
 }
 
 function editAssistant(id: number): void {

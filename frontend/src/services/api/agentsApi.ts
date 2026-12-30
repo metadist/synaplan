@@ -7,6 +7,7 @@ import {
   PostApiAgentsCreateResponseSchema,
   PatchApiAgentsUpdateResponseSchema,
   PostApiAgentsCloneResponseSchema,
+  PostApiAgentsDescribeResponseSchema,
   GetApiAgentsGalleryResponseSchema,
   PostApiAgentsPublishResponseSchema,
   GetApiAgentsVersionsResponseSchema,
@@ -50,6 +51,9 @@ export type AgentSummary = NonNullable<
 export type GalleryCard = NonNullable<
   z.infer<typeof GetApiAgentsGalleryResponseSchema>['cards']
 >[number]
+
+/** The draft a description became, and what the person still has to look at. */
+export type DescribedAgent = z.infer<typeof PostApiAgentsDescribeResponseSchema>
 
 export interface AgentWritePayload {
   name?: string
@@ -122,6 +126,15 @@ export const agentsApi = {
       schema: PostApiAgentsCreateResponseSchema,
     })
     return requireAgent(data.agent)
+  },
+
+  /** Makes a draft of what the person says the agent should do. Asks a model, so it takes a few seconds. */
+  async describe(text: string, timezone: string): Promise<DescribedAgent> {
+    return httpClient('/api/v1/agents/describe', {
+      method: 'POST',
+      body: JSON.stringify({ text, timezone }),
+      schema: PostApiAgentsDescribeResponseSchema,
+    })
   },
 
   async update(id: number, payload: AgentWritePayload): Promise<Agent> {
