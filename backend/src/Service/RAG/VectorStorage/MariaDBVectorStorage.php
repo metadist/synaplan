@@ -107,6 +107,20 @@ final readonly class MariaDBVectorStorage implements VectorStorageInterface
         return $stmt->executeStatement();
     }
 
+    public function keepFirstChunks(int $userId, int $fileId, int $keep): int
+    {
+        $extra = $this->getFileChunkInfo($userId, $fileId)['chunks'] - $keep;
+        if ($extra <= 0) {
+            return 0;
+        }
+        $stmt = $this->connection->prepare('DELETE FROM BRAG WHERE BUID = :userId AND BMID = :fileId ORDER BY BID DESC LIMIT :extra');
+        $stmt->bindValue('userId', $userId, ParameterType::INTEGER);
+        $stmt->bindValue('fileId', $fileId, ParameterType::INTEGER);
+        $stmt->bindValue('extra', $extra, ParameterType::INTEGER);
+
+        return $stmt->executeStatement();
+    }
+
     public function deleteByFiles(int $userId, array $fileIds): int
     {
         if ([] === $fileIds) {

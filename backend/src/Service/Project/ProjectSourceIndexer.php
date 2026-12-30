@@ -10,7 +10,9 @@ use App\Entity\User;
 use App\Service\File\FileFailure;
 use App\Service\File\FileHelper;
 use App\Service\File\FileStorageService;
-use App\Service\File\VectorizationService;
+use App\Service\File\FileUploadService;
+use App\Service\File\Index\FileIndexer;
+use App\Service\File\Index\IndexRequest;
 use App\Service\Project\File\FileReadingAdmission;
 use App\Service\RAG\VectorStorage\VectorStorageFacade;
 use App\Service\RateLimitService;
@@ -27,7 +29,7 @@ final readonly class ProjectSourceIndexer
 
     public function __construct(
         private FileStorageService $storage,
-        private VectorizationService $vectors,
+        private FileIndexer $indexer,
         private VectorStorageFacade $vectorStorage,
         private StorageQuotaService $quota,
         private RateLimitService $rates,
@@ -64,7 +66,8 @@ final readonly class ProjectSourceIndexer
 
     /**
      * Replaces the stored text and the index entries of the row. A row whose
-     * text cannot be stored or indexed ends as failed with the reason.
+     * text cannot be stored or indexed ends as failed with the reason. The
+     * rest of a long text is indexed by a worker.
      */
     public function index(File $file, User $user, Project $project, string $text, string $title): void
     {
@@ -82,51 +85,49 @@ final readonly class ProjectSourceIndexer
         $file->setStatus('extracted');
         $this->em->flush();
 
-        $this->vectorStorage->deleteByFile($project->getUserId(), (int) $file->getId());
-        $vector = $this->vectors->vectorizeAndStore(
-            $text,
-            $project->getUserId(),
-            (int) $file->getId(),
-            $project->getGroupKey(),
-            FileHelper::getFileTypeCode('txt'),
-        );
-        if (!($vector['success'] ?? false)) {
-            $error = $vector['error'] ?? null;
-            $this->fail($file, \is_string($error) && '' !== $error ? $error : 'Indexing failed', FileFailure::NOT_SAVED);
-
-            return;
-        }
-        $file->markVectorized();
-        $file->setChunkCount((int) ($vector['chunks_created'] ?? 0));
-        $this->em->flush();
-        $this->rates->recordFileAnalysisOnce($user, (int) $file->getId(), ['source' => 'PROJECT', 'filename' => $title]);
+        $this->indexText($file, $user, $project);
     }
 
     /**
      * Indexes the text a file already carries under the project's folder.
      * The stored file stays as it is: a made document keeps its own format.
      *
-     * @return bool whether the file is in the index now
+     * @return bool whether the file is in the index now; false also while a worker indexes the rest of it
      */
     public function indexStored(File $file, User $user, Project $project): bool
     {
+        return $this->indexText($file, $user, $project);
+    }
+
+    private function indexText(File $file, User $user, Project $project): bool
+    {
         $this->vectorStorage->deleteByFile($project->getUserId(), (int) $file->getId());
-        $vector = $this->vectors->vectorizeAndStore(
+        $indexed = $this->indexer->index($file, new IndexRequest(
             $file->getFileText(),
             $project->getUserId(),
-            (int) $file->getId(),
             $project->getGroupKey(),
             FileHelper::getFileTypeCode('txt'),
-        );
-        if (!($vector['success'] ?? false)) {
-            return false;
-        }
-        $file->markVectorized();
-        $file->setChunkCount((int) ($vector['chunks_created'] ?? 0));
-        $this->em->flush();
-        $this->rates->recordFileAnalysisOnce($user, (int) $file->getId(), ['source' => 'PROJECT', 'filename' => $file->getFileName()]);
+            usageSource: 'PROJECT',
+            readerId: $user->getId(),
+        ));
 
-        return true;
+        return $indexed->success && !$indexed->pending;
+    }
+
+    /**
+     * What a read that gave nothing leaves on the row. A file whose text is
+     * there but not in the index keeps it and says so already, and one that
+     * somebody else is just reading is theirs.
+     *
+     * @param array{error?: string, errorType?: string, code?: string} $result of {@see FileUploadService::describeVectorizeAndSort()}
+     */
+    public function failRead(File $file, array $result): void
+    {
+        $type = $result['errorType'] ?? null;
+        if (\in_array($type, ['already_reading', 'vectorization_failed'], true)) {
+            return;
+        }
+        $this->fail($file, $result['error'] ?? 'The file could not be read', $result['code'] ?? ('not_extractable' === $type ? FileFailure::NO_TEXT : null));
     }
 
     /**

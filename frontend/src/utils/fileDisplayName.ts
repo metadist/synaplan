@@ -71,6 +71,11 @@ export function vectorStateOf(file: {
   return file.vector_state ?? (file.is_vectorized ? 'vectorized' : 'none')
 }
 
+/** The server is at the file: asking it to read the file again gets a refusal. */
+export function isBeingRead(file: { status: string }): boolean {
+  return file.status === 'extracting' || file.status === 'vectorizing'
+}
+
 /** Everything the row's FileVectorPill shows, in one `v-bind`. */
 export function vectorPillOf(file: {
   vector_state?: FileVectorState

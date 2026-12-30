@@ -16,6 +16,7 @@ use App\Service\Exception\ChatIsAnsweringException;
 use App\Service\Exception\EnhancePromptMissingException;
 use App\Service\Exception\OriginalMessageNotFoundException;
 use App\Service\File\ChatUploadAdmission;
+use App\Service\File\FileFailure;
 use App\Service\File\FileHelper;
 use App\Service\File\FileProcessor;
 use App\Service\File\FileStorageService;
@@ -747,8 +748,7 @@ class MessageController extends AbstractController
                     );
 
                     $messageFile->setFileText($extractedText);
-                    $emptyIsFailure = !$isImage;
-                    $messageFile->setStatus($emptyIsFailure && empty(trim($extractedText)) ? 'error' : 'extracted');
+                    $isImage || '' !== trim($extractedText) ? $messageFile->setStatus('extracted') : $messageFile->markReadFailed(FileFailure::of($extractMeta['failure'] ?? null, $isAudio));
                     $this->em->flush();
 
                     $this->logger->info('Chat file extracted', [
@@ -766,7 +766,7 @@ class MessageController extends AbstractController
                         'error' => $e->getMessage(),
                     ]);
 
-                    $messageFile->setStatus('error');
+                    $messageFile->markReadFailed(FileFailure::ofError($e));
                     $this->em->flush();
                 }
             }

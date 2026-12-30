@@ -23,10 +23,10 @@ final readonly class TextCleaner
         // Remove multiple consecutive newlines (max 2)
         $text = preg_replace("/\n{3,}/", "\n\n", $text);
 
-        // Remove trailing whitespace from each line
-        $lines = explode("\n", $text);
-        $lines = array_map('rtrim', $lines);
-        $text = implode("\n", $lines);
+        // Remove trailing whitespace from each line. In place: a list of all
+        // lines of a large text takes several times the memory of the text.
+        // The look-behind starts one try per run of blanks, not per blank.
+        $text = (string) preg_replace('/(?<![ \t])[ \t]++(?=\n|\z)/', '', $text);
 
         // Trim overall
         $text = trim($text);

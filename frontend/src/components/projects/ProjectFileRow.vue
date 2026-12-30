@@ -81,7 +81,7 @@
         <p class="text-xs font-medium text-red-600 dark:text-red-400">
           {{ $t('projects.files.failed') }}
         </p>
-        <p v-if="failureText" class="break-words text-xs txt-secondary">{{ failureText }}</p>
+        <p class="break-words text-xs txt-secondary">{{ failureText }}</p>
       </div>
       <p
         v-else-if="file.summary"
@@ -241,19 +241,18 @@ const shownState = computed(() =>
     : props.file.state
 )
 
-/** The stored reason in the page's language, else the reader's own words. */
-const failureText = computed(() => refusal.ofStored(props.file.failure) ?? props.file.reason ?? '')
+/** The stored reason in the page's language; the reader's own words are English. */
+const failureText = computed(
+  () => refusal.ofStored(props.file.failure) ?? t('files.failure.unknown')
+)
 const leftOutLine = computed(() => missingLineOf(props.file, t))
 
-/**
- * A link is fetched again; a file is read again. Pasted text has nothing to
- * read, and an encrypted mail stays sealed however often it is read.
- */
+/** An encrypted mail stays sealed and a missing file stays away, however often it is read. */
 const canRetry = computed(
   () =>
     shownState.value === 'failed' &&
-    props.file.kind !== 'text' &&
-    props.file.failure !== 'mail_encrypted'
+    props.file.failure !== 'mail_encrypted' &&
+    props.file.failure !== 'file_missing'
 )
 
 const actions = computed<FileRowAction[]>(() => {

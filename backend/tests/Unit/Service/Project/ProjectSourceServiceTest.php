@@ -157,9 +157,9 @@ final class ProjectSourceServiceTest extends TestCase
         $uploads = $this->createStub(FileUploadService::class);
         $uploads->method('describeVectorizeAndSort')->willReturn(['success' => false, 'error' => 'Could not derive any searchable content from this file.', 'errorType' => 'empty_content']);
         $indexer = $this->createMock(ProjectSourceIndexer::class);
-        $indexer->expects(self::once())->method('fail')->willReturnCallback(static function (File $file, string $reason): void {
+        $indexer->expects(self::once())->method('failRead')->willReturnCallback(static function (File $file, array $result): void {
             $file->setStatus('failed')->setVectorState(File::VECTOR_STATE_FAILED);
-            $file->setFileText($reason);
+            $file->setFileText($result['error']);
         });
 
         $source = $this->service($this->urlsNeverCalled(), $indexer, null, $this->filesFinding($picture), $uploads)
@@ -181,16 +181,21 @@ final class ProjectSourceServiceTest extends TestCase
             ->refresh($this->project(), new User(), 1);
     }
 
-    public function testPastedTextIsNotReadAgain(): void
+    public function testPastedTextThatCouldNotBeIndexedIsTriedAgain(): void
     {
         $text = (new File())->setUserId(7)->setGroupKey('project:u-1')->setSource(ProjectSourceService::SOURCE_TEXT)
             ->setFileType('txt')->setStatus('error');
         $uploads = $this->createMock(FileUploadService::class);
-        $uploads->expects(self::never())->method('describeVectorizeAndSort');
+        $uploads->expects(self::once())->method('describeVectorizeAndSort')->willReturnCallback(static function (File $file): array {
+            $file->markVectorized();
 
-        $this->expectExceptionCode(ProjectException::INVALID);
-        $this->service($this->urlsNeverCalled(), $this->createStub(ProjectSourceIndexer::class), null, $this->filesFinding($text), $uploads)
+            return ['success' => true];
+        });
+
+        $source = $this->service($this->urlsNeverCalled(), $this->createStub(ProjectSourceIndexer::class), null, $this->filesFinding($text), $uploads)
             ->refresh($this->project(), new User(), 1);
+
+        self::assertSame(ProjectSource::STATE_READY, $source->state);
     }
 
     public function testAnUploadedMailAnswersWithTheAttachmentsThatCameInWithIt(): void

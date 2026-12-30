@@ -160,8 +160,8 @@
 </template>
 
 <script setup lang="ts">
-import { getErrorMessage } from '@/utils/errorMessage'
 import { ref, computed, watch, toRef } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { getFileContent, type FileItem } from '@/services/filesService'
 import FileProvenanceLine from '@/components/files/FileProvenanceLine.vue'
 import { useEscapeKey } from '@/composables/useEscapeKey'
@@ -178,6 +178,7 @@ const emit = defineEmits<{
   close: []
 }>()
 
+const { t } = useI18n()
 const { success, error: showError } = useNotification()
 
 const loading = ref(false)
@@ -226,8 +227,10 @@ const loadContent = async (fileId: number) => {
   try {
     fileData.value = await getFileContent(fileId)
   } catch (err: unknown) {
-    error.value = getErrorMessage(err) || 'Failed to load file content'
-    showError('Failed to load file content')
+    console.error('Loading the text of a file failed:', err)
+    const sentence = t('files.contentFailed')
+    error.value = sentence
+    showError(sentence)
   } finally {
     loading.value = false
   }

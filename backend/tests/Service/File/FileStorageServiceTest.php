@@ -4,6 +4,7 @@ namespace App\Tests\Service\File;
 
 use App\Service\File\FileStorageService;
 use App\Service\File\HeicConverter;
+use App\Service\File\Index\IndexSpool;
 use App\Service\File\ThumbnailService;
 use App\Service\File\UploadRefusal;
 use App\Service\File\UserUploadPathBuilder;
@@ -67,6 +68,21 @@ class FileStorageServiceTest extends TestCase
 
         // Verify file exists
         $this->assertTrue($this->service->fileExists($result['path']));
+    }
+
+    public function testDeletingAFileTakesTheTextStillToBeIndexedAlongEvenWithoutItsBinary(): void
+    {
+        file_put_contents($this->testUploadDir.'/plan.txt', 'binary');
+        foreach (['plan.txt', 'not-kept.txt'] as $name) {
+            foreach (IndexSpool::relativePaths($name) as $rest) {
+                file_put_contents($this->testUploadDir.'/'.$rest, 'text of the person');
+            }
+        }
+
+        self::assertTrue($this->service->deleteFile('plan.txt'));
+        self::assertFalse($this->service->deleteFile('not-kept.txt'));
+
+        self::assertSame([], glob($this->testUploadDir.'/*'));
     }
 
     public function testStoreUploadedFileWithDisallowedExtension(): void

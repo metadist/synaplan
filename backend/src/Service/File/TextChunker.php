@@ -26,34 +26,42 @@ final readonly class TextChunker
      */
     public function chunkify(string $text): array
     {
+        return iterator_to_array($this->eachChunk($text), false);
+    }
+
+    /**
+     * The chunks of {@see chunkify()} one after another. Neither a list of all
+     * lines nor a list of all chunks is held: for a large text both together
+     * take several times its own size.
+     *
+     * @return \Generator<int, array{content: string, start_line: int, end_line: int}>
+     */
+    public function eachChunk(string $text): \Generator
+    {
         if (empty($text)) {
-            return [];
+            return;
         }
 
-        // Split into lines
-        $lines = explode("\n", $text);
-
-        // Expand any line that is larger than a whole chunk into smaller
-        // segments (sentence → word → character boundaries). Without this a
-        // long text that contains no newlines would collapse into a single
-        // oversized chunk. Segments are consumed as they are produced: a CSV
-        // with millions of lines must not allocate a second copy of every
-        // line before chunking starts.
-        $chunks = [];
+        $made = 0;
         $currentChunk = '';
         $chunkStartLine = 0;
         $chunkEndLine = 0;
+        /** @var \SplQueue<int> $before lengths of the lines before this one that the overlap reaches back */
+        $before = new \SplQueue();
+        $beforeChars = 0;
 
-        foreach ($lines as $lineNum => $line) {
-            foreach ($this->splitLongLine($line) as $segmentText) {
-                $line = $segmentText;
-                $lineLength = strlen($line);
-
+        foreach ($this->eachLine($text) as $lineNum => $wholeLine) {
+            // A line larger than a whole chunk comes in smaller segments
+            // (sentence → word → character boundaries). Without this a long
+            // text that contains no newlines would collapse into a single
+            // oversized chunk.
+            foreach ($this->splitLongLine($wholeLine) as $line) {
                 // If current chunk + new line would exceed max size
-                if (strlen($currentChunk) + $lineLength + 1 > $this->maxChunkSize && strlen($currentChunk) > 0) {
+                if (strlen($currentChunk) + strlen($line) + 1 > $this->maxChunkSize && strlen($currentChunk) > 0) {
                     // Save current chunk if it meets minimum size
                     if (strlen($currentChunk) >= $this->minChunkSize) {
-                        $chunks[] = [
+                        ++$made;
+                        yield [
                             'content' => trim($currentChunk),
                             'start_line' => $chunkStartLine,
                             'end_line' => $chunkEndLine,
@@ -62,7 +70,7 @@ final readonly class TextChunker
                         // Start new chunk with overlap
                         $overlapText = $this->getOverlapText($currentChunk);
                         $currentChunk = $overlapText."\n".$line;
-                        $chunkStartLine = max(0, $lineNum - $this->getOverlapLines($lines, $lineNum));
+                        $chunkStartLine = max(0, $lineNum - \count($before));
                     } else {
                         // Chunk too small, just add line
                         $currentChunk .= "\n".$line;
@@ -79,18 +87,35 @@ final readonly class TextChunker
 
                 $chunkEndLine = $lineNum;
             }
+
+            $before->enqueue(strlen($wholeLine));
+            $beforeChars += strlen($wholeLine);
+            while (!$before->isEmpty() && $beforeChars - $before->bottom() >= $this->overlapSize) {
+                $beforeChars -= $before->dequeue();
+            }
         }
 
         // Add remaining chunk
-        if (strlen(trim($currentChunk)) >= $this->minChunkSize || empty($chunks)) {
-            $chunks[] = [
+        if (strlen(trim($currentChunk)) >= $this->minChunkSize || 0 === $made) {
+            yield [
                 'content' => trim($currentChunk),
                 'start_line' => $chunkStartLine,
                 'end_line' => $chunkEndLine,
             ];
         }
+    }
 
-        return $chunks;
+    /**
+     * @return \Generator<int, string>
+     */
+    private function eachLine(string $text): \Generator
+    {
+        $from = 0;
+        while (false !== ($end = strpos($text, "\n", $from))) {
+            yield substr($text, $from, $end - $from);
+            $from = $end + 1;
+        }
+        yield substr($text, $from);
     }
 
     /**
@@ -361,22 +386,6 @@ final readonly class TextChunker
         }
 
         return $overlap;
-    }
-
-    /**
-     * Calculate how many lines to overlap.
-     */
-    private function getOverlapLines(array $lines, int $currentLineNum): int
-    {
-        $overlapChars = 0;
-        $overlapLines = 0;
-
-        for ($i = $currentLineNum - 1; $i >= 0 && $overlapChars < $this->overlapSize; --$i) {
-            $overlapChars += strlen($lines[$i]);
-            ++$overlapLines;
-        }
-
-        return $overlapLines;
     }
 
     /**

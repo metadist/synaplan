@@ -19,6 +19,9 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
  */
 final class QdrantClientDirect implements QdrantClientInterface
 {
+    /** Points per page when only their owner, file and folder are read. */
+    private const OWNERSHIP_PAGE = 5000;
+
     private const HEALTH_CACHE_TTL_OK = 30;
     private const HEALTH_CACHE_TTL_FAIL = 60;
 
@@ -1114,14 +1117,12 @@ final class QdrantClientDirect implements QdrantClientInterface
     public function getDocumentStats(int $userId): array
     {
         try {
-            $points = $this->scrollAllDocumentPoints($userId, []);
-
+            $total = 0;
             $chunksByFile = [];
             $chunksByGroup = [];
 
-            foreach ($points as $point) {
-                /** @var array<string, mixed> $payload */
-                $payload = $point['payload'];
+            foreach ($this->scrollAllDocumentPoints($userId, []) as $payload) {
+                ++$total;
                 $fileId = (string) ($payload['file_id'] ?? 0);
                 $groupKey = $payload['group_key'] ?? 'default';
 
@@ -1137,7 +1138,7 @@ final class QdrantClientDirect implements QdrantClientInterface
             }
 
             return [
-                'total_chunks' => count($points),
+                'total_chunks' => $total,
                 'total_files' => count($chunksByFile),
                 'total_groups' => count($chunksByGroup),
                 'chunks_by_file' => $chunksByFile,
@@ -1179,13 +1180,11 @@ final class QdrantClientDirect implements QdrantClientInterface
         // try/catch so a slow/failed scroll degrades gracefully to just the
         // total instead of zeroing everything out.
         try {
-            $points = $this->scrollAllDocumentPointsGlobal();
-
+            $walked = 0;
             /** @var array<int, array{chunks: int, files: array<int, bool>}> $byUser */
             $byUser = [];
-            foreach ($points as $point) {
-                /** @var array<string, mixed> $payload */
-                $payload = $point['payload'];
+            foreach ($this->scrollAllDocumentPointsGlobal() as $payload) {
+                ++$walked;
                 $userId = (int) ($payload['user_id'] ?? 0);
                 $fileId = (int) ($payload['file_id'] ?? 0);
 
@@ -1215,7 +1214,7 @@ final class QdrantClientDirect implements QdrantClientInterface
                 'totalFiles' => $totalFiles,
                 // Prefer Qdrant's authoritative count; fall back to the scrolled
                 // count only if the count endpoint was unavailable (returned 0).
-                'totalChunks' => $totalChunks > 0 ? $totalChunks : count($points),
+                'totalChunks' => $totalChunks > 0 ? $totalChunks : $walked,
                 'topUsers' => array_slice($topUsers, 0, max(0, $topLimit)),
             ];
         } catch (\Throwable $e) {
@@ -1284,13 +1283,9 @@ final class QdrantClientDirect implements QdrantClientInterface
     public function getFilesWithChunksByGroupKey(int $userId, string $groupKey): array
     {
         try {
-            $points = $this->scrollAllDocumentPoints($userId, [
-                ['key' => 'group_key', 'match' => ['value' => $groupKey]],
-            ]);
-
             $result = [];
-            foreach ($points as $point) {
-                $fileId = (int) ($point['payload']['file_id'] ?? 0);
+            foreach ($this->scrollAllDocumentPoints($userId, [['key' => 'group_key', 'match' => ['value' => $groupKey]]]) as $payload) {
+                $fileId = (int) ($payload['file_id'] ?? 0);
                 if (!isset($result[$fileId])) {
                     $result[$fileId] = ['chunks' => 0, 'groupKey' => $groupKey];
                 }
@@ -1675,44 +1670,19 @@ final class QdrantClientDirect implements QdrantClientInterface
     }
 
     /**
-     * Scroll through all document points matching a user + extra filters.
+     * Whose chunks these are, one page in memory at a time. An account can
+     * hold hundreds of thousands, so their texts are never asked for.
      *
-     * @return array<array{id: string, payload: array}>
+     * @param list<array<string, mixed>> $extraConditions
+     *
+     * @return iterable<array<string, mixed>> the payload of every point
      */
-    private function scrollAllDocumentPoints(int $userId, array $extraConditions): array
+    private function scrollAllDocumentPoints(int $userId, array $extraConditions): iterable
     {
-        $must = [
+        return $this->scrollDocuments(['filter' => ['must' => [
             ['key' => 'user_id', 'match' => ['value' => $userId]],
             ...$extraConditions,
-        ];
-
-        $allPoints = [];
-        $offset = null;
-        $scrollLimit = 100;
-
-        do {
-            $body = [
-                'filter' => ['must' => $must],
-                'limit' => $scrollLimit,
-                'with_payload' => true,
-                'with_vector' => false,
-            ];
-
-            if (null !== $offset) {
-                $body['offset'] = $offset;
-            }
-
-            $response = $this->qdrantRequest('POST', "/collections/{$this->documentsCollection}/points/scroll", $body);
-
-            $points = $response['result']['points'] ?? [];
-            foreach ($points as $point) {
-                $allPoints[] = $point;
-            }
-
-            $offset = $response['result']['next_page_offset'] ?? null;
-        } while (null !== $offset && !empty($points));
-
-        return $allPoints;
+        ]]]);
     }
 
     /**
@@ -1722,36 +1692,29 @@ final class QdrantClientDirect implements QdrantClientInterface
      * "across all users" mode cannot be triggered accidentally by a caller
      * that forgets a user id.
      *
-     * @return array<array{id: string, payload: array}>
+     * @return iterable<array<string, mixed>>
      */
-    private function scrollAllDocumentPointsGlobal(): array
+    private function scrollAllDocumentPointsGlobal(): iterable
     {
-        $allPoints = [];
-        $offset = null;
-        $scrollLimit = 250;
+        return $this->scrollDocuments([]);
+    }
 
+    /**
+     * @param array<string, mixed> $scope
+     *
+     * @return iterable<array<string, mixed>>
+     */
+    private function scrollDocuments(array $scope): iterable
+    {
+        $body = [...$scope, 'limit' => self::OWNERSHIP_PAGE, 'with_payload' => ['user_id', 'file_id', 'group_key'], 'with_vector' => false];
         do {
-            $body = [
-                'limit' => $scrollLimit,
-                'with_payload' => true,
-                'with_vector' => false,
-            ];
-
-            if (null !== $offset) {
-                $body['offset'] = $offset;
-            }
-
-            $response = $this->qdrantRequest('POST', "/collections/{$this->documentsCollection}/points/scroll", $body);
-
-            $points = $response['result']['points'] ?? [];
+            $result = $this->qdrantRequest('POST', "/collections/{$this->documentsCollection}/points/scroll", $body)['result'] ?? [];
+            $points = $result['points'] ?? [];
             foreach ($points as $point) {
-                $allPoints[] = $point;
+                yield $point['payload'] ?? [];
             }
-
-            $offset = $response['result']['next_page_offset'] ?? null;
-        } while (null !== $offset && !empty($points));
-
-        return $allPoints;
+            $body['offset'] = $result['next_page_offset'] ?? null;
+        } while (null !== $body['offset'] && [] !== $points);
     }
 
     /**

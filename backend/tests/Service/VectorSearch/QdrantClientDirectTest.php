@@ -596,6 +596,39 @@ final class QdrantClientDirectTest extends TestCase
         $this->assertSame(2, $stats['topUsers'][0]['chunks']);
     }
 
+    public function testTheFilesOfAnAccountAreCountedPageByPageWithoutTheirTexts(): void
+    {
+        $page = 0;
+        $calls = [];
+        $client = $this->buildClient([
+            '/collections/user_documents/points/scroll' => function () use (&$page): MockResponse {
+                ++$page;
+
+                return new MockResponse(json_encode(['result' => [
+                    'points' => [
+                        ['id' => 'a'.$page, 'payload' => ['user_id' => 1, 'file_id' => 10, 'group_key' => 'A']],
+                        ['id' => 'b'.$page, 'payload' => ['user_id' => 1, 'file_id' => 10 + $page, 'group_key' => 'B']],
+                    ],
+                    'next_page_offset' => $page < 3 ? 'next-'.$page : null,
+                ]]), ['http_code' => 200]);
+            },
+        ], $calls);
+
+        $this->assertSame([
+            10 => ['chunks' => 3, 'groupKey' => 'A'],
+            11 => ['chunks' => 1, 'groupKey' => 'B'],
+            12 => ['chunks' => 1, 'groupKey' => 'B'],
+            13 => ['chunks' => 1, 'groupKey' => 'B'],
+        ], $client->getFilesWithChunks(1));
+
+        $bodies = array_map(static fn (array $call): array => json_decode((string) $call['body'], true), $calls);
+        $this->assertSame([null, 'next-1', 'next-2'], array_map(static fn (array $body): ?string => $body['offset'] ?? null, $bodies));
+        foreach ($bodies as $body) {
+            $this->assertSame(['user_id', 'file_id', 'group_key'], $body['with_payload']);
+            $this->assertSame([['key' => 'user_id', 'match' => ['value' => 1]]], $body['filter']['must']);
+        }
+    }
+
     public function testGetGlobalDocumentStatsReturnsTotalEvenWhenScrollFails(): void
     {
         // Only the count endpoint is routed; the scroll hits the default 599

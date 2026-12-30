@@ -7,6 +7,7 @@ use App\Entity\File;
 use App\Entity\Message;
 use App\Repository\MessageRepository;
 use App\Repository\UserRepository;
+use App\Service\File\FileFailure;
 use App\Service\File\FileProcessor;
 use App\Service\File\TikaClient;
 use App\Service\Message\MessagePreProcessor;
@@ -14,6 +15,7 @@ use App\Service\Message\SpokenInput;
 use App\Service\RateLimitService;
 use App\Service\Stt\WhisperService;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
@@ -395,7 +397,9 @@ class MessagePreProcessorTest extends TestCase
      * vectors are still valid, so flipping the DB status to 'processed' would
      * make the two stores inconsistent.
      */
-    public function testProcessFileEntityDoesNotDowngradeVectorizedStatusOnReAttach(): void
+    #[TestWith(['vectorized'])]
+    #[TestWith(['vectorizing'])] // another status would end the run that indexes it
+    public function testProcessFileEntityDoesNotDowngradeVectorizedStatusOnReAttach(string $status): void
     {
         $tempDir = sys_get_temp_dir();
         $tempFile = $tempDir.'/test_vec_'.uniqid().'.pdf';
@@ -410,7 +414,7 @@ class MessagePreProcessorTest extends TestCase
             $file->method('getFileSize')->willReturn(2048);
             $file->method('getFileText')->willReturn('Vectorized knowledge contents');
             $file->method('getUserId')->willReturn(7);
-            $file->method('getStatus')->willReturn('vectorized');
+            $file->method('getStatus')->willReturn($status);
 
             // The status must never be touched for an already-vectorized file.
             $file->expects($this->never())->method('setStatus');
@@ -491,7 +495,7 @@ class MessagePreProcessorTest extends TestCase
         $file->method('getFileType')->willReturn('docx');
         $file->method('getFileText')->willReturn('');
 
-        $file->expects($this->atLeastOnce())->method('setStatus')->with('error');
+        $file->expects($this->atLeastOnce())->method('markReadFailed')->with(FileFailure::FILE_MISSING);
 
         $files = new \Doctrine\Common\Collections\ArrayCollection([$file]);
         $message = $this->createMock(Message::class);
@@ -750,8 +754,8 @@ class MessagePreProcessorTest extends TestCase
             $file->method('getStatus')->willReturn('uploaded');
             $file
                 ->expects($this->atLeastOnce())
-                ->method('setStatus')
-                ->with('error');
+                ->method('markReadFailed')
+                ->with(FileFailure::INTERRUPTED);
 
             $this->aiFacade
                 ->expects($this->once())
@@ -825,8 +829,8 @@ class MessagePreProcessorTest extends TestCase
             $file->expects($this->never())->method('setFileText');
             $file
                 ->expects($this->atLeastOnce())
-                ->method('setStatus')
-                ->with('error');
+                ->method('markReadFailed')
+                ->with(FileFailure::NO_SPEECH);
 
             $this->whisperService
                 ->expects($this->once())
@@ -895,8 +899,8 @@ class MessagePreProcessorTest extends TestCase
             $file->expects($this->never())->method('setFileText');
             $file
                 ->expects($this->atLeastOnce())
-                ->method('setStatus')
-                ->with('error');
+                ->method('markReadFailed')
+                ->with(FileFailure::NO_SPEECH);
 
             $this->aiFacade
                 ->expects($this->once())

@@ -77,6 +77,7 @@
     "selectAll": "Tout sélectionner ({count})",
     "deselectAll": "Tout désélectionner",
     "deleteSelected": "Supprimer la sélection",
+    "deleteFileConfirmMessage": "Voulez-vous vraiment supprimer ce fichier ? Cette action est irréversible.",
     "deleteSelectedConfirmTitle": "Supprimer les fichiers sélectionnés ?",
     "deleteSelectedConfirmMessage": "Voulez-vous vraiment supprimer {count} fichier(s) sélectionné(s) ? Cette action est irréversible et les fichiers seront définitivement supprimés.",
     "deleteFolder": "Supprimer le dossier",
@@ -96,6 +97,12 @@
     "describeSortAction": "Rendre recherchable par l’IA",
     "describeSortDone": "Désormais recherchable par l’IA.",
     "describeSortDoneGroup": "Désormais recherchable par l’IA · classé dans « {group} ».",
+    "describeSortPending": "Ce fichier est volumineux. Il est lu en arrière-plan et sera recherchable une fois la lecture terminée.",
+    "moveFailed": "Le fichier n’a pas pu être déplacé. Veuillez réessayer.",
+    "removeFromFolderFailed": "Le fichier n’a pas pu être retiré du dossier. Veuillez réessayer.",
+    "loadFailed": "Vos fichiers n’ont pas pu être chargés. Veuillez réessayer.",
+    "downloaded": "Fichier téléchargé",
+    "contentFailed": "Le texte de ce fichier n’a pas pu être chargé. Veuillez réessayer.",
     "describeSortFailed": "Impossible de rendre ce fichier recherchable.",
     "voiceMemo": "Mémo vocal",
     "voiceMemoNamed": "Mémo vocal · {time}",
@@ -297,7 +304,11 @@
       "page_unsupported": "Ce lien ne mène pas à une page avec du texte. S’il mène à un fichier, téléchargez-le et importez-le ici.",
       "page_no_text": "Aucun texte n’a été trouvé sur cette page. Copiez ce dont vous avez besoin et ajoutez-le vous-même.",
       "page_unreachable": "Cette page est injoignable. Vérifiez l’adresse ou réessayez plus tard.",
-      "not_saved": "Le texte n’a pas pu être enregistré. Réessayez plus tard."
+      "not_saved": "Le texte n’a pas pu être enregistré. Réessayez plus tard.",
+      "interrupted": "La lecture de ce fichier s’est arrêtée avant la fin. Réessayez.",
+      "too_much_text": "Ce fichier contient plus de texte qu’il n’est possible d’en lire en une fois. Divisez-le en fichiers plus petits.",
+      "file_missing": "Le fichier enregistré n’est plus là. Importez-le à nouveau.",
+      "unknown": "La lecture a échoué. Vous pouvez réessayer."
     },
     "refusal": {
       "limit": {
@@ -312,6 +323,7 @@
         "only": "Votre espace de stockage est plein. Supprimez des fichiers pour libérer de la place."
       },
       "budget": "Votre budget d’utilisation est épuisé. Des fichiers pourront de nouveau être lus dès qu’il y aura du budget.",
+      "reading": "Ce fichier est encore en cours de lecture. Attendez qu’elle soit terminée.",
       "limitOrBudget": "Votre limite de lecture de fichiers est atteinte ou votre budget d’utilisation est épuisé.",
       "names": "{names} et un autre | {names} et {n} autres",
       "file": {
@@ -542,7 +554,7 @@
       "invalid_response": "{filename} : le serveur a renvoyé une réponse inattendue. Veuillez réessayer.",
       "http_error": "{filename} : le téléversement a échoué (erreur {status}). Veuillez réessayer."
     },
-    "helper": "Les fichiers joints sont envoyés à l’IA pour ce message. Les fichiers marqués ✅ sont également recherchables dans tous vos chats.",
+    "helper": "Les fichiers joints sont envoyés à l’IA pour ce message. Les fichiers marqués « Recherchable par l’IA » sont également recherchables dans tous vos chats.",
     "searchYourFiles": "Rechercher dans vos fichiers",
     "typeAll": "Tous",
     "typeDocs": "Docs",

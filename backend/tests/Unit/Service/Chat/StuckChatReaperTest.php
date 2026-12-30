@@ -7,8 +7,8 @@ namespace App\Tests\Unit\Service\Chat;
 use App\Entity\File;
 use App\Entity\Message;
 use App\Entity\WidgetSession;
-use App\Repository\FileRepository;
 use App\Repository\MessageRepository;
+use App\Repository\StaleFileQuery;
 use App\Repository\WidgetSessionRepository;
 use App\Service\Chat\ChatTitleService;
 use App\Service\Chat\Loop\ChatRunDelivery;
@@ -16,6 +16,8 @@ use App\Service\Chat\Loop\ChatRunState;
 use App\Service\Chat\Loop\ChatRunStore;
 use App\Service\Chat\Shared\SharedChats;
 use App\Service\Chat\StuckChatReaper;
+use App\Service\File\FileFailure;
+use App\Service\File\Index\FileIndexer;
 use App\Service\Widget\WidgetSessionService;
 use App\Tests\Support\ChatOfOnePerson;
 use App\Tests\Support\ChatRunServiceFactory;
@@ -48,26 +50,36 @@ final class StuckChatReaperTest extends TestCase
         $vectorizing->setVectorState(File::VECTOR_STATE_PENDING);
         $vectorizing->setUpdatedAt(1_699_000_000);
 
+        // Its run is only waiting for a worker: the indexer wakes it.
+        $waiting = new File();
+        $waiting->setStatus('vectorizing');
+        $waiting->setUpdatedAt(1_699_000_000);
+
         $messages = $this->createMock(MessageRepository::class);
         $messages->expects(self::once())
             ->method('findStaleNonTerminal')
             ->with(self::anything(), StuckChatReaper::MESSAGE_STATUSES)
             ->willReturn([$staleMessage, $partial]);
 
-        $files = $this->createMock(FileRepository::class);
-        $files->expects(self::once())
-            ->method('findStaleProcessing')
-            ->with(self::anything(), StuckChatReaper::FILE_STATUSES)
-            ->willReturn([$extracting, $vectorizing]);
+        $files = $this->createMock(StaleFileQuery::class);
+        $files->expects(self::exactly(2))
+            ->method('find')
+            ->willReturnCallback(static fn (int $cutoff, array $statuses): array => match ($statuses) {
+                ['extracting'] => 1_700_000_000 - StuckChatReaper::FILE_TTL_SECONDS === $cutoff ? [$extracting] : [],
+                ['vectorizing'] => 1_700_000_000 - StuckChatReaper::INDEX_TTL_SECONDS === $cutoff ? [$vectorizing, $waiting] : [],
+                default => [],
+            });
+        $indexer = $this->createMock(FileIndexer::class);
+        $indexer->expects(self::exactly(2))->method('revive')->willReturnCallback(static fn (File $file): bool => $file === $waiting);
 
         $em = $this->createMock(EntityManagerInterface::class);
         $em->method('contains')->willReturn(false);
-        $em->expects(self::once())->method('flush');
+        $em->expects(self::exactly(2))->method('flush');
 
         $translator = $this->createStub(TranslatorInterface::class);
         $translator->method('trans')->willReturn('The selected model took too long to answer. Please try again or switch to a different model.');
 
-        $reaper = new StuckChatReaper($messages, $files, $em, $translator, $this->runs(), ChatRunServiceFactory::withoutRedis($messages), ChatOfOnePerson::shared(), $this->widgetSessions());
+        $reaper = new StuckChatReaper($messages, $files, $em, $translator, $this->runs(), ChatRunServiceFactory::withoutRedis($messages), ChatOfOnePerson::shared(), $this->widgetSessions(), $indexer);
         $result = $reaper->reap(1_700_000_000);
 
         self::assertSame(2, $result['messages']);
@@ -77,8 +89,9 @@ final class StuckChatReaperTest extends TestCase
         self::assertSame(Message::STATUS_FAILED, $partial->getStatus());
         self::assertSame('partial answer so far', $partial->getText());
         self::assertSame('error', $extracting->getStatus());
-        self::assertSame('error', $vectorizing->getStatus());
-        self::assertSame(File::VECTOR_STATE_FAILED, $vectorizing->getVectorState());
+        self::assertSame(File::VECTOR_STATE_FAILED, $extracting->getVectorState());
+        self::assertSame(FileFailure::INTERRUPTED, $extracting->getFailure());
+        self::assertSame('vectorizing', $waiting->getStatus());
     }
 
     public function testReapDoesNotOverwriteARowThatFinishedAfterTheScan(): void
@@ -92,8 +105,8 @@ final class StuckChatReaperTest extends TestCase
 
         $messages = $this->createStub(MessageRepository::class);
         $messages->method('findStaleNonTerminal')->willReturn([$completed]);
-        $files = $this->createStub(FileRepository::class);
-        $files->method('findStaleProcessing')->willReturn([$vectorized]);
+        $files = $this->createStub(StaleFileQuery::class);
+        $files->method('find')->willReturn([$vectorized]);
 
         $em = $this->createMock(EntityManagerInterface::class);
         $em->method('contains')->willReturn(true);
@@ -116,6 +129,7 @@ final class StuckChatReaperTest extends TestCase
             ChatRunServiceFactory::withoutRedis($messages),
             ChatOfOnePerson::shared(),
             $this->widgetSessions(),
+            $this->indexer(),
         );
 
         self::assertSame(['messages' => 0, 'files' => 0], $reaper->reap(1_700_000_000));
@@ -133,8 +147,8 @@ final class StuckChatReaperTest extends TestCase
 
         $messages = $this->createStub(MessageRepository::class);
         $messages->method('findStaleNonTerminal')->willReturn([$inbound]);
-        $files = $this->createStub(FileRepository::class);
-        $files->method('findStaleProcessing')->willReturn([]);
+        $files = $this->createStub(StaleFileQuery::class);
+        $files->method('find')->willReturn([]);
 
         $em = $this->createMock(EntityManagerInterface::class);
         $em->method('contains')->willReturn(false);
@@ -143,7 +157,7 @@ final class StuckChatReaperTest extends TestCase
         $translator = $this->createMock(TranslatorInterface::class);
         $translator->expects(self::never())->method('trans');
 
-        $reaper = new StuckChatReaper($messages, $files, $em, $translator, $this->runs(), ChatRunServiceFactory::withoutRedis($messages), ChatOfOnePerson::shared(), $this->widgetSessions());
+        $reaper = new StuckChatReaper($messages, $files, $em, $translator, $this->runs(), ChatRunServiceFactory::withoutRedis($messages), ChatOfOnePerson::shared(), $this->widgetSessions(), $this->indexer());
         $result = $reaper->reap(1_700_000_000);
 
         self::assertSame(1, $result['messages']);
@@ -155,8 +169,8 @@ final class StuckChatReaperTest extends TestCase
     {
         $messages = $this->createStub(MessageRepository::class);
         $messages->method('findStaleNonTerminal')->willReturn([]);
-        $files = $this->createStub(FileRepository::class);
-        $files->method('findStaleProcessing')->willReturn([]);
+        $files = $this->createStub(StaleFileQuery::class);
+        $files->method('find')->willReturn([]);
         $em = $this->createMock(EntityManagerInterface::class);
         $em->expects(self::never())->method('flush');
 
@@ -169,6 +183,7 @@ final class StuckChatReaperTest extends TestCase
             ChatRunServiceFactory::withoutRedis($messages),
             ChatOfOnePerson::shared(),
             $this->widgetSessions(),
+            $this->indexer(),
         );
 
         self::assertSame(['messages' => 0, 'files' => 0], $reaper->reap());
@@ -182,8 +197,8 @@ final class StuckChatReaperTest extends TestCase
 
         $messages = $this->createStub(MessageRepository::class);
         $messages->method('findStaleNonTerminal')->willReturn([$waiting, $gone, $ended]);
-        $files = $this->createStub(FileRepository::class);
-        $files->method('findStaleProcessing')->willReturn([]);
+        $files = $this->createStub(StaleFileQuery::class);
+        $files->method('find')->willReturn([]);
         $em = $this->createStub(EntityManagerInterface::class);
         $em->method('contains')->willReturn(false);
         $translator = $this->createStub(TranslatorInterface::class);
@@ -196,7 +211,7 @@ final class StuckChatReaperTest extends TestCase
         $runs = $this->createStub(ChatRunStore::class);
         $runs->method('load')->willReturnMap([['run-waiting', $live], ['run-gone', null], ['run-ended', $over]]);
 
-        $result = (new StuckChatReaper($messages, $files, $em, $translator, $runs, ChatRunServiceFactory::withoutRedis($messages), ChatOfOnePerson::shared(), $this->widgetSessions()))->reap(1_700_000_000);
+        $result = (new StuckChatReaper($messages, $files, $em, $translator, $runs, ChatRunServiceFactory::withoutRedis($messages), ChatOfOnePerson::shared(), $this->widgetSessions(), $this->indexer()))->reap(1_700_000_000);
 
         self::assertSame(2, $result['messages']);
         self::assertSame('processing', $waiting->getStatus(), 'A run that waits for its person has no deadline.');
@@ -412,12 +427,12 @@ final class StuckChatReaperTest extends TestCase
     {
         $messages = $this->createStub(MessageRepository::class);
         $messages->method('findStaleNonTerminal')->willReturn($stale);
-        $files = $this->createStub(FileRepository::class);
-        $files->method('findStaleProcessing')->willReturn([]);
+        $files = $this->createStub(StaleFileQuery::class);
+        $files->method('find')->willReturn([]);
         $em = $this->createStub(EntityManagerInterface::class);
         $em->method('contains')->willReturn(false);
 
-        return new StuckChatReaper($messages, $files, $em, $this->createStub(TranslatorInterface::class), $this->runs(), ChatRunServiceFactory::withoutRedis($messages), $shared ?? ChatOfOnePerson::shared(), $this->widgetSessions($sessions, $rows));
+        return new StuckChatReaper($messages, $files, $em, $this->createStub(TranslatorInterface::class), $this->runs(), ChatRunServiceFactory::withoutRedis($messages), $shared ?? ChatOfOnePerson::shared(), $this->widgetSessions($sessions, $rows), $this->indexer());
     }
 
     private function runRow(string $runId): Message
@@ -450,5 +465,10 @@ final class StuckChatReaperTest extends TestCase
             $this->createStub(ChatTitleService::class),
             new NullLogger(),
         );
+    }
+
+    private function indexer(): FileIndexer
+    {
+        return $this->createStub(FileIndexer::class);
     }
 }

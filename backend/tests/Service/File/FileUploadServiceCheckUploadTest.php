@@ -10,7 +10,7 @@ use App\Service\File\FileGroupSorter;
 use App\Service\File\FileProcessor;
 use App\Service\File\FileStorageService;
 use App\Service\File\FileUploadService;
-use App\Service\File\VectorizationService;
+use App\Service\File\Index\FileIndexer;
 use App\Service\RAG\VectorStorage\VectorStorageFacade;
 use App\Service\RateLimitService;
 use App\Service\Usage\StorageQuotaService;
@@ -40,7 +40,7 @@ class FileUploadServiceCheckUploadTest extends TestCase
         $this->service = new FileUploadService(
             $storage,
             $this->createStub(FileProcessor::class),
-            $this->createStub(VectorizationService::class),
+            $this->createStub(FileIndexer::class),
             $this->createStub(VectorStorageFacade::class),
             $this->storageQuotaService,
             $this->rateLimitService,

@@ -7,12 +7,15 @@ namespace App\Service\Chat;
 use App\Entity\File;
 use App\Entity\Message;
 use App\Entity\WidgetSession;
-use App\Repository\FileRepository;
+use App\Model\FileIndexingRow;
 use App\Repository\MessageRepository;
+use App\Repository\StaleFileQuery;
 use App\Service\Chat\Loop\ChatRunDelivery;
 use App\Service\Chat\Loop\ChatRunStore;
 use App\Service\Chat\Run\ChatRunService;
 use App\Service\Chat\Shared\SharedChats;
+use App\Service\File\FileFailure;
+use App\Service\File\Index\FileIndexer;
 use App\Service\Widget\WidgetSessionService;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
@@ -32,22 +35,25 @@ final readonly class StuckChatReaper
 {
     public const MESSAGE_TTL_SECONDS = 1800;
     public const FILE_TTL_SECONDS = 1800;
+    /** A running index says every few seconds that it is alive. */
+    public const INDEX_TTL_SECONDS = 600;
+
+    /** Each file is loaded with its whole text; the rest waits for the next run. */
+    private const FILES_PER_RUN = 20;
 
     /** @var list<string> */
     public const MESSAGE_STATUSES = ['processing', 'queued'];
 
-    /** @var list<string> */
-    public const FILE_STATUSES = ['extracting', 'vectorizing'];
-
     public function __construct(
         private MessageRepository $messages,
-        private FileRepository $files,
+        private StaleFileQuery $files,
         private EntityManagerInterface $em,
         private TranslatorInterface $translator,
         private ChatRunStore $runs,
         private ChatRunService $answers,
         private SharedChats $shared,
         private WidgetSessionService $widgetSessions,
+        private FileIndexer $indexer,
     ) {
     }
 
@@ -73,20 +79,17 @@ final readonly class StuckChatReaper
             }
         }
 
-        $fileCutoff = $now - self::FILE_TTL_SECONDS;
-        foreach ($this->files->findStaleProcessing(
-            $fileCutoff,
-            self::FILE_STATUSES,
-        ) as $file) {
-            if (!$this->stillStaleFile($file, $fileCutoff)) {
-                continue;
-            }
-            $this->failFile($file);
-            ++$files;
+        if ($messages > 0) {
+            $this->em->flush();
         }
 
-        if ($messages + $files > 0) {
-            $this->em->flush();
+        foreach (['extracting' => self::FILE_TTL_SECONDS, FileIndexingRow::STATUS => self::INDEX_TTL_SECONDS] as $status => $ttl) {
+            foreach ($this->files->find($now - $ttl, [$status], self::FILES_PER_RUN) as $file) {
+                if ($this->stillStaleFile($file, $status, $now - $ttl) && $this->failFile($file, $status)) {
+                    ++$files;
+                }
+                $this->em->detach($file);
+            }
         }
 
         return ['messages' => $messages, 'files' => $files];
@@ -120,13 +123,13 @@ final readonly class StuckChatReaper
         return null !== $state && !$state->isTerminal();
     }
 
-    private function stillStaleFile(File $file, int $cutoff): bool
+    private function stillStaleFile(File $file, string $status, int $cutoff): bool
     {
         if ($this->em->contains($file)) {
             $this->em->refresh($file);
         }
 
-        return in_array($file->getStatus(), self::FILE_STATUSES, true)
+        return $status === $file->getStatus()
             && $file->getUpdatedAt() < $cutoff;
     }
 
@@ -184,13 +187,20 @@ final readonly class StuckChatReaper
         return null !== $id ? ($sessions[$id] ?? null) : null;
     }
 
-    private function failFile(File $file): void
+    /**
+     * The file says that reading it stopped and can be read again.
+     *
+     * @return bool false when the index of a large file was only waiting and goes on
+     */
+    private function failFile(File $file, string $status): bool
     {
-        $wasVectorizing = 'vectorizing' === $file->getStatus()
-            || File::VECTOR_STATE_PENDING === $file->getVectorState();
-        $file->setStatus('error');
-        if ($wasVectorizing) {
-            $file->setVectorState(File::VECTOR_STATE_FAILED);
+        if (FileIndexingRow::STATUS === $status) {
+            return !$this->indexer->revive($file);
         }
+        $file->setStatus('error');
+        $file->setVectorState(File::VECTOR_STATE_FAILED, FileFailure::INTERRUPTED);
+        $this->em->flush();
+
+        return true;
     }
 }
