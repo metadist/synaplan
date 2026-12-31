@@ -31,6 +31,8 @@ final class CodingClientLoginTest extends WebTestCase
     {
         self::ensureKernelShutdown();
         $this->client = static::createClient();
+        // An address may start 60 logins an hour, and the count outlives a test run.
+        $this->client->setServerParameter('REMOTE_ADDR', sprintf('10.%d.%d.%d', random_int(0, 255), random_int(0, 255), random_int(1, 254)));
         $em = static::getContainer()->get('doctrine')->getManager();
         $this->person = (new User())
             ->setMail('coding-login-'.bin2hex(random_bytes(4)).'@synaplan.internal')

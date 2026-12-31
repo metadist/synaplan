@@ -20,11 +20,19 @@ use App\Model\ModelCatalog;
  * Some providers charge every token of a request more once its prompt passes
  * a size. There the working limit ends at that size, so a conversation does
  * not become dearer by growing on.
+ *
+ * With a working limit the clients keep 20,000 tokens free below it, however
+ * long the answer may get. So the limit itself leaves room for the longest
+ * answer they ask for, or a full conversation and its answer would not fit
+ * into the window together.
  */
 final readonly class CodingModelLimits
 {
     /** Tokens of conversation a client works with before it condenses. */
     public const WORKING_WINDOW = 256_000;
+
+    /** The longest answer the clients ask for in one step, whatever the model can write. */
+    private const CLIENT_MAX_ANSWER = 32_000;
 
     /** For a catalog row that names no output ceiling. */
     private const DEFAULT_MAX_OUTPUT = 8_192;
@@ -44,7 +52,7 @@ final readonly class CodingModelLimits
 
         $working = min(self::WORKING_WINDOW, ModelCatalog::contextPricing($model->getProviderId())['threshold_tokens'] ?? self::WORKING_WINDOW);
 
-        return new self($context, $output, $context > $working ? $working : null);
+        return new self($context, $output, $context > $working ? min($working, $context - min($output, self::CLIENT_MAX_ANSWER)) : null);
     }
 
     /** The conversation size the client works with, for a page that names one number. */

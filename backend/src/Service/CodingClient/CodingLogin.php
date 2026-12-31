@@ -134,14 +134,19 @@ final readonly class CodingLogin
      * Whether the terminal reaches Synaplan from the same address as the
      * browser. A login someone else started and sent as a link does not. Every
      * question of the terminal counts, not only the first. Null when it cannot
-     * be told: one of them may use IPv6 and the other IPv4.
+     * be told for one of them: it used IPv6 and the browser IPv4, or the other
+     * way round.
      */
     public function isSameNetwork(string $code, string $ip): ?bool
     {
         $browser = self::network($ip);
-        $comparable = self::ofSameFamily($this->waiting($code)['networks'] ?? [], $browser);
+        $networks = $this->waiting($code)['networks'] ?? [];
+        $comparable = self::ofSameFamily($networks, $browser);
+        if ([] !== $comparable && [$browser] !== $comparable) {
+            return false;
+        }
 
-        return [] === $comparable ? null : [$browser] === $comparable;
+        return [$browser] === $networks ? true : null;
     }
 
     /**

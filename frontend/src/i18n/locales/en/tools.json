@@ -1175,6 +1175,7 @@
       "fieldOutput": "Longest answer",
       "modelsTitle": "Models for coding",
       "modelsHint": "Kilo Code loads this list at every start. When a session fills the working window, Kilo Code condenses it and carries on. All numbers are tokens.",
+      "sideJobs": "Side jobs, such as the title of a session, go to {model} ({provider}), even after you choose another model. The guide says how to change that.",
       "columnModel": "Model",
       "columnContext": "Context window",
       "columnWorking": "Working window",

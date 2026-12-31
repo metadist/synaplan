@@ -1098,6 +1098,7 @@
       "fieldOutput": "Längste Antwort",
       "modelsTitle": "Modelle zum Programmieren",
       "modelsHint": "Kilo Code lädt diese Liste bei jedem Start. Füllt eine Sitzung das Arbeitsfenster, fasst Kilo Code sie zusammen und macht weiter. Alle Zahlen sind Token.",
+      "sideJobs": "Nebenaufgaben wie der Titel einer Sitzung gehen an {model} ({provider}), auch wenn du ein anderes Modell wählst. Wie du das änderst, steht in der Anleitung.",
       "columnModel": "Modell",
       "columnContext": "Kontextfenster",
       "columnWorking": "Arbeitsfenster",

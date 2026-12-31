@@ -1103,6 +1103,7 @@
       "fieldOutput": "En uzun yanıt",
       "modelsTitle": "Kodlama modelleri",
       "modelsHint": "Kilo Code bu listeyi her başlangıçta yükler. Bir oturum çalışma penceresini doldurunca Kilo Code onu özetler ve devam eder. Tüm sayılar token cinsindendir.",
+      "sideJobs": "Oturum başlığı gibi yan işler, başka bir model seçseniz bile {model} ({provider}) modeline gider. Bunu nasıl değiştireceğiniz kılavuzda yazıyor.",
       "columnModel": "Model",
       "columnContext": "Bağlam penceresi",
       "columnWorking": "Çalışma penceresi",

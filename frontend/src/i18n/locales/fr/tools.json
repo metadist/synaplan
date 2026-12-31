@@ -1175,6 +1175,7 @@
       "fieldOutput": "Réponse la plus longue",
       "modelsTitle": "Modèles pour coder",
       "modelsHint": "Kilo Code charge cette liste à chaque démarrage. Quand une session remplit la fenêtre de travail, Kilo Code la résume et continue. Tous les nombres sont des tokens.",
+      "sideJobs": "Les tâches annexes, comme le titre d’une session, vont à {model} ({provider}), même si vous choisissez un autre modèle. Le guide explique comment changer cela.",
       "columnModel": "Modèle",
       "columnContext": "Fenêtre de contexte",
       "columnWorking": "Fenêtre de travail",

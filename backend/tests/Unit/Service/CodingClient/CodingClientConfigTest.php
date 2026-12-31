@@ -86,6 +86,27 @@ final class CodingClientConfigTest extends TestCase
         self::assertSame(['context' => 131_072, 'output' => 65_536], $limit, 'an answer never takes the whole window');
     }
 
+    /** Kilo Code keeps min(20,000, longest answer) free below `input`, and asks for 32,000 at most. */
+    #[DataProvider('windowsAboveTheWorkingWindow')]
+    public function testAFullConversationAndItsAnswerFitTheWindow(int $window, int $maxOutput, int $expected): void
+    {
+        $this->catalog = [$this->model(1, 'Other', 'long', ['tool_use'], $window, $maxOutput)];
+
+        $limit = $this->offered('long')['limit'];
+
+        self::assertSame($expected, $limit['input']);
+        $answer = min($limit['output'], 32_000);
+        self::assertLessThanOrEqual($window, $limit['input'] - min(20_000, $answer) + $answer);
+    }
+
+    /** @return iterable<string, array{int, int, int}> */
+    public static function windowsAboveTheWorkingWindow(): iterable
+    {
+        yield 'a little larger, with long answers' => [262_144, 32_768, 230_144];
+        yield 'a little larger, with short answers' => [262_144, 4_096, 256_000];
+        yield 'much larger' => [1_048_576, 128_000, 256_000];
+    }
+
     public function testAPriceThatIsNotPerTokenIsLeftOut(): void
     {
         $local = $this->model(1, 'Ollama', 'qwen', ['tool_use'], 128_000, 16_384);
@@ -251,18 +272,24 @@ final class CodingClientConfigTest extends TestCase
             'command' => 'kilo auth login https://synaplan.example',
             'apiBaseUrl' => 'https://synaplan.example/v1',
             'model' => null,
+            'sideJobModel' => null,
             'models' => [],
         ], (new CodingClientSetup($this->config(), $this->models()))->forUser(self::USER));
     }
 
     public function testTheAppShowsTheSameModels(): void
     {
-        $this->catalog = [$this->model(1, 'TensorX', 'z-ai/glm-5.3', ['tool_use'], 1_048_576, 64_000)];
+        $this->catalog = [
+            $this->model(1, 'TensorX', 'z-ai/glm-5.3', ['tool_use'], 1_048_576, 64_000),
+            $this->model(2, 'TensorX', 'z-ai/glm-5.3-flash', ['tool_use'], 1_048_576, 64_000, [0.2, 0.5, 0.05]),
+        ];
 
         $setup = (new CodingClientSetup($this->config(), $this->models()))->forUser(self::USER);
 
         self::assertSame('z-ai/glm-5.3', $setup['model']);
-        self::assertSame([[
+        self::assertSame('z-ai/glm-5.3-flash', $setup['sideJobModel']);
+        self::assertCount(2, $setup['models']);
+        self::assertSame([
             'id' => 'z-ai/glm-5.3',
             'name' => 'glm-5.3',
             'provider' => 'TensorX',
@@ -270,7 +297,7 @@ final class CodingClientConfigTest extends TestCase
             'workingWindow' => 256_000,
             'maxOutput' => 64_000,
             'vision' => false,
-        ]], $setup['models']);
+        ], $setup['models'][0]);
     }
 
     /** @return array<string, mixed> what the client is told about a model */

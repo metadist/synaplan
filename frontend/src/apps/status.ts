@@ -14,8 +14,8 @@ import { listApiKeys } from '@/services/api/apiKeysApi'
 import { notionAppApi } from '@/services/api/notionAppApi'
 import type { AppDefinition } from './catalog'
 
-/** `kilo auth login` names its key like this (backend `CodingLoginKeys::NAME`). */
-const CODING_LOGIN_KEY_NAME = 'Kilo Code / OpenCode'
+/** The scope of a key from `kilo auth login`. Its name is the person's to change. */
+const CODING_LOGIN_SCOPE = 'models'
 
 const DAV_TYPES = new Set(['webdav', 'caldav'])
 
@@ -51,7 +51,7 @@ export async function loadConnectedAppIds(apps: readonly AppDefinition[]): Promi
       (await getMessagesGatewayStatus())?.keys?.anthropic?.has_user_key === true,
     'kilo-code': async () =>
       ((await apiKeys()).api_keys ?? []).some(
-        (key) => key.status === 'active' && key.name.startsWith(CODING_LOGIN_KEY_NAME)
+        (key) => key.status === 'active' && key.scopes.includes(CODING_LOGIN_SCOPE)
       ),
     higgsfield: async () => (await getHiggsfieldCredentialState()).effective_source === 'user',
     mcp: async () => (await mcpServersApi.list()).servers.length > 0,

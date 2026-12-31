@@ -97,6 +97,7 @@ What keeps the loop in hand:
 - **Agents.** `code` does the work. `plan` designs without changing code, `ask` answers questions, `debug` looks for the cause of a fault. Switch with the Tab key. For a larger change, start with `plan` and hand the plan to `code`.
 - **Long tool output** is cut at 2,000 lines or 50 KB, so one noisy command does not fill the conversation.
 - **Project rules.** Write down how the project is built and tested in an `AGENTS.md` file in its root. Kilo Code sends it with every step, which saves the steps the agent would need to find out. Keep it short for the same reason.
+- **Side jobs.** Kilo Code gives small jobs, such as the title of a new session, to a second, cheaper model. Synaplan names the cheapest one at the provider of the default model: with GLM 5.3 that is GLM 5.3 Flash, also on TensorX. Kilo Code keeps it when you choose another model with `/models`, so your first instruction still reaches that provider. To change it, set `"small_model": "synaplan/<model id>"` in `~/.config/kilo/kilo.jsonc`.
 
 A model has to be able to call tools to drive this loop. Synaplan offers Kilo Code only models that can.
 

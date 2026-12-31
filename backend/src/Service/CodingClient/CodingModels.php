@@ -105,8 +105,8 @@ final readonly class CodingModels
 
     /**
      * The model for side jobs such as naming a session: the cheapest one of
-     * the same service, so no part of the conversation reaches another
-     * provider than the one that writes the code.
+     * the service the main model runs on. The clients keep it when the person
+     * chooses another model, so the app and the guide name it.
      *
      * @param list<array{id: string, model: Model}> $models from {@see forUser()}
      * @param array{id: string, model: Model}       $main
@@ -132,7 +132,7 @@ final readonly class CodingModels
      * Claude runs on the installation's key only where the administrator
      * allowed that for coding clients, on this route as on `/v1/messages`.
      */
-    private static function isClaude(Model $model): bool
+    public static function isClaude(Model $model): bool
     {
         return 'anthropic' === strtolower($model->getService())
             || str_contains(strtolower($model->getProviderId()), 'claude');

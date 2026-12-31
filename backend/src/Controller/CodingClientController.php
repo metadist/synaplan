@@ -76,11 +76,12 @@ final readonly class CodingClientController
         tags: ['Coding clients'],
         responses: [
             new OA\Response(response: 200, description: 'The setup', content: new OA\JsonContent(
-                required: ['command', 'apiBaseUrl', 'model', 'models'],
+                required: ['command', 'apiBaseUrl', 'model', 'sideJobModel', 'models'],
                 properties: [
                     new OA\Property(property: 'command', type: 'string', example: 'kilo auth login https://web.synaplan.com'),
                     new OA\Property(property: 'apiBaseUrl', type: 'string', example: 'https://web.synaplan.com/v1'),
                     new OA\Property(property: 'model', type: 'string', nullable: true, example: 'z-ai/glm-5.3', description: 'The id of the model a new session starts with. Null when no model here is fit for coding.'),
+                    new OA\Property(property: 'sideJobModel', type: 'string', nullable: true, example: 'z-ai/glm-5.3-flash', description: 'The id of the model for side jobs such as naming a session. The client keeps it when the person chooses another model.'),
                     new OA\Property(property: 'models', type: 'array', items: new OA\Items(
                         type: 'object',
                         required: ['id', 'name', 'provider', 'contextWindow', 'workingWindow', 'maxOutput', 'vision'],

@@ -38,7 +38,12 @@ const SETUP = {
   command: 'kilo auth login https://web.example',
   apiBaseUrl: 'https://web.example/v1',
   model: 'z-ai/glm-5.3',
-  models: [model('moonshotai/kimi-k2.6', 'Kimi K2.6'), model('z-ai/glm-5.3', 'GLM 5.3')],
+  sideJobModel: 'z-ai/glm-5.3-flash',
+  models: [
+    model('moonshotai/kimi-k2.6', 'Kimi K2.6'),
+    model('z-ai/glm-5.3', 'GLM 5.3'),
+    model('z-ai/glm-5.3-flash', 'GLM 5.3 Flash'),
+  ],
 }
 
 async function mountPanel() {
@@ -76,6 +81,14 @@ describe('KiloCodeAppPanel', () => {
     expect(wrapper.find('[data-testid="notice-kilo-plan"]').exists()).toBe(false)
   })
 
+  it('names the model and the provider that get the side jobs', async () => {
+    const wrapper = await mountPanel()
+
+    const sentence = wrapper.get('[data-testid="text-kilo-side-jobs"]').text()
+    expect(sentence).toContain('GLM 5.3 Flash')
+    expect(sentence).toContain('TensorX')
+  })
+
   it('copies the command of this Synaplan', async () => {
     const writeText = vi.fn().mockResolvedValue(undefined)
     vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } })
@@ -96,6 +109,7 @@ describe('KiloCodeAppPanel', () => {
     expect(rows.map((row) => row.attributes('data-testid'))).toEqual([
       'row-coding-model-z-ai/glm-5.3',
       'row-coding-model-moonshotai/kimi-k2.6',
+      'row-coding-model-z-ai/glm-5.3-flash',
     ])
     expect(rows[0].text()).toContain('1,048,576')
     expect(rows[0].text()).toContain('256,000')
@@ -110,10 +124,10 @@ describe('KiloCodeAppPanel', () => {
     const rows = () => wrapper.findAll('[data-testid^="row-coding-model-"]').length
 
     expect(rows()).toBe(8)
-    expect(wrapper.get('[data-testid="btn-all-coding-models"]').text()).toContain('22')
+    expect(wrapper.get('[data-testid="btn-all-coding-models"]').text()).toContain('23')
 
     await wrapper.get('[data-testid="btn-all-coding-models"]').trigger('click')
-    expect(rows()).toBe(22)
+    expect(rows()).toBe(23)
     expect(wrapper.find('[data-testid="btn-all-coding-models"]').exists()).toBe(false)
   })
 

@@ -254,7 +254,7 @@ final class CodingLoginTest extends TestCase
     {
         yield 'asks from elsewhere later' => [[self::IP, '198.51.100.4', self::IP], self::IP, false];
         yield 'was elsewhere first' => [['198.51.100.4', self::IP], self::IP, false];
-        yield 'uses IPv4 and IPv6 of one connection' => [[self::IP, '2001:db8:1:2::a', self::IP], '2001:db8:1:2::b', true];
+        yield 'uses IPv4 too, which says nothing about this browser' => [[self::IP, '2001:db8:1:2::a', self::IP], '2001:db8:1:2::b', null];
         yield 'uses IPv6 from elsewhere' => [[self::IP, '2001:db8:1:9::a'], '2001:db8:1:2::b', false];
         yield 'moves again and again' => [[self::IP, '198.51.100.4', '198.51.100.5', '198.51.100.6'], '198.51.100.6', false];
     }
@@ -281,7 +281,7 @@ final class CodingLoginTest extends TestCase
         yield 'elsewhere, and the person knew' => [[$elsewhere], false, false];
         yield 'cannot be told, and the person knew' => [[$unknown], null, false];
         yield 'cannot be told any more' => [[$unknown], true, true];
-        yield 'turned out to be here' => [[$unknown, self::IP], null, false];
+        yield 'was here, and something cannot be told now' => [[self::IP, $unknown], true, true];
     }
 
     public function testAnotherAddressOfOneIpv6ConnectionStartsNoFreshCount(): void

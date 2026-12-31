@@ -104,6 +104,9 @@
         </h3>
         <p class="text-sm txt-secondary mb-4">{{ $t('apps.kiloCode.modelsHint') }}</p>
         <KiloModelTable :models="setup.models" :main="setup.model" />
+        <p v-if="sideJobs" class="text-sm txt-secondary mt-4" data-testid="text-kilo-side-jobs">
+          {{ $t('apps.kiloCode.sideJobs', { model: sideJobs.name, provider: sideJobs.provider }) }}
+        </p>
         <a
           :href="GUIDE_URL"
           target="_blank"
@@ -138,6 +141,10 @@ const setup = ref<CodingClientSetup | null>(null)
 
 const main = computed(
   () => setup.value?.models.find((model) => model.id === setup.value?.model) ?? null
+)
+/** The client keeps this one for side jobs when the person chooses another model. */
+const sideJobs = computed(
+  () => setup.value?.models.find((model) => model.id === setup.value?.sideJobModel) ?? null
 )
 /** What the "Custom provider" form of the editor extension asks for. */
 const manual = computed(() => [
