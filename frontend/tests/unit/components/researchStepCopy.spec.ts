@@ -134,6 +134,11 @@ describe('researchStepCopy', () => {
       },
       []
     )
+    const unchecked = researchStepCopy(
+      t,
+      { kind: 'verdict', text: 'It opens at 9.', status: 'removed', ref: null, note: 'unchecked' },
+      []
+    )
     const round = researchStepCopy(
       t,
       { kind: 'round', text: '2/4', status: 'write', ref: null, note: 'covered' },
@@ -148,6 +153,7 @@ describe('researchStepCopy', () => {
     expect(softened.title).toBe('research.step.verdict.partial')
     expect(softened.aside).toBe('Only for adults.')
     expect(removed.aside).toBe('research.step.verdictReason.uncited')
+    expect(unchecked.aside).toBe('research.step.verdictReason.unchecked')
     expect(round.aside).toBe('research.step.roundReason.covered')
     expect(lead.aside).toBe('Both points are answered.')
   })

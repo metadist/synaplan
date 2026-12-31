@@ -16,8 +16,8 @@ export interface ResearchStepCopy {
   aside: string
 }
 
-/** The reasons the draft check names by code, and the rounds' end codes, put into words. */
-const VERDICT_REASONS = new Set(['uncited', 'number', 'name', 'unknown_id'])
+/** The reasons the fact-check names by code, and the rounds' end codes, put into words. */
+const VERDICT_REASONS = new Set(['uncited', 'number', 'name', 'unknown_id', 'unchecked'])
 const ROUND_REASONS = new Set([
   'write_now',
   'finish',
@@ -157,7 +157,7 @@ function roundAside(t: Translate, step: ResearchStep): string {
   return step.note
 }
 
-/** The checker's sentence, or the draft check's code put into words. */
+/** The checker's sentence, or the fact-check's code put into words. */
 function verdictAside(t: Translate, step: ResearchStep): string {
   if (step.note === undefined || step.note === '') return ''
   if (VERDICT_REASONS.has(step.note)) return t(`research.step.verdictReason.${step.note}`)

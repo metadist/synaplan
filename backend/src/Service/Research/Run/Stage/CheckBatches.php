@@ -18,8 +18,8 @@ final class CheckBatches
      */
     public const MAX_STATEMENTS = 5;
 
-    /** Statements the budget lets begin at once. Their calls are finished, so a report is not left half checked. */
-    public const PER_BUDGET = 30;
+    /** Calls the budget lets begin at once: 30 statements. */
+    public const PER_BUDGET = 6;
 
     private const OVERHEAD_CHARS = 80;
 

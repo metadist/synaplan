@@ -6,8 +6,9 @@ namespace App\Service\Research\Run;
 
 /**
  * What one run may still spend. Money is kept in millionths of a dollar so
- * 0.10 plus 0.20 stays 0.30. `canCall()` is the hard stop: no calls left,
- * the cost cap is reached, or the wall clock is up.
+ * 0.10 plus 0.20 stays 0.30. `canCall()` is the hard stop for new work: no
+ * calls left, the cost cap is reached, or the wall clock is up. Only a check
+ * that has begun is finished past it (CheckJudge).
  *
  * The wall clock counts only time a step works. A saved run stops the
  * clock, and the next step starts it again, so waiting for a worker or for

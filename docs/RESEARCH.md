@@ -106,10 +106,11 @@ Every report is verified before delivery, one statement at a time. A statement i
    - Uncited factual statements and statements backed only by web sources outside the brief's time frame are removed.
 2. **Stage 2 — Model verification (the "Choosing a topic" model, `DEFAULTMODEL.SORT`):**
    - A second model reads each remaining cited statement next to the passages of the page it cites and grades it `supported`, `partial`, `unsupported`, or `contradicted`. It compares every name, date, and number item by item. The sentence the reading model wrote about the passage comes along as a hint and proves nothing.
-   - One call holds up to 5 statements: with a longer list the checker misses more wrong names and numbers. The run's limits (calls, time, cost) are asked once for every 30 statements. A check that has begun is finished, so a run can end a few calls, seconds, or cents above its limit. Statements that no longer begin, or whose call brings no answer, are removed. After two calls in a row without an answer the check ends.
-   - If the checker answers nothing at all, the free check runs once more against the verified quotes only, and the report counts no statement as backed.
+   - One call holds up to 5 statements: with a longer list the checker misses more wrong names and numbers. The run's limits (calls, time, cost) are asked once for every 6 calls, and a check that has begun is finished. A run can therefore end a few calls above its limit.
+   - A call without an answer is repeated once after the others. The check ends after two such calls in a row, or after one when the run's time is up. A stop ends it before the next paid call. Statements the checker did not get to are removed, with the reason `unchecked`.
+   - If the checker answers nothing at all, the free check runs once more against the short quotes. Statements it rejected before stay out, and the report counts no statement as backed.
    - **Standard & Quick runs** keep only `supported` statements and delete rejected ones (they are never moved into the writer's *"Not confirmed"* section, and any cited claim hidden inside *"Not confirmed"* is checked too).
-   - **Thorough runs** attempt one revision pass for `partial` statements: keeping only the supported portion and reporting how many claims were shortened. If the revision introduces a new fact or keeps an unsupported citation, the removal stands.
+   - **Thorough runs** attempt one revision pass for `partial` statements: keeping only the supported portion and reporting how many claims were shortened. The checker reads every sentence the revision changed. If one is not supported, or the revision introduces a new fact or keeps an unsupported citation, the removal stands.
    - **Same-family safeguard:** If the checker and writer resolve to the same model lab (`meta.family`), the model checker is skipped; a statement survives only when backed by a verified quote within the time frame, and the report notes that the workspace has a single model family.
 
 ### Lead Tool Mode & Conformance Suite
@@ -174,7 +175,7 @@ When a run has a `chat_id`, the server writes one assistant message into that ch
 | `point` | `note` | Lead or reflection status note on a plan point. |
 | `round` | `reason` | Why the round ended (`covered`, `budget`, `no_progress`, or lead sentence). |
 | `draft` | `text` | Streamed report draft chunks until replaced by the verified report. |
-| `verdict` | `statement`, `verdict`, `note`, `part`, `reason` | Up to 8 claims that verification softened (`partial`), dropped (`contradicted`, `unsupported`), or failed in draft check (`uncited`, `number`, `name`, `unknown_id`). |
+| `verdict` | `statement`, `verdict`, `note`, `part`, `reason` | Up to 8 claims that verification softened (`partial`), dropped (`contradicted`, `unsupported`), failed in the draft check (`uncited`, `number`, `name`, `unknown_id`), or never judged (`unchecked`). |
 
 ---
 

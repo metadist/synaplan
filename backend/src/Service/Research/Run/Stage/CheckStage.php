@@ -4,11 +4,9 @@ declare(strict_types=1);
 
 namespace App\Service\Research\Run\Stage;
 
-use App\AI\StructuredOutput\Schema\ResearchCheckSchema;
 use App\Service\Research\Run\Ledger\PassageText;
 use App\Service\Research\Run\ResearchDepth;
 use App\Service\Research\Run\ResearchFollowUp;
-use App\Service\Research\Run\ResearchInputBudget;
 use App\Service\Research\Run\ResearchStatus;
 
 /**
@@ -16,30 +14,25 @@ use App\Service\Research\Run\ResearchStatus;
  * checker model then judges every cited statement that passed it, a few per
  * call. A statement that is not supported is
  * removed and listed. When a thorough run has a partial statement, it
- * tries one revision that keeps the supported part; if that revision adds
- * a fact or keeps a rejected statement, the removal stands. Without a
+ * tries one revision that keeps the supported part, and the checker reads
+ * what changed. If that revision adds a fact, keeps a rejected statement or
+ * is not supported, the removal stands. Without a
  * partial statement a revision could only remove, so no call is made. The
  * report ends with the count. A rejected statement is deleted. It is not
- * written back under Not confirmed. The budget is asked once for every
- * CheckBatches::PER_BUDGET statements, and a check that has begun is
- * finished. Statements the budget no longer lets begin, and those of a call
- * without an answer, are removed the same way, and the paid report is still
- * delivered. When the checker does not answer at all, sentences the draft
- * check rejects against the quotes leave and the rest stay. When the checker is the same model family as the writer,
+ * written back under Not confirmed. A statement the checker did not get to
+ * (the budget ran out, the person stopped the run, or no answer came) is
+ * removed the same way, and the paid report is still delivered. When the
+ * checker does not answer at all, sentences the draft check rejects against
+ * the passages or the quotes leave and the rest stay. When the checker is the same model family as the writer,
  * there is no second opinion: a sentence stays only when a source quote
  * inside the brief's dates supports it.
  */
 final readonly class CheckStage implements ResearchStage
 {
-    /** Calls in a row without an answer after which the checker counts as down. */
-    private const UNANSWERED_CALLS = 2;
-
     public function __construct(
         private StageCall $calls,
         private DraftCheck $draft,
-        private ResearchInputBudget $budgets,
-        private CheckBatches $batches = new CheckBatches(),
-        private int $batchChars = 0,
+        private CheckJudge $judge,
         private CheckRevision $revision = new CheckRevision(new DraftCheck()),
     ) {
     }
@@ -71,7 +64,7 @@ final readonly class CheckStage implements ResearchStage
         if (ResearchFollowUp::REVISE === $ctx->state->followUp) {
             [$ask, $carried] = ChangedSentences::split($ctx->state->priorReport ?? '', $sorted['ask']);
         }
-        $verdicts = $this->judge($ctx, $ask);
+        $verdicts = $this->judge->verdicts($ctx, $ask);
         if ($verdicts instanceof StageResult) {
             return $verdicts;
         }
@@ -79,7 +72,7 @@ final readonly class CheckStage implements ResearchStage
             $verdicts[$item['id']] = ['verdict' => 'supported', 'part' => ''];
         }
         if ([] === $verdicts && [] !== $sorted['ask']) {
-            return $this->deliverUnchecked($ctx, $original, $prepared['plan']);
+            return $this->deliverUnchecked($ctx, $original, $prepared['plan'], $sorted['drop']);
         }
 
         CheckVerdictEvents::announce($ctx, $sorted, $verdicts);
@@ -115,49 +108,6 @@ final readonly class CheckStage implements ResearchStage
     }
 
     /**
-     * The checker's verdicts. A statement without one was not judged.
-     *
-     * @param list<array{id: string, sentence: string, bare: string, passages: string}> $ask
-     *
-     * @return array<string, array{verdict: string, part: string, note?: string}>|StageResult
-     */
-    private function judge(StageContext $ctx, array $ask): array|StageResult
-    {
-        $verdicts = [];
-        $unanswered = 0;
-        foreach (array_chunk($ask, CheckBatches::PER_BUDGET) as $index => $part) {
-            if (!$ctx->state->budget->canCall() && !$ctx->stop->requested()) {
-                if (0 === $index) {
-                    $ctx->state->noteLimitHit();
-                }
-                break;
-            }
-            foreach ($this->batches->groups($part, $this->chars($ctx)) as $group) {
-                $called = $this->calls->once(
-                    $ctx,
-                    'checker',
-                    $ctx->roles->checker,
-                    ResearchPrompts::fill('tools:research_check', []),
-                    CheckVerdicts::ask($group),
-                    ResearchCheckSchema::build(array_column($group, 'id')),
-                    begun: true,
-                );
-                if ($called->stop instanceof StageResult) {
-                    return $called->stop;
-                }
-                $parsed = CheckVerdicts::parse($called->reply?->data, $group);
-                $unanswered = null === $parsed ? $unanswered + 1 : 0;
-                if (self::UNANSWERED_CALLS === $unanswered) {
-                    return $verdicts;
-                }
-                $verdicts += $parsed ?? [];
-            }
-        }
-
-        return $verdicts;
-    }
-
-    /**
      * One model family cannot check its own overview. A sentence stays only
      * when a verified quote from inside the brief's dates supports it.
      * Everything else is deleted.
@@ -187,19 +137,28 @@ final readonly class CheckStage implements ResearchStage
     }
 
     /**
-     * The checker did not answer. Sentences the draft check rejects against
-     * the quotes still leave. The rest stay, and they are not counted as
-     * backed.
+     * The checker did not answer. A sentence the draft check already rejected
+     * leaves, and so does one that only a whole passage covers: nobody read
+     * whether the figure belongs to it. The rest stay, and they are not
+     * counted as backed.
      *
-     * @param array<string, true> $plan
+     * @param array<string, true>                                         $plan
+     * @param list<array{sentence: string, text: string, reason: string}> $rejected
      */
-    private function deliverUnchecked(StageContext $ctx, string $original, array $plan): StageResult
+    private function deliverUnchecked(StageContext $ctx, string $original, array $plan, array $rejected): StageResult
     {
+        $known = array_column($rejected, null, 'sentence');
         $sorted = $this->withoutPlan(
             $this->sort(CheckReport::withoutNotConfirmed($original), $this->passages($ctx, false), EvidenceWindow::freshIds($ctx->state->ledger)),
             $plan,
             $original,
         );
+        foreach ($sorted['ask'] as $index => $item) {
+            if (isset($known[$item['sentence']])) {
+                $sorted['drop'][] = $known[$item['sentence']];
+                unset($sorted['ask'][$index]);
+            }
+        }
         $counts = [
             'statements' => count($sorted['drop']) + count($sorted['ask']),
             'supported' => 0,
@@ -432,7 +391,30 @@ final readonly class CheckStage implements ResearchStage
             return null;
         }
 
-        return $called->text;
+        return $this->changedPartsHold($ctx, $original, $called->text, $passages);
+    }
+
+    /**
+     * The revised text, or null when the checker does not support a sentence
+     * the writer changed. The free comparison alone would let a figure pass
+     * that the passage states about something else.
+     *
+     * @param array<string, string> $passages
+     */
+    private function changedPartsHold(StageContext $ctx, string $original, string $revised, array $passages): string|StageResult|null
+    {
+        [$changed] = ChangedSentences::split($original, $this->sort(CheckReport::withoutNotConfirmed($revised), $passages, null, $this->readerNotes($ctx))['ask']);
+        $verdicts = $this->judge->verdicts($ctx, $changed);
+        if ($verdicts instanceof StageResult) {
+            return $verdicts;
+        }
+        foreach ($changed as $item) {
+            if (CheckVerdicts::SUPPORTED !== ($verdicts[$item['id']]['verdict'] ?? null)) {
+                return null;
+            }
+        }
+
+        return $revised;
     }
 
     /**
@@ -589,10 +571,5 @@ final readonly class CheckStage implements ResearchStage
         preg_match_all(DraftSentences::MARKER, $sentence, $markers);
 
         return $markers[0];
-    }
-
-    private function chars(StageContext $ctx): int
-    {
-        return $this->batchChars > 0 ? $this->batchChars : $this->budgets->tokens('checker', $ctx->roles->checkerWindow) * 4;
     }
 }

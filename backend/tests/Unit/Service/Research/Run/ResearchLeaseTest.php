@@ -11,12 +11,13 @@ use App\Service\Research\Run\Ledger\Source;
 use App\Service\Research\Run\ResearchInputBudget;
 use App\Service\Research\Run\ResearchKey;
 use App\Service\Research\Run\ResearchReaper;
+use App\Service\Research\Run\ResearchRoles;
 use App\Service\Research\Run\ResearchRunState;
 use App\Service\Research\Run\ResearchStatus;
 use App\Service\Research\Run\ResearchUnitPlan;
 use App\Service\Research\Run\ResearchUnitRunner;
 use App\Service\Research\Run\ResearchUnitWorker;
-use App\Service\Research\Run\Stage\CheckBatches;
+use App\Service\Research\Run\Stage\CheckJudge;
 use App\Service\Research\Run\Stage\CheckStage;
 use App\Service\Research\Run\Stage\DraftCheck;
 use App\Service\Research\Run\Stage\ResearchModelCaller;
@@ -63,7 +64,11 @@ final class ResearchLeaseTest extends ResearchUnitCase
         ], fn (): array => $this->reapNow());
 
         $this->worker(new ClosureRunner(static function (StageContext $ctx) use ($caller): StageResult {
-            return (new CheckStage(new StageCall($caller), new DraftCheck(), new ResearchInputBudget(), new CheckBatches(), 20))->run($ctx);
+            // A window that holds no more than one statement per call.
+            $ctx->roles = new ResearchRoles(1, 2, 3, 4, 5, false, [], 5000);
+            $calls = new StageCall($caller);
+
+            return (new CheckStage($calls, new DraftCheck(), new CheckJudge($calls, new ResearchInputBudget())))->run($ctx);
         }))->handle($state->ref->id, ResearchUnitPlan::CHECK, 1);
 
         $loaded = $this->store->load($state->ref->id);

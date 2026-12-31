@@ -1533,7 +1533,8 @@
         "uncited": "Aucune source ne la soutient.",
         "number": "Le chiffre ne figure pas dans la source citée.",
         "name": "Le nom ne figure pas dans la source citée.",
-        "unknown_id": "Elle cite une source que la recherche n’a jamais lue."
+        "unknown_id": "Elle cite une source que la recherche n’a jamais lue.",
+        "unchecked": "La vérification n’a donné aucun résultat à son sujet."
       },
       "check": "Vérification : {ratio} affirmations étayées",
       "checkRemoved": "{count} laissées hors de la réponse, car aucune source ne les a confirmées.",

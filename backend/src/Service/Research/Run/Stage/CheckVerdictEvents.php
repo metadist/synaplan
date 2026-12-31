@@ -31,12 +31,17 @@ final readonly class CheckVerdictEvents
             ++$shown;
         }
         foreach ($sorted['ask'] as $item) {
-            $row = $verdicts[$item['id']] ?? ['verdict' => 'unsupported', 'part' => '', 'note' => ''];
-            if ('supported' === $row['verdict']) {
+            $row = $verdicts[$item['id']] ?? null;
+            if (CheckVerdicts::SUPPORTED === ($row['verdict'] ?? null)) {
                 continue;
             }
             if ($shown >= self::MAX_SHOWN) {
                 return;
+            }
+            if (null === $row) {
+                self::append($ctx, $item['bare'], 'removed', ['reason' => 'unchecked']);
+                ++$shown;
+                continue;
             }
             self::append($ctx, $item['bare'], $row['verdict'], [
                 'note' => PlainText::line($row['note'] ?? '', 300),

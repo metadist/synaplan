@@ -33,7 +33,8 @@ final readonly class StageCall
     /**
      * @param \Closure(string): void|null $onText hears a plain answer piece by piece as the model writes it
      * @param bool                        $begun  the call finishes work the budget already let begin: the budget is not
-     *                                            asked again, the call still counts, and a stop still ends it
+     *                                            asked again, and the call still counts. After a stop it is not made
+     *                                            and comes back unanswered, so the caller can finish what it has
      */
     public function once(
         StageContext $ctx,
@@ -74,9 +75,12 @@ final readonly class StageCall
         ?\Closure $onText = null,
         bool $begun = false,
     ): ResearchModelReply|StageResult {
+        if ($begun && $ctx->stop->requested()) {
+            return ResearchModelReply::failed();
+        }
         // Writing and checking keep the run alive on a spent budget: no
-        // new paid call goes over the cap, and the caller falls back to
-        // what the run already has. A stop still ends the run below.
+        // work begins over the cap, and the caller falls back to what the
+        // run already has. A stop still ends the run below.
         if (!$begun
             && !$ctx->stop->requested()
             && !$ctx->state->budget->canCall()
@@ -85,7 +89,7 @@ final readonly class StageCall
 
             return ResearchModelReply::failed();
         }
-        $blocked = $begun ? StageEnds::stopped($ctx) : StageEnds::beforeCall($ctx);
+        $blocked = $begun ? null : StageEnds::beforeCall($ctx);
         if ($blocked instanceof StageResult) {
             return $blocked;
         }

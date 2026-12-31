@@ -1474,7 +1474,8 @@
         "uncited": "Ninguna fuente la respalda.",
         "number": "La cifra no está en la fuente citada.",
         "name": "El nombre no está en la fuente citada.",
-        "unknown_id": "Cita una fuente que la investigación nunca leyó."
+        "unknown_id": "Cita una fuente que la investigación nunca leyó.",
+        "unchecked": "La comprobación no dio ningún resultado para ella."
       },
       "check": "Verificación: {ratio} afirmaciones respaldadas",
       "checkRemoved": "{count} fuera de la respuesta porque ninguna fuente las confirmó.",

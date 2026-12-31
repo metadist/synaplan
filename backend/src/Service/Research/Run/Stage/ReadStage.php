@@ -20,7 +20,7 @@ use App\Service\Research\Run\ResearchStatus;
  * Reads each found source once. Readers of one unit run one after another.
  * A page is wrapped as untrusted data, and a lead the page did not list is dropped.
  * The last two model calls of the budget are left to the writer and the
- * checker, so what was read always becomes a checked report.
+ * checker, so what was read becomes a report and its check can begin.
  */
 final readonly class ReadStage implements ResearchStage
 {

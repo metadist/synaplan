@@ -67,6 +67,20 @@ final class AcceptedEvidenceTest extends TestCase
         self::assertLessThanOrEqual(2400, mb_strlen($cited));
     }
 
+    public function testATextWithoutSpacesKeepsItsBeginning(): void
+    {
+        $ledger = new EvidenceLedger();
+        $ledger->addPoint('Unit price');
+        $ledger->addSource(Source::web('https://maker.example/price', 'Price list'));
+        $map = new PassageMap([new Passage('§1', str_repeat('价格是五欧元。', 500))]);
+
+        $cards = (new AcceptedEvidence(new PassageVerifier()))->accept('s1', [
+            'findings' => [['point' => 'p1', 'fact' => 'It costs 5 EUR.', 'passages' => ['§1'], 'quote' => null, 'confidence' => 'high']],
+        ], $map, [], $ledger)['cards'];
+
+        self::assertSame(2400, mb_strlen($cards[0]->cited));
+    }
+
     public function testATitleThatStartsLikeAnIdNamesItsOwnPoint(): void
     {
         $cards = $this->accept([

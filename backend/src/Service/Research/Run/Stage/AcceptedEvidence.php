@@ -75,7 +75,8 @@ final readonly class AcceptedEvidence
 
     /**
      * The cited passages word for word, which the fact-check reads. A finding
-     * that cites half the page keeps the beginning, up to a whole word.
+     * that cites half the page keeps the beginning, up to a whole word where
+     * the text has spaces.
      *
      * @param list<string> $passages
      */
@@ -86,7 +87,7 @@ final readonly class AcceptedEvidence
             return $words;
         }
 
-        return (string) preg_replace('/\S*$/u', '', mb_substr($words, 0, self::MAX_CITED_CHARS));
+        return (string) preg_replace('/(?<=\s)\S{1,100}$/u', '', mb_substr($words, 0, self::MAX_CITED_CHARS));
     }
 
     /**
