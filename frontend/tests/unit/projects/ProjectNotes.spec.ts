@@ -395,6 +395,16 @@ describe('the notes of a project', () => {
     wrapper.unmount()
   })
 
+  it('names nobody else while sharing is switched off', () => {
+    useProjectsStore().projects = [projectItem({ id: KITCHEN, shared: true, sharing: false })]
+    const theirs = note({ id: 'ben', mine: false, addedBy: { id: 2, name: 'Ben Maler' } })
+    const wrapper = mountNotes(boardOf([theirs]))
+    const line = wrapper.get(row('ben')).get(id('text-project-note-source')).text()
+    expect(line).not.toContain('Ben Maler')
+    expect(line).not.toContain('You')
+    wrapper.unmount()
+  })
+
   it('says which note only the person sees, and shows it to everyone', async () => {
     const board = boardOf([note({ id: 'private' }), note({ id: 'open' })])
     board.onlyMine.mockImplementation((item) => item.id === 'private')

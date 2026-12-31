@@ -6605,5 +6605,12 @@ PJ20 is complete with it.
 - **Walked by hand** as owner, member, member through a group and stranger,
   320 to 1920 px, light and dark, by keyboard, with a slow server and with
   errors on the new buttons.
-- **Known:** on the project page, when the next chat has a draft of its own,
-  the typed text stays with the closed chat.
+- **Review** (2026-12-31). Fixed: typed text stayed with the closed chat when
+  the next one held a draft (it goes to a chat without one now, else to a new
+  one); a chat taken back while its reader waited for an answer left the
+  project page on a chat outside the project; a link to a chat that is no
+  longer shared opened another shared chat without a word; a lost answer
+  counted as "not shared"; a file somebody took out meanwhile was reported as
+  a failed delete; the keyboard lost its place after sharing and "Show to
+  everyone". The questions name the board only where there is one, and say
+  that quoted passages of private files are seen too.

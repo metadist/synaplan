@@ -207,6 +207,8 @@ const props = defineProps<{
   keeps?: boolean
   /** The others in the project do not see it. */
   onlyMine?: boolean
+  /** Whoever else wrote it is not named. */
+  nameless?: boolean
   /** Stores a correction; false when it was not stored. */
   save: (fields: NoteFields) => Promise<boolean>
 }>()
@@ -252,7 +254,7 @@ const chatTitle = computed(() => props.item.sourceChat?.title || t('chat.newChat
 const said = computed(() => {
   const day = boardDayText(new Date(props.item.createdAt), locale.value, now.value)
   if (props.item.sourceFile) return t('projects.notes.fromFile', { day })
-  const by = props.item.addedBy
+  const by = props.nameless ? null : props.item.addedBy
   if (by) return t('projects.notes.by', { name: by.name ?? t('chat.together.formerMember'), day })
   // From a file the reader cannot see, or somebody else's on a server that names nobody.
   if (props.item.mine === false || props.item.sourceFileHidden) return day
