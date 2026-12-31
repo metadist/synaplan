@@ -103,7 +103,7 @@ Every report is verified before delivery, one statement at a time. A statement i
 1. **Stage 1 — Free deterministic check:**
    - Every cited statement must reference an evidence ID that actually exists (`p1` plan-point references are not valid sources).
    - Numbers, dates, and proper names in the statement must appear in the passages of the page that the cited evidence rests on, not only in its short quote.
-   - Uncited factual statements and statements backed only by web sources outside the brief's time frame are removed.
+   - Uncited factual statements and statements backed only by web sources that do not count for the question (see *Dates*) are removed.
 2. **Stage 2 — Model verification (the "Choosing a topic" model, `DEFAULTMODEL.SORT`):**
    - A second model reads each remaining cited statement next to the passages of the page it cites and grades it `supported`, `partial`, `unsupported`, or `contradicted`. It compares every name, date, and number item by item. With each statement it reads the headings, column titles and preceding text the statement stands under, because "at most 5 °C" does not name its day; only a contradiction to them counts, not that the page leaves them out. Passages come in the order of the page, each with the short lines above it (marked with `↥`, at most 200 characters), because a heading or a day says what a figure belongs to. A line `[…]` marks where the page has more between them. The sentence the reading model wrote about the passage comes along as a hint and proves nothing.
    - One call holds up to 5 statements: with a longer list the checker misses more wrong names and numbers. The run's limits (calls, time, cost) are asked once for every 6 calls, and a check that has begun is finished. A run can therefore end above its limit, by 6 calls as a rule and 18 at most, when calls have to be repeated.
@@ -111,7 +111,17 @@ Every report is verified before delivery, one statement at a time. A statement i
    - If the checker answers nothing at all, only the free check decides, and it is stricter then: a statement must be covered by the cited passages without the lines above them, and by the short quote (or the reading model's sentence where a finding has no quote). Everything else stays out, and the report counts no statement as backed.
    - **Standard & Quick runs** keep only `supported` statements and delete rejected ones (they are never moved into the writer's *"Not confirmed"* section, and any cited claim hidden inside *"Not confirmed"* is checked too).
    - **Thorough runs** attempt one revision pass for `partial` statements: keeping only the supported portion and reporting how many claims were shortened. The checker reads every cited sentence the revision changed or moved under another heading. If one is not supported, or the revision introduces a new fact or keeps an unsupported citation, the removal stands.
-   - **Same-family safeguard:** If the checker and writer resolve to the same model lab (`meta.family`), the model checker is skipped; a statement survives only when backed by a verified quote within the time frame, and the report notes that the workspace has a single model family.
+   - **Same-family safeguard:** If the checker and writer resolve to the same model lab (`meta.family`), the model checker is skipped; a statement survives only when backed by a verified quote from a source that counts for the question, and the report notes that the workspace has a single model family.
+
+### Dates
+
+The brief names the period a question is about and whether the person asks for **news** (what happened, changed or was published in it).
+
+- A web page counts when the date it states sits inside the period. A file the person added always counts. Without a period, every page does.
+- **News:** nothing else counts. An old item on a page without a date never passes as new.
+- **Everything else** (a state, a price, a forecast): the period says what the question is about, not when a page was written. A plan point with nothing that counts therefore takes its pages without a date. A page whose date lies outside the period never counts.
+- A statement that cites a page without a date carries "(page without a date)" behind its sources. The writer is told not to call such a figure current, and the checker, which is told which page has no date, does not support a statement that does. When the checker does not answer, only the mark remains.
+- A follow-up question is treated as one for news, because nobody asks a model what it is. With a single model family no undated page counts either.
 
 ### Lead Tool Mode & Conformance Suite
 

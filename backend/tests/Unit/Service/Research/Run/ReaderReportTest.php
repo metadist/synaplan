@@ -6,6 +6,7 @@ namespace App\Tests\Unit\Service\Research\Run;
 
 use App\Service\Research\Run\Ledger\EvidenceCard;
 use App\Service\Research\Run\Ledger\EvidenceLedger;
+use App\Service\Research\Run\Ledger\ResearchBrief;
 use App\Service\Research\Run\Ledger\Source;
 use App\Service\Research\Run\ReaderReport;
 use PHPUnit\Framework\TestCase;
@@ -27,6 +28,27 @@ final class ReaderReportTest extends TestCase
         self::assertSame('https://pt.example/visa', $reader['sources'][0]['url']);
         self::assertSame('pt.example', $reader['sources'][0]['host']);
         self::assertSame('Fee 90 EUR.', $reader['sources'][0]['description']);
+    }
+
+    public function testAStatementThatCitesAPageWithoutADateSaysSoWhenThePeriodMatters(): void
+    {
+        $ledger = $this->ledger();
+        $ledger->describeSource('s1', null, '2026-12-31');
+        $report = 'Income 2,763 EUR. [e1] Fee 90 EUR. [e2] Both are due. [e2][e1]';
+
+        self::assertStringEndsWith('Fee 90 EUR. [2] Both are due. [1][2]', ReaderReport::from($report, $ledger)['markdown']);
+
+        $ledger->setBrief(new ResearchBrief('Visa costs today', 'de', 'answer', null, ['from' => '2026-12-31', 'to' => '2026-12-31']));
+
+        self::assertSame('Income 2,763 EUR. [1] Fee 90 EUR. [2] (Seite ohne Datum) Both are due. [1][2] (Seite ohne Datum)', ReaderReport::from($report, $ledger)['markdown']);
+
+        $ledger->addEvidence(new EvidenceCard('', $ledger->addSource(Source::file(42, 'Contract.pdf')), 'p1', 'Rent 800 EUR.', ['§1'], []));
+
+        self::assertSame('Rent 800 EUR. [1]', ReaderReport::from('Rent 800 EUR. [e3]', $ledger)['markdown']);
+
+        $ledger->describeSource('s1', null, 'today');
+
+        self::assertStringStartsWith('Income 2,763 EUR. [1] (Seite ohne Datum) ', ReaderReport::from($report, $ledger)['markdown']);
     }
 
     public function testAnEmptyAnswerShowsTheGapsAndNotARejectedClaim(): void

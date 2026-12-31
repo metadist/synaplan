@@ -55,6 +55,35 @@ final class EvidenceWindowTest extends TestCase
         self::assertTrue(EvidenceWindow::covers($published, ['from' => $from, 'to' => $to ?? $from]));
     }
 
+    /**
+     * @param list<string> $counted
+     */
+    #[TestWith([true, ['e1', 'e7']])]
+    #[TestWith([false, ['e1', 'e3', 'e4', 'e7']])]
+    public function testOnlyAPointWithNothingThatCountsTakesPagesWithoutADateAndNeverForNews(bool $news, array $counted): void
+    {
+        $ledger = new EvidenceLedger();
+        $ledger->setBrief(new ResearchBrief('Münster', 'en', 'report', null, ['from' => '2026-12-31', 'to' => '2027-01-01'], news: $news));
+        foreach ([['31.12.2026', null], [null, 'today', '30.12.2026', '20.12.2020'], ['2026-12-31']] as $index => $pages) {
+            $point = $ledger->addPoint('Point '.$index);
+            foreach ($pages as $page => $published) {
+                $source = $ledger->addSource(Source::web('https://site'.$index.$page.'.example/', 'Page', $published));
+                $ledger->addEvidence(new EvidenceCard('x', $source, $point, 'It is 7 °C.', ['§1'], [new QuoteMatch('It is 7 °C.', '§1', true)]));
+            }
+        }
+
+        self::assertSame($counted, EvidenceWindow::freshIds($ledger));
+        self::assertSame($counted, array_column(array_merge(...array_values(EvidenceWindow::cards($ledger, false))), 'id'));
+        self::assertSame(['e1', 'e7'], array_column(array_merge(...array_values(EvidenceWindow::cards($ledger, true))), 'id'));
+    }
+
+    public function testAStoredBriefWithoutTheNewFieldAsksForNewsAndAnEmptyPeriodIsNone(): void
+    {
+        self::assertTrue(ResearchBrief::fromArray(['goal' => 'x'])->news);
+        self::assertNull(ResearchBrief::fromArray(['goal' => 'x', 'time_frame' => ['from' => null, 'to' => '']])->timeFrame);
+        self::assertFalse(ResearchBrief::fromArray((new ResearchBrief('x', 'en', 'report', news: false))->toArray())->news);
+    }
+
     public function testAFileStaysAndAQuoteIsRequiredOnlyForQuoteOnly(): void
     {
         $ledger = new EvidenceLedger();

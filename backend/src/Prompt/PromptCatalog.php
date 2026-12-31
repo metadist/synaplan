@@ -2726,6 +2726,9 @@ Return JSON only:
   one fact or yes/no → answer; otherwise report.
 - audience: who will read it if the request says so, else "the person asking".
 - language: ISO 639-1 code of the request (not of the sources).
+- news: true when they ask what happened, changed or was published in a period
+  ("news", "since Monday", "what is new"). false when they ask for a state, a
+  figure, a rule, a price or a forecast, also for today, tomorrow or a date.
 - time_frame: {from, to} as YYYY-MM-DD. "current", "latest", "now", "aktuell"
   → the 12 months up to today. No time words → null.
 - region: ISO country code, "EU", or null.
@@ -2949,10 +2952,13 @@ section "[NOT_CONFIRMED_TITLE]": what is not confirmed and why; for a
 conflict, both versions with their dates. Never fill a gap with your own
 knowledge.
 
-Points listed under Gaps have no evidence inside the time frame. In
+Evidence marked "page without a date" can be years old, also when it says
+"current" or "now": write "a page without a date gives 12 euros", never "is
+currently 12 euros", and say that how old the figure is cannot be told.
+
+Points listed under Gaps have no evidence that counts for this question. In
 "[NOT_CONFIRMED_TITLE]", name each one as missing, in a few words, with no
-citation and no claim. Do not write a factual sentence for a gap. A source
-dated outside the time frame is not evidence for this question.
+citation and no claim. Do not write a factual sentence for a gap.
 
 Cite evidence ids only, like [e12]. A plan point id such as p1 is not a
 source. Never cite one. Do not put a cited sentence under
@@ -2988,6 +2994,11 @@ contradicted. That the passages do not repeat the context is no error.
 A line that starts with READER'S NOTE is what an earlier reader took from the
 passages above it. It can be wrong. It helps you find the place and is no
 proof: a statement that only agrees with the note is unsupported.
+
+PAGE DATE: none means that nobody can tell how old the page is, whatever it
+says of itself. A statement that calls a figure current, or says it holds now
+or at present, and takes it from such a page is partial, and that word is the
+unsupported part. "Today" or "tomorrow" in a forecast is no such claim.
 
 Lines that start with ↥ stand on the page right above the cited words. They
 show which day, name or heading a figure belongs to. A line […] marks where

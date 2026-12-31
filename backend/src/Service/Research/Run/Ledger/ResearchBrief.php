@@ -10,6 +10,7 @@ final readonly class ResearchBrief
      * @param list<string>                           $mustUse
      * @param list<string>                           $mustAvoid
      * @param array{from: ?string, to: ?string}|null $timeFrame
+     * @param bool                                   $news      the person asks what happened or was published in that period, not for a state, a price or a forecast
      */
     public function __construct(
         public string $goal,
@@ -20,6 +21,7 @@ final readonly class ResearchBrief
         public ?string $region = null,
         public array $mustUse = [],
         public array $mustAvoid = [],
+        public bool $news = true,
     ) {
     }
 
@@ -37,6 +39,7 @@ final readonly class ResearchBrief
             'region' => $this->region,
             'must_use' => $this->mustUse,
             'must_avoid' => $this->mustAvoid,
+            'news' => $this->news,
         ];
     }
 
@@ -57,6 +60,7 @@ final readonly class ResearchBrief
                 'from' => self::optionalText($data['time_frame']['from'] ?? null, 40),
                 'to' => self::optionalText($data['time_frame']['to'] ?? null, 40),
             ];
+            $frame = [] === array_filter($frame) ? null : $frame;
         }
 
         return new self(
@@ -68,6 +72,7 @@ final readonly class ResearchBrief
             self::optionalText($data['region'] ?? null, 40),
             self::lines($data['must_use'] ?? []),
             self::lines($data['must_avoid'] ?? []),
+            false !== ($data['news'] ?? null),
         );
     }
 

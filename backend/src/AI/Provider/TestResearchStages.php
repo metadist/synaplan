@@ -78,6 +78,7 @@ final class TestResearchStages
             'output' => 'report',
             'audience' => 'the person asking',
             'language' => 'en',
+            'news' => false,
             'time_frame' => null,
             'region' => null,
             'must_use' => [],
