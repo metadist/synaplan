@@ -1,15 +1,19 @@
 # Coding agents — findings
 
 Evidence for [`00_master_plan.md`](./00_master_plan.md). Read on
-2026-12-22.
+2026-12-22. The Kilo Code walk of 2026-12-31 is in §11 and corrects the
+sentences it contradicts.
 
-- **Code facts** are from `main` at `1d6bf23fe`. Paths are relative to
-  `backend/src/` unless they start with `frontend/`, `docs/` or
-  `_devextras/`.
-- **Vendor facts** are from the pages in §10, read that day. Version
-  numbers are the vendors' own gates.
-- **Nothing here was run against a live client.** CA2 walks every claim
-  the plan builds on and corrects this file.
+- **Code facts** are from `main` at `1d6bf23fe`, except where a later
+  sentence names CA1 or the walk. Paths are relative to `backend/src/`
+  unless they start with `frontend/`, `docs/` or `_devextras/`.
+- **Vendor facts** are from the pages in §10, read on 2026-12-22 unless
+  a later sentence names the walk. Version numbers are the vendors' own
+  gates.
+- **One client has been run.** Kilo Code CLI 7.8.40, bundled with Kilo
+  Desktop 1.0.1, was walked on macOS against the dev stack on
+  2026-12-31 (§11). Claude Code, Grok Build and OpenCode have not.
+  CA2 finishes the walk and corrects this file.
 
 A sentence in quotation marks is the page's own wording. Everything else
 is a summary.
@@ -41,43 +45,64 @@ is a summary.
   bearer token of the identity provider can be a credential on
   `/v1/messages`, not only an API key. Which tokens that authenticator
   accepts was not traced.
-- The gateway is off until an administrator turns it on
-  (`MESSAGES_GATEWAY.ENABLED`, default `0`). The installation's own
-  provider key is off as well (`ALLOW_OPERATOR_KEY`, default `0`): a
-  person brings their own key, which needs the Pro plan.
+- The Messages gateway is off until an administrator turns it on
+  (`MESSAGES_GATEWAY.ENABLED`, default `0`). That switch gates
+  `POST /v1/messages` only (`MessagesGateway.php:169`). The walk of
+  2026-12-31 ran Kilo Code on `POST /v1/chat/completions` while the
+  switch was off (§11). The installation's own provider key is off as
+  well (`ALLOW_OPERATOR_KEY`, default `0`): a person brings their own
+  key, which needs the Pro plan. On the same walk, Chat Completions
+  still reached the installation's provider keys with that switch off;
+  Messages answered 403 until it was on (F17).
 
 ### 1.2 What a coding session leaves behind
 
 - **A usage row per request**: provider, model, tokens, cache tokens,
-  `source: MESSAGES_API`, `key_source` (`user` or `operator`), and the
+  `source: MESSAGES_API` on `/v1/messages` and `OPENAI_API` on
+  `/v1/chat/completions`, `key_source` (`user` or `operator`), and the
   last user text and the answer text
-  (`AI/Messages/MessagesGateway.php`, `recordUsage()`).
+  (`AI/Messages/MessagesGateway.php`, `recordUsage()`;
+  `Controller/OpenAICompatibleController.php`, `recordChatUsage()`).
 - **One chat per session** (`BCHATS` source `api`), with two messages per
   request, each cut to 1,500 characters, and one rolling summary. The
   class says so itself: "no full transcripts are persisted, only the short
   capped excerpts" (`Service/MessagesGateway/ApiSessionSummaryService.php`,
   `EXCERPT_MAX_CHARS = 1500`).
-- **The session is keyed on Claude Code's own id**: the gateway reads
-  `x-claude-code-session-id` (`MessagesGateway.php:324`).
+- **The Messages session is keyed on Claude Code's own id**: the gateway
+  reads `x-claude-code-session-id` (`MessagesGateway.php:325`). Chat
+  Completions ignores that header and Kilo's `x-session-id`. It keys the
+  session on a hash of the first user message
+  (`OpenAICompatibleController.php:527-531`). The walk saw three Kilo
+  chats for three different first prompts, and later "pong" probes folded
+  into the first of those chats (§11).
 - **Nothing else.** Tool calls, tool results, the system prompt and the
-  files the agent read are forwarded and not kept.
+  files the agent read are forwarded and not kept. The Kilo coding chat
+  kept the first request, the first `read` tool call, and a summary. The
+  later edit, the command and the final answer were not in the chat
+  (§11).
 
 ### 1.3 Gaps
 
 | # | Finding | Evidence |
 | - | ------- | -------- |
-| F1 | **No environment variable turns the gateway on or sets a mode.** `MessagesGatewayConfig` reads `ConfigRepository::getValue()` on the group `MESSAGES_GATEWAY`. That group is not in `ConfigEnvOverride::OVERRIDABLE_GROUPS`, and the class does not ask `FeatureFlagEnv`. The one variable, `MESSAGES_GATEWAY_UPSTREAM_URL`, loses against the stored value. A partner who installs with the Helm chart cannot offer coding without a click in the admin pages. This breaks the rule "Configured from the environment" in the root `AGENTS.md` | `Model/ConfigEnvOverride.php:49-84`, `Service/MessagesGateway/MessagesGatewayConfig.php:160-175, 512-530` |
-| F2 | **Only excerpts are stored.** See §1.2. "Everything is logged" is not true today, by design | `ApiSessionSummaryService.php:44-53` |
-| F3 | **Every key that is not a paired Desktop key is titled "Claude Code"**, also for Grok Build, Kilo Code and OpenCode. Row 45 found this for Pi and OpenCode (its D8) | `AI/Messages/ApiSessionClient.php:24-45` |
+| F1 | **Closed by CA1** ([#4064](https://github.com/metadist/synaplan/pull/4064)). Each of the 18 settings of `MESSAGES_GATEWAY` now has a variable that wins: `FEATURE_MESSAGES_GATEWAY_<SETTING>` for the seven switches, `CONFIG_MESSAGES_GATEWAY_<SETTING>` for the eleven values. `MESSAGES_GATEWAY` is in `ConfigEnvOverride::OVERRIDABLE_GROUPS`. The original gap is kept here so a later reader sees why CA1 existed | `Model/ConfigEnvOverride.php:99`, CA1 in `STATUS.md` |
+| F2 | **Only excerpts are stored.** See §1.2. "Everything is logged" is not true today, by design. The Kilo coding walk kept one tool call and dropped the rest of the turn | `ApiSessionSummaryService.php:44-53`, §11 |
+| F3 | **A Messages session that is not a paired Desktop key is titled "Claude Code"**, also for Kilo Code. A Chat Completions session is titled **"API client (OpenAI-compatible)"**. Neither title names Kilo. Row 45 found the Claude Code title for Pi and OpenCode (its D8) | `AI/Messages/ApiSessionClient.php:24-45`, `OpenAICompatibleController.php:573`, §11 |
 | F4 | **Subagents are not told apart.** Claude Code sends `x-claude-code-agent-id` and `x-claude-code-parent-agent-id` on a subagent's requests (§2.4). The gateway reads neither | no match for either header in `backend/src` |
-| F5 | **`GET /v1/models` has no `display_name`** and no window. A row holds `id`, `object`, `created`, `owned_by`, `synaplan:kind` and `capabilities`. Claude Code's model discovery reads `id`, `display_name` and `description`, and keeps only ids that contain `claude` or `anthropic` (§2.5) | `Service/Api/OpenAiModelList.php:95-110` |
+| F5 | **`GET /v1/models` has no `display_name`** and no window. A row holds `id`, `object`, `created`, `owned_by`, `synaplan:kind` and `capabilities`. Claude Code's model discovery reads `id`, `display_name` and `description`, and keeps only ids that contain `claude` or `anthropic` (§2.5). The signed-in page `GET /api/v1/apikeys/models` already returns `name`, `contextWindow`, `tools` and `vision`; a key cannot call that route. The walk's list had 135 rows: 77 chat, 10 embedding, 20 image, 13 video, 6 speech, 9 transcription. Unauthenticated, the list answers 401 | `Service/Api/OpenAiModelList.php:95-110`, `Controller/ApiModelIdController.php`, §11 |
 | F6 | **Two betas are dropped on the installation's key**: `context-1m-…` and `extended-cache-ttl-…`, because the installation pays and the budget counts list prices. On a person's own key every beta passes. Anthropic's contract says to forward the header verbatim (§2.3). This is a chosen deviation, not a defect | `AI/Messages/AnthropicBetaHeader.php:19-22` |
 | F7 | **The Synaplan key travels only in `Authorization` or `X-API-Key`.** Those are the two headers an Anthropic login needs. So a request cannot carry a Synaplan identity and the developer's own Claude login at once (§2.6) | `Security/ApiKeyAuthenticator.php:50-90`, `Security/ExplicitCredential.php:28` |
 | F8 | **No inbound `POST /v1/responses`.** Synaplan speaks the Responses API to OpenAI upstream and not to a client. Codex CLI needs it (§6) | routes of `Controller/OpenAICompatibleController.php` |
 | F9 | **No endpoint a client hook can call, and no OpenTelemetry intake.** | no `otlp` or `opentelemetry` in `backend/src` or `backend/config` |
-| F10 | **The setup help is three lines, for Claude Code only.** There is no policy file for an organisation and no block for any other client | `frontend/src/utils/codingClientSetup.ts` (41 lines), `frontend/src/components/config/MessagesGatewayConfiguration.vue` |
-| F11 | **`MessagesGateway.php` is at its size limit**: 1,016 lines against 1,025 in the ledger, and `prepare()` has 284 lines. Every step adds a class and does not grow this file | `backend/tests/Architecture/sizeRatchetBaseline.json:16, 121` |
+| F10 | **The setup help is three lines, for Claude Code only.** There is no policy file for an organisation and no block for any other client | `frontend/src/utils/codingClientSetup.ts` (41 lines), `frontend/src/components/config/MessagesGatewayConfiguration.vue` (244 lines) |
+| F11 | **`MessagesGateway.php` is at its size limit**: 1,015 lines against 1,025 in the ledger, and `prepare()` has 284 lines. Every step adds a class and does not grow this file | `backend/tests/Architecture/sizeRatchetBaseline.json:16, 118` |
 | F12 | **A name collision.** [`docs/DESKTOP.md`](../../../docs/DESKTOP.md) is titled "Synaplan Desktop (Agent Client Protocol)" and describes Synaplan's own job contract. The Agent Client Protocol is also the name of the open standard between editors and coding agents (§7). The page does not mean that standard | `docs/DESKTOP.md:4` |
+| F13 | **`POST /v1/chat/completions` does not ask `MESSAGES_GATEWAY.ENABLED`.** Kilo Code worked on that route with the Coding clients switch off. `POST /v1/messages` answers 403 until the switch is on | `MessagesGateway.php:169`, §11 |
+| F14 | **Chat Completions does not read Kilo's session headers.** Kilo sends `x-session-id`, `x-session-affinity`, `x-title: Kilo Code` and `User-Agent: Kilo-Code/7.8.40 …`. The OpenAI route keys the chat on the first user message. Two Kilo sessions that start with the same first prompt become one Synaplan chat | §11, `OpenAICompatibleController.php:527-531` |
+| F15 | **Kilo Desktop will not save a custom model without a context window.** The docs say Context is required, 256 to 1,048,576. `GET /v1/models` does not send it, so "Load models from server" cannot fill the field. The setup block has to carry `limit.context` and `limit.output` | K9, F5, §11 |
+| F16 | **The OpenAI model list is a poor picker for a coding client.** It mixes chat models with embedding, image, video, speech and transcription ids, and it has no display name. Kilo's OpenAI custom provider fetches that list | §11, F5 |
+| F17 | **The two routes do not share a credential rule.** On the walk, Chat Completions answered with `ALLOW_OPERATOR_KEY` off, using the installation's provider keys from the environment. Messages answered 403 `permission_error` until that switch was on: "No API key available for provider `anthropic`." CA2 records whether that is intended; CA3's setup page must say which switch each route needs | §11 |
+| F18 | **Kilo Code names itself.** User-Agent starts with `Kilo-Code/`, `x-title` is `Kilo Code`, `http-referer` is `https://kilocode.ai`. CA3 can read those. The walk did not see a subagent header | §11 |
 
 ## 2. Claude Code
 
@@ -350,19 +375,27 @@ of people.
 
 ### 4.2 Kilo Code
 
-- **Surfaces.** A VS Code extension, a JetBrains plugin, a CLI, and hosted
-  services. "Kilo CLI is a fork of OpenCode", and the extension "is built
-  on the Kilo CLI". One configuration serves the extension and the CLI.
+- **Surfaces.** A VS Code extension, a JetBrains plugin, a CLI, Kilo
+  Desktop, and hosted services. "Kilo CLI is a fork of OpenCode", and the
+  extension "is built on the Kilo CLI". Desktop "starts a local copy of
+  the Kilo CLI" (K10). One configuration serves the extension, the CLI
+  and Desktop: `~/.config/kilo/kilo.jsonc`. The walk ran the CLI that
+  Desktop 1.0.1 bundles (CLI 7.8.40). Desktop's own window was not
+  clicked through.
 - **A custom provider.** In the extension: Settings → Providers → Custom
   provider, with the choice "OpenAI Compatible", "OpenAI Responses" or
   "Anthropic Messages", a base URL, an optional key, models and headers.
   The dialog reads the model list from the provider's `/v1/models`.
+  Desktop's form is the same three formats; Context is required before
+  Save (K9, F15).
 - **In the file.** `~/.config/kilo/kilo.jsonc`: `provider.<id>.npm` is
   `@ai-sdk/openai-compatible` (Chat Completions, the default) or
   `@ai-sdk/anthropic` (Messages); `options.baseURL`, `options.apiKey`;
   `models.<id>` with `limit.context` and `limit.output`. Without limits,
   and for a model the public catalog does not know, both are 0 and
-  compaction is off. So the block has to carry the window.
+  compaction is off. So the block has to carry the window. The walk's
+  working blocks are in §11. `{file:…}` and `{env:…}` resolve in that
+  global file.
 - **Its own gateway is the default.** On install "you'll be prompted to
   sign in or create a free account". Signed out it "still loads the
   anonymous catalog and can use free Kilo Gateway models".
@@ -599,6 +632,9 @@ Kilo Code and OpenCode:
 | K6 | `https://kilo.ai/docs/automate/mcp/using-in-kilo-code`, `/extending/plugins` |
 | K7 | `https://kilo.ai/docs/getting-started/settings/product-telemetry` |
 | K8 | `https://blog.kilo.ai/p/thank-you-roo` |
+| K9 | `https://kilo.ai/docs/desktop/settings/ai` (custom provider, required Context) |
+| K10 | `https://kilo.ai/docs/desktop` (Desktop starts the bundled CLI) |
+| K11 | `https://kilo.ai/docs/desktop/release-notes` (Desktop 1.0.3 on 2026-12-18; the walk ran 1.0.1) |
 | O1 | `https://opencode.ai/docs/config/`, `https://opencode.ai/docs/policies/` |
 | O2 | `https://opencode.ai/docs/providers/`, `https://opencode.ai/docs/mcp-servers/` |
 | O3 | `https://github.com/anomalyco/opencode/blob/dev/SECURITY.md` |
@@ -628,3 +664,114 @@ Others:
 | LiteLLM | `https://docs.litellm.ai/docs/tutorials/claude_code_max_subscription` |
 | Portkey | `https://portkey.ai/docs/integrations/libraries/claude-code-anthropic` |
 | Kong, Cloudflare | `https://developer.konghq.com/ai-gateway/use-claude-code-with-ai-gateway-anthropic/`, `https://developers.cloudflare.com/ai-gateway/integrations/coding-agents/claude-code/` |
+
+## 11. Kilo Code walk, 2026-12-31
+
+macOS, against the Synaplan dev stack (`http://localhost:8000`). No
+product code. The key is not written here.
+
+| Item | What was run |
+| ---- | ------------ |
+| Client | Kilo Desktop 1.0.1, CLI 7.8.40 at `/Applications/Kilo.app/Contents/Resources/kilo/darwin-arm64/bin/kilo`. Current Desktop stable that day was 1.0.3 |
+| Config | `~/.config/kilo/kilo.jsonc`, key in a file beside it, `{file:…}` |
+| Account | seeded `admin@synaplan.com` on the dev stack |
+| Not walked | Desktop GUI, VS Code extension, JetBrains, Linux, MCP, pin, telemetry hosts, an image, a cancelled turn |
+
+### 11.1 Connect
+
+OpenAI route, the one that worked with Coding clients still off:
+
+```jsonc
+{
+  "$schema": "https://app.kilo.ai/config.json",
+  "model": "synaplan/claude-sonnet-5",
+  "provider": {
+    "synaplan": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "Synaplan",
+      "options": {
+        "baseURL": "http://localhost:8000/v1",
+        "apiKey": "{file:~/.config/kilo/synaplan.key}"
+      },
+      "models": {
+        "claude-sonnet-5": {
+          "name": "Claude Sonnet 5",
+          "tool_call": true,
+          "limit": { "context": 1000000, "output": 32000 }
+        }
+      }
+    }
+  }
+}
+```
+
+`kilo models synaplan` listed the four ids written in that file. Base URL
+is `/v1`; Kilo appends `/chat/completions`.
+
+Anthropic route, after Coding clients and Allow the server key were both
+on: same file, `"npm": "@ai-sdk/anthropic"`, same `baseURL`
+`http://localhost:8000/v1`. Kilo appends `/messages`. A one-word prompt
+answered `pong`. Fetch models is not available on this format.
+
+With Coding clients off, `POST /v1/messages` answered 403 "Messages
+gateway is disabled on this Synaplan instance." With the gateway on and
+Allow the server key off, it answered 403 "No API key available for
+provider `anthropic`."
+
+### 11.2 Work
+
+On the OpenAI route, `kilo run --auto` with `synaplan/claude-sonnet-5`:
+
+- a one-word prompt streamed and answered `pong`;
+- a required `ping` tool call came back as `finish_reason: tool_calls`;
+- a coding task read `greet.py`, renamed `hello` to `greet`, ran
+  `python3 greet.py`, and printed `hello synaplan`.
+
+`openai/gpt-oss-120b` with `max_tokens: 16` finished `length` and empty
+text: a reasoning model can spend the budget before it writes.
+
+### 11.3 Identify
+
+A local reverse proxy logged one Chat Completions request:
+
+- `User-Agent: Kilo-Code/7.8.40 ai-sdk/provider-utils/4.0.33 runtime/bun/1.4.4`
+- `x-title: Kilo Code`
+- `http-referer: https://kilocode.ai`
+- `x-session-id` and `x-session-affinity`, the same `ses_…` value
+
+No `x-claude-code-session-id`. No subagent header was seen.
+
+### 11.4 Models
+
+`GET /v1/models` without a key: 401. With the key: 135 rows, fields
+`id`, `object`, `created`, `owned_by`, `synaplan:kind`, and
+`capabilities` when the model takes tools. No `display_name`, no window.
+Kinds: 77 chat, 10 embedding, 20 image, 13 video, 6 speech, 9
+transcription.
+
+The signed-in `GET /api/v1/apikeys/models` already has `name`,
+`contextWindow`, `reasoning`, `vision` and `tools`. Five chat ids had a
+null window: `gpt-oss-20b`, `mistral-7b-instruct-v0.3`,
+`lightonocr-3-0.8b`, `stub-chat-model`, `test-model`.
+
+The walk listed models by hand in `kilo.jsonc`. It did not press Fetch
+models in the Desktop dialog.
+
+### 11.5 Session record
+
+OpenAI sessions: title `API client (OpenAI-compatible) · <stamp>`.
+Messages session after the Anthropic `pong`: title `Claude Code · <stamp>`.
+
+The coding chat stored the first user text (including Kilo's
+`<environment_details>`), the first `[tool_call read(…)]`, and a
+`[Session log]` summary. The edit, the shell command and the closing
+answer were not stored.
+
+### 11.6 Still open for Kilo in CA2
+
+MCP (`/mcp` with a key and through the identity provider), the managed
+directory pin (Q3), telemetry hosts, an image, a cancelled turn, the
+Desktop GUI, the VS Code extension, Linux. Q5 for Kilo: the OpenAI route
+is the one that worked with the fewest switches; the Messages route needs
+Coding clients on and a provider key. That is not yet the answer for
+Grok Build or OpenCode.
