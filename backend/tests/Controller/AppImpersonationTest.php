@@ -6,7 +6,9 @@ namespace App\Tests\Controller;
 
 use App\Entity\Token;
 use App\Entity\User;
+use App\Repository\ConfigRepository;
 use App\Service\Auth\TokenService;
+use App\Service\Iam\IamConfig;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
@@ -27,9 +29,13 @@ final class AppImpersonationTest extends WebTestCase
     private User $target;
     private string $access;
     private string $refresh;
+    private ?string $storeProduct = null;
 
     protected function setUp(): void
     {
+        // The purchase route answers 404 while no store product is mapped.
+        $this->storeProduct = $_ENV['IAP_PRODUCT_PRO'] ?? null;
+        $_ENV['IAP_PRODUCT_PRO'] = $_SERVER['IAP_PRODUCT_PRO'] = 'com.example.pro';
         self::ensureKernelShutdown();
         $this->client = static::createClient();
         $this->em = static::getContainer()->get(EntityManagerInterface::class);
@@ -40,7 +46,12 @@ final class AppImpersonationTest extends WebTestCase
 
     protected function tearDown(): void
     {
+        unset($_ENV['IAP_PRODUCT_PRO'], $_SERVER['IAP_PRODUCT_PRO']);
+        if (null !== $this->storeProduct) {
+            $_ENV['IAP_PRODUCT_PRO'] = $_SERVER['IAP_PRODUCT_PRO'] = $this->storeProduct;
+        }
         $this->em->clear();
+        static::getContainer()->get(ConfigRepository::class)->deleteValue($this->admin->getId(), IamConfig::CONFIG_GROUP, IamConfig::KEY_ADMIN_IMPERSONATION);
         foreach (['app-view-as-admin@example.com', 'app-view-as-target@example.com', 'app-view-as-peer@example.com'] as $mail) {
             $user = $this->em->getRepository(User::class)->findOneBy(['mail' => $mail]);
             if (null === $user) {
@@ -230,6 +241,87 @@ final class AppImpersonationTest extends WebTestCase
         self::assertSame('IMPERSONATION', $answer['code']);
     }
 
+    public function testOnlyAnAdministratorStarts(): void
+    {
+        [$access, $refresh] = $this->signIn($this->target);
+
+        $answer = $this->call('POST', $this->startPath($this->admin), $access, ['refreshToken' => $refresh]);
+
+        self::assertResponseStatusCodeSame(403);
+        self::assertArrayNotHasKey('tokens', $answer);
+        $this->call('POST', $this->startPath(), null, ['refreshToken' => $this->refresh]);
+        self::assertResponseStatusCodeSame(401);
+    }
+
+    public function testTheOwnAccountIsRefused(): void
+    {
+        $answer = $this->call('POST', $this->startPath($this->admin), $this->access, ['refreshToken' => $this->refresh]);
+
+        self::assertResponseStatusCodeSame(403);
+        self::assertArrayNotHasKey('tokens', $answer);
+    }
+
+    public function testAClosedAccountIsRefusedAndOneThatWaitsForPaymentIsNot(): void
+    {
+        foreach ([User::ACCOUNT_STATUS_SUSPENDED, User::ACCOUNT_STATUS_BANNED] as $status) {
+            $this->setAccountStatusOf($this->target, $status);
+            $answer = $this->call('POST', $this->startPath(), $this->access, ['refreshToken' => $this->refresh]);
+            self::assertResponseStatusCodeSame(403, $status);
+            self::assertArrayNotHasKey('tokens', $answer);
+        }
+
+        $this->setAccountStatusOf($this->target, User::ACCOUNT_STATUS_PENDING_PAYMENT);
+        self::assertArrayHasKey('accessToken', $this->start()['tokens']);
+    }
+
+    public function testStartIsRefusedWhileTheSettingIsOff(): void
+    {
+        static::getContainer()->get(ConfigRepository::class)->setValue($this->admin->getId(), IamConfig::CONFIG_GROUP, IamConfig::KEY_ADMIN_IMPERSONATION, IamConfig::IMPERSONATION_DISABLED);
+
+        $answer = $this->call('POST', $this->startPath(), $this->access, ['refreshToken' => $this->refresh]);
+
+        self::assertResponseStatusCodeSame(403);
+        self::assertArrayNotHasKey('tokens', $answer);
+    }
+
+    public function testAnExpiredAccessTokenIsRenewedAndThenEndsTheView(): void
+    {
+        $expired = $this->expired($this->start()['tokens']['accessToken']);
+        $this->call('POST', '/api/v1/admin/impersonate/exit', $expired, ['refreshToken' => $this->refresh]);
+        self::assertResponseStatusCodeSame(401);
+
+        $answer = $this->call('POST', '/api/v1/auth/refresh', null, ['refreshToken' => $this->refresh, 'accessToken' => $expired]);
+        self::assertResponseIsSuccessful();
+        self::assertSame($this->target->getId(), $answer['user']['id']);
+
+        $this->call('POST', '/api/v1/admin/impersonate/exit', $answer['tokens']['accessToken'], ['refreshToken' => $this->refresh]);
+        self::assertResponseIsSuccessful();
+    }
+
+    public function testAForgedMarkerDoesNotOpenTheTarget(): void
+    {
+        [$json, $signature] = explode('.', $this->access);
+        $claims = (array) json_decode((string) base64_decode($json, true), true);
+        $forged = base64_encode((string) json_encode(['user_id' => $this->target->getId(), 'impersonator_id' => $this->admin->getId()] + $claims)).'.'.$signature;
+
+        $answer = $this->call('POST', '/api/v1/auth/refresh', null, ['refreshToken' => $this->refresh, 'accessToken' => $forged]);
+
+        self::assertSame($this->admin->getId(), $answer['user']['id']);
+    }
+
+    public function testRefreshEndsWhenTheTargetIsSuspendedAndTheAdminComesBack(): void
+    {
+        $viewing = $this->start()['tokens']['accessToken'];
+        $this->setAccountStatusOf($this->target, User::ACCOUNT_STATUS_SUSPENDED);
+
+        $answer = $this->call('POST', '/api/v1/auth/refresh', null, ['refreshToken' => $this->refresh, 'accessToken' => $viewing]);
+        self::assertResponseStatusCodeSame(401);
+        self::assertSame('IMPERSONATION_EXPIRED', $answer['code']);
+
+        $answer = $this->call('POST', '/api/v1/auth/refresh', null, ['refreshToken' => $this->refresh]);
+        self::assertSame($this->admin->getId(), $answer['user']['id']);
+    }
+
     private function startPath(?User $target = null): string
     {
         return '/api/v1/admin/impersonate/'.($target ?? $this->target)->getId();
@@ -276,6 +368,24 @@ final class AppImpersonationTest extends WebTestCase
         self::assertNotNull($admin);
         $admin->setUserLevel('PRO');
         $em->flush();
+    }
+
+    private function setAccountStatusOf(User $user, string $status): void
+    {
+        $em = static::getContainer()->get(EntityManagerInterface::class);
+        $account = $em->getRepository(User::class)->find($user->getId());
+        self::assertNotNull($account);
+        $account->setAccountStatus($status);
+        $em->flush();
+    }
+
+    /** The same token, signed again with an expiry in the past. */
+    private function expired(string $token): string
+    {
+        $claims = (array) json_decode((string) base64_decode(explode('.', $token)[0], true), true);
+
+        return (new \ReflectionMethod(TokenService::class, 'encodeToken'))
+            ->invoke(static::getContainer()->get(TokenService::class), ['exp' => time() - 60] + $claims);
     }
 
     /** @return list<Token> */
