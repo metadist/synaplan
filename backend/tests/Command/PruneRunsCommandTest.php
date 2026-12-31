@@ -17,7 +17,6 @@ use App\Repository\LeftoverChatRows;
 use App\Repository\RunRepository;
 use App\Repository\RunStepRepository;
 use App\Service\Chat\Erasure\ChatDesktopJobEraser;
-use App\Service\Chat\Erasure\ChatDigestEraser;
 use App\Service\Chat\Erasure\ChatLeftovers;
 use App\Service\Chat\Erasure\ChatSummaryEraser;
 use App\Service\Chat\Erasure\ChatWidgetSessionEraser;
@@ -28,6 +27,7 @@ use App\Service\Chat\Loop\ChatRunState;
 use App\Service\Chat\Loop\ChatRunStore;
 use App\Service\Chat\Loop\ChatRunTraces;
 use App\Service\Chat\Loop\LeftoverChatRuns;
+use App\Service\Digest\MessageDigestMaintenance;
 use App\Service\Run\RunIds;
 use App\Service\Run\RunKeyRemoval;
 use App\Service\Run\RunKeys;
@@ -267,8 +267,9 @@ final class PruneRunsCommandTest extends KernelTestCase
     {
         $runIds = [$this->chatRun($deleted = $this->deletedChat()), $this->chatRun($deleted), $this->chatRun($this->chat())];
         $this->chat();
+        array_map($this->approval(...), $runIds);
 
-        self::assertLines([sprintf('at most %d of each kind per night', PruneRunsCommand::MAX_PER_NIGHT), 'chat runs: 2', 'approvals, emptied: 0', 'desktop jobs: 0', 'message digests: 0', 'conversation summaries: 0', 'widget sessions, emptied: 0'], $this->prune(['--dry-run' => true]));
+        self::assertLines([sprintf('about %d of each kind per night', PruneRunsCommand::MAX_PER_NIGHT), 'chat runs: 2', 'approvals, emptied: 2', 'desktop jobs: 0', 'message digests: 0', 'conversation summaries: 0', 'widget sessions, emptied: 0'], $this->prune(['--dry-run' => true]));
         self::assertSame($runIds, $this->existing($runIds));
         self::assertNotNull($this->store()->load($runIds[0]));
     }
@@ -335,9 +336,9 @@ final class PruneRunsCommandTest extends KernelTestCase
                 $container->get(LeftoverChatRows::class),
                 $container->get(DeletedChatApprovals::class),
                 $container->get(ChatDesktopJobEraser::class),
-                $container->get(ChatDigestEraser::class),
                 $container->get(ChatSummaryEraser::class),
                 $container->get(ChatWidgetSessionEraser::class),
+                $container->get(MessageDigestMaintenance::class),
                 new NullLogger(),
             ),
             $container->get(LockFactory::class),

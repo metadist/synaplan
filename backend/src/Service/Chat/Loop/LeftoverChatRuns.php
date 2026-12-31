@@ -56,9 +56,21 @@ final readonly class LeftoverChatRuns
         return $this->runs->tablesAreOlderThan($this->settledAfterSeconds);
     }
 
-    public function count(): int
+    /**
+     * @return array{runs: int, approvals: int} what is there to delete, and to empty
+     */
+    public function count(): array
     {
-        return $this->runs->countLeftovers($this->chats->highestId(), time() - self::MIN_AGE_SECONDS);
+        $count = ['runs' => 0, 'approvals' => 0];
+        $afterId = 0;
+        do {
+            $found = $this->runs->leftovers($this->chats->highestId(), time() - self::MIN_AGE_SECONDS, $afterId, self::PAGE_SIZE);
+            $count['runs'] += \count($found);
+            $count['approvals'] += $this->approvals->countToForget(self::requesters(array_values($found)));
+            $afterId = array_key_last($found) ?? $afterId;
+        } while (self::PAGE_SIZE === \count($found));
+
+        return $count;
     }
 
     /**
@@ -98,9 +110,20 @@ final readonly class LeftoverChatRuns
         }
         $gone = $this->runs->deleteLeftovers(array_keys($found), $highestChat, $createdBefore);
 
-        $approvals = $this->approvals->askedBy(array_map(ChatRunApprovals::requestedBy(...), $gone));
-        $this->approvals->forget($approvals, time());
+        $requesters = self::requesters($gone);
+        $approvals = $this->approvals->countToForget($requesters);
+        $this->approvals->forget($this->approvals->askedBy($requesters), time());
 
-        return [$found, $gone, $this->steps->deleteForRuns($gone), \count($approvals)];
+        return [$found, $gone, $this->steps->deleteForRuns($gone), $approvals];
+    }
+
+    /**
+     * @param list<string> $runIds
+     *
+     * @return list<string> as an approval names them
+     */
+    private static function requesters(array $runIds): array
+    {
+        return array_map(ChatRunApprovals::requestedBy(...), $runIds);
     }
 }

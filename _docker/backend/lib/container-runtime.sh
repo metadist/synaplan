@@ -767,8 +767,8 @@ run_scheduler_daily_lane() {
     # have file work and workspaces on; idle without a compute sidecar.
     run_scheduler_job 3600 bin/console --env="$env" app:compute:expire-workspaces --no-interaction
 
-    # Chat runs older than a day whose chat was deleted go for good, at most
-    # 2000 a night. Stop the scheduler while a backup is played back.
+    # What is left of deleted chats and older than a day goes for good, about
+    # 2000 of each kind a night. Stop the scheduler while a backup is played back.
     run_scheduler_job 900 bin/console --env="$env" app:runs:prune --no-interaction
 
     if [ "$price_sync" = "1" ]; then

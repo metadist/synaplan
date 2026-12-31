@@ -9,13 +9,13 @@ use App\Repository\DeletedChatApprovals;
 use App\Repository\LeftoverChatRows;
 use App\Service\Chat\Loop\ChatRunDelivery;
 use App\Service\Chat\Loop\LeftoverChatRuns;
+use App\Service\Digest\MessageDigestMaintenance;
 use Doctrine\DBAL\Connection;
 use Psr\Log\LoggerInterface;
 
 /**
  * What is left of chats that are gone: rows that earlier releases did not take
- * along, and those that were written in the moment their chat was deleted. It
- * goes the way it goes with a chat, through the erasers.
+ * along, and those that were written in the moment their chat was deleted.
  *
  * What this deletes cannot be brought back, so the rules of
  * {@see LeftoverChatRuns} hold here too: nothing younger than a day, nothing
@@ -28,15 +28,15 @@ final readonly class ChatLeftovers
     public const STEPS = 'steps';
     public const APPROVALS = 'approvals';
     public const JOBS = 'jobs';
-    public const DIGESTS = 'digests';
     public const SUMMARIES = 'summaries';
     public const SESSIONS = 'sessions';
+    public const DIGESTS = 'digests';
 
     private const TABLES = [
         self::JOBS => 'BDESKTOPJOBS',
-        self::DIGESTS => 'BMESSAGEDIGESTS',
         self::SUMMARIES => 'BCHATSUMMARIES',
         self::SESSIONS => 'BWIDGET_SESSIONS',
+        self::DIGESTS => 'BMESSAGEDIGESTS',
     ];
 
     public function __construct(
@@ -45,11 +45,10 @@ final readonly class ChatLeftovers
         private LeftoverChatRows $rows,
         private DeletedChatApprovals $approvals,
         private ChatDesktopJobEraser $jobs,
-        private ChatDigestEraser $digests,
         private ChatSummaryEraser $summaries,
         private ChatWidgetSessionEraser $sessions,
+        private MessageDigestMaintenance $digests,
         private LoggerInterface $logger,
-        private int $pageSize = 100,
     ) {
     }
 
@@ -65,117 +64,125 @@ final readonly class ChatLeftovers
     public function count(): array
     {
         $writtenBefore = $this->writtenBefore();
+        $runs = $this->runs->count();
 
         return [
-            self::RUNS => $this->runs->count(),
-            self::APPROVALS => $this->approvals->countLeftovers(ChatRunDelivery::META, $writtenBefore),
+            self::RUNS => $runs['runs'],
+            self::APPROVALS => $runs['approvals'] + $this->approvals->countLeftovers(ChatRunDelivery::META, $writtenBefore),
             ...array_map(fn (string $table): int => $this->rows->count($table, $writtenBefore), self::TABLES),
         ];
     }
 
     /**
-     * @param int $atMost of each kind; a chat that was begun is finished
+     * The digests last, because they alone wait for another service.
      *
-     * @return array<string, int> how many went, by what they are
+     * @param int $atMost of each kind; what hangs on one run or chat goes together
+     *
+     * @return array<string, int|null> how many went, by what they are, or null when it failed
      */
     public function delete(int $atMost): array
     {
-        $runs = $this->runs->delete($atMost);
+        $runs = $this->attempt(self::RUNS, fn (): array => $this->runs->delete($atMost));
+        $ofRuns = $runs['approvals'] ?? 0;
+        $ofOthers = $this->attempt(self::APPROVALS, fn (): int => $this->emptyApprovals($atMost - $ofRuns));
 
         return [
-            ...$runs,
-            self::APPROVALS => $runs['approvals'] + $this->emptyApprovals($atMost),
-            self::JOBS => $this->eraseRows(self::TABLES[self::JOBS], $this->jobs, $atMost),
-            self::DIGESTS => $this->eraseRows(self::TABLES[self::DIGESTS], $this->digests, $atMost),
-            self::SUMMARIES => $this->eraseRows(self::TABLES[self::SUMMARIES], $this->summaries, $atMost),
-            self::SESSIONS => $this->eraseRows(self::TABLES[self::SESSIONS], $this->sessions, $atMost),
+            self::RUNS => $runs['runs'] ?? null,
+            self::STEPS => $runs['steps'] ?? null,
+            self::APPROVALS => null === $ofOthers ? null : $ofRuns + $ofOthers,
+            self::JOBS => $this->attempt(self::JOBS, fn (): int => $this->eraseRows(self::TABLES[self::JOBS], $this->jobs, $atMost)),
+            self::SUMMARIES => $this->attempt(self::SUMMARIES, fn (): int => $this->eraseRows(self::TABLES[self::SUMMARIES], $this->summaries, $atMost)),
+            self::SESSIONS => $this->attempt(self::SESSIONS, fn (): int => $this->eraseRows(self::TABLES[self::SESSIONS], $this->sessions, $atMost)),
+            self::DIGESTS => $this->attempt(self::DIGESTS, fn (): int => $this->eraseDigests($atMost)),
         ];
+    }
+
+    /**
+     * A kind that fails is no reason for the others to stay. It is tried again
+     * the next night.
+     *
+     * @template T
+     *
+     * @param \Closure(): T $delete
+     *
+     * @return T|null
+     */
+    private function attempt(string $kind, \Closure $delete): mixed
+    {
+        try {
+            return $delete();
+        } catch (\Throwable $e) {
+            $this->logger->error('Leftovers of deleted chats not pruned', ['kind' => $kind, 'exception' => $e]);
+
+            return null;
+        }
     }
 
     private function emptyApprovals(int $atMost): int
     {
-        $emptied = $afterId = 0;
-        do {
-            $limit = min($this->pageSize, $atMost - $emptied);
-            $found = $this->inTransaction(function () use ($afterId, $limit): array {
-                $found = $this->approvals->leftovers(ChatRunDelivery::META, $this->writtenBefore(), $afterId, $limit);
-                if (!$this->mayDelete()) {
-                    return [];
-                }
-                $this->approvals->forget($found, time());
+        if ($atMost < 1) {
+            return 0;
+        }
 
-                return $found;
-            });
-            $emptied += \count($found);
-            $afterId = max([$afterId, ...$found]);
-        } while ($limit === \count($found) && $emptied < $atMost);
+        return $this->inTransaction(function () use ($atMost): int {
+            $found = $this->approvals->leftovers(ChatRunDelivery::META, $this->writtenBefore(), $atMost);
+            if ([] === $found || !$this->mayDelete()) {
+                return 0;
+            }
+            $left = $this->approvals->stillLeft($found, ChatRunDelivery::META, $this->writtenBefore());
+            $this->approvals->forget($left, time());
 
-        return $emptied;
+            return \count($left);
+        });
     }
 
     /**
-     * @param value-of<self::TABLES> $table
+     * The way it goes with its chat, so all rows of a chat go that left one
+     * older than a day.
      *
-     * @return int How many rows went. The row of a digest stays, without its
-     *             title, until Qdrant has deleted its point. When that fails
-     *             for a whole page, the rest waits for the next night.
+     * @param value-of<self::TABLES> $table
      */
     private function eraseRows(string $table, ChatDataEraserInterface $eraser, int $atMost): int
     {
-        $tried = $gone = $afterChat = 0;
-        do {
-            $erasure = new ChatErasure(0, [], [], [], []);
-            $found = $this->inTransaction(function () use ($table, $eraser, $afterChat, $atMost, $tried, &$erasure): array {
-                $found = self::upTo($atMost - $tried, $this->rows->byChat($table, $afterChat, $this->writtenBefore(), $this->pageSize));
-                if ([] === $found || !$this->mayDelete()) {
-                    return [];
-                }
-                $erasure = new ChatErasure(0, array_keys($found), [], [], []);
-                $eraser->erase($erasure);
-
-                return $found;
-            });
-            if ([] === $found) {
-                break;
+        [$rows, $erasure] = $this->inTransaction(function () use ($table, $eraser, $atMost): array {
+            $rows = $this->rows->byChat($table, $this->writtenBefore(), $atMost);
+            if ([] === $rows || !$this->mayDelete()) {
+                return [[], null];
             }
-            $this->cleanUpAfter($erasure);
-            $tried += array_sum($found);
-            $went = max(0, array_sum($found) - $this->rows->naming($table, $erasure->chatIds));
-            $gone += $went;
-            $afterChat = array_key_last($found);
-        } while ($went > 0 && $tried < $atMost);
+            $rows = array_intersect_key($rows, array_flip($this->rows->stillGone(array_keys($rows))));
+            $erasure = new ChatErasure(0, array_keys($rows), [], [], []);
+            $eraser->erase($erasure);
 
-        return $gone;
+            return [$rows, $erasure];
+        });
+        foreach ($erasure?->pendingCleanups() ?? [] as $cleanup) {
+            $cleanup();
+        }
+
+        return array_sum($rows);
     }
 
     /**
-     * @param array<int, int> $rowsByChat
+     * A digest goes once Qdrant has deleted its point; until then its row
+     * stays without the title, and is found again the next night.
      *
-     * @return array<int, int> the first of them, until $rows are reached
+     * Unlike {@see ChatDigestEraser}, nothing is looked up after the commit:
+     * whoever restores a backup may have waited for exactly that commit.
      */
-    private static function upTo(int $rows, array $rowsByChat): array
+    private function eraseDigests(int $atMost): int
     {
-        $some = [];
-        foreach ($rowsByChat as $chatId => $count) {
-            if (array_sum($some) >= $rows) {
-                break;
+        $owners = $this->inTransaction(function () use ($atMost): array {
+            $found = $this->rows->digests($this->writtenBefore(), $atMost);
+            if ([] === $found || !$this->mayDelete()) {
+                return [];
             }
-            $some[$chatId] = $count;
-        }
+            $owners = $this->rows->digestsStillLeft(array_keys($found), $this->writtenBefore());
+            $this->digests->forget(array_keys($owners));
 
-        return $some;
-    }
+            return $owners;
+        });
 
-    /** What fails here is found again the next night: its row still names the chat. */
-    private function cleanUpAfter(ChatErasure $erasure): void
-    {
-        foreach ($erasure->pendingCleanups() as $cleanup) {
-            try {
-                $cleanup();
-            } catch (\Throwable $e) {
-                $this->logger->error('Cleaning up after leftovers of deleted chats failed', ['chat_ids' => $erasure->chatIds, 'exception' => $e]);
-            }
-        }
+        return $this->digests->deleteForgotten($owners);
     }
 
     /**

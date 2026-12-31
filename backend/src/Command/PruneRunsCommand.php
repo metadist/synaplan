@@ -33,9 +33,9 @@ final class PruneRunsCommand extends Command
         ChatLeftovers::STEPS => 'steps of these runs',
         ChatLeftovers::APPROVALS => 'approvals, emptied',
         ChatLeftovers::JOBS => 'desktop jobs',
-        ChatLeftovers::DIGESTS => 'message digests',
         ChatLeftovers::SUMMARIES => 'conversation summaries',
         ChatLeftovers::SESSIONS => 'widget sessions, emptied',
+        ChatLeftovers::DIGESTS => 'message digests',
     ];
 
     public function __construct(
@@ -59,7 +59,7 @@ final class PruneRunsCommand extends Command
             $io->note('The tables of the chats, messages or runs are less than a day old, as after a restore or an update. Nothing is deleted until they are a day old.');
         }
         if ($input->getOption('dry-run')) {
-            $io->writeln(sprintf('Would delete what is left of deleted chats, at most %d of each kind per night:', self::MAX_PER_NIGHT));
+            $io->writeln(sprintf('Would delete what is left of deleted chats, about %d of each kind per night:', self::MAX_PER_NIGHT));
             $io->listing(self::lines($this->leftovers->count()));
 
             return Command::SUCCESS;
@@ -86,16 +86,16 @@ final class PruneRunsCommand extends Command
         $io->writeln('Deleted what was left of deleted chats:');
         $io->listing(self::lines($deleted));
 
-        return Command::SUCCESS;
+        return \in_array(null, $deleted, true) ? Command::FAILURE : Command::SUCCESS;
     }
 
     /**
-     * @param array<string, int> $counts by kind
+     * @param array<string, int|null> $counts by kind, null for one that failed
      *
      * @return list<string>
      */
     private static function lines(array $counts): array
     {
-        return array_map(static fn (string $kind, int $count): string => self::KINDS[$kind].': '.$count, array_keys($counts), array_values($counts));
+        return array_map(static fn (string $kind, ?int $count): string => self::KINDS[$kind].': '.($count ?? 'failed, see the log'), array_keys($counts), array_values($counts));
     }
 }

@@ -15,7 +15,6 @@ use App\Repository\MessageRepository;
 use App\Repository\RunRepository;
 use App\Repository\RunStepRepository;
 use App\Service\Chat\Erasure\ChatDesktopJobEraser;
-use App\Service\Chat\Erasure\ChatDigestEraser;
 use App\Service\Chat\Erasure\ChatLeftovers;
 use App\Service\Chat\Erasure\ChatSummaryEraser;
 use App\Service\Chat\Erasure\ChatWidgetSessionEraser;
@@ -26,6 +25,7 @@ use App\Service\Digest\MessageDigestConfig;
 use App\Service\Digest\MessageDigestMaintenance;
 use App\Service\Digest\MessageDigestService;
 use App\Service\VectorSearch\QdrantClientInterface;
+use App\Tests\Trait\InterceptsSqlTrait;
 use App\Tests\Trait\ProjectFixturesTrait;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
@@ -39,6 +39,7 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
  */
 final class ChatLeftoversTest extends KernelTestCase
 {
+    use InterceptsSqlTrait;
     use ProjectFixturesTrait;
 
     private const OLD = LeftoverChatRuns::MIN_AGE_SECONDS + 60;
@@ -55,6 +56,8 @@ final class ChatLeftoversTest extends KernelTestCase
     /** @var list<list<string>> the points Qdrant was asked to delete */
     private array $points = [];
     private bool $qdrantIsAway = false;
+    private int $asked = 0;
+    private ?\Closure $whileQdrantDeletes = null;
 
     protected function setUp(): void
     {
@@ -87,8 +90,8 @@ final class ChatLeftoversTest extends KernelTestCase
         $this->oneOfEach($this->kept);
         $before = $this->rowsOf($this->kept);
 
-        self::assertSame(['runs' => 0, 'approvals' => 2, 'jobs' => 1, 'digests' => 1, 'summaries' => 1, 'sessions' => 1], $this->leftovers()->count());
-        self::assertSame(['runs' => 0, 'steps' => 0, 'approvals' => 2, 'jobs' => 1, 'digests' => 1, 'summaries' => 1, 'sessions' => 1], $this->leftovers()->delete(10));
+        self::assertSame(['runs' => 0, 'approvals' => 2, 'jobs' => 1, 'summaries' => 1, 'sessions' => 1, 'digests' => 1], $this->leftovers()->count());
+        self::assertSame(['runs' => 0, 'steps' => 0, 'approvals' => 2, 'jobs' => 1, 'summaries' => 1, 'sessions' => 1, 'digests' => 1], $this->leftovers()->delete(10));
 
         self::assertSame([[], [], [], []], array_values($this->rowsOf($this->gone)));
         self::assertSame([[MessageDigestService::qdrantPointId($this->ownerId, $left['BMESSAGEDIGESTS'])]], $this->points);
@@ -99,7 +102,7 @@ final class ChatLeftoversTest extends KernelTestCase
             self::assertSame(['mail_send', Approval::STATUS_EXECUTED, null, null], [$approval['BTOOL'], $approval['BSTATUS'], $approval['BARGS'], $approval['BPREVIEW']]);
         }
         self::assertSame($before, $this->rowsOf($this->kept));
-        self::assertSame(['runs' => 0, 'approvals' => 0, 'jobs' => 0, 'digests' => 0, 'summaries' => 0, 'sessions' => 0], $this->leftovers()->count());
+        self::assertSame(['runs' => 0, 'approvals' => 0, 'jobs' => 0, 'summaries' => 0, 'sessions' => 0, 'digests' => 0], $this->leftovers()->count());
     }
 
     /**
@@ -117,13 +120,13 @@ final class ChatLeftoversTest extends KernelTestCase
         yield 'younger than a day' => [static fn (self $test): int => $test->gone, LeftoverChatRuns::MIN_AGE_SECONDS - 120];
         yield 'newer than every chat' => [static fn (self $test): int => 1 + (int) $test->db->fetchOne('SELECT MAX(BID) FROM BCHATS')];
         yield 'no chat' => [static fn (): int => 0];
+        yield 'no chat is loaded yet' => [static function (self $test): int {
+            $test->withoutForeignKeys(static fn () => $test->db->executeStatement('DELETE FROM BCHATS'));
+
+            return $test->kept;
+        }];
         yield 'a message still names it' => [static function (self $test): int {
-            $test->db->executeStatement('SET FOREIGN_KEY_CHECKS = 0');
-            try {
-                $test->message($test->gone);
-            } finally {
-                $test->db->executeStatement('SET FOREIGN_KEY_CHECKS = 1');
-            }
+            $test->withoutForeignKeys(static fn () => $test->message($test->gone));
 
             return $test->gone;
         }];
@@ -158,6 +161,22 @@ final class ChatLeftoversTest extends KernelTestCase
         yield 'a message that exists' => [static fn (self $test): string => 'chat:'.$test->keptMessage];
         yield 'a message newer than every message' => [static fn (self $test): string => 'chat:'.(1 + (int) $test->db->fetchOne('SELECT MAX(BID) FROM BMESSAGES'))];
         yield 'a message, less than a day ago' => [static fn (self $test): string => 'chat:'.$test->deletedMessage(), LeftoverChatRuns::MIN_AGE_SECONDS - 120];
+        yield 'a message that is not loaded yet, its details are' => [static function (self $test): string {
+            $id = $test->deletedMessage();
+            $test->withoutForeignKeys(static fn () => $test->insert('BMESSAGEMETA', ['BMESSAGEID' => $id, 'BMETAKEY' => 'topic', 'BMETAVALUE' => 'chat']));
+
+            return 'chat:'.$id;
+        }];
+        yield 'no message is loaded yet' => [static function (self $test): string {
+            $test->withoutForeignKeys(static fn () => $test->db->executeStatement('DELETE FROM BMESSAGES'));
+
+            return 'chat:'.$test->keptMessage;
+        }];
+        yield 'no run is loaded yet' => [static function (self $test): string {
+            $test->db->executeStatement('DELETE FROM BRUNS');
+
+            return 'chat_run:'.self::RUN;
+        }];
         yield 'a run that exists' => [static function (self $test): string {
             $test->runRow(self::RUN);
 
@@ -214,16 +233,29 @@ final class ChatLeftoversTest extends KernelTestCase
         self::assertEqualsCanonicalizing([MessageDigestService::qdrantPointId($this->ownerId, $id), MessageDigestService::qdrantPointId($this->ownerId, $forgotten)], $this->points[0]);
     }
 
-    /** Each page would wait for the connection again. */
-    public function testTheOtherPagesWaitToo(): void
+    /** Each account would wait for the connection again. */
+    public function testQdrantThatIsAwayIsAskedOnce(): void
     {
         $this->qdrantIsAway = true;
-        for ($page = 0; $page < 2; ++$page) {
-            $this->digest($this->deletedChat(), 'Page '.$page);
-        }
+        $this->digest($this->gone, self::TEXT);
+        $this->digest($this->deletedChat(), self::TEXT, ownerId: (int) $this->newUser('chat-leftovers-other')->getId());
 
-        self::assertSame(0, $this->leftovers(pageSize: 1)->delete(10)['digests']);
-        self::assertSame(1, (int) $this->db->fetchOne("SELECT COUNT(*) FROM BMESSAGEDIGESTS WHERE BUSERID = ? AND BTITLE LIKE 'Page%'", [$this->ownerId]));
+        self::assertSame(0, $this->leftovers()->delete(10)['digests']);
+
+        self::assertSame(1, $this->asked);
+        self::assertSame(2, $this->leftovers()->count()['digests']);
+    }
+
+    /** Old releases only took the messages out of their chat. Without its digest such a message would be digested again. */
+    public function testADigestStaysWithItsMessage(): void
+    {
+        $id = $this->digest($this->gone, self::TEXT, messageId: $this->keptMessage);
+        $before = $this->row('BMESSAGEDIGESTS', $id);
+
+        self::assertSame(0, array_sum($this->leftovers()->count()));
+        self::assertSame(0, $this->leftovers()->delete(10)['digests']);
+
+        self::assertSame($before, $this->row('BMESSAGEDIGESTS', $id));
     }
 
     public function testANightTakesNoMoreThanItsLimitOfEachKind(): void
@@ -233,20 +265,68 @@ final class ChatLeftoversTest extends KernelTestCase
             $this->approval('chat:'.$this->deletedMessage());
         }
 
-        $twoOfEach = ['approvals' => 2, 'jobs' => 2, 'digests' => 2, 'summaries' => 2, 'sessions' => 2];
-        self::assertSame(['runs' => 0, 'steps' => 0, ...$twoOfEach], $this->leftovers()->delete(2));
-        self::assertSame(['runs' => 0, ...array_map(static fn (int $of3): int => 3 - $of3, $twoOfEach)], $this->leftovers()->count());
-        self::assertSame(['runs' => 0, 'steps' => 0, ...array_map(static fn (int $of3): int => 3 - $of3, $twoOfEach)], $this->leftovers(pageSize: 1)->delete(2));
+        $kinds = ['approvals', 'jobs', 'summaries', 'sessions', 'digests'];
+        self::assertSame(['runs' => 0, 'steps' => 0, ...array_fill_keys($kinds, 2)], $this->leftovers()->delete(2));
+        self::assertSame(['runs' => 0, ...array_fill_keys($kinds, 1)], $this->leftovers()->count());
+        self::assertSame(['runs' => 0, 'steps' => 0, ...array_fill_keys($kinds, 1)], $this->leftovers()->delete(2));
     }
 
-    public function testMoreThanOnePageGoes(): void
+    /** Finding leftovers reads whole tables, and a chat can be back by the end of it. */
+    public function testAChatThatIsBackKeepsItsRows(): void
     {
-        for ($i = 0; $i < 3; ++$i) {
-            $this->oneOfEach($this->deletedChat());
-            $this->approval('chat:'.$this->deletedMessage());
-        }
+        $this->oneOfEach($this->gone);
+        $before = $this->rowsOf($this->gone);
+        $this->beforeSql('/^SELECT BID FROM BCHATS WHERE BID IN/', $this->restoreTheChat(...));
 
-        self::assertSame(['runs' => 0, 'steps' => 0, 'approvals' => 3, 'jobs' => 3, 'digests' => 3, 'summaries' => 3, 'sessions' => 3], $this->leftovers(pageSize: 1)->delete(10));
+        self::assertSame(0, array_sum($this->leftovers()->delete(10)));
+
+        self::assertSame($before, $this->rowsOf($this->gone));
+    }
+
+    public function testAChatThatIsBackKeepsItsDigest(): void
+    {
+        $id = $this->digest($this->gone, self::TEXT);
+        $before = $this->row('BMESSAGEDIGESTS', $id);
+        $this->beforeSql('/^SELECT t\.BID, t\.BUSERID FROM BMESSAGEDIGESTS t .* t\.BID IN/', $this->restoreTheChat(...));
+
+        self::assertSame(0, $this->leftovers()->delete(10)['digests']);
+
+        self::assertSame($before, $this->row('BMESSAGEDIGESTS', $id));
+    }
+
+    public function testAMessageThatIsBackKeepsItsApproval(): void
+    {
+        $messageId = $this->deletedMessage();
+        $id = $this->approval('chat:'.$messageId);
+        $before = $this->row('BAPPROVALS', $id);
+        $this->beforeSql('/^SELECT a\.BID FROM BAPPROVALS a WHERE a\.BID IN/', fn (): bool => $messageId === $this->message(null, $messageId));
+
+        self::assertSame(0, $this->leftovers()->delete(10)['approvals']);
+
+        self::assertSame($before, $this->row('BAPPROVALS', $id));
+    }
+
+    /** The rows are committed, the points are being deleted, and a backup brings the digest back. */
+    public function testADigestThatIsBackAfterTheCommitStays(): void
+    {
+        $id = $this->digest($this->gone, self::TEXT);
+        $this->whileQdrantDeletes = fn () => $this->db->update('BMESSAGEDIGESTS', ['BTITLE' => self::TEXT, 'BACTIVE' => 1], ['BID' => $id]);
+
+        self::assertSame(0, $this->leftovers()->delete(10)['digests']);
+
+        self::assertSame(self::TEXT, $this->row('BMESSAGEDIGESTS', $id)['BTITLE']);
+    }
+
+    public function testAKindThatFailsDoesNotKeepTheOthers(): void
+    {
+        $this->oneOfEach($this->gone);
+        $approval = $this->approval('chat:'.$this->deletedMessage());
+        $this->refuseSqlOnce('/^DELETE FROM BDESKTOPJOBS/');
+
+        self::assertSame(['runs' => 0, 'steps' => 0, 'approvals' => 1, 'jobs' => null, 'summaries' => 1, 'sessions' => 1, 'digests' => 1], $this->leftovers()->delete(10));
+
+        self::assertNull($this->row('BAPPROVALS', $approval)['BARGS']);
+        self::assertSame(1, $this->leftovers()->delete(10)['jobs']);
     }
 
     /** As after a restore, or an update that changed one of the tables. */
@@ -265,15 +345,17 @@ final class ChatLeftoversTest extends KernelTestCase
     }
 
     /** The database of the tests may be minutes old, so the age of its tables is not asked for unless a test does. */
-    private function leftovers(int $settledAfterSeconds = 0, int $pageSize = 100): ChatLeftovers
+    private function leftovers(int $settledAfterSeconds = 0): ChatLeftovers
     {
         $container = static::getContainer();
         $qdrant = $this->createStub(QdrantClientInterface::class);
         $qdrant->method('deleteDigests')->willReturnCallback(function (array $points): void {
+            ++$this->asked;
             if ($this->qdrantIsAway) {
                 throw new \RuntimeException('Connection refused');
             }
             $this->points[] = $points;
+            null === $this->whileQdrantDeletes || ($this->whileQdrantDeletes)();
         });
         $digests = new MessageDigestMaintenance($container->get(MessageDigestRepository::class), $container->get(MessageDigestConfig::class), $qdrant, new NullLogger(), $container->get(MessageRepository::class));
         $approvals = $container->get(DeletedChatApprovals::class);
@@ -284,11 +366,10 @@ final class ChatLeftoversTest extends KernelTestCase
             new LeftoverChatRows($this->db),
             $approvals,
             $container->get(ChatDesktopJobEraser::class),
-            new ChatDigestEraser($digests),
             $container->get(ChatSummaryEraser::class),
             $container->get(ChatWidgetSessionEraser::class),
+            $digests,
             new NullLogger(),
-            $pageSize,
         );
     }
 
@@ -307,11 +388,12 @@ final class ChatLeftoversTest extends KernelTestCase
         ];
     }
 
-    private function digest(int $chatId, string $title, ?int $created = null): int
+    private function digest(int $chatId, string $title, ?int $created = null, ?int $ownerId = null, ?int $messageId = null): int
     {
+        // Newer than every message of the tests, so it names none of them.
         $id = random_int(1_000_000_000, 2_000_000_000);
 
-        return $this->insert('BMESSAGEDIGESTS', ['BID' => $id, 'BUSERID' => $this->ownerId, 'BCHATID' => $chatId, 'BMESSAGEID' => $id, 'BTITLE' => $title, 'BCHANNEL' => 'web', 'BACTIVE' => '' === $title ? 0 : 1, 'BCREATED' => $created ?? time() - self::OLD]);
+        return $this->insert('BMESSAGEDIGESTS', ['BID' => $id, 'BUSERID' => $ownerId ?? $this->ownerId, 'BCHATID' => $chatId, 'BMESSAGEID' => $messageId ?? $id, 'BTITLE' => $title, 'BCHANNEL' => 'web', 'BACTIVE' => '' === $title ? 0 : 1, 'BCREATED' => $created ?? time() - self::OLD]);
     }
 
     private function approval(string $requestedBy, int $age = self::OLD, string $status = Approval::STATUS_EXECUTED): int
@@ -328,6 +410,13 @@ final class ChatLeftoversTest extends KernelTestCase
         return (int) $chat->getId();
     }
 
+    private function restoreTheChat(): bool
+    {
+        $this->insert('BCHATS', ['BID' => $this->gone, 'BUSERID' => $this->ownerId]);
+
+        return true;
+    }
+
     /** A chat that went without what hung on it, and a newer one. */
     private function deletedChat(): int
     {
@@ -338,9 +427,9 @@ final class ChatLeftoversTest extends KernelTestCase
         return $chatId;
     }
 
-    private function message(?int $chatId): int
+    private function message(?int $chatId, ?int $id = null): int
     {
-        return $this->insert('BMESSAGES', ['BUSERID' => $this->ownerId, 'BCHATID' => $chatId, 'BTEXT' => self::TEXT, 'BDIRECT' => 'IN', 'BSTATUS' => 'complete', 'BUNIXTIMES' => time()]);
+        return $this->insert('BMESSAGES', [...(null === $id ? [] : ['BID' => $id]), 'BUSERID' => $this->ownerId, 'BCHATID' => $chatId, 'BTEXT' => self::TEXT, 'BDIRECT' => 'IN', 'BSTATUS' => 'complete', 'BUNIXTIMES' => time()]);
     }
 
     /** A message that went with its chat, and a newer one. */
@@ -356,6 +445,17 @@ final class ChatLeftoversTest extends KernelTestCase
     private function runRow(string $runId): void
     {
         $this->insert('BRUNS', ['BUUID' => $runId, 'BKIND' => 'chat', 'BUSERID' => $this->ownerId, 'BCHATID' => $this->kept, 'BORIGIN' => 'chat', 'BSTATUS' => 'completed', 'BCREATED' => time()]);
+    }
+
+    /** As while a backup is played back. */
+    private function withoutForeignKeys(\Closure $write): void
+    {
+        $this->db->executeStatement('SET FOREIGN_KEY_CHECKS = 0');
+        try {
+            $write();
+        } finally {
+            $this->db->executeStatement('SET FOREIGN_KEY_CHECKS = 1');
+        }
     }
 
     /**

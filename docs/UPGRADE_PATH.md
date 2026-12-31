@@ -118,12 +118,12 @@ When a chat is deleted, everything that belongs to it goes too. Older releases l
   - message digests (`BMESSAGEDIGESTS`) with their vectors. While Qdrant cannot be reached, a digest only loses its title, and its row goes in a later night, once the vector is gone.
 - **What is emptied.** The row stays, the content goes:
   - an approval (`BAPPROVALS`) whose message or run is gone loses its arguments and its preview. The tool, who decided, when, and how it ended stay. One that still waits is closed.
-  - the session of a widget visitor (`BWIDGET_SESSIONS`) loses its title, its counts, its country, and the fields you filled in. The visitor is still recognized.
-- **How much.** At most 2,000 of each kind in one night, the rest in the nights after.
+  - the session of a widget visitor (`BWIDGET_SESSIONS`) loses its title, its counts, its country, the fields you filled in, its favorite mark, and who took it over. The visitor is still recognized.
+- **How much.** About 2,000 of each kind in one night, the rest in the nights after. What hangs on one run or one chat goes together.
 - **What stays.** Everything of a chat that exists, whatever its state: also of an archived, shared, or widget chat. Research runs, messages, files, and all usage and costs (`BUSELOG`) stay as well, and so do approvals that a saved task or a call from outside asked for.
-- **What it leaves alone when in doubt.** What names a missing chat that messages still name, and what names a chat newer than the newest one in the database. Both are signs of a backup that is being played back. The same holds for an approval and its message or run.
+- **What it leaves alone when in doubt.** What names a missing chat that messages still name, and what names a chat newer than the newest one in the database. Both are signs of a backup that is being played back. The same holds for an approval and its message or run. A digest stays while its message exists.
 - **When it does nothing.** For a day after the table of the chats, messages, or runs was made anew: by a restore, or by an update that changes one of them. The database takes that time from the table's file, so the day also starts again when the database starts after the owner or the rights of its files were set, as Kubernetes can do for a volume (`fsGroup`). A database that restarts this way every day never lets the job delete anything. `--dry-run` tells you: it says that the tables are less than a day old.
-- **What waits.** When the newest chat of the whole installation is the one that was deleted, what it left looks like that second case. It goes in the first night after somebody opened a newer chat.
+- **What waits.** When the newest chat of the whole installation is the one that was deleted, what it left looks like that second case. It goes in the first night after somebody opened a newer chat. An approval waits in the same way for a newer message or run.
 - **Count the runs before you update**, on any release from 5.8.9 on (releases before it have no runs):
 
   ```sql
