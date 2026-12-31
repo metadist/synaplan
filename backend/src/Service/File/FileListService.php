@@ -22,6 +22,9 @@ use Psr\Log\LoggerInterface;
  */
 final readonly class FileListService
 {
+    /** The folder of an indexed text whose file is in none. */
+    private const NO_FOLDER = 'DEFAULT';
+
     public function __construct(
         private FileRepository $fileRepository,
         private MessageRepository $messageRepository,
@@ -100,7 +103,7 @@ final readonly class FileListService
                 $vectorGroups = [];
                 foreach ($this->vectorStorageFacade->getFilesWithChunks($userId) as $info) {
                     $groupKey = $info['groupKey'] ?? '';
-                    if ('' === $groupKey || 'DEFAULT' === $groupKey || Project::isGroupKey($groupKey)) {
+                    if ('' === $groupKey || self::NO_FOLDER === $groupKey || Project::isGroupKey($groupKey)) {
                         continue;
                     }
                     $vectorGroups[$groupKey] = ($vectorGroups[$groupKey] ?? 0) + 1;
@@ -297,6 +300,8 @@ final readonly class FileListService
             }
         }
 
+        $vectorChunkMap = $this->withoutProjects($files, $vectorChunkMap);
+
         if (!empty($vectorChunkMap)) {
             try {
                 foreach ($vectorChunkMap as $fileId => $groupKey) {
@@ -304,6 +309,36 @@ final readonly class FileListService
                 }
             } catch (\Throwable $e) {
                 $this->logger->warning('FileListService: Lazy backfill failed', ['error' => $e->getMessage()]);
+            }
+        }
+
+        return $vectorChunkMap;
+    }
+
+    /**
+     * Only its row puts a file into a project. A file in no folder whose
+     * indexed text still names one has left that project while the vector
+     * store was out of reach: the text follows now, never the file.
+     *
+     * @param File[]             $files
+     * @param array<int, string> $vectorChunkMap
+     *
+     * @return array<int, string>
+     */
+    private function withoutProjects(array $files, array $vectorChunkMap): array
+    {
+        foreach ($files as $file) {
+            $fileId = (int) $file->getId();
+            if (!Project::isGroupKey($vectorChunkMap[$fileId] ?? '')) {
+                continue;
+            }
+            unset($vectorChunkMap[$fileId]);
+            try {
+                if ($this->listRows->isInNoFolder($fileId)) {
+                    $this->vectorStorageFacade->updateGroupKey($file->getUserId(), $fileId, self::NO_FOLDER);
+                }
+            } catch (\Throwable $e) {
+                $this->logger->warning('FileListService: the indexed text of a file still names a project it left', ['file_id' => $fileId, 'error' => $e->getMessage()]);
             }
         }
 

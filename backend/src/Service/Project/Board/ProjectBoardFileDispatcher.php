@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace App\Service\Project\Board;
 
+use App\Entity\Project;
 use App\Entity\ProjectFile;
 use App\Message\ReadProjectFileForBoard;
 use App\Repository\ProjectFileRepository;
+use App\Repository\ProjectRepository;
 use App\Service\Project\ProjectsAccess;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
@@ -32,6 +34,7 @@ final readonly class ProjectBoardFileDispatcher
         private MessageBusInterface $bus,
         private EntityManagerInterface $em,
         private LoggerInterface $logger,
+        private ProjectRepository $projects,
     ) {
     }
 
@@ -40,7 +43,8 @@ final readonly class ProjectBoardFileDispatcher
     {
         try {
             $row = $this->rows->findInProject($projectId, $fileId);
-            if ($row instanceof ProjectFile && self::isDue($row) && $this->access->allowsBoardOwner($row->getAddedBy())) {
+            $project = $row instanceof ProjectFile && self::isDue($row) ? $this->projects->findById($projectId) : null;
+            if ($row instanceof ProjectFile && $project instanceof Project && $this->access->allowsBoardOwner($project->getUserId())) {
                 $this->queue([$row]);
             }
         } catch (\Throwable $e) {

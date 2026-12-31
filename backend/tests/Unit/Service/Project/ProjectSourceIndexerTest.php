@@ -7,6 +7,7 @@ namespace App\Tests\Unit\Service\Project;
 use App\Entity\File;
 use App\Entity\Project;
 use App\Entity\User;
+use App\Repository\UserRepository;
 use App\Service\File\FileFailure;
 use App\Service\File\FileStorageService;
 use App\Service\File\Index\FileIndexer;
@@ -104,6 +105,7 @@ final class ProjectSourceIndexerTest extends TestCase
             $this->createStub(StorageQuotaService::class),
             $this->createStub(RateLimitService::class),
             $this->createStub(EntityManagerInterface::class),
+            $this->createStub(UserRepository::class),
         );
     }
 

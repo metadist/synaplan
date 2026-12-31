@@ -262,8 +262,8 @@ final class SharedProjectPrivacyTest extends WebTestCase
             self::assertStringNotContainsString(self::SECRET, strtolower($context->overview), $who);
             self::assertStringContainsString('visible', strtolower($context->overview), $who);
             self::assertSame((int) $this->ana->getId(), $context->folder?->ownerId, $who);
-            self::assertNotContains((int) $this->privateFile->getId(), $context->folder->fileIds ?? [0], $who);
-            self::assertContains((int) $this->visibleFile->getId(), $context->folder->fileIds ?? [], $who);
+            self::assertNotContains((int) $this->privateFile->getId(), $context->folder->fileIds(), $who);
+            self::assertContains((int) $this->visibleFile->getId(), $context->folder->fileIds(), $who);
         }
         self::assertStringContainsString(self::SECRET, strtolower((string) $scope->forChat($anas)?->overview));
     }

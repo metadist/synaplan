@@ -39,29 +39,30 @@ final readonly class ProjectWholeFiles
     }
 
     /**
+     * @param non-empty-list<int>              $accounts in which the folder was searched
      * @param array<int, array<string, mixed>> $passages the search's result rows
      *
      * @return list<array<string, mixed>> the rows a project chat answers from
      */
-    public function complete(int $userId, ?string $groupKey, array $passages): array
+    public function complete(array $accounts, ?string $groupKey, array $passages): array
     {
         $passages = array_values($passages);
         if (null === $groupKey || !Project::isGroupKey($groupKey)) {
             return $passages;
         }
 
-        $best = ProjectPassage::bestByFile($passages, $userId, $groupKey);
+        $best = ProjectPassage::bestByFile($passages, $accounts, $groupKey);
         if ([] === $best) {
             return $passages;
         }
 
-        $texts = $this->texts($userId, $groupKey, array_keys($best));
+        $texts = $this->texts($accounts, $groupKey, array_keys($best));
         $whole = self::fitting($best, $texts);
 
         $out = [];
         $placed = [];
         foreach ($passages as $passage) {
-            $fileId = ProjectPassage::fileOf($passage, $userId, $groupKey);
+            $fileId = ProjectPassage::fileOf($passage, $accounts, $groupKey);
             if (null === $fileId || !isset($texts[$fileId])) {
                 $out[] = $passage;
                 continue;
@@ -74,24 +75,25 @@ final readonly class ProjectWholeFiles
                 continue;
             }
             $placed[$fileId] = true;
-            $out[] = self::wholeRow(self::firstPiece($passages, $fileId, $userId, $groupKey), $whole[$fileId], $best[$fileId]);
+            $out[] = self::wholeRow(self::firstPiece($passages, $fileId, $accounts, $groupKey), $whole[$fileId], $best[$fileId]);
         }
 
         return $out;
     }
 
     /**
-     * The stored text of the person's own files in this project's folder.
+     * The stored text of the files in this project's folder.
      *
-     * @param list<int> $fileIds
+     * @param non-empty-list<int> $accounts
+     * @param list<int>           $fileIds
      *
      * @return array<int, string>
      */
-    private function texts(int $userId, string $groupKey, array $fileIds): array
+    private function texts(array $accounts, string $groupKey, array $fileIds): array
     {
         $texts = [];
-        foreach ($this->files->findByUserAndIds($userId, $fileIds) as $file) {
-            if ($file->getUserId() !== $userId || $file->getGroupKey() !== $groupKey) {
+        foreach ($this->files->findByUserAndIds($accounts, $fileIds) as $file) {
+            if (!\in_array($file->getUserId(), $accounts, true) || $file->getGroupKey() !== $groupKey) {
                 continue;
             }
             $text = trim(str_replace(["\r\n", "\r"], "\n", $file->getFileText()));
@@ -130,15 +132,16 @@ final readonly class ProjectWholeFiles
     /**
      * The file's found piece that starts earliest, so the source row opens at the start.
      *
+     * @param non-empty-list<int>        $accounts
      * @param list<array<string, mixed>> $passages
      *
      * @return array<string, mixed>
      */
-    private static function firstPiece(array $passages, int $fileId, int $userId, string $groupKey): array
+    private static function firstPiece(array $passages, int $fileId, array $accounts, string $groupKey): array
     {
         $first = [];
         foreach ($passages as $passage) {
-            if (ProjectPassage::fileOf($passage, $userId, $groupKey) !== $fileId) {
+            if (ProjectPassage::fileOf($passage, $accounts, $groupKey) !== $fileId) {
                 continue;
             }
             if ([] === $first || (int) ($passage['start_line'] ?? 0) < (int) ($first['start_line'] ?? 0)) {

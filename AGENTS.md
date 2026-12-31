@@ -298,6 +298,8 @@ plus its own radius). Do not put `rounded-lg` on `.btn-primary` or
 Every `input`, `textarea`, and `select` carries
 `px-3 py-2 rounded-xl surface-card border border-light-border/30 dark:border-dark-border/20 txt-primary text-sm`
 and the brand focus ring. Layout classes alone draw an invisible field.
+Never a plain font size on a field (`text-[13px]`): `text-sm` turns into 16px
+on touch, where Safari zooms into anything smaller.
 `var(--danger)` is undefined; errors use
 `text-sm text-red-600 dark:text-red-400`.
 

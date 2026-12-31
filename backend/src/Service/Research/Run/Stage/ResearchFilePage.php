@@ -43,21 +43,7 @@ final readonly class ResearchFilePage
 
     private function mayRead(int $userId, File $file): bool
     {
-        if ($file->getUserId() === $userId) {
-            return true;
-        }
-        foreach ($this->scopes->resolve($userId, null) as $scope) {
-            if ($scope->ownerId !== $file->getUserId()) {
-                continue;
-            }
-            if (null !== $scope->groupKey && $scope->groupKey !== $file->getGroupKey()) {
-                continue;
-            }
-            if ([] === $scope->fileIds || in_array($file->getId(), $scope->fileIds, true)) {
-                return true;
-            }
-        }
-
-        return false;
+        return $file->getUserId() === $userId
+            || $this->scopes->reaches($userId, $file->getUserId(), $file->getGroupKey(), (int) $file->getId());
     }
 }

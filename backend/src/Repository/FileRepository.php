@@ -178,22 +178,23 @@ class FileRepository extends ServiceEntityRepository
     }
 
     /**
-     * Find the user's files matching the given ids (for bulk triage / accept).
+     * The files with these ids that lie in the person's account, or in one of several.
      *
-     * @param array<int> $ids
+     * @param int|list<int> $userId
+     * @param array<int>    $ids
      *
      * @return File[]
      */
-    public function findByUserAndIds(int $userId, array $ids): array
+    public function findByUserAndIds(int|array $userId, array $ids): array
     {
         if (empty($ids)) {
             return [];
         }
 
         return $this->createQueryBuilder('f')
-            ->where('f.userId = :userId')
+            ->where('f.userId IN (:userId)')
             ->andWhere('f.id IN (:ids)')
-            ->setParameter('userId', $userId)
+            ->setParameter('userId', (array) $userId)
             ->setParameter('ids', $ids)
             ->getQuery()
             ->getResult();
@@ -342,8 +343,8 @@ class FileRepository extends ServiceEntityRepository
      * Primary match is the stable external identity (user, source, source_id);
      * when the source carries no id we fall back to (user, group_key,
      * original_name) so a re-sync of the same document still overwrites in place
-     * instead of duplicating. Returns the most recent match, or null when this
-     * is genuinely a new file.
+     * instead of duplicating. Returns the most recent match, or null for a new
+     * file. A hidden copy that is deleted later (ephemeral) is never the match.
      */
     public function findForOverwrite(
         int $userId,
@@ -355,7 +356,7 @@ class FileRepository extends ServiceEntityRepository
     ): ?File {
         if (null !== $sourceId && '' !== trim($sourceId)) {
             $qb = $this->createQueryBuilder('f')
-                ->where('f.userId = :userId')
+                ->where('f.userId = :userId AND f.ephemeral = false')
                 ->andWhere('f.source = :source')
                 ->andWhere('f.sourceId = :sourceId')
                 ->setParameter('userId', $userId)
@@ -368,7 +369,7 @@ class FileRepository extends ServiceEntityRepository
 
         if (null !== $originalName && '' !== trim($originalName)) {
             $qb = $this->createQueryBuilder('f')
-                ->where('f.userId = :userId')
+                ->where('f.userId = :userId AND f.ephemeral = false')
                 ->andWhere('f.source = :source')
                 ->andWhere('f.originalName = :originalName')
                 ->setParameter('userId', $userId)
@@ -403,7 +404,7 @@ class FileRepository extends ServiceEntityRepository
         }
 
         $qb = $this->createQueryBuilder('f')
-            ->where('f.userId = :userId')
+            ->where('f.userId = :userId AND f.ephemeral = false')
             ->andWhere('f.source = :source')
             ->andWhere('f.sourceId IN (:sourceIds)')
             ->setParameter('userId', $userId)

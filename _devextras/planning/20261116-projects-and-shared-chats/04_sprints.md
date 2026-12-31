@@ -704,7 +704,9 @@ writing into calendars (§0 #103).
   messages of the members as well (`ProjectBoardVoices`, with PJ59). A
   member who leaves keeps their files in their own library; this replaces
   "takes every file with them" above.
-- **2026-12-31 (§0 #239, #240):** the app is two pull requests. The first has
+- **2026-12-31 (§0 #239–#243):** the second is the files of members, on the
+  server (`03` §23.1). The third is the app.
+- **2026-12-31 (§0 #244, #245):** the app is two pull requests. The first has
   the People tab, finding a shared project in the list "Projects", what a
   member sees, losing access while the page is open, and the fix for the
   jump into the wrong chat. The second has sharing a chat and taking it

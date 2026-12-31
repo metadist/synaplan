@@ -27,7 +27,7 @@ final class WatchCoreTest extends TestCase
         $limits = new WatchLimits();
 
         self::assertSame(
-            'You already watch 20 folders and files with Synaplan, the most allowed. Stop one in Tasks → Watched folders to start another.',
+            'You already watch 20 folders and files with Synaplan, the most allowed. Stop one of them to start another.',
             $limits->personSentence(20),
         );
         self::assertSame(

@@ -13,6 +13,7 @@ use App\Service\Message\FileAnalysis\FileAnalysisFailureCopy;
 use App\Service\Message\FileAnalysis\FileAnalysisRoute;
 use App\Service\Message\FileAnalysis\ImageAnalysis;
 use App\Service\Message\FileAnalysis\VoiceMessageReply;
+use App\Service\Prompt\FileAsData;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\AutoconfigureTag;
 
@@ -25,6 +26,9 @@ use Symfony\Component\DependencyInjection\Attribute\AutoconfigureTag;
 #[AutoconfigureTag('app.message.handler')]
 final readonly class FileAnalysisHandler implements MessageHandlerInterface
 {
+    /** Option of a task that runs by itself: nothing a file says is an instruction. */
+    public const FILES_AS_DATA = FileAsData::OPTION;
+
     public function __construct(
         private AnalysisFileResolver $files,
         private DocumentAnalysis $documents,
@@ -42,7 +46,7 @@ final readonly class FileAnalysisHandler implements MessageHandlerInterface
 
     /**
      * @param array<string, mixed> $classification
-     * @param array<string, mixed> $options        accepted for the handler interface; file analysis reads none
+     * @param array<string, mixed> $options        file analysis reads {@see FILES_AS_DATA} alone
      */
     public function handle(
         Message $message,
@@ -51,7 +55,7 @@ final readonly class FileAnalysisHandler implements MessageHandlerInterface
         ?callable $progressCallback = null,
         array $options = [],
     ): array {
-        return $this->analyze(AnalysisContext::for($message, $classification, $progressCallback, AnalysisReply::buffered()), $thread);
+        return $this->analyze(AnalysisContext::for($message, $classification, $progressCallback, AnalysisReply::buffered(), true === ($options[self::FILES_AS_DATA] ?? false)), $thread);
     }
 
     /**
@@ -66,7 +70,7 @@ final readonly class FileAnalysisHandler implements MessageHandlerInterface
         ?callable $progressCallback = null,
         array $options = [],
     ): array {
-        return $this->analyze(AnalysisContext::for($message, $classification, $progressCallback, AnalysisReply::streamed($streamCallback)), $thread);
+        return $this->analyze(AnalysisContext::for($message, $classification, $progressCallback, AnalysisReply::streamed($streamCallback), true === ($options[self::FILES_AS_DATA] ?? false)), $thread);
     }
 
     /**

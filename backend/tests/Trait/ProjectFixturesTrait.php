@@ -51,7 +51,8 @@ trait ProjectFixturesTrait
 
     /**
      * A ready file in the project's folder, with its project row unless
-     * `$withRow` is false (a file that reached the folder another way).
+     * `$withRow` is false (a file that reached the folder another way). It
+     * lies in the account of the owner, or of the member `$by`.
      */
     protected function newProjectFile(
         Project $project,
@@ -61,9 +62,12 @@ trait ProjectFixturesTrait
         string $type = 'txt',
         string $text = 'Some text',
         bool $withRow = true,
+        ?User $by = null,
+        string $visibility = ProjectFile::VISIBILITY_PROJECT,
     ): File {
+        $account = null === $by ? $project->getUserId() : (int) $by->getId();
         $file = (new File())
-            ->setUserId($project->getUserId())
+            ->setUserId($account)
             ->setFilePath('')
             ->setFileType($type)
             ->setFileName($name)
@@ -81,7 +85,7 @@ trait ProjectFixturesTrait
         if ($withRow) {
             $origin = MailFileIntake::SOURCE === $source ? ProjectFile::ORIGIN_MAIL : ProjectFile::ORIGIN_UPLOAD;
             $parent = MailFileIntake::SOURCE === $source && null !== $sourceId ? (int) $sourceId : null;
-            $this->entityManager()->persist(new ProjectFile((int) $file->getId(), (int) $project->getId(), $origin, $project->getUserId(), $parent));
+            $this->entityManager()->persist((new ProjectFile((int) $file->getId(), (int) $project->getId(), $origin, $account, $parent))->showTo($visibility));
             $this->entityManager()->flush();
         }
 

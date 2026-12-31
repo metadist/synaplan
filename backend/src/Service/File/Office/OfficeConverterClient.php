@@ -8,6 +8,7 @@ use Psr\Log\LoggerInterface;
 use Symfony\Component\Mime\Part\DataPart;
 use Symfony\Component\Mime\Part\Multipart\FormDataPart;
 use Symfony\Contracts\HttpClient\Exception\HttpExceptionInterface;
+use Symfony\Contracts\HttpClient\Exception\TransportExceptionInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 /**
@@ -44,6 +45,9 @@ final class OfficeConverterClient
     public const OPTION_FULL_SHEET_PREVIEW = 'full_sheet_preview';
 
     private const FORM_FIELD_FULL_SHEET_PREVIEW = 'FullSheetPreview';
+
+    /** What a proxy in front of the converter answers while it is down or full. */
+    private const NOBODY_THERE = [502, 503, 504];
 
     private bool $healthCheckDone = false;
 
@@ -116,10 +120,15 @@ final class OfficeConverterClient
      * Convert a file to $targetFormat. Writes the result next to the input
      * (NFS-visible) and returns the absolute path, or null on any failure.
      *
-     * @param array<string, mixed> $options optional `lang`, {@see self::OPTION_FULL_SHEET_PREVIEW}
+     * @param array<string, mixed> $options  optional `lang`, {@see self::OPTION_FULL_SHEET_PREVIEW}
+     * @param bool                 $noAnswer set to true when the converter could not be reached, so the
+     *                                       failure says nothing about the file; false otherwise
+     *
+     * @param-out bool $noAnswer
      */
-    public function convert(string $absoluteInputPath, string $targetFormat, array $options = []): ?string
+    public function convert(string $absoluteInputPath, string $targetFormat, array $options = [], bool &$noAnswer = false): ?string
     {
+        $noAnswer = false;
         $format = strtolower($targetFormat);
         if (!in_array($format, self::TARGET_FORMATS, true)) {
             $this->logger->warning('Office converter: unsupported format', [
@@ -152,7 +161,7 @@ final class OfficeConverterClient
 
         while (true) {
             try {
-                return $this->doConvert($absoluteInputPath, $format, $options, $endpoint, $startTs);
+                return $this->doConvert($absoluteInputPath, $format, $options, $endpoint, $startTs, $noAnswer);
             } catch (HttpExceptionInterface $e) {
                 $this->logFailure($endpoint, $format, $startTs, $e, $e->getResponse()->getStatusCode());
 
@@ -163,6 +172,7 @@ final class OfficeConverterClient
                     $retried = true;
                     continue;
                 }
+                $noAnswer = $e instanceof TransportExceptionInterface;
 
                 return null;
             }
@@ -172,7 +182,7 @@ final class OfficeConverterClient
     /**
      * @param array<string, mixed> $options
      */
-    private function doConvert(string $absoluteInputPath, string $format, array $options, string $endpoint, float $startTs): ?string
+    private function doConvert(string $absoluteInputPath, string $format, array $options, string $endpoint, float $startTs, bool &$noAnswer): ?string
     {
         $fields = [
             'data' => DataPart::fromPath($absoluteInputPath),
@@ -197,6 +207,7 @@ final class OfficeConverterClient
         $elapsedMs = (int) ((microtime(true) - $startTs) * 1000);
 
         if ($statusCode >= 400) {
+            $noAnswer = \in_array($statusCode, self::NOBODY_THERE, true);
             $this->logger->warning('Office converter HTTP error', [
                 'endpoint' => $endpoint,
                 'format' => $format,

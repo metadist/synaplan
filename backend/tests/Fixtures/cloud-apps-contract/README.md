@@ -18,7 +18,7 @@ Source: `synaplan-nextcloud` 1.6.0 (`a80e2d8`) and `synaplan-owncloud-online`
 `lib/Controller/ChatController.php` in both.
 
 The folder becomes the frozen contract v1 of the cloud file sharing plan
-(`_devextras/planning/20261013-cloud-file-sharing/`, step CF5.10).
+(`_devextras/planning/2026-archive/20261013-cloud-file-sharing/`, step CF5.10).
 
 `notify-vectors.json` is the signed-notification fixture. A notification is a
 JSON Web Token in compact JWS form (`typ: synaplan-notification+jwt`), EdDSA

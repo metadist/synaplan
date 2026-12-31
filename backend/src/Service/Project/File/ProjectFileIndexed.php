@@ -6,7 +6,6 @@ namespace App\Service\Project\File;
 
 use App\Entity\File;
 use App\Entity\Project;
-use App\Repository\FileRepository;
 use App\Repository\ProjectRepository;
 use App\Service\File\Index\FileIndexed;
 use Psr\Log\LoggerInterface;
@@ -21,7 +20,7 @@ final readonly class ProjectFileIndexed
 {
     public function __construct(
         private ProjectRepository $projects,
-        private FileRepository $files,
+        private ProjectFolderFiles $folder,
         private ProjectFileQueue $queue,
         private LoggerInterface $logger,
     ) {
@@ -33,8 +32,8 @@ final readonly class ProjectFileIndexed
             return;
         }
         try {
-            $project = $this->projects->findOneBy(['groupKey' => $event->groupKey, 'userId' => $event->userId]);
-            $file = $this->files->find($event->fileId);
+            $project = $this->projects->findOneBy(['groupKey' => $event->groupKey]);
+            $file = $project instanceof Project ? $this->folder->find($project, $event->fileId) : null;
             if ($project instanceof Project && $file instanceof File) {
                 $this->queue->added($project, $file);
             }

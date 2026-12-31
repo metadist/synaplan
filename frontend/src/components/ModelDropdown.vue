@@ -75,7 +75,7 @@
           autocomplete="off"
           spellcheck="false"
           enterkeyhint="go"
-          class="w-full rounded-xl surface-card border border-light-border/30 dark:border-dark-border/20 txt-primary text-[13px] py-1.5 pl-8 pr-8 focus:outline-none focus:ring-2 focus:ring-[var(--brand)]"
+          class="w-full rounded-xl surface-card border border-light-border/30 dark:border-dark-border/20 txt-primary text-[13px] pointer-coarse:text-base/5 py-1.5 pl-8 pr-8 focus:outline-none focus:ring-2 focus:ring-[var(--brand)]"
           :placeholder="$t('chatInput.modelDropdown.filterPlaceholder')"
           :aria-controls="listboxId"
           data-testid="input-model-filter"

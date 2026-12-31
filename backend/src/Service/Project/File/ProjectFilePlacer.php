@@ -11,7 +11,7 @@ use App\Entity\User;
 use App\Model\ProjectFileViewer;
 use App\Repository\FileRepository;
 use App\Repository\ProjectFileRepository;
-use App\Service\Project\Sharing\ProjectPrivacy;
+use App\Service\Project\Sharing\ProjectFileSight;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\Lock\LockFactory;
 
@@ -41,7 +41,7 @@ final readonly class ProjectFilePlacer
         private FileRepository $files,
         private LockFactory $locks,
         private EntityManagerInterface $em,
-        private ProjectPrivacy $privacy,
+        private ProjectFileSight $sight,
     ) {
     }
 
@@ -55,7 +55,8 @@ final readonly class ProjectFilePlacer
             if (!self::waits($row)) {
                 return;
             }
-            $viewer = $this->viewerFor($project, $row);
+            // What the call is told of the project: the group and the summary it writes are read by everybody who sees the file.
+            $viewer = $this->sight->of($project, ProjectFile::VISIBILITY_PROJECT === $row->getVisibility() ? ProjectFileViewer::EVERYBODY : $row->getAddedBy());
             $drop = [[$file, $row], ...$this->others($project, $file, $row)];
             $context = new ProjectSortContext(
                 $project->getName(),
@@ -96,19 +97,6 @@ final readonly class ProjectFilePlacer
     }
 
     /**
-     * What the call is told of the project: the group and the summary it
-     * writes are read by everybody who sees the file.
-     */
-    private function viewerFor(Project $project, ProjectFile $row): ?ProjectFileViewer
-    {
-        if (!$this->privacy->isShared($project)) {
-            return null;
-        }
-
-        return new ProjectFileViewer((int) $project->getId(), ProjectFile::VISIBILITY_PROJECT === $row->getVisibility() ? ProjectFileViewer::EVERYBODY : $row->getAddedBy());
-    }
-
-    /**
      * The other read files the same person added that wait for the sorter,
      * the oldest first.
      *
@@ -123,7 +111,7 @@ final readonly class ProjectFilePlacer
             }
         }
         $files = [];
-        foreach ($this->files->findByUserAndIds($project->getUserId(), array_keys($waiting)) as $otherFile) {
+        foreach ($this->files->findByUserAndIds($file->getUserId(), array_keys($waiting)) as $otherFile) {
             $files[(int) $otherFile->getId()] = $otherFile;
         }
         $out = [];
@@ -133,7 +121,7 @@ final readonly class ProjectFilePlacer
             }
             $otherFile = $files[$fileId] ?? null;
             if ($otherFile instanceof File
-                && $otherFile->getUserId() === $project->getUserId()
+                && $otherFile->getUserId() === $file->getUserId()
                 && $otherFile->getGroupKey() === $project->getGroupKey()
                 && File::VECTOR_STATE_VECTORIZED === $otherFile->getVectorState()
             ) {

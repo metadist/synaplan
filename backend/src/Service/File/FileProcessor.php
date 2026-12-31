@@ -210,6 +210,7 @@ final readonly class FileProcessor
         $keys = $this->plugConfig->extractionChain($family, $hasCloudStt);
 
         $attempts = [];
+        [$down, $refused, $opened] = [false, false, false];
         $reads = new PartialReads(hrtime(true));
         $convertedTmp = null;
         $workingPath = $absolutePath;
@@ -240,6 +241,9 @@ final readonly class FileProcessor
                     'verdict' => $step['verdict'],
                     'ms' => (int) ((hrtime(true) - $started) / 1_000_000),
                 ];
+                $down = $down || ($step['down'] ?? false);
+                $refused = $refused || ($step['refused'] ?? false);
+                $opened = $opened || ($step['opened'] ?? false);
 
                 if (isset($step['converted'])) {
                     $convertedTmp = $step['converted']['path'];
@@ -276,7 +280,7 @@ final readonly class FileProcessor
                 return $partial;
             }
 
-            $exhausted = ['strategy' => 'chain_exhausted', 'attempts' => $attempts] + $workingMeta;
+            $exhausted = ['strategy' => 'chain_exhausted', 'attempts' => $attempts, ReaderOutage::KEY => $down, 'refused' => $refused && !$opened] + $workingMeta;
             if ('audio' === $family) {
                 $exhausted['speech_failure'] = $this->audioSpeechFailure($userId, $hasCloudStt);
             }
@@ -295,6 +299,9 @@ final readonly class FileProcessor
      * @return array{
      *     verdict: string,
      *     passed: bool,
+     *     down?: bool,
+     *     refused?: bool,
+     *     opened?: bool,
      *     pair?: array{0: string, 1: array<string, mixed>},
      *     gate?: array<string, mixed>,
      *     converted?: array{path: string, ext: string, mime: string}
@@ -342,7 +349,7 @@ final readonly class FileProcessor
     }
 
     /**
-     * @return array{verdict: string, passed: bool, pair?: array{0: string, 1: array<string, mixed>}}
+     * @return array{verdict: string, passed: bool, down?: bool, refused?: bool, opened?: bool, pair?: array{0: string, 1: array<string, mixed>}}
      */
     private function runExtraAdapter(
         ContentExtractorInterface $adapter,
@@ -366,14 +373,14 @@ final readonly class FileProcessor
                 'error' => $e->getMessage(),
             ]);
 
-            return ['verdict' => 'rejected', 'passed' => false];
+            return ['verdict' => 'rejected', 'passed' => false, 'refused' => true];
         } catch (\Throwable $e) {
             $this->logger->info('FileProcessor: extra extractor failed, falling through', [
                 'key' => $key,
                 'error' => $e->getMessage(),
             ]);
 
-            return ['verdict' => 'unavailable', 'passed' => false];
+            return ['verdict' => 'unavailable', 'passed' => false, 'down' => true];
         }
 
         return $this->gateResult($result, $request);
@@ -408,7 +415,7 @@ final readonly class FileProcessor
     /**
      * @param array<string, mixed> $meta
      *
-     * @return array{verdict: string, passed: bool, pair?: array{0: string, 1: array<string, mixed>}}
+     * @return array{verdict: string, passed: bool, down?: bool, refused?: bool, opened?: bool, pair?: array{0: string, 1: array<string, mixed>}}
      */
     private function stepNative(ExtractionRequest $request, array $meta): array
     {
@@ -428,7 +435,7 @@ final readonly class FileProcessor
     /**
      * @param array<string, mixed> $meta
      *
-     * @return array{verdict: string, passed: bool, pair?: array{0: string, 1: array<string, mixed>}}
+     * @return array{verdict: string, passed: bool, down?: bool, refused?: bool, opened?: bool, pair?: array{0: string, 1: array<string, mixed>}}
      */
     private function stepStructuredOffice(ExtractionRequest $request, array $meta): array
     {
@@ -444,6 +451,9 @@ final readonly class FileProcessor
      * @return array{
      *     verdict: string,
      *     passed: bool,
+     *     down?: bool,
+     *     refused?: bool,
+     *     opened?: bool,
      *     converted?: array{path: string, ext: string, mime: string}
      * }
      */
@@ -453,9 +463,10 @@ final readonly class FileProcessor
             return ['verdict' => 'unsupported', 'passed' => false];
         }
 
-        $converted = $this->convertLegacyOffice($request->absolutePath, $request->ext);
+        $noAnswer = false;
+        $converted = $this->convertLegacyOffice($request->absolutePath, $request->ext, $noAnswer);
         if (null === $converted) {
-            return ['verdict' => 'empty', 'passed' => false];
+            return self::notConverted($noAnswer);
         }
 
         $newExt = strtolower(pathinfo($converted, PATHINFO_EXTENSION));
@@ -475,7 +486,7 @@ final readonly class FileProcessor
     /**
      * @param array<string, mixed> $meta
      *
-     * @return array{verdict: string, passed: bool, pair?: array{0: string, 1: array<string, mixed>}}
+     * @return array{verdict: string, passed: bool, down?: bool, refused?: bool, opened?: bool, pair?: array{0: string, 1: array<string, mixed>}}
      */
     private function stepTika(ExtractionRequest $request, array $meta): array
     {
@@ -495,18 +506,19 @@ final readonly class FileProcessor
 
         // Office→PDF here is Tika's own fallback (how it reads a DOCX Tika
         // could not parse), not the `office_convert` chain step (.doc→.docx).
-        $viaPdf = $this->extractTikaViaOfficePdf($request->absolutePath, $request->ext, $meta);
+        $noAnswer = false;
+        $viaPdf = $this->extractTikaViaOfficePdf($request->absolutePath, $request->ext, $meta, $noAnswer);
         if (null !== $viaPdf) {
             return $this->gatePair($viaPdf, $this->asPdfRequest($request));
         }
 
-        return $this->gatePair(['', ['strategy' => 'tika_failed'] + $meta], $request);
+        return $this->gatePair(['', ['strategy' => 'tika_failed', ReaderOutage::KEY => $noAnswer] + $this->tikaError($tikaMeta) + $meta], $request);
     }
 
     /**
      * @param array<string, mixed> $meta
      *
-     * @return array{verdict: string, passed: bool, pair?: array{0: string, 1: array<string, mixed>}}
+     * @return array{verdict: string, passed: bool, down?: bool, refused?: bool, opened?: bool, pair?: array{0: string, 1: array<string, mixed>}}
      */
     private function stepPdfVision(ExtractionRequest $request, array $meta): array
     {
@@ -525,9 +537,10 @@ final readonly class FileProcessor
             return ['verdict' => 'unsupported', 'passed' => false];
         }
 
-        $pdf = $this->officeConverter->convert($request->absolutePath, 'pdf');
+        $noAnswer = false;
+        $pdf = $this->officeConverter->convert($request->absolutePath, 'pdf', [], $noAnswer);
         if (null === $pdf || !is_file($pdf)) {
-            return ['verdict' => 'empty', 'passed' => false];
+            return self::notConverted($noAnswer);
         }
 
         try {
@@ -544,7 +557,7 @@ final readonly class FileProcessor
     /**
      * @param array<string, mixed> $meta
      *
-     * @return array{verdict: string, passed: bool, pair?: array{0: string, 1: array<string, mixed>}}
+     * @return array{verdict: string, passed: bool, down?: bool, refused?: bool, opened?: bool, pair?: array{0: string, 1: array<string, mixed>}}
      */
     private function stepVision(ExtractionRequest $request, array $meta): array
     {
@@ -561,7 +574,7 @@ final readonly class FileProcessor
     /**
      * @param array<string, mixed> $meta
      *
-     * @return array{verdict: string, passed: bool, pair?: array{0: string, 1: array<string, mixed>}}
+     * @return array{verdict: string, passed: bool, down?: bool, refused?: bool, opened?: bool, pair?: array{0: string, 1: array<string, mixed>}}
      */
     private function stepSttCloud(ExtractionRequest $request, array $meta): array
     {
@@ -585,7 +598,7 @@ final readonly class FileProcessor
     /**
      * @param array<string, mixed> $meta
      *
-     * @return array{verdict: string, passed: bool, pair?: array{0: string, 1: array<string, mixed>}}
+     * @return array{verdict: string, passed: bool, down?: bool, refused?: bool, opened?: bool, pair?: array{0: string, 1: array<string, mixed>}}
      */
     private function stepWhisperLocal(ExtractionRequest $request, array $meta): array
     {
@@ -604,7 +617,7 @@ final readonly class FileProcessor
     /**
      * @param array<string, mixed> $meta
      *
-     * @return array{verdict: string, passed: bool, pair?: array{0: string, 1: array<string, mixed>}}
+     * @return array{verdict: string, passed: bool, down?: bool, refused?: bool, opened?: bool, pair?: array{0: string, 1: array<string, mixed>}}
      */
     private function stepVideoAnalysis(ExtractionRequest $request, array $meta): array
     {
@@ -620,10 +633,11 @@ final readonly class FileProcessor
 
     /**
      * @param array<string, mixed> $meta
+     * @param bool                 $noAnswer set to true when the converter or Tika did not answer
      *
      * @return array{0: string, 1: array<string, mixed>}|null
      */
-    private function extractTikaViaOfficePdf(string $absolutePath, string $ext, array $meta): ?array
+    private function extractTikaViaOfficePdf(string $absolutePath, string $ext, array $meta, bool &$noAnswer): ?array
     {
         $convertible = isset(self::LEGACY_OFFICE_TARGETS[$ext])
             || \in_array($ext, ['docx', 'xlsx', 'pptx'], true);
@@ -631,7 +645,7 @@ final readonly class FileProcessor
             return null;
         }
 
-        $pdf = $this->officeConverter->convert($absolutePath, 'pdf');
+        $pdf = $this->officeConverter->convert($absolutePath, 'pdf', [], $noAnswer);
         if (null === $pdf || !is_file($pdf)) {
             return null;
         }
@@ -639,6 +653,8 @@ final readonly class FileProcessor
         try {
             [$tikaText, $tikaMeta] = $this->tikaClient->extractText($pdf, 'application/pdf');
             if (!\is_string($tikaText)) {
+                $noAnswer = ReaderOutage::in($this->tikaError($tikaMeta));
+
                 return null;
             }
             $tikaText = $this->textCleaner->clean($tikaText);
@@ -681,14 +697,35 @@ final readonly class FileProcessor
     /**
      * @param array{0: string, 1: array<string, mixed>} $pair
      *
-     * @return array{verdict: string, passed: bool, pair?: array{0: string, 1: array<string, mixed>}}
+     * @return array{verdict: string, passed: bool, down?: bool, refused?: bool, opened?: bool, pair?: array{0: string, 1: array<string, mixed>}}
      */
     private function gatePair(array $pair, ExtractionRequest $request): array
     {
         $strategy = \is_string($pair[1]['strategy'] ?? null) ? $pair[1]['strategy'] : 'unknown';
         $markdown = \is_string($pair[1]['markdown'] ?? null) ? $pair[1]['markdown'] : null;
 
-        return $this->gateResult(ExtractionResult::of($pair[0], $strategy, $pair[1], $markdown), $request);
+        $step = $this->gateResult(ExtractionResult::of($pair[0], $strategy, $pair[1], $markdown), $request);
+
+        if ('' !== trim($pair[0])) {
+            return $step;
+        }
+        $down = ReaderOutage::in($pair[1]);
+        $refused = true === ($pair[1]['refused'] ?? false);
+
+        // A reader that opened the file and found no text says more than one that could not open it.
+        return ['down' => $down, 'refused' => $refused, 'opened' => !$down && !$refused && 'rasterize_failed' !== $strategy] + $step;
+    }
+
+    /** @return array{error?: mixed, refused?: bool} why Tika gave no text; nothing when it answered with an empty one */
+    private function tikaError(mixed $tikaMeta): array
+    {
+        return \is_array($tikaMeta) && isset($tikaMeta['error']) ? ['error' => $tikaMeta['error'], 'refused' => true === ($tikaMeta['refused'] ?? false)] : [];
+    }
+
+    /** @return array{verdict: string, passed: false, down: bool} the converter was down, or it could not make anything of the file */
+    private static function notConverted(bool $noAnswer): array
+    {
+        return ['verdict' => $noAnswer ? 'unavailable' : 'empty', 'passed' => false, 'down' => $noAnswer];
     }
 
     /**
@@ -744,14 +781,14 @@ final readonly class FileProcessor
         return [$text, ['strategy' => 'structured_office'] + $meta];
     }
 
-    private function convertLegacyOffice(string $absolutePath, string $ext): ?string
+    private function convertLegacyOffice(string $absolutePath, string $ext, bool &$noAnswer = false): ?string
     {
         $target = self::LEGACY_OFFICE_TARGETS[$ext] ?? null;
         if (null === $target || null === $this->officeConverter || !$this->officeConverter->isEnabled()) {
             return null;
         }
 
-        $converted = $this->officeConverter->convert($absolutePath, $target);
+        $converted = $this->officeConverter->convert($absolutePath, $target, [], $noAnswer);
         if (null === $converted || !is_file($converted)) {
             $this->logger->info('FileProcessor: legacy office convert skipped', [
                 'ext' => $ext,
@@ -877,7 +914,7 @@ final readonly class FileProcessor
         // Tika failed or produced unusable output
         $this->logger->warning('FileProcessor: Extraction failed', ['strategy' => 'tika_failed'] + $meta);
 
-        return ['', ['strategy' => 'tika_failed'] + $meta];
+        return ['', ['strategy' => 'tika_failed'] + $this->tikaError($tikaMeta) + $meta];
     }
 
     /**

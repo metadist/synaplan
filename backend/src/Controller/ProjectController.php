@@ -12,6 +12,7 @@ use App\Module\Chat\ProjectsModule;
 use App\Repository\ChatRepository;
 use App\Service\Project\File\ProjectFileGroups;
 use App\Service\Project\File\ProjectSourcePresenter;
+use App\Service\Project\File\ProjectSourceRemoval;
 use App\Service\Project\ProjectChatMembership;
 use App\Service\Project\ProjectException;
 use App\Service\Project\ProjectsAccess;
@@ -20,6 +21,7 @@ use App\Service\Project\ProjectSource;
 use App\Service\Project\ProjectSourceService;
 use App\Service\Project\Sharing\ProjectDoor;
 use App\Service\Project\Sharing\ProjectFeature;
+use App\Service\Project\Sharing\ProjectSourceViews;
 use App\Service\Project\Sharing\ProjectViews;
 use OpenApi\Attributes as OA;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -48,6 +50,8 @@ final class ProjectController extends AbstractController
         private readonly ProjectFileGroups $groups,
         private readonly ProjectDoor $door,
         private readonly ProjectViews $views,
+        private readonly ProjectSourceViews $sourceViews,
+        private readonly ProjectSourceRemoval $removal,
     ) {
     }
 
@@ -256,7 +260,7 @@ final class ProjectController extends AbstractController
 
             return $this->json([
                 'success' => true,
-                'sources' => array_map(static fn (ProjectSource $source): array => $source->toArray(), $sources),
+                'sources' => $this->sourceViews->of($project, (int) $user->getId(), $sources),
                 'next' => ProjectSourcePresenter::next($sources),
             ]);
         });
@@ -308,12 +312,12 @@ final class ProjectController extends AbstractController
         \assert($user instanceof User);
 
         return $this->respond(function () use ($uuid, $request, $user): JsonResponse {
-            $project = $this->owned($uuid, $user);
+            $project = $this->entered($uuid, $user);
             $files = array_values(array_filter((array) $request->files->get('files', []), static fn ($f): bool => $f instanceof UploadedFile));
             if ([] !== $files) {
                 $result = $this->sources->addFiles($project, $user, $files);
 
-                return $this->json(['success' => true, 'sources' => array_map(static fn ($s): array => $s->toArray(), $result['added']), 'errors' => $result['errors']], Response::HTTP_CREATED);
+                return $this->json(['success' => true, 'sources' => $this->sourceViews->of($project, (int) $user->getId(), $result['added']), 'errors' => $result['errors']], Response::HTTP_CREATED);
             }
             $body = $this->body($request);
             $source = match ($body['type'] ?? null) {
@@ -322,7 +326,7 @@ final class ProjectController extends AbstractController
                 default => throw ProjectException::invalid('Send files, or type "link" with url, or type "text" with title and text'),
             };
 
-            return $this->json(['success' => true, 'sources' => [$source->toArray()], 'errors' => []], Response::HTTP_CREATED);
+            return $this->json(['success' => true, 'sources' => $this->sourceViews->of($project, (int) $user->getId(), [$source]), 'errors' => []], Response::HTTP_CREATED);
         });
     }
 
@@ -344,6 +348,7 @@ final class ProjectController extends AbstractController
                 ]
             )),
             new OA\Response(response: 401, description: 'Not authenticated'),
+            new OA\Response(response: 403, description: 'The source of somebody else, and the account does not own the project'),
             new OA\Response(response: 404, description: 'No such project or source, or the feature is off'),
             new OA\Response(response: 409, description: 'The storage of the account is full (code `storage_full`); the earlier snapshot stays'),
             new OA\Response(response: 422, description: 'Pasted text, or a file that is already read or being read'),
@@ -358,16 +363,18 @@ final class ProjectController extends AbstractController
         }
         \assert($user instanceof User);
 
-        return $this->respond(fn (): JsonResponse => $this->json([
-            'success' => true,
-            'source' => $this->sources->refresh($this->owned($uuid, $user), $user, $fileId)->toArray(),
-        ]));
+        return $this->respond(function () use ($uuid, $fileId, $user): JsonResponse {
+            $project = $this->entered($uuid, $user);
+
+            return $this->source($project, $user, $this->sources->refresh($project, $user, $fileId));
+        });
     }
 
     #[Route('/{uuid}/sources/read', name: 'sources_read', methods: ['POST'], requirements: ['uuid' => '[0-9a-fA-F-]{36}'])]
     #[OA\Post(
         path: '/api/v1/projects/{uuid}/sources/read',
         summary: 'Read every picture, film or recording that waits unread, one after another in the background',
+        description: 'For a member their own files, for the owner every one they see. Whoever asks pays.',
         tags: ['Projects'],
         parameters: [
             new OA\Parameter(name: 'uuid', in: 'path', required: true, schema: new OA\Schema(type: 'string', format: 'uuid')),
@@ -394,7 +401,7 @@ final class ProjectController extends AbstractController
 
         return $this->respond(fn (): JsonResponse => $this->json([
             'success' => true,
-            'queued' => $this->sources->readAll($this->owned($uuid, $user), $user),
+            'queued' => $this->sources->readAll($this->entered($uuid, $user), $user),
         ], Response::HTTP_ACCEPTED));
     }
 
@@ -402,6 +409,7 @@ final class ProjectController extends AbstractController
     #[OA\Delete(
         path: '/api/v1/projects/{uuid}/sources/{fileId}',
         summary: 'Remove a source and its index entries',
+        description: 'The own file is deleted for good. A file of a member the owner removes only leaves the project and stays in the member\'s library.',
         tags: ['Projects'],
         parameters: [
             new OA\Parameter(name: 'uuid', in: 'path', required: true, schema: new OA\Schema(type: 'string', format: 'uuid')),
@@ -410,6 +418,7 @@ final class ProjectController extends AbstractController
         responses: [
             new OA\Response(response: 200, description: 'Removed', content: new OA\JsonContent(required: ['success'], properties: [new OA\Property(property: 'success', type: 'boolean', example: true)])),
             new OA\Response(response: 401, description: 'Not authenticated'),
+            new OA\Response(response: 403, description: 'The source of somebody else, and the account does not own the project'),
             new OA\Response(response: 404, description: 'No such project or source, or the feature is off'),
         ]
     )]
@@ -421,7 +430,7 @@ final class ProjectController extends AbstractController
         \assert($user instanceof User);
 
         return $this->respond(function () use ($uuid, $fileId, $user): JsonResponse {
-            $this->sources->remove($this->owned($uuid, $user), $fileId);
+            $this->removal->remove($this->entered($uuid, $user), $fileId, (int) $user->getId());
 
             return $this->json(['success' => true]);
         });
@@ -449,6 +458,7 @@ final class ProjectController extends AbstractController
                 ]
             )),
             new OA\Response(response: 401, description: 'Not authenticated'),
+            new OA\Response(response: 403, description: 'The file of somebody else, and the account does not own the project'),
             new OA\Response(response: 404, description: 'No such project or file, or the feature is off'),
             new OA\Response(response: 422, description: 'The group is not one line of 1 to 64 characters'),
         ]
@@ -461,10 +471,9 @@ final class ProjectController extends AbstractController
         \assert($user instanceof User);
 
         return $this->respond(function () use ($uuid, $fileId, $request, $user): JsonResponse {
-            $project = $this->owned($uuid, $user);
-            $source = $this->groups->move($project, $this->sources->find($project, $fileId), $this->body($request), (int) $user->getId());
+            $project = $this->entered($uuid, $user);
 
-            return $this->json(['success' => true, 'source' => $source->toArray()]);
+            return $this->source($project, $user, $this->groups->move($project, $fileId, $this->body($request), (int) $user->getId()));
         });
     }
 
@@ -472,6 +481,7 @@ final class ProjectController extends AbstractController
     #[OA\Post(
         path: '/api/v1/projects/{uuid}/groups/rename',
         summary: 'Rename a group of files; onto an existing name the two groups merge',
+        description: 'A member can while every file they see in the group is their own.',
         tags: ['Projects'],
         parameters: [new OA\Parameter(name: 'uuid', in: 'path', required: true, schema: new OA\Schema(type: 'string', format: 'uuid'))],
         requestBody: new OA\RequestBody(required: true, content: new OA\JsonContent(
@@ -490,6 +500,7 @@ final class ProjectController extends AbstractController
                 ]
             )),
             new OA\Response(response: 401, description: 'Not authenticated'),
+            new OA\Response(response: 403, description: 'The group has files of others, and the account does not own the project'),
             new OA\Response(response: 404, description: 'No such project or group, or the feature is off'),
             new OA\Response(response: 422, description: 'A name is not one line of 1 to 64 characters'),
         ]
@@ -504,7 +515,7 @@ final class ProjectController extends AbstractController
         return $this->respond(function () use ($uuid, $request, $user): JsonResponse {
             $body = $this->body($request);
 
-            return $this->json(['success' => true, 'moved' => $this->groups->rename($this->owned($uuid, $user), $body['from'] ?? null, $body['to'] ?? null)]);
+            return $this->json(['success' => true, 'moved' => $this->groups->rename($this->entered($uuid, $user), $body['from'] ?? null, $body['to'] ?? null, (int) $user->getId())]);
         });
     }
 
@@ -648,6 +659,11 @@ final class ProjectController extends AbstractController
     private function entered(string $uuid, User $user): Project
     {
         return $this->door->enter($uuid, (int) $user->getId());
+    }
+
+    private function source(Project $project, User $user, ProjectSource $source): JsonResponse
+    {
+        return $this->json(['success' => true, 'source' => $this->sourceViews->of($project, (int) $user->getId(), [$source])[0]]);
     }
 
     private function ownChat(int $chatId, User $user): Chat

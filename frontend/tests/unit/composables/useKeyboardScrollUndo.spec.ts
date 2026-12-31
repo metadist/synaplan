@@ -20,7 +20,6 @@ class FakeViewport extends EventTarget {
 
 describe('useKeyboardScrollUndo', () => {
   let viewport: FakeViewport
-  let active: boolean
   let wrapper: VueWrapper
   let field: HTMLInputElement
   const scrollTo = vi.fn(() => vi.stubGlobal('scrollY', 0))
@@ -29,7 +28,7 @@ describe('useKeyboardScrollUndo', () => {
     wrapper = mount(
       defineComponent({
         setup() {
-          useKeyboardScrollUndo(() => active)
+          useKeyboardScrollUndo()
           return () => h('div')
         },
       })
@@ -73,7 +72,6 @@ describe('useKeyboardScrollUndo', () => {
 
   beforeEach(() => {
     viewport = new FakeViewport()
-    active = true
     native.value = false
     scrollTo.mockClear()
     vi.stubGlobal('visualViewport', viewport)
@@ -177,17 +175,6 @@ describe('useKeyboardScrollUndo', () => {
     expect(scrollTo).toHaveBeenCalledOnce()
   })
 
-  it('knows a keyboard that was open before it became active', () => {
-    active = false
-    openKeyboard()
-    scroll(LEFTOVER, SHRUNK_PAGE)
-    expect(scrollTo).not.toHaveBeenCalled()
-
-    active = true
-    resize(SHRUNK_PAGE, LEFTOVER, SHRUNK_PAGE - LEFTOVER)
-    expect(scrollTo).toHaveBeenCalledOnce()
-  })
-
   it('leaves a scroll alone once the keyboard is closed', () => {
     openKeyboard()
     closeKeyboard()
@@ -244,15 +231,6 @@ describe('useKeyboardScrollUndo', () => {
     expect(scrollTo).not.toHaveBeenCalled()
   })
 
-  it('does nothing while it is not active', () => {
-    active = false
-    openKeyboard()
-
-    scroll(LEFTOVER, SHRUNK_PAGE)
-    finger('touchend', 0)
-    expect(scrollTo).not.toHaveBeenCalled()
-  })
-
   it('does nothing in the native app', () => {
     wrapper.unmount()
     native.value = true
@@ -285,5 +263,120 @@ describe('useKeyboardScrollUndo', () => {
     resize(SHRUNK_PAGE, LEFTOVER, SHRUNK_PAGE - LEFTOVER)
     finger('touchend', 0)
     expect(scrollTo).not.toHaveBeenCalled()
+  })
+
+  describe('the focused field', () => {
+    /** The page's own scroller, as tall as the page, with the field at `top`. */
+    function fieldInScroller(top: number, height = 46): HTMLElement {
+      const scroller = document.createElement('main')
+      scroller.style.overflowY = 'auto'
+      document.body.append(scroller)
+      scroller.append(field)
+      vi.spyOn(scroller, 'scrollHeight', 'get').mockReturnValue(1300)
+      vi.spyOn(scroller, 'clientHeight', 'get').mockReturnValue(SHRUNK_PAGE)
+      vi.spyOn(scroller, 'getBoundingClientRect').mockReturnValue(
+        new DOMRect(0, 0, PAGE_WIDTH, SHRUNK_PAGE)
+      )
+      vi.spyOn(field, 'getBoundingClientRect').mockImplementation(
+        () => new DOMRect(0, top - scroller.scrollTop, 300, height)
+      )
+      return scroller
+    }
+
+    afterEach(() => document.querySelector('main')?.remove())
+
+    it('comes back into sight when the keyboard has covered it', () => {
+      const scroller = fieldInScroller(630)
+      openKeyboard()
+      expect(scroller.scrollTop).toBe(630 + 23 - SHRUNK_PAGE / 2)
+    })
+
+    it('comes back when only a part of it shows', () => {
+      const scroller = fieldInScroller(SHRUNK_PAGE - 20)
+      openKeyboard()
+      expect(scroller.scrollTop).toBeGreaterThan(0)
+    })
+
+    it.each([
+      ['a field that shows', 200, 46],
+      ['a tall text field that reaches below the keyboard', 200, 300],
+    ])('stays where it is: %s', (_name, top, height) => {
+      const scroller = fieldInScroller(top, height)
+      openKeyboard()
+      expect(scroller.scrollTop).toBe(0)
+    })
+
+    it('may be scrolled away while the keyboard stays open', () => {
+      const scroller = fieldInScroller(200)
+      openKeyboard()
+      scroller.scrollTop = 600
+
+      resize(SHRUNK_PAGE, 20, SHRUNK_PAGE - 20)
+      resize(SHRUNK_PAGE, 0, SHRUNK_PAGE)
+      expect(scroller.scrollTop).toBe(600)
+    })
+
+    it('comes back although a scroll of the page has seen the new height first', () => {
+      const scroller = fieldInScroller(630)
+      field.focus()
+      report(SHRUNK_PAGE, 0, SHRUNK_PAGE)
+      window.dispatchEvent(new Event('scroll'))
+      viewport.dispatchEvent(new Event('resize'))
+      expect(scroller.scrollTop).toBe(630 + 23 - SHRUNK_PAGE / 2)
+    })
+
+    it('comes back when a taller keyboard covers it', () => {
+      const scroller = fieldInScroller(SHRUNK_PAGE - 50)
+      openKeyboard()
+      expect(scroller.scrollTop).toBe(0)
+
+      resize(SHRUNK_PAGE - 45, 0, SHRUNK_PAGE - 45)
+      expect(scroller.scrollTop).toBeGreaterThan(0)
+    })
+
+    it.each([
+      ['above', 600],
+      ['below', -200],
+    ])('stays away %s when the keyboard grows after the person scrolled', (_name, scrolled) => {
+      const scroller = fieldInScroller(200)
+      openKeyboard()
+      vi.spyOn(field, 'getBoundingClientRect').mockReturnValue(
+        new DOMRect(0, 200 - scrolled, 300, 46)
+      )
+
+      resize(SHRUNK_PAGE - 45, 0, SHRUNK_PAGE - 45)
+      expect(scroller.scrollTop).toBe(0)
+    })
+
+    it('comes back through a scroller inside the page scroller', () => {
+      const page = fieldInScroller(630)
+      const list = document.createElement('div')
+      list.style.overflowY = 'auto'
+      page.append(list)
+      list.append(field)
+      vi.spyOn(list, 'scrollHeight', 'get').mockReturnValue(400)
+      vi.spyOn(list, 'clientHeight', 'get').mockReturnValue(200)
+      vi.spyOn(list, 'getBoundingClientRect').mockImplementation(
+        () => new DOMRect(0, 600 - page.scrollTop, PAGE_WIDTH, 200)
+      )
+
+      openKeyboard()
+      expect(page.scrollTop).toBe(630 + 23 - SHRUNK_PAGE / 2)
+    })
+
+    it('is left alone when the keyboard closes', () => {
+      const scroller = fieldInScroller(200)
+      openKeyboard()
+      scroller.scrollTop = 600
+      resize(FULL_PAGE, 0, FULL_PAGE)
+      expect(scroller.scrollTop).toBe(600)
+    })
+
+    it('is left alone on a zoomed page', () => {
+      const scroller = fieldInScroller(630)
+      viewport.scale = 1.142
+      openKeyboard()
+      expect(scroller.scrollTop).toBe(0)
+    })
   })
 })

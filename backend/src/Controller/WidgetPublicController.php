@@ -397,7 +397,7 @@ class WidgetPublicController extends AbstractController
         if (!$chat || $chat->getUserId() !== $widget->getOwnerId() || !$this->chatCitesChunk($chat, $chunkId)) {
             return $this->json(['success' => false, 'error' => 'Passage not found'], Response::HTTP_NOT_FOUND);
         }
-        $passage = $this->vectorSearchService->passage($widget->getOwnerId(), $chunkId);
+        $passage = $this->vectorSearchService->passage($widget->getOwnerId(), $chunkId, 0);
         if (null === $passage) {
             return $this->json(['success' => false, 'error' => 'Passage not found'], Response::HTTP_NOT_FOUND);
         }

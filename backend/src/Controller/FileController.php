@@ -238,7 +238,7 @@ class FileController extends AbstractController
             new OA\Response(response: 401, description: 'Not authenticated'),
         ]
     )]
-    public function uploadFiles(Request $request, #[CurrentUser] ?User $user, \App\Service\PlatformLink\SourceInstanceResolver $instances): JsonResponse
+    public function uploadFiles(Request $request, #[CurrentUser] ?User $user, \App\Service\PlatformLink\SourceInstanceResolver $instances, \App\Service\CloudWatch\CloudFileUploads $uploads): JsonResponse
     {
         if (!$user) {
             return $this->json(['error' => 'Not authenticated'], Response::HTTP_UNAUTHORIZED);
@@ -307,7 +307,7 @@ class FileController extends AbstractController
             return $this->json(['error' => 'No files uploaded. Use form-data with files[] field'], Response::HTTP_BAD_REQUEST);
         }
 
-        $result = $this->uploadService->uploadBatch($uploadedFiles, $user, $groupKey, $processLevel, $options);
+        $result = $uploads->upload($uploadedFiles, $user, $groupKey, $processLevel, $options);
 
         return $this->json($result, $result['success'] ? Response::HTTP_OK : Response::HTTP_PARTIAL_CONTENT);
     }
@@ -541,7 +541,7 @@ class FileController extends AbstractController
         // setting it on the file up front routes the vectors there.
         $body = '' !== $request->getContent() ? $request->toArray() : [];
         $requestedGroup = isset($body['group_key']) && is_string($body['group_key']) ? trim($body['group_key']) : '';
-        if ('' !== $requestedGroup && 'DEFAULT' !== $requestedGroup && !Project::isGroupKey($requestedGroup)) {
+        if ('' !== $requestedGroup && 'DEFAULT' !== $requestedGroup && !Project::isGroupKey($requestedGroup) && !$this->inProject($file)) {
             $file->setGroupKey($requestedGroup);
         }
 
@@ -1747,16 +1747,16 @@ class FileController extends AbstractController
         }
 
         $file = $this->fileRepository->find($id);
-        if (!$file) {
-            return $this->json(['error' => 'File not found'], Response::HTTP_NOT_FOUND);
-        }
-        if ($file->getUserId() !== $user->getId()) {
+        if (!$file || $file->getUserId() !== $user->getId()) {
             return $this->json(['error' => 'File not found'], Response::HTTP_NOT_FOUND);
         }
 
         $data = $request->toArray();
-        $groupKey = $data['groupKey'] ?? $file->getGroupKey() ?? '';
-
+        // Into a project's folder, or out of it, a file goes through the project only.
+        $groupKey = ($this->inProject($file) ? null : $data['groupKey'] ?? null) ?? $file->getGroupKey() ?? '';
+        if (!$this->inProject($file) && null !== ($reserved = $this->reservedFolder((string) $groupKey))) {
+            return $reserved;
+        }
         $result = $this->uploadService->reVectorize($file, $user, $groupKey);
 
         if ($result['success']) {

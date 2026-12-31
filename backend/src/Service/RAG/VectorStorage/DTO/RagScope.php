@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Service\RAG\VectorStorage\DTO;
 
+use App\Model\ProjectFolder;
+
 /**
  * One owner-bounded slice of a RAG query.
  *
@@ -22,6 +24,20 @@ final readonly class RagScope
         public array $fileIds = [],
         public array $exceptGroupKeys = [],
     ) {
+    }
+
+    /**
+     * The folder of a project as its readers see it, one slice for each
+     * account its files lie in. No file at all is no slice: an empty list of
+     * files in one would open the whole folder.
+     *
+     * @return list<self>
+     */
+    public static function ofProject(ProjectFolder $folder): array
+    {
+        return null === $folder->files
+            ? [new self($folder->ownerId, $folder->groupKey)]
+            : array_map(static fn (int $account): self => new self($account, $folder->groupKey, $folder->files[$account]), array_keys($folder->files));
     }
 
     /**

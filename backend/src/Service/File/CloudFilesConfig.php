@@ -8,10 +8,11 @@ use App\Repository\ConfigRepository;
 use App\Service\CloudWatch\WatchLimits;
 
 /**
- * Searchable-file state is off until an administrator turns it on.
+ * Searchable-file state and watches are on unless an administrator turns
+ * them off.
  *
- * CLOUD_FILES_ENABLED=1 forces it on and CLOUD_FILES_ENABLED=0 forces it off.
- * An empty variable follows CLOUD_FILES.ENABLED, which is off when missing.
+ * CLOUD_FILES_ENABLED=1 forces them on and CLOUD_FILES_ENABLED=0 forces them
+ * off. An empty variable follows CLOUD_FILES.ENABLED, which is on when missing.
  */
 final readonly class CloudFilesConfig
 {
@@ -59,7 +60,7 @@ final readonly class CloudFilesConfig
         }
         $stored = $this->configRepository->getValue(0, self::GROUP, self::ENABLED);
 
-        return is_string($stored) && $this->isOn($stored);
+        return !is_string($stored) || '' === trim($stored) || $this->isOn($stored);
     }
 
     private function isOff(string $value): bool

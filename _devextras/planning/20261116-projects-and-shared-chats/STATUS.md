@@ -6507,10 +6507,36 @@ owner decided the open questions the same day: §0 #55, #56, #99, #162 and
     page jumps to their own newest chat, because `ensureValidActiveChat()`
     (`stores/chats.ts`) does not know chats that a project shares.
 
+## 2026-12-31 — PJ20, part 2: the files of members (server)
+
+Pull request #4400, behind `PROJECTS.SHARING_ENABLED` (off). The owner's answers are §0
+#239–#243, the rules `03` §23.1. No change of the database.
+
+- **A member adds sources and manages their own**, the owner manages every
+  one they see. A file lies in the account of who added it.
+- **The folder of a project spans accounts.** Every query on it takes the
+  accounts of the people who are in the project now, from one place
+  (`ProjectFileSight::viewer()`); every check on a single file goes through
+  `ProjectFolderFiles`. The search of the knowledge asks once per account,
+  with the IDs of the files its readers see.
+- **Files leave with their person** in every way `ProjectDepartures` knows,
+  with a deleted project and a deleted account of the owner
+  (`ProjectFileRelease`). They stay in the person's library, in no folder.
+- **"Show to everyone" on a file:** `POST …/sources/{fileId}/share`.
+- **A file goes into a project and out of it through the project only.** The
+  general file routes (`re-vectorize`, `index-prompt`) leave a project's
+  folder alone.
+- **Gates.** `SharedProjectFilesTest`: every route that names a file, inside
+  and outside `/projects`, as the owner, another member, a member through a
+  group, a removed member, a stranger and nobody signed in, for a private and
+  for a shown file, and with sharing off. `ProjectAccessMatrixTest`: a member
+  adds and reads, and gets 403 on a file of the owner.
+- **Left for part 3:** the app.
+
 ## 2026-12-31 — PJ20, the app, first pull request: the People tab
 
 Branch `feat/project-people-tab`, behind `PROJECTS.SHARING_ENABLED` (off).
-The owner decided the same day: §0 #239, #240. With the switch off nothing
+The owner decided the same day: §0 #244, #245. With the switch off nothing
 in the app looks or works differently.
 
 - **People tab** (`ProjectPeopleTab`): the owner invites through
@@ -6524,8 +6550,8 @@ in the app looks or works differently.
   server remembers (`projectNews`). A return to the window asks at most once
   a minute whether something new was shared.
 - **What a member sees:** no pin, rename, delete, instructions field,
-  currency choice or file change. The Files tab is there to read until the
-  files of members (part 2) are in.
+  currency choice or file change. The Files tab is there to read; the server
+  already takes files of members (part 2), the tab for it is the next step.
 - **Losing access** (`projectListMembers`, `useProjectPresence`): the open
   page looks once a minute and on return, and whatever fails on it asks the
   same question. The project leaves the list and a panel says so, with what
@@ -6539,7 +6565,7 @@ in the app looks or works differently.
   item: its file exists and the reader does not see it, so the app says
   neither its name nor that it is gone. Neither says whose file it is.
 - **Walked by hand** as owner, member, member through a group and stranger,
-  320 to 1280 px, light and dark, in English, German and French. Found and
+  320 to 1280 px, light and dark, in all five languages. Found and
   fixed on the way: a chat that is closed to the person took the typed text
   with it before the page could keep it (`releaseUnavailableChat()` asks the
   project first now), leaving said twice what happened, and the keyboard

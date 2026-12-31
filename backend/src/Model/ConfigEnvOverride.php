@@ -41,6 +41,10 @@ namespace App\Model;
  * its one setting is the switch `FILES.MAIL_ENABLED`, which
  * `FEATURE_FILES_MAIL_ENABLED` pins.
  *
+ * `CLOUD_FILES` has no field on that page. Its two limits, how many folders
+ * and files a person and a cloud may watch, are pinned here.
+ * `CLOUD_FILES.ENABLED` is left out: `CLOUD_FILES_ENABLED` pins it.
+ *
  * `MESSAGES_GATEWAY` is managed on the Coding clients page, not on System
  * configuration. Its values are pinned here so a partner can set up coding
  * clients from env files. Its seven switches are left out:
@@ -91,6 +95,7 @@ final readonly class ConfigEnvOverride
         'SYSTEM_FLAGS',
         'BILLING',
         'PROJECTS',
+        'CLOUD_FILES',
         'MESSAGES_GATEWAY',
     ];
 
@@ -103,6 +108,7 @@ final readonly class ConfigEnvOverride
         'PROJECTS.CALENDAR_FEED_ENABLED',
         'PROJECTS.EXPORT_ENABLED',
         'PROJECTS.SHARING_ENABLED',
+        'CLOUD_FILES.ENABLED',
         'MESSAGES_GATEWAY.ENABLED',
         'MESSAGES_GATEWAY.ALLOW_OPERATOR_KEY',
         'MESSAGES_GATEWAY.MCP_TOOLS_ENABLED',

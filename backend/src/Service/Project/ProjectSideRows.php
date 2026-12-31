@@ -11,6 +11,7 @@ use App\Repository\ProjectFileRepository;
 use App\Repository\ProjectLeaverRepository;
 use App\Repository\ProjectMemberFeedRepository;
 use App\Repository\ShareRepository;
+use App\Service\Project\Sharing\ProjectFileRelease;
 use App\Service\Project\Sharing\ProjectMembers;
 
 /**
@@ -27,14 +28,21 @@ final readonly class ProjectSideRows
         private ProjectMemberFeedRepository $feeds,
         private ProjectLeaverRepository $others,
         private ShareRepository $shares,
+        private ProjectFileRelease $release,
     ) {
     }
 
-    /** Before the project goes: nobody is a member any more, and the chats of the members stay with them. */
-    public function letOthersGo(Project $project): void
+    /**
+     * Before the project goes: nobody is a member any more, and the chats and files of the members stay with them.
+     *
+     * @return \Closure(): void what is left to do after the commit
+     */
+    public function letOthersGo(Project $project): \Closure
     {
         $this->shares->deleteByResource(ProjectMembers::KIND, $project->getUuid());
         $this->others->releaseChats((int) $project->getId());
+
+        return $this->release->filesOf($project);
     }
 
     public function deleteByProject(int $projectId): void

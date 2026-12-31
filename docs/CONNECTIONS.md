@@ -49,8 +49,19 @@ Extraction, embeddings, and search are the pipeline in [RAG.md](RAG.md).
 **Watch** a folder or a file and the app keeps that knowledge up to date.
 New and changed files become searchable in the knowledge folder the person
 picked. The same dialog can instead run one of their saved tasks on new
-files. Synaplan stores the watch (`cloud:watch`). The app notices changes
-and uploads what Synaplan asks for. Each person also chooses a read ceiling:
+files, with the new file attached. Synaplan stores the watch
+(`cloud:watch`). The app notices changes and uploads what Synaplan asks for.
+A file is handled once it has been quiet for a minute; the scheduler hands it
+to the worker, so a watch needs both running. A cloud file is one file in
+Synaplan: its new version replaces the one before, and a file the person had
+made searchable by hand moves to the folder of the watch. A file that could not
+be read because a service was down is tried again for about an hour. A watch
+with a task takes 100 files an hour, one that keeps files searchable 500, and
+all watches of one cloud together 1,000; the rest follows in the hours after.
+The files of one task run one after the other. A file read for a watch, with or
+without a task, counts once against the person's limit for reading files, and
+waits when that limit is used up. The copy a task works on is deleted a week
+after its run. Each person also chooses a read ceiling:
 only what they watch, also folders they allow, or all of their files.
 
 A watch belongs to one Synaplan person. OpenCloud refuses the watch routes

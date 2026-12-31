@@ -8,6 +8,7 @@ use App\Entity\ApiKey;
 use App\Entity\CloudWatch;
 use App\Entity\ExternalIdentity;
 use App\Entity\PlatformInstance;
+use App\Entity\Project;
 use App\Entity\User;
 use App\Repository\CloudWatchItemRepository;
 use App\Repository\CloudWatchRepository;
@@ -78,7 +79,7 @@ final readonly class CloudWatchService
             $this->guardCaps((int) $user->getId(), $identity);
             $created = new CloudWatch((int) $user->getId(), $kind, $targetId);
             $created->setIdentityId((int) $identity->getId());
-            $created->setTargetPath(substr($this->text($body, 'target_path'), 0, 255));
+            $created->setTargetPath(mb_substr($this->text($body, 'target_path'), 0, 255));
             $created->setRecursive(true === ($body['recursive'] ?? false));
             $this->applyPreset($created, $user, $preset, $body);
             $this->entityManager->persist($created);
@@ -252,15 +253,22 @@ final readonly class CloudWatchService
         if (!in_array($fileSet, [CloudWatch::SET_NEW_FILE, CloudWatch::SET_TOGETHER, CloudWatch::SET_WHOLE_FOLDER], true)) {
             throw new CloudWatchException(400, 'Say what each run should get.');
         }
+        if (CloudWatch::SET_NEW_FILE !== $fileSet) {
+            // Refused instead of taken: a run would still get one file at a time.
+            throw new CloudWatchException(422, 'Synaplan starts one run for each new file. It cannot collect several files into one run yet.', 'file_set_not_available');
+        }
         $watch->setFileSet($fileSet);
-        $watch->setWindowSec($this->window($fileSet, $body));
-        $watch->setMaxFiles($this->maxFiles($body));
+        $watch->setWindowSec(0);
         if (CloudWatch::PRESET_SEARCHABLE === $preset) {
             $watch->setAction(CloudWatch::ACTION_SEARCHABLE);
             $watch->setPreset($preset);
             $watch->setEvents(['created', 'changed']);
             $path = '' !== $watch->getTargetPath() ? $watch->getTargetPath() : 'Folder';
-            $watch->setGroupKey(substr($this->text($body, 'group_key') ?: 'Nextcloud · '.$path, 0, 64));
+            $folder = mb_substr($this->text($body, 'group_key') ?: 'Nextcloud · '.$path, 0, 64);
+            if (Project::isGroupKey($folder)) {
+                throw new CloudWatchException(400, 'This folder belongs to a project');
+            }
+            $watch->setGroupKey($folder);
 
             return;
         }
@@ -276,34 +284,6 @@ final readonly class CloudWatchService
         $watch->setPreset($preset);
         $watch->setTaskId((int) $task->getId());
         $watch->setEvents(['created']);
-    }
-
-    /** @param array<string, mixed> $body */
-    private function window(string $fileSet, array $body): int
-    {
-        $given = $body['window_sec'] ?? null;
-        $value = is_int($given) ? $given : (CloudWatch::SET_WHOLE_FOLDER === $fileSet ? 3600 : 600);
-        $min = CloudWatch::SET_WHOLE_FOLDER === $fileSet ? 600 : 60;
-        if (CloudWatch::SET_NEW_FILE === $fileSet) {
-            return 0;
-        }
-        if ($value < $min || $value > 86400) {
-            throw new CloudWatchException(400, 'The collection window is out of range.');
-        }
-
-        return $value;
-    }
-
-    /** @param array<string, mixed> $body */
-    private function maxFiles(array $body): int
-    {
-        $given = $body['max_files'] ?? 50;
-        $value = is_int($given) ? $given : 50;
-        if ($value < 1 || $value > 50) {
-            throw new CloudWatchException(400, 'A run can take at most 50 files.');
-        }
-
-        return $value;
     }
 
     /** @return array<string, mixed> */

@@ -640,7 +640,7 @@ const handleSocialLogin = async (provider: string) => {
   padding-top: 0.75rem;
   padding-bottom: 0.75rem;
   border-radius: 0.75rem;
-  font-size: 0.875rem;
+  font-size: var(--text-sm);
   line-height: 1.25rem;
   border: 0;
   transition: all 0.2s;

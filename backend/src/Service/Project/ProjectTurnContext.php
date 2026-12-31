@@ -34,7 +34,7 @@ final readonly class ProjectTurnContext
         public int $projectId = 0,
         /** The project has a board: a step after each answer writes to it, its calendar among it. */
         public bool $boardOn = false,
-        /** The project's folder where the chat's readers see a part of it, or it lies in another account; null when it is the person's own. */
+        /** The project's folder as the chat's readers see it, once somebody else is in the project; null when it is the person's own. */
         public ?ProjectFolder $folder = null,
     ) {
         $this->overview = $project.($notes?->block() ?? '').$board;

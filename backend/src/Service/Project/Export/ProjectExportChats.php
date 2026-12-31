@@ -23,10 +23,10 @@ final readonly class ProjectExportChats
     public function write(ProjectExportScope $scope, ProjectExportSpool $spool, ProjectExportList $list): void
     {
         $names = new ProjectExportNames();
-        foreach ($this->query->chats($scope->projectId(), $scope->viewerId) as $chat) {
+        foreach ($this->query->chats($scope->projectId(), $scope->viewerId()) as $chat) {
             $stream = ProjectExportSpool::temporary();
             $parts = 0;
-            foreach ($this->transcripts->markdownParts($chat['title'], $this->query->messages($chat['id']), $scope->viewerId, $this->people->inFile(...)) as $part) {
+            foreach ($this->transcripts->markdownParts($chat['title'], $this->query->messages($chat['id']), $scope->viewerId(), $this->people->inFile(...)) as $part) {
                 ProjectExportSpool::put($stream, $part);
                 ++$parts;
             }

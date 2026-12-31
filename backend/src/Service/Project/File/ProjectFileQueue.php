@@ -13,6 +13,7 @@ use App\Repository\FileRepository;
 use App\Repository\FolderFileQuery;
 use App\Repository\ProjectFileRepository;
 use App\Service\File\Mail\MailFilesConfig;
+use App\Service\Project\Sharing\ProjectFileSight;
 use App\Service\RateLimitService;
 use Doctrine\ORM\EntityManagerInterface;
 
@@ -32,6 +33,7 @@ final readonly class ProjectFileQueue
         private RateLimitService $rates,
         private EntityManagerInterface $em,
         private ProjectFileRows $recorder,
+        private ProjectFileSight $sight,
     ) {
     }
 
@@ -45,14 +47,16 @@ final readonly class ProjectFileQueue
      * they wait for its mark ({@see ProjectSourcePresenter}). A file that
      * is neither read nor waiting to be read (it failed, or is still being
      * read in the request) is left alone.
+     *
+     * @param int|null $payerId who asked for the reading, when it may be somebody else than who added the file
      */
-    public function added(Project $project, File $file, ?ProjectFile $row = null): void
+    public function added(Project $project, File $file, ?ProjectFile $row = null, ?int $payerId = null): void
     {
         $row ??= $this->rows->findInProject((int) $project->getId(), (int) $file->getId());
         if (!$row instanceof ProjectFile) {
             return;
         }
-        $this->addedAll($project, [[$file, $row]]);
+        $this->addedAll($project, [[$file, $row]], $payerId);
     }
 
     /**
@@ -62,16 +66,16 @@ final readonly class ProjectFileQueue
      *
      * @param list<array{File, ProjectFile}> $drop
      */
-    public function addedAll(Project $project, array $drop): void
+    public function addedAll(Project $project, array $drop, ?int $payerId = null): void
     {
         $handOver = [];
         foreach ($drop as [$file, $row]) {
             if (ProjectSourcePresenter::isUnread($file, $row)) {
-                $row->setReadQueuedAt(time());
+                $row->setReadQueuedAt(time(), $payerId);
             } elseif (File::VECTOR_STATE_VECTORIZED !== $file->getVectorState()) {
                 continue;
             } elseif (self::waitsForSorter($row) || MailFilesConfig::isMailExtension($file->getFileType())) {
-                $row->setReadQueuedAt(time());
+                $row->setReadQueuedAt(time(), $payerId);
             }
             $handOver[] = (int) $file->getId();
         }
@@ -89,26 +93,32 @@ final readonly class ProjectFileQueue
      * goes to the background unit whatever its state: the unit indexes it
      * under the project's folder first, then sorts it.
      */
-    public function arrived(Project $project, File $file, ProjectFile $row): void
+    public function arrived(Project $project, File $file, ProjectFile $row, ?int $payerId = null): void
     {
-        $row->setReadQueuedAt(time());
+        $row->setReadQueuedAt(time(), $payerId);
         $this->em->flush();
         $this->lane->handOver((int) $project->getId(), [(int) $file->getId()]);
     }
 
     /**
-     * "Read now" for every unread file of the project. Over the person's
-     * rate limit or budget nothing changes (429).
+     * "Read now" for every unread file the person may manage: a member's
+     * own, and every one the owner sees. Whoever asks pays. Over their rate
+     * limit or budget nothing changes (429).
      *
      * @return int how many files went to the reader
      */
     public function readAll(Project $project, User $user): int
     {
         FileReadingAdmission::admit($this->rates, $user);
+        $userId = (int) $user->getId();
+        $viewer = $this->sight->of($project, $userId);
+        if (null !== $viewer && $userId !== $project->getUserId()) {
+            $viewer = $viewer->within([$userId]);
+        }
         $queued = [];
         $before = null;
         do {
-            $files = $this->folder->part($project->getUserId(), $project->getGroupKey(), $before);
+            $files = $this->folder->part($project->getUserId(), $project->getGroupKey(), $before, $viewer);
             $rows = $this->rows->byFiles((int) $project->getId(), array_column($files, 'id'));
             foreach ($files as $file) {
                 $before = $file->id;
@@ -116,9 +126,9 @@ final readonly class ProjectFileQueue
                 if (!ProjectSourcePresenter::isUnread($file, $row)) {
                     continue;
                 }
-                $row ??= $this->newRow($project, $file->id, $user);
+                $row ??= $this->newRow($project, $file->id);
                 if (null !== $row) {
-                    $row->setReadQueuedAt(time());
+                    $row->setReadQueuedAt(time(), $userId);
                     $queued[] = $file->id;
                 }
             }
@@ -130,10 +140,10 @@ final readonly class ProjectFileQueue
     }
 
     /** Null when the file was deleted a moment ago. */
-    private function newRow(Project $project, int $fileId, User $user): ?ProjectFile
+    private function newRow(Project $project, int $fileId): ?ProjectFile
     {
         $file = $this->files->find($fileId);
 
-        return $file instanceof File ? $this->recorder->record($project, $file, (int) $user->getId()) : null;
+        return $file instanceof File ? $this->recorder->record($project, $file, $file->getUserId()) : null;
     }
 }

@@ -6,139 +6,113 @@ namespace App\Service\CloudWatch;
 
 use App\Entity\CloudWatch;
 use App\Entity\CloudWatchItem;
-use App\Entity\ExternalIdentity;
-use App\Entity\SavedTaskRun;
+use App\Message\ReadWatchedFile;
+use App\Message\RunTaskOnWatchedFile;
+use App\Model\WatchTry;
 use App\Repository\CloudWatchItemRepository;
 use App\Repository\CloudWatchRepository;
-use App\Service\SavedTask\SavedTaskRunner;
 use Doctrine\ORM\EntityManagerInterface;
+use Symfony\Component\Messenger\MessageBusInterface;
 
 /**
- * A version that has been quiet long enough is finished: a searchable copy
- * is done, and a task watch starts its task. A failure is a terminal state.
- * A watch whose task is gone or no longer bound to it stops here and tells
- * the cloud why, instead of failing every new file.
+ * Hands every file that has been quiet long enough to the worker: a watch that
+ * keeps files searchable has it read, a watch with a task has the task run on
+ * it. The sweep itself reads nothing and runs nothing, because it is stopped
+ * after five minutes and a run cut off there would never end.
+ *
+ * This is where the hourly limits hold, for every file that is handed on. What
+ * does not fit into the hour of its watch or its cloud comes in a later hour.
  */
 final readonly class WatchPromoter
 {
+    /** A file that waited for the hourly limit, or for the person's reading limit, is tried again after this. */
+    public const LIMIT_WAIT_SECONDS = 3600;
+    /** A queued file no worker took by then is handed over again. Taking it is atomic, so it is never handled twice. */
+    public const LOST_SECONDS = 3600;
+
     public function __construct(
         private CloudWatchItemRepository $items,
         private CloudWatchRepository $watches,
-        private SavedTaskRunner $runner,
-        private QuietPeriod $quiet,
+        private WatchLimits $limits,
         private EntityManagerInterface $entityManager,
-        private WatchTasks $tasks,
-        private WatchPublisher $publisher,
+        private MessageBusInterface $bus,
     ) {
     }
 
     public function promote(int $now): int
     {
-        $done = 0;
-        /** @var list<array{CloudWatch, ExternalIdentity}> $stopped */
-        $stopped = [];
-        foreach ($this->items->due($now - QuietPeriod::SECONDS) as $item) {
-            if ($this->finish($item, $now, $stopped)) {
-                ++$done;
+        $this->items->forgetAbandoned($now);
+        $hour = new WatchHour($this->items, $this->watches, $this->entityManager, $this->limits, $now - 3600);
+        $messages = [];
+        /** @var array<int, int> $waiting watch id => files that wait more, or fewer, than before */
+        $waiting = [];
+        // Files whose message was lost were let in before all others, so they go
+        // first. They are read in this hour, so they need room in it: what does
+        // not fit stays in the queue and is first again in the next sweep.
+        $lost = $now - self::LOST_SECONDS;
+        foreach ($this->items->watchesLostInQueue($lost) as $watchId) {
+            foreach ($this->handOnWithRoom($watchId, $hour, fn (int $room): array => $this->items->lostInQueue($watchId, $lost, $room)) as $message) {
+                $messages[] = $message;
             }
         }
+        // Files that were held back came before the new ones: new files could
+        // otherwise take every hour, and these would never have a turn.
+        $held = $now - self::LIMIT_WAIT_SECONDS;
+        foreach ($this->items->watchesHeldByLimit($held) as $watchId) {
+            foreach ($this->handOnWithRoom($watchId, $hour, fn (int $room): array => $this->items->heldByLimit($watchId, $held, $room)) as $message) {
+                $waiting[$watchId] = ($waiting[$watchId] ?? 0) - 1;
+                $messages[] = $message;
+            }
+        }
+        foreach ($this->items->due($now - QuietPeriod::SECONDS) as $item) {
+            $watch = $this->watches->find($item->getWatchId());
+            if (!$watch instanceof CloudWatch) {
+                continue;
+            }
+            if ($hour->room($watch) > 0) {
+                $messages[] = $this->handOn($watch, $item, $hour);
+                continue;
+            }
+            $item->mark(CloudWatchItem::STATE_WAITING, CloudWatchItem::REASON_LIMIT_WAITING);
+            $waiting[$item->getWatchId()] = ($waiting[$item->getWatchId()] ?? 0) + 1;
+        }
+        // Written before the hand-over, so a fast worker finds the file queued.
         $this->entityManager->flush();
-        foreach ($stopped as [$watch, $identity]) {
-            $this->publisher->changed($watch, $identity);
+        foreach ($waiting as $watchId => $by) {
+            $this->watches->tally($watchId, 'waiting', $by);
+        }
+        foreach ($messages as $message) {
+            $this->bus->dispatch($message);
         }
 
-        return $done;
+        return count($messages);
     }
 
     /**
-     * @param list<array{CloudWatch, ExternalIdentity}> $stopped
-     */
-    private function finish(CloudWatchItem $item, int $now, array &$stopped): bool
-    {
-        $watch = $this->watches->find($item->getWatchId());
-        if (!$watch instanceof CloudWatch || CloudWatch::STATE_ACTIVE !== $watch->getState()) {
-            return false;
-        }
-        if (!$this->quiet->due($item->getUpdated(), $now)) {
-            return false;
-        }
-        if ($watch->isSearchable() || null === $watch->getTaskId()) {
-            $item->mark(CloudWatchItem::STATE_DONE, null);
-            $watch->addCount('done');
-
-            return true;
-        }
-        $lost = $this->tasks->lostReason($watch);
-        if (null !== $lost) {
-            $this->stop($watch, $lost, $stopped);
-            $item->mark(CloudWatchItem::STATE_FAILED, CloudWatchItem::REASON_FAILED_RUN);
-            $watch->addCount('failed');
-
-            return true;
-        }
-        try {
-            $result = $this->runner->run($watch->getOwnerId(), (int) $watch->getTaskId(), '', 'file_event', [
-                'watch' => [
-                    'id' => $watch->getId(),
-                    'target_kind' => $watch->getTargetKind(),
-                    'target_id' => $watch->getTargetId(),
-                ],
-            ]);
-            // A run that started and failed comes back as a result, not as an
-            // exception: the file is listed by what its run says.
-            $failed = SavedTaskRun::STATUS_FAILED === $result['run']->getStatus();
-            $item->mark($failed ? CloudWatchItem::STATE_FAILED : CloudWatchItem::STATE_DONE, $failed ? CloudWatchItem::REASON_FAILED_RUN : null);
-            $item->setRunId($result['run']->getId());
-            $watch->setLastRunAt($now);
-            $watch->addCount($failed ? 'failed' : 'done');
-        } catch (\Throwable $error) {
-            // A refused start is listed as not started and is no part of the
-            // failing; an error that is no refusal is a failed run.
-            $failed = RefusedStart::isAFailedRun($error, $this->tasks->pausedAutomatically($watch));
-            $item->mark(CloudWatchItem::STATE_FAILED, $failed ? CloudWatchItem::REASON_FAILED_RUN : CloudWatchItem::REASON_NOT_STARTED);
-            $watch->addCount('failed');
-        }
-        if ($failed) {
-            $this->stopWhenFailing($watch, $stopped);
-        }
-
-        return true;
-    }
-
-    /**
-     * The watch stops, and says why, once failed runs have paused its task
-     * and its last files all failed. A task that still runs has not given
-     * up: a watch its owner started again is not stopped by the first new
-     * failure because of the files that failed before. The row is read from
-     * the stored files, so this file is written first.
+     * @param callable(int): list<CloudWatchItem> $files the files of the watch, at most as many as there is room for
      *
-     * @param list<array{CloudWatch, ExternalIdentity}> $stopped
+     * @return list<ReadWatchedFile|RunTaskOnWatchedFile>
      */
-    private function stopWhenFailing(CloudWatch $watch, array &$stopped): void
+    private function handOnWithRoom(int $watchId, WatchHour $hour, callable $files): array
     {
-        $this->entityManager->flush();
-        if ($this->tasks->pausedAutomatically($watch)
-            && $this->items->lastAllFailed((int) $watch->getId(), CloudWatch::FAILING_AFTER)) {
-            $this->stop($watch, CloudWatch::REASON_FAILING, $stopped);
+        $watch = $this->watches->find($watchId);
+        $room = $watch instanceof CloudWatch ? $hour->room($watch) : 0;
+        if (!$watch instanceof CloudWatch || 0 === $room) {
+            return [];
         }
+
+        return array_map(fn (CloudWatchItem $item): ReadWatchedFile|RunTaskOnWatchedFile => $this->handOn($watch, $item, $hour), $files($room));
     }
 
-    /**
-     * A deleted task, or one that keeps failing, leaves the watch waiting
-     * for its owner; a task its owner moved to another trigger ends the watch.
-     *
-     * @param list<array{CloudWatch, ExternalIdentity}> $stopped
-     */
-    private function stop(CloudWatch $watch, string $reason, array &$stopped): void
+    private function handOn(CloudWatch $watch, CloudWatchItem $item, WatchHour $hour): ReadWatchedFile|RunTaskOnWatchedFile
     {
-        $needsOwner = in_array($reason, [CloudWatch::REASON_TASK_GONE, CloudWatch::REASON_FAILING], true);
-        $watch->mark($needsOwner ? CloudWatch::STATE_ATTENTION : CloudWatch::STATE_STOPPED, $reason);
-        $identityId = $watch->getIdentityId();
-        $identity = null !== $identityId ? $this->entityManager->find(ExternalIdentity::class, $identityId) : null;
-        if (!$identity instanceof ExternalIdentity) {
-            return;
-        }
-        $this->watches->stamp($watch, $identity->getInstanceId());
-        $stopped[] = [$watch, $identity];
+        $hour->use($watch);
+        // A file whose message was lost goes on with the try it was at.
+        $try = WatchTry::of($item->getReason());
+        $item->mark(CloudWatchItem::STATE_QUEUED, $try->reason());
+
+        return $watch->isSearchable()
+            ? new ReadWatchedFile((int) $item->getId(), $try->number)
+            : new RunTaskOnWatchedFile((int) $item->getId(), $try->number);
     }
 }

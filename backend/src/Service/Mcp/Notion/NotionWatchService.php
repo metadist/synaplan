@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Service\Mcp\Notion;
 
 use App\Entity\NotionWatch;
+use App\Entity\Project;
 use App\Entity\SavedTask;
 use App\Entity\User;
 use App\Repository\NotionWatchRepository;
@@ -218,6 +219,9 @@ final readonly class NotionWatchService
     private function folder(?string $folder): string
     {
         $folder = trim((string) $folder);
+        if (Project::isGroupKey($folder)) {
+            throw new NotionActionException('This folder belongs to a project. Nothing is followed yet.');
+        }
 
         return '' === $folder ? self::DEFAULT_FOLDER : mb_substr($folder, 0, self::MAX_FOLDER);
     }

@@ -6,6 +6,7 @@ namespace App\Service\SavedTask;
 
 use App\Entity\Agent;
 use App\Entity\Chat;
+use App\Entity\File;
 use App\Entity\Message;
 use App\Entity\Prompt;
 use App\Entity\SavedTask;
@@ -20,6 +21,7 @@ use App\Service\Message\MessageProcessor;
 use App\Service\Multitask\Execution\ReplyLanguage;
 use App\Service\Multitask\TaskPlanExecutor;
 use App\Service\Multitask\TaskPlanStore;
+use App\Service\Prompt\FileAsData;
 use App\Service\RateLimitService;
 use App\Service\SavedTask\Graph\SavedTaskPlanFactory;
 use App\Service\Usage\AiChatUsageMeter;
@@ -69,14 +71,16 @@ final readonly class SavedTaskRunner
      * is refused, whatever picked the task: a schedule, a webhook, a mailbox,
      * a watched page or folder.
      *
-     * @param array<string, mixed> $triggerPayload JSON body from an inbound webhook, if any
+     * @param array<string, mixed>                $triggerPayload JSON body from an inbound webhook, if any
+     * @param list<File>                          $files          files the run works on, attached like files in a chat
+     * @param (\Closure(SavedTaskRun): void)|null $started        called once the run is stored, before its first step
      *
      * @return array{run: SavedTaskRun, task: SavedTask}
      *
      * @throws SavedTaskDisabledException when Saved Tasks are off, the task is turned off and the start is automatic, or its agent is paused or archived
      * @throws SavedTaskNotFoundException
      */
-    public function run(int $ownerId, int $taskId, string $messageText = '', string $trigger = 'manual', array $triggerPayload = []): array
+    public function run(int $ownerId, int $taskId, string $messageText = '', string $trigger = 'manual', array $triggerPayload = [], array $files = [], ?\Closure $started = null): array
     {
         if (!$this->config->isEnabled($ownerId)) {
             throw new SavedTaskDisabledException();
@@ -92,10 +96,7 @@ final readonly class SavedTaskRunner
 
         $user = $this->ownerWhoCanRun($task, $ownerId);
 
-        $run = new SavedTaskRun((int) $task->getId(), $trigger);
-        $this->runs->save($run);
-        $run->markRunning();
-        $this->runs->save($run);
+        $run = $this->open($task, $trigger, $started);
 
         $limit = $this->rateLimits->checkLimit($user, 'MESSAGES');
         if (empty($limit['allowed'])) {
@@ -115,21 +116,7 @@ final readonly class SavedTaskRunner
         $messageId = null;
         try {
             $chat = $this->ensureChat($task, $user);
-            $now = time();
-            $message = new Message();
-            $message->setUserId($ownerId);
-            $message->setChat($chat);
-            $message->setTrackingId($now);
-            // Every channel stamps its own rows; without these the task chat
-            // rendered the run under "01.01.1970" (BUNIXTIMES defaults to 0).
-            $message->setUnixTimestamp($now);
-            $message->setDateTime(date('YmdHis', $now));
-            $message->setProviderIndex('WEB');
-            $message->setMessageType('WEB');
-            $message->setTopic('CHAT');
-            $message->setText($text);
-            $message->setDirection('IN');
-            $message->setStatus('processing');
+            $message = $this->instruction($ownerId, $chat, $text, $files);
             $this->em->persist($message);
             $this->em->flush();
             $messageId = $message->getId();
@@ -189,6 +176,47 @@ final readonly class SavedTaskRunner
         }
     }
 
+    /** @param (\Closure(SavedTaskRun): void)|null $started */
+    private function open(SavedTask $task, string $trigger, ?\Closure $started): SavedTaskRun
+    {
+        $run = new SavedTaskRun((int) $task->getId(), $trigger);
+        $this->runs->save($run);
+        if (null !== $started) {
+            $started($run);
+        }
+        $run->markRunning();
+        $this->runs->save($run);
+
+        return $run;
+    }
+
+    /**
+     * @param list<File> $files
+     */
+    private function instruction(int $ownerId, Chat $chat, string $text, array $files): Message
+    {
+        $now = time();
+        $message = new Message();
+        $message->setUserId($ownerId);
+        $message->setChat($chat);
+        $message->setTrackingId($now);
+        // Every channel stamps its own rows; without these the task chat
+        // rendered the run under "01.01.1970" (BUNIXTIMES defaults to 0).
+        $message->setUnixTimestamp($now);
+        $message->setDateTime(date('YmdHis', $now));
+        $message->setProviderIndex('WEB');
+        $message->setMessageType('WEB');
+        $message->setTopic('CHAT');
+        $message->setText($text);
+        $message->setDirection('IN');
+        $message->setStatus('processing');
+        foreach ($files as $file) {
+            $message->addFile($file);
+        }
+
+        return $message;
+    }
+
     /**
      * @return list<array<string, mixed>>
      */
@@ -231,6 +259,7 @@ final readonly class SavedTaskRunner
             'saved_task' => true,
             'saved_task_id' => (int) $task->getId(),
             'saved_task_name' => $task->getName(),
+            FileAsData::OPTION => true,
             AiChatUsageMeter::USAGE_SOURCE => 'SAVED_TASK',
         ] + ReplyLanguage::optionFor($owner->getPreferredLanguage());
         if ([] !== $triggerPayload) {

@@ -151,7 +151,8 @@ final readonly class ProjectService
         }
         $this->em->flush();
 
-        $this->sideRows->letOthersGo($project);
+        // What is left to do is done at once: nothing holds a transaction here.
+        $this->sideRows->letOthersGo($project)();
         $this->items->deleteByProject($projectId);
         $this->folders->deleteGroup($userId, $project->getGroupKey());
         $this->sideRows->deleteByProject($projectId);

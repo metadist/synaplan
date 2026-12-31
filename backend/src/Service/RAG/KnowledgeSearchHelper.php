@@ -115,11 +115,10 @@ final readonly class KnowledgeSearchHelper
     public function searchFolderOf(ProjectFolder $folder, int $userId, string $query, int $limit): array
     {
         if ($folder->isEmpty()) {
-            // An empty list of files in a scope would open the whole folder.
             return ['hits' => [], 'error' => null];
         }
 
-        return ['hits' => $this->hits($userId, $query, null, [new RagScope($folder->ownerId, $folder->groupKey, $folder->fileIds ?? [])], self::MIN_SCORE, $limit), 'error' => null];
+        return ['hits' => $this->hits($userId, $query, null, RagScope::ofProject($folder), self::MIN_SCORE, $limit), 'error' => null];
     }
 
     /**

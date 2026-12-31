@@ -31,7 +31,7 @@ final readonly class ProjectExportFiles
         $names = new ProjectExportNames();
         array_walk($groups, $names->group(...));
         $project = $scope->project;
-        foreach ($this->query->files($project->getUserId(), $project->getGroupKey(), $scope->viewerId, $scope->group) as $row) {
+        foreach ($this->query->files($project->getGroupKey(), $scope->files, $scope->group) as $row) {
             [$path, $size] = $this->file($row, $names, $spool);
             $list->add([
                 'id' => (int) $row['BID'],

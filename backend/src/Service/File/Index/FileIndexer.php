@@ -53,25 +53,30 @@ final readonly class FileIndexer
     /**
      * The index holds nothing of the file yet: a caller that replaces its
      * text has deleted the old entries.
+     *
+     * @param string|null $version the version of a cloud file the text is of, when each one is counted as read
      */
-    public function index(File $file, IndexRequest $request): IndexOutcome
+    public function index(File $file, IndexRequest $request, ?string $version = null): IndexOutcome
     {
         $fileId = (int) $file->getId();
         $path = $file->getFilePath();
         $rowGroup = $file->getGroupKey();
 
         try {
+            if ($this->isReplaced($file, $path)) {
+                return IndexOutcome::failed($request->groupKey);
+            }
             $free = $this->dropEarlierRun($file);
             $file->setStatus(FileIndexingRow::STATUS);
             $file->setVectorState(File::VECTOR_STATE_PENDING);
             $this->em->flush();
             if (!$free) {
-                return $this->leaveToWorker($file, $request, $rowGroup, $this->storage->getProviderName());
+                return $this->leaveToWorker($file, $request, $version, $rowGroup, $this->storage->getProviderName());
             }
             $until = $request->until ?? self::deadline();
             $silent = false;
             [$stored, $failed] = [0, 0];
-            $pause = static function (IndexedPart $part) use ($until, &$silent, &$stored, &$failed): bool {
+            $pause = function (IndexedPart $part) use ($file, $path, $until, &$silent, &$stored, &$failed): bool {
                 if ($silent) {
                     // The end of a file may be text the model does not take. This was not the end.
                     throw new \RuntimeException('The model did not answer for a part of the file');
@@ -79,7 +84,7 @@ final readonly class FileIndexer
                 $silent = $part->stored === $stored && $part->failed > $failed;
                 [$stored, $failed] = [$part->stored, $part->failed];
 
-                return !$silent && microtime(true) >= $until;
+                return !$silent && (microtime(true) >= $until || $this->isReplaced($file, $path));
             };
             $result = $this->vectors->vectorizeAndStore(
                 $request->text,
@@ -92,11 +97,14 @@ final readonly class FileIndexer
                 // Without a stored file there is no place for the rest.
                 '' === $path ? null : $pause,
             );
+            if ($this->isReplaced($file, $path)) {
+                return IndexOutcome::failed($request->groupKey);
+            }
             $part = $result['part'];
             $done = $result['success'] && !($silent && null !== $result['rest']);
             if (!$done && '' !== $path && null !== $part && $part->stored > 0) {
                 // It broke off in between: a worker starts again, once the model and the store answer.
-                return $this->leaveToWorker($file, $request, $rowGroup, $part->store);
+                return $this->leaveToWorker($file, $request, $version, $rowGroup, $part->store);
             }
             if (!$done) {
                 $this->completion->fail($file, $request->userId, FileFailure::NOT_SAVED);
@@ -106,7 +114,7 @@ final readonly class FileIndexer
 
             $groupKey = $this->folderNow($file, $request, $rowGroup);
             if (null !== $result['rest'] && null !== $part) {
-                $run = $this->newRun($file, $request, $part->modelId, $groupKey, $part->store);
+                $run = $this->newRun($file, $request, $version, $part->modelId, $groupKey, $part->store);
                 $run->stored = $part->stored;
                 $run->failed = $part->failed;
                 $this->handOver($path, $run, $result['rest']);
@@ -114,15 +122,31 @@ final readonly class FileIndexer
                 return IndexOutcome::pending($run->stored, $groupKey, $result['provider']);
             }
 
-            $this->completion->succeed($file, $result['chunks_created'], $request->retainSource, $request->usageSource, $request->readerId);
-
-            return IndexOutcome::done($result['chunks_created'], $groupKey, $result['provider']);
+            return $this->completion->succeed($file, $result['chunks_created'], $request, $path, $version)
+                ? IndexOutcome::done($result['chunks_created'], $groupKey, $result['provider'])
+                : IndexOutcome::failed($groupKey);
         } catch (\Throwable $e) {
             $this->logger->error('FileIndexer: the file could not be indexed', ['file_id' => $fileId, 'error' => $e->getMessage()]);
-            $this->completion->fail($file, $request->userId, FileFailure::NOT_SAVED);
+            if (!$this->isReplaced($file, $path)) {
+                $this->completion->fail($file, $request->userId, FileFailure::NOT_SAVED);
+            }
 
             return IndexOutcome::failed($request->groupKey);
         }
+    }
+
+    /**
+     * Whether a newer version of a cloud file took the place of the one that
+     * was read. That one is read for itself, and nothing said here may be
+     * about it.
+     *
+     * @phpstan-impure the row is looked up each time
+     */
+    private function isReplaced(File $file, string $path): bool
+    {
+        $row = null !== $file->getSourceId() ? $this->rows->find((int) $file->getId()) : null;
+
+        return null !== $row && $row->path !== $path;
     }
 
     /**
@@ -179,8 +203,9 @@ final readonly class FileIndexer
             return false;
         }
         try {
-            if (null !== $run) {
-                $this->storage->deleteByFile($run->userId, $fileId);
+            if (null !== $run || null !== $file->getSourceId()) {
+                // A reader of the version before can have stored entries after they were deleted.
+                $this->storage->deleteByFile($run->userId ?? $file->getUserId(), $fileId);
             }
         } finally {
             $lock->release();
@@ -193,7 +218,7 @@ final readonly class FileIndexer
      * The whole text goes to a worker: it takes the lock the earlier one
      * still holds, and deletes what that one stored last.
      */
-    private function leaveToWorker(File $file, IndexRequest $request, ?string $rowGroup, string $store): IndexOutcome
+    private function leaveToWorker(File $file, IndexRequest $request, ?string $version, ?string $rowGroup, string $store): IndexOutcome
     {
         $chunks = $this->vectors->chunksOf($request->text, $request->markdown);
         $modelId = $this->vectors->resolveEmbeddingModelId($request->modelId, $request->groupKey, $request->userId);
@@ -201,12 +226,12 @@ final readonly class FileIndexer
             throw new \RuntimeException('There is no text or no model to index it with');
         }
         $groupKey = $this->folderNow($file, $request, $rowGroup);
-        $this->handOver($file->getFilePath(), $this->newRun($file, $request, $modelId, $groupKey, $store), $chunks);
+        $this->handOver($file->getFilePath(), $this->newRun($file, $request, $version, $modelId, $groupKey, $store), $chunks);
 
         return IndexOutcome::pending(0, $groupKey, $store);
     }
 
-    private function newRun(File $file, IndexRequest $request, int $modelId, string $groupKey, string $store): IndexRun
+    private function newRun(File $file, IndexRequest $request, ?string $version, int $modelId, string $groupKey, string $store): IndexRun
     {
         $run = new IndexRun(
             bin2hex(random_bytes(8)),
@@ -221,6 +246,7 @@ final readonly class FileIndexer
             $request->readerId,
         );
         $run->store = $store;
+        $run->version = $version;
 
         return $run;
     }

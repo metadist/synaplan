@@ -15,6 +15,7 @@ use App\Service\Multitask\Execution\InputFileText;
 use App\Service\Multitask\Execution\NodeContext;
 use App\Service\Multitask\Execution\NodeResult;
 use App\Service\Multitask\Execution\StepFiles;
+use App\Service\Multitask\Execution\TaskFileText;
 use App\Service\Multitask\Execution\TaskRunner;
 use App\Service\Multitask\Plan\Capability;
 use App\Service\Multitask\Plan\TaskNode;
@@ -71,7 +72,7 @@ final readonly class FileAnalysisRunner implements TaskRunner
 
     public function run(TaskNode $node, NodeContext $context): NodeResult
     {
-        $inputs = $context->resolveInputs($node);
+        $inputs = TaskFileText::quoting($context)->resolveInputs($node);
         $prompt = $this->stringInput($inputs['prompt'] ?? $inputs['text'] ?? null);
 
         $synthetic = $this->syntheticMessage($context, $prompt);
@@ -109,7 +110,10 @@ final readonly class FileAnalysisRunner implements TaskRunner
         ];
 
         try {
-            $result = $this->handler->handle($synthetic, $context->thread, $classification, null, ['disable_memories' => true]);
+            $result = $this->handler->handle($synthetic, $context->thread, $classification, null, [
+                'disable_memories' => true,
+                FileAnalysisHandler::FILES_AS_DATA => TaskFileText::isUnattended($context),
+            ]);
         } catch (\Throwable $e) {
             $this->logger->warning('FileAnalysisRunner: handler threw', [
                 'error' => $e->getMessage(),

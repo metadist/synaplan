@@ -74,8 +74,7 @@ final readonly class ChatKnowledgeContextLoader
      *
      * Everybody in a chat several people write in reads the answer, so there
      * nobody's own library is searched. Without an assistant the turn searches
-     * the folder of the chat's project, which lies in the account of the chat,
-     * and outside a project nothing.
+     * the folder of the chat's project, and outside a project nothing.
      *
      * @param array<string, mixed> $options
      *
@@ -91,8 +90,7 @@ final readonly class ChatKnowledgeContextLoader
             return $assistant;
         }
         if (null !== $folder) {
-            // No file at all is no scope: an empty list of files would open the whole folder.
-            return $folder->isEmpty() ? [] : [new RagScope($folder->ownerId, $folder->groupKey, $folder->fileIds ?? [])];
+            return RagScope::ofProject($folder);
         }
         if (!$isShared) {
             return null;
@@ -102,19 +100,22 @@ final readonly class ChatKnowledgeContextLoader
     }
 
     /**
-     * In whose account the searched folder lies.
+     * In whose accounts the searched folder lies.
      *
      * @param list<RagScope>|null $scopes
+     *
+     * @return non-empty-list<int>
      */
-    private static function ownerOf(?array $scopes, ?string $groupKey, Message $message): int
+    private static function accountsOf(?array $scopes, ?string $groupKey, Message $message): array
     {
+        $accounts = [];
         foreach ($scopes ?? [] as $scope) {
             if (null !== $groupKey && $scope->groupKey === $groupKey) {
-                return $scope->ownerId;
+                $accounts[] = $scope->ownerId;
             }
         }
 
-        return $message->getUserId();
+        return [] === $accounts ? [$message->getUserId()] : $accounts;
     }
 
     /**
@@ -391,9 +392,9 @@ final readonly class ChatKnowledgeContextLoader
 
                 if (!empty($ragResults)) {
                     // In a project chat a short file comes whole, and the server counts its tables.
-                    $folderOwner = self::ownerOf($agentScopes, $ragGroupKey, $message);
-                    $tableCounts = $this->tableCounts?->block($folderOwner, $ragGroupKey, $ragResults) ?? '';
-                    $ragResults = $this->wholeFiles?->complete($folderOwner, $ragGroupKey, $ragResults) ?? $ragResults;
+                    $accounts = self::accountsOf($agentScopes, $ragGroupKey, $message);
+                    $tableCounts = $this->tableCounts?->block($accounts, $ragGroupKey, $ragResults) ?? '';
+                    $ragResults = $this->wholeFiles?->complete($accounts, $ragGroupKey, $ragResults) ?? $ragResults;
                     $ragContext = $this->knowledgeContextFormatter->formatRagContext($ragResults).$tableCounts;
                     $ragSources = $this->knowledgeContextFormatter->citationRefs($ragResults);
                     $ragResultsCount = count($ragResults);

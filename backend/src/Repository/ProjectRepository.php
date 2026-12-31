@@ -39,11 +39,12 @@ final class ProjectRepository extends ServiceEntityRepository
     }
 
     /**
-     * The knowledge folder keys of every project this account owns.
+     * The knowledge folder keys of every project this account owns, and of
+     * the projects of others its files lie in.
      *
      * @return list<string>
      */
-    public function groupKeysByOwner(int $userId): array
+    public function folderKeysInAccount(int $userId): array
     {
         /** @var list<array{uuid: string}> $rows */
         $rows = $this->createQueryBuilder('p')
@@ -54,7 +55,14 @@ final class ProjectRepository extends ServiceEntityRepository
             ->getQuery()
             ->getArrayResult();
 
-        return array_map(static fn (array $row): string => Project::GROUP_KEY_PREFIX.$row['uuid'], $rows);
+        $joined = $this->getEntityManager()->getConnection()->prepare('SELECT DISTINCT BGROUPKEY FROM BFILES WHERE BUSERID = :user AND BGROUPKEY LIKE :shape');
+        $joined->bindValue('user', $userId);
+        $joined->bindValue('shape', Project::GROUP_KEY_LIKE);
+
+        return array_values(array_unique([
+            ...array_map(static fn (array $row): string => Project::GROUP_KEY_PREFIX.$row['uuid'], $rows),
+            ...array_map(strval(...), $joined->executeQuery()->fetchFirstColumn()),
+        ]));
     }
 
     public function findOwned(string $uuid, int $userId): ?Project
