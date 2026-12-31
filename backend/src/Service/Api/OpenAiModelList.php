@@ -58,16 +58,9 @@ final readonly class OpenAiModelList
      */
     public function modelsForUser(int $userId): array
     {
-        $candidates = [];
-        foreach (array_keys(self::KINDS) as $tag) {
-            foreach ($this->models->findActiveByTag($tag) as $model) {
-                $candidates[] = $model;
-            }
-        }
-
         $entries = [];
         $seen = [];
-        foreach ($this->allowList->filterAllowed($userId, $candidates) as $model) {
+        foreach ($this->allowList->filterAllowed($userId, $this->active(array_keys(self::KINDS))) as $model) {
             $id = $model->getProviderId() ?: $model->getName();
             if ('' === $id || isset($seen[$id])) {
                 continue;
@@ -77,6 +70,26 @@ final readonly class OpenAiModelList
         }
 
         return $entries;
+    }
+
+    /**
+     * The ids and names that more than one active chat model answers to, in
+     * lower case, as the database compares them. Only there can a chat
+     * completion run on another model than the one {@see modelsForUser()}
+     * lists.
+     *
+     * @return array<string, int> id or name => number of models
+     */
+    public function sharedChatIds(): array
+    {
+        $models = [];
+        foreach ($this->active(['chat']) as $model) {
+            foreach (array_unique([strtolower($model->getProviderId()), strtolower($model->getName())]) as $id) {
+                $models[$id] = ($models[$id] ?? 0) + 1;
+            }
+        }
+
+        return array_filter($models, static fn (int $count): bool => $count > 1);
     }
 
     /** The `synaplan:kind` of a model: which route takes it. */
@@ -89,6 +102,16 @@ final readonly class OpenAiModelList
     public function passesTools(Model $model): bool
     {
         return 'chat' === self::kindOf($model) && $this->toolCallingGate->allows($model);
+    }
+
+    /**
+     * @param list<string> $tags
+     *
+     * @return list<Model>
+     */
+    private function active(array $tags): array
+    {
+        return array_merge(...array_map($this->models->findActiveByTag(...), $tags));
     }
 
     /**

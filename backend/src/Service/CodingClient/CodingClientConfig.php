@@ -5,8 +5,6 @@ declare(strict_types=1);
 namespace App\Service\CodingClient;
 
 use App\Entity\Model;
-use App\Service\RateLimitService;
-use App\Service\Usage\CachePriceResolver;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
 /**
@@ -28,12 +26,10 @@ final readonly class CodingClientConfig
     public const KEY_VARIABLE = 'SYNAPLAN_API_KEY';
 
     private const SDK = '@ai-sdk/openai-compatible';
-    private const PER_MILLION = 'per1M';
 
     public function __construct(
         private CodingModels $models,
-        private RateLimitService $rateLimits,
-        private CachePriceResolver $cachePrices,
+        private CodingModelPrices $prices,
         #[Autowire('%env(APP_URL)%')]
         private string $appUrl,
     ) {
@@ -68,10 +64,9 @@ final readonly class CodingClientConfig
             return [];
         }
 
-        $markup = 1.0 + ($this->rateLimits->getMarkupPercent() / 100.0);
         $entries = [];
         foreach ($models as $entry) {
-            $entries[$entry['id']] = $this->entry($entry['model'], $markup);
+            $entries[$entry['id']] = $this->entry($entry['model']);
         }
 
         return [
@@ -97,7 +92,7 @@ final readonly class CodingClientConfig
      *
      * @return array<string, mixed>
      */
-    private function entry(Model $model, float $markup): array
+    private function entry(Model $model): array
     {
         $vision = $model->hasFeature('vision');
         $entry = [
@@ -108,30 +103,11 @@ final readonly class CodingClientConfig
             'modalities' => ['input' => $vision ? ['text', 'image'] : ['text'], 'output' => ['text']],
             'limit' => CodingModelLimits::of($model)->toConfig(),
         ];
-        $cost = $this->cost($model, $markup);
+        $cost = $this->prices->of($model);
         if (null !== $cost) {
             $entry['cost'] = $cost;
         }
 
         return $entry;
-    }
-
-    /**
-     * What a million tokens take from the person's budget, so the sum the
-     * client shows is the sum Synaplan counts.
-     *
-     * @return array{input: float, output: float, cache_read: float}|null null when the model is not priced by tokens
-     */
-    private function cost(Model $model, float $markup): ?array
-    {
-        if (self::PER_MILLION !== $model->getInUnit() || self::PER_MILLION !== $model->getOutUnit()) {
-            return null;
-        }
-
-        return [
-            'input' => round($model->getPriceIn() * $markup, 6),
-            'output' => round($model->getPriceOut() * $markup, 6),
-            'cache_read' => round($this->cachePrices->effectiveCacheReadPer1M($model)['rate'] * $markup, 6),
-        ];
     }
 }

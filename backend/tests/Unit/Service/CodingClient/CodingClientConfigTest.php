@@ -6,22 +6,29 @@ namespace App\Tests\Unit\Service\CodingClient;
 
 use App\AI\Credential\ChatReadinessService;
 use App\Entity\Model;
+use App\Model\ModelCatalog;
 use App\Repository\ModelRepository;
 use App\Service\Api\OpenAiToolCallingGate;
+use App\Service\Billing\BillingSetting;
+use App\Service\Billing\ProviderFee;
 use App\Service\CodingClient\CodingClientConfig;
 use App\Service\CodingClient\CodingClientSetup;
+use App\Service\CodingClient\CodingModelPrices;
 use App\Service\CodingClient\CodingModels;
 use App\Service\MessagesGateway\MessagesGatewayConfig;
 use App\Service\ModelConfigService;
 use App\Service\RateLimitService;
 use App\Service\Usage\CachePriceResolver;
+use App\Tests\Support\BillingSettingsDoubles;
 use App\Tests\Support\OpenAiGatewayDoubles;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\NullLogger;
 
 /** Which models a coding client is offered, and what it is told about them. */
 final class CodingClientConfigTest extends TestCase
 {
+    use BillingSettingsDoubles;
     use OpenAiGatewayDoubles;
 
     private const USER = 7;
@@ -86,6 +93,89 @@ final class CodingClientConfigTest extends TestCase
         $this->catalog = [$local];
 
         self::assertArrayNotHasKey('cost', $this->config()->forUser(self::USER)['provider']['synaplan']['models']['qwen']);
+    }
+
+    public function testTheFeeOfTheProviderIsPartOfThePrice(): void
+    {
+        $this->catalog = [$this->model(1, 'OpenRouter', 'z-ai/glm-5.3', ['tool_use'], 1_048_576, 64_000, [1.0, 2.0, 0.1])];
+
+        self::assertSame(['input' => 1.155, 'output' => 2.31, 'cache_read' => 0.1155], $this->offered('z-ai/glm-5.3')['cost'], 'the fee of 5 percent, and the markup of 10 on both');
+    }
+
+    /** Grok charges more once a prompt passes 200,000 tokens, which the clients can show. */
+    public function testAPriceStepTheClientsKnowIsNamedAndNotWorkedInto(): void
+    {
+        $tier = ModelCatalog::contextPricing('grok-4.7');
+        self::assertNotNull($tier);
+        self::assertSame(200_000, $tier['threshold_tokens']);
+        $this->catalog = [$this->model(1, 'xAI', 'grok-4.7', ['tool_use'], 1_000_000, 64_000, [2.0, 6.0, 0.5])];
+
+        $offered = $this->offered('grok-4.7');
+
+        self::assertSame(200_000, $offered['limit']['input']);
+        self::assertSame([
+            'input' => 2.2,
+            'output' => 6.6,
+            'cache_read' => 0.55,
+            'context_over_200k' => [
+                'input' => round($tier['price_in_above'] * 1.1, 6),
+                'output' => round($tier['price_out_above'] * 1.1, 6),
+                'cache_read' => round(($tier['cache_price_in_above'] ?? 0.0) * 1.1, 6),
+            ],
+        ], $offered['cost']);
+    }
+
+    /** No client can be told about a price step at another size, so the work stays below it. */
+    public function testAPriceStepTheClientsDoNotKnowIsNotReached(): void
+    {
+        $this->claudeAllowed = true;
+        $this->catalog = [
+            $this->model(1, 'Anthropic', 'claude-haiku-5-5', ['tool_use'], 200_000, 64_000),
+            $this->model(2, 'OpenAI', 'gpt-6.1-sol', ['tool_use'], 1_050_000, 128_000),
+        ];
+        foreach ($this->catalog as $model) {
+            $threshold = ModelCatalog::contextPricing($model->getProviderId())['threshold_tokens'] ?? null;
+            self::assertNotNull($threshold, $model->getProviderId());
+            $offered = $this->offered($model->getProviderId());
+
+            self::assertLessThanOrEqual($threshold, $offered['limit']['input']);
+            self::assertArrayNotHasKey('context_over_200k', $offered['cost']);
+        }
+    }
+
+    /**
+     * Two services offer one id. The chat completion runs on the person's
+     * default, so that is the model whose price and window count.
+     */
+    public function testTheModelBehindAnIdIsTheOneTheRequestRunsOn(): void
+    {
+        $this->catalog = [
+            $this->model(1, 'TensorX', 'z-ai/glm-5.3', ['tool_use'], 1_048_576, 64_000, [1.0, 2.0, 0.1]),
+            $this->model(2, 'Other', 'z-ai/glm-5.3', ['tool_use'], 200_000, 16_000, [3.0, 9.0, 0.3]),
+        ];
+        self::assertSame('glm-5.3 (TensorX)', $this->offered('z-ai/glm-5.3')['name']);
+
+        $this->defaultModel = 2;
+
+        $offered = $this->offered('z-ai/glm-5.3');
+        self::assertSame('glm-5.3 (Other)', $offered['name']);
+        self::assertSame(['context' => 200_000, 'output' => 16_000], $offered['limit']);
+        self::assertSame(3.3, $offered['cost']['input']);
+
+        $this->catalog[1]->setJson(['features' => [], 'meta' => ['context_window' => 200_000]]);
+        self::assertSame([], $this->config()->forUser(self::USER), 'the tool calls would not reach the model that runs');
+    }
+
+    /** The id of one model may be the name of a better one. */
+    public function testAModelMayAnswerToTheIdOfAnother(): void
+    {
+        $this->catalog = [
+            $this->model(1, 'Groq', 'openai/gpt-oss-120b', ['tool_use'], 131_072, 32_000),
+            $this->model(2, 'Cerebras', 'gpt-oss-120b', ['tool_use'], 65_536, 32_000),
+        ];
+
+        self::assertSame('gpt-oss-120b (Groq)', $this->offered('gpt-oss-120b')['name']);
+        self::assertSame('gpt-oss-120b (Groq)', $this->offered('openai/gpt-oss-120b')['name']);
     }
 
     /** @param callable(self): void $change */
@@ -183,18 +273,27 @@ final class CodingClientConfigTest extends TestCase
         ]], $setup['models']);
     }
 
+    /** @return array<string, mixed> what the client is told about a model */
+    private function offered(string $id): array
+    {
+        return $this->config()->forUser(self::USER)['provider']['synaplan']['models'][$id];
+    }
+
     private function config(): CodingClientConfig
     {
         $limits = $this->createStub(RateLimitService::class);
         $limits->method('getMarkupPercent')->willReturn(10.0);
+        $fees = new ProviderFee($this->billingSettings(env: [BillingSetting::PROVIDER_FEE_PERCENT->envVar() => '{"openrouter":5}']), new NullLogger());
 
-        return new CodingClientConfig($this->models(), $limits, new CachePriceResolver(), 'https://synaplan.example/');
+        return new CodingClientConfig($this->models(), new CodingModelPrices($limits, $fees, new CachePriceResolver()), 'https://synaplan.example/');
     }
 
     private function models(): CodingModels
     {
         $repository = $this->createStub(ModelRepository::class);
         $repository->method('findActiveByTag')->willReturnCallback(fn (string $tag): array => 'chat' === $tag ? $this->catalog : []);
+        $repository->method('findActiveByTagAndIdentity')->willReturnCallback(fn (string $tag, string $id): ?Model => array_find($this->catalog, static fn (Model $model): bool => \in_array($id, [$model->getProviderId(), $model->getName()], true)));
+        $repository->method('find')->willReturnCallback(fn (mixed $id): ?Model => array_find($this->catalog, static fn (Model $model): bool => $model->getId() === $id));
         $gate = $this->createStub(OpenAiToolCallingGate::class);
         $gate->method('allows')->willReturnCallback(static fn (Model $model): bool => $model->hasFeature('tool_use'));
         $readiness = $this->createStub(ChatReadinessService::class);
@@ -204,8 +303,9 @@ final class CodingClientConfigTest extends TestCase
         $gateway->method('codingModel')->willReturn($this->codingModel);
         $config = $this->createStub(ModelConfigService::class);
         $config->method('getDefaultModel')->willReturn($this->defaultModel);
+        $config->method('getConfiguredDefaultModel')->willReturn($this->defaultModel);
 
-        return new CodingModels($this->modelList($repository, $gate), $readiness, $gateway, $config);
+        return new CodingModels($this->modelList($repository, $gate), $this->gatewayModels($repository, $config), $readiness, $gateway, $config);
     }
 
     /**

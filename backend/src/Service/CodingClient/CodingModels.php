@@ -6,6 +6,8 @@ namespace App\Service\CodingClient;
 
 use App\AI\Credential\ChatReadinessService;
 use App\Entity\Model;
+use App\Service\Api\OpenAiGatewayException;
+use App\Service\Api\OpenAiGatewayModels;
 use App\Service\Api\OpenAiModelList;
 use App\Service\MessagesGateway\MessagesGatewayConfig;
 use App\Service\ModelConfigService;
@@ -32,6 +34,7 @@ final readonly class CodingModels
 
     public function __construct(
         private OpenAiModelList $modelList,
+        private OpenAiGatewayModels $gatewayModels,
         private ChatReadinessService $readiness,
         private MessagesGatewayConfig $gatewayConfig,
         private ModelConfigService $modelConfig,
@@ -39,9 +42,9 @@ final readonly class CodingModels
     }
 
     /**
-     * Best quality first. The id is what the client sends as `model`. The
-     * list of the API holds only models the plan and the group of the account
-     * allow.
+     * Best quality first. The id is what the client sends as `model`, and the
+     * model is the one a chat completion with that id runs on: several rows
+     * may share an id, at another price or without tool calls.
      *
      * @return list<array{id: string, model: Model}>
      */
@@ -50,13 +53,34 @@ final readonly class CodingModels
         $availability = $this->readiness->providerAvailability();
         $claudeAllowed = $this->gatewayConfig->allowOperatorKey($userId);
 
-        return array_values(array_filter(
-            $this->modelList->modelsForUser($userId),
-            fn (array $entry): bool => $this->modelList->passesTools($entry['model'])
-                && ($entry['model']->getContextWindowTokens() ?? 0) >= self::MIN_CONTEXT_WINDOW
-                && ($claudeAllowed || !self::isClaude($entry['model']))
-                && $this->readiness->modelAvailability($entry['model']->getService(), $entry['model']->getProviderId(), $availability)['available'],
-        ));
+        $shared = $this->modelList->sharedChatIds();
+
+        $entries = [];
+        foreach ($this->modelList->modelsForUser($userId) as ['id' => $id, 'model' => $model]) {
+            // Asked only where the answer can differ: it takes several queries, and the list is long.
+            if ($model->isRetired() || isset($shared[strtolower($id)])) {
+                $model = $this->runs($id, $userId);
+            }
+            if (null !== $model
+                && $this->modelList->passesTools($model)
+                && ($model->getContextWindowTokens() ?? 0) >= self::MIN_CONTEXT_WINDOW
+                && ($claudeAllowed || !self::isClaude($model))
+                && $this->readiness->modelAvailability($model->getService(), $model->getProviderId(), $availability)['available']) {
+                $entries[] = ['id' => $id, 'model' => $model];
+            }
+        }
+
+        return $entries;
+    }
+
+    /** The model a chat completion with this id runs on. Null when it would be refused. */
+    private function runs(string $id, int $userId): ?Model
+    {
+        try {
+            return $this->gatewayModels->ofChat($id, $userId);
+        } catch (OpenAiGatewayException) {
+            return null;
+        }
     }
 
     /**

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Service\CodingClient;
 
 use App\Entity\Model;
+use App\Model\ModelCatalog;
 
 /**
  * How much of a model's context window a coding client fills before it
@@ -15,6 +16,10 @@ use App\Entity\Model;
  * million tokens would condense at a million, where one step costs as much as
  * a whole small task. So a large window gets a working limit: the client still
  * knows the true window, and condenses at the limit.
+ *
+ * Some providers charge every token of a request more once its prompt passes
+ * a size. There the working limit ends at that size, so a conversation does
+ * not become dearer by growing on.
  */
 final readonly class CodingModelLimits
 {
@@ -37,7 +42,9 @@ final readonly class CodingModelLimits
         // Some rows name an output ceiling as large as the window itself.
         $output = min($model->getMaxOutputTokens() ?? self::DEFAULT_MAX_OUTPUT, intdiv($context, 2));
 
-        return new self($context, $output, $context > self::WORKING_WINDOW ? self::WORKING_WINDOW : null);
+        $working = min(self::WORKING_WINDOW, ModelCatalog::contextPricing($model->getProviderId())['threshold_tokens'] ?? self::WORKING_WINDOW);
+
+        return new self($context, $output, $context > $working ? $working : null);
     }
 
     /** The conversation size the client works with, for a page that names one number. */

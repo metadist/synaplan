@@ -118,6 +118,8 @@ A new session starts at about 15,000 tokens: that is Kilo Code's own instruction
 
 Because every step sends the whole conversation again, its size decides what a step costs and how long it takes. With GLM 5.3 a step at 236,000 tokens costs about US$0.10 when the provider has the conversation in its cache, and at a full million about US$0.46. A task has tens of steps. So Synaplan tells Kilo Code the true window of the model and, for every model above 256,000 tokens, a smaller limit to work with. A model with a smaller window keeps its own.
 
+Some providers charge more for the whole request once it passes a size: Grok above 200,000 tokens, for example. The working window of such a model ends at that size, so a long session does not slide into the higher price.
+
 You can raise or lower it for yourself in `~/.config/kilo/kilo.jsonc`. Your own file wins over what Synaplan sends:
 
 ```jsonc
@@ -172,7 +174,9 @@ Each Kilo Code session is kept as one chat, "Kilo Code · …", with your instru
 
 ## Disconnect a computer
 
-Delete its key under **Apps → API & developers**. It is named "Kilo Code / OpenCode" with the date of the login, reaches the AI models and nothing else, and stops working at once. `kilo auth logout` removes it from the computer.
+Delete its key under **Apps → API & developers**. It is named "Kilo Code / OpenCode" with the date of the login, and it stops working at once. `kilo auth logout` removes it from the computer.
+
+The key runs chat models at the cost of your account and does nothing else: it reaches no chats, files, assistants or connected services.
 
 Kilo Code keeps the key unencrypted in `~/.local/share/kilo/auth.json`, a file only your user can read. Do not copy that folder to another computer or into a container image: log in there instead.
 
@@ -211,8 +215,8 @@ The value is a model id as `GET /v1/models` lists it. A model the person's plan 
 | `POST /v1/chat/completions` | Kilo Code, once per step | The answer of the model |
 
 - The address holds a code of 12 characters, made up on the server for each login. The command also holds a secret (`wait=…`), and only a request with it gets the key. So the address alone, from a browser history or a log, is worth nothing. The whole command is: do not show it to others while a login is open.
-- Nothing is handed out without the click on **Allow**. A login lapses when the terminal stops asking, or after 10 minutes.
-- **Only allow a login you started yourself.** Whoever holds the terminal gets a key for your account. The page warns when the terminal is in another network than your browser, which is normal on a remote computer, and when Synaplan cannot tell.
+- Nothing is handed out without the click on **Allow**. Each login is decided once and hands out one key. It lapses 10 minutes after the command started, and the page shows it as closed as soon as the terminal stops asking.
+- **Only allow a login you started yourself.** Whoever holds the terminal gets a key for your account. The page warns when the terminal is in another network than your browser, which is normal on a remote computer, and when Synaplan cannot tell. If the terminal moves to another network while the page is open, the page tells you before it allows anything.
 - The models are loaded at every start. A new model, a new price or a change in your plan reaches Kilo Code without a new login.
 - Your own `kilo.jsonc` is merged on top, so you can add providers, choose another `model`, or change a limit.
 
