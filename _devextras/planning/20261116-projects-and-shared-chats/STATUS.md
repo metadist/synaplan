@@ -6637,9 +6637,10 @@ in every project chat that the chat belongs to a project
 
 **What had to follow the rule.**
 
-- A read that failed is not kept in the run's memo of reads
-  (`ChatRunStep::record()`), for every tool. Asked again, it would have come
-  back from the memo as a step that worked.
+- A read that failed, or that the person declined, is not kept in the run's
+  memo of reads (`ChatRunStep::record()`), for every tool. Asked again, it
+  would have come back from the memo as a step that worked. A declined one
+  waits for a card again, as an action does.
 - `/search` stays on the classification of every route
   (`MessageClassifier`): a text channel sends the command in the text, and
   with a document attached the file's route dropped it.
@@ -6685,12 +6686,18 @@ in every project chat that the chat belongs to a project
 - A chat outside a project is not held to it. A chat that left its project
   is one from its next message on, although its earlier answers still stand
   in it.
-- A run that an earlier release started outside a project counts as a plain
-  chat's, also when its chat was moved into a project and out again while
-  the run worked: nothing stored tells it apart. Holding back every run
-  without the note would take the web from each plain chat that is answered
-  while an update is rolled out, because old and new nodes work on one
-  queue. It is over when the last of those runs has ended.
+- While an update is rolled out, old and new nodes work on one queue. A node
+  of an earlier release does not know the rule, and it stores a run without
+  the note that it worked in a project. A run that started in a project is
+  known by its prompt all the same. One that started outside and whose chat
+  was moved into a project and out again while it worked counts as a plain
+  chat's: an old node leaves no trace of the project it worked in, so
+  nothing stored tells the run apart. Holding back every run without the
+  note would take the web from each plain chat that is answered meanwhile.
+  The other way round, an old node stores the Web Search toggle with the
+  question only when the stream of the turn has ended: until then a new
+  node holds that search back, and the step says why. Both are over once
+  the last node runs the new release and the runs from before have ended.
 
 **Checked.** `ProjectChatRunWebTest` drives the real step and the real
 tools with a scripted model and an HTTP client that notes every address.

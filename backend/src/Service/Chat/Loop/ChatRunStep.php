@@ -440,8 +440,8 @@ final readonly class ChatRunStep
         $state->messages[] = ChatRunMedia::ownWait($call)
             ? ['role' => 'user', 'content' => self::MEDIA_ENDED."\n".ToolLimits::clamp($text)]
             : ['role' => 'tool', 'tool_call_id' => $call['id'], 'name' => $call['name'], 'content' => ToolLimits::clampTo($text, $result->room)];
-        // A read that did not work is not kept: repeated, it would come back from here as one that did.
-        if ($this->tools->isRead($call['name']) && !$result->failed) {
+        // A read that did not work or was declined is not kept: repeated, it would come back from here as one that worked.
+        if ($this->tools->isRead($call['name']) && !$result->failed && !$result->declined) {
             $state->reads[self::hash($call)] = \count($state->messages) - 1;
         }
     }

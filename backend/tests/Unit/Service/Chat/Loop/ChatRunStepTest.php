@@ -251,14 +251,33 @@ final class ChatRunStepTest extends ChatLoopCase
         $this->drain();
 
         self::assertCount(2, $this->tools->runs);
-        $failed = [];
-        foreach ($this->events->replay($state->runId, 0) as $record) {
-            if (ChatRunEvents::TOOL_RESULT === $record['event']) {
-                $failed[] = $record['data']['failed'];
-            }
-        }
-        self::assertSame([true, true], $failed);
+        self::assertSame([true, true], array_column($this->shownSteps($state->runId), 'failed'));
         self::assertSame([], $this->stored($state->runId)->reads);
+    }
+
+    /** A no is nothing that was read: from the transcript it would come back as a read that worked. The person is asked again, as for an action. */
+    public function testTheSameReadThatThePersonDeclinedWaitsForACardOfItsOwn(): void
+    {
+        $this->tools->played['web_search'] = static fn (): ChatToolResult => ChatToolResult::waitsFor(FakeChatRunToolbox::APPROVAL_ID);
+        $this->model(new ScriptedChatRunModel(
+            ScriptedChatRunModel::calls('web_search', ['query' => 'a'], 'call_1'),
+            ScriptedChatRunModel::calls('web_search', ['query' => 'a'], 'call_2'),
+        ));
+        $state = $this->open();
+        $this->drain();
+        $stored = $this->stored($state->runId);
+        self::assertTrue($stored->decide(FakeChatRunToolbox::APPROVAL_ID, ChatRunState::DECISION_REJECTED));
+        $stored->resume();
+
+        $claim = $this->claim($stored);
+        self::assertSame(ChatRunStep::UNIT, $this->step->run($stored, $claim), 'the model reads the no and asks for the same again');
+        self::assertNull($this->step->run($stored, $claim));
+
+        self::assertSame(ChatRunState::WAIT_APPROVAL, $stored->waitReason);
+        self::assertSame(FakeChatRunToolbox::APPROVAL_ID, $stored->awaitedApproval());
+        self::assertCount(2, $this->tools->runs);
+        self::assertSame([], $stored->reads);
+        self::assertSame([true], array_column($this->shownSteps($state->runId), 'declined'), 'the list shows the no, and no search that worked');
     }
 
     public function testAWriteWaitsForItsApprovalAndIsNeverRunWithoutIt(): void
@@ -683,14 +702,15 @@ final class ChatRunStepTest extends ChatLoopCase
     /** @return list<mixed> the arguments the step list shows, call by call */
     private function shownArgs(string $runId): array
     {
-        $args = [];
-        foreach ($this->events->replay($runId, 0) as $record) {
-            if (ChatRunEvents::TOOL_RESULT === $record['event']) {
-                $args[] = json_decode((string) $record['data']['args'], true, flags: \JSON_THROW_ON_ERROR);
-            }
-        }
+        return array_map(static fn (array $step): mixed => json_decode((string) $step['args'], true, flags: \JSON_THROW_ON_ERROR), $this->shownSteps($runId));
+    }
 
-        return $args;
+    /** @return list<array<string, mixed>> what the step list keeps of each call that ended */
+    private function shownSteps(string $runId): array
+    {
+        $results = array_filter($this->events->replay($runId, 0), static fn (array $record): bool => ChatRunEvents::TOOL_RESULT === $record['event']);
+
+        return array_column($results, 'data');
     }
 
     /** @return list<string> the text pieces the run's log carries */
