@@ -193,6 +193,37 @@ describe('research event handler', () => {
     expect(progress.sourceTitles).toEqual({ s1: 'Embassy' })
   })
 
+  it('keeps every finding with its own quote and source, also two of one point', () => {
+    const body = [
+      'event: finding',
+      'data: {"source":"s1","point":"p1","fact":"The fee is 30 EUR.","confidence":"high","quote":"Fee: 30 EUR"}',
+      '',
+      'event: finding',
+      'data: {"source":"s2","point":"p1","fact":"Children pay nothing.","confidence":"medium"}',
+      '',
+    ].join('\n')
+
+    const progress = applyResearchSse(emptyProgress('run-7', 7, 'Visa fee?'), body)
+
+    expect(progress.steps).toEqual([
+      {
+        kind: 'finding',
+        text: 'The fee is 30 EUR.',
+        status: 'high',
+        ref: 'p1',
+        quote: 'Fee: 30 EUR',
+        source: 's1',
+      },
+      {
+        kind: 'finding',
+        text: 'Children pay nothing.',
+        status: 'medium',
+        ref: 'p1',
+        source: 's2',
+      },
+    ])
+  })
+
   it('grows the lead’s note while it writes it and swaps it for the finished note', () => {
     const writing = applyResearchSse(
       emptyProgress('run-6', 7, 'Visa fee?'),

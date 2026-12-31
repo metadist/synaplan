@@ -37,7 +37,10 @@ export interface ResearchStep {
    * a verdict's `partial`/`unsupported`/`contradicted`/`removed`; null otherwise.
    */
   status: string | null
-  /** The source or point id, so a later frame updates the row instead of adding a second one. */
+  /**
+   * The source or point id. A later frame of a `source` or a `point` updates its row; a
+   * `finding` only names the point it belongs to.
+   */
   ref: string | null
   /** For `search`: how many results it returned. For a read `source`: how many findings it gave. */
   count?: number
@@ -430,7 +433,7 @@ function stepFor(frame: ResearchFrame): ResearchStep | null {
 /** A source or point frame updates its earlier row; everything else is a new row. */
 function appendStep(steps: ResearchStep[], step: ResearchStep | null): ResearchStep[] {
   if (step === null) return steps
-  if (step.ref !== null) {
+  if (step.ref !== null && (step.kind === 'source' || step.kind === 'point')) {
     const index = steps.findIndex((row) => row.kind === step.kind && row.ref === step.ref)
     if (index >= 0) {
       const kept = steps[index]
