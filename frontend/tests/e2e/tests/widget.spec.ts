@@ -317,6 +317,40 @@ test.describe('@ci Widget visitor chrome', () => {
     })
   })
 
+  test('the widget has its own language and leaves the host page its own', async ({
+    page,
+    request,
+    credentials,
+  }) => {
+    const widgetName = WIDGET_NAMES.unique('Widget Language')
+    const widgetInfo = await createWidgetViaApi(request, credentials, widgetName, {
+      websiteUrl: URLS.TEST_PAGE_URL,
+    })
+    created.push(widgetInfo.widgetId)
+    const apiUrl = getApiUrl()
+    const widgetRoot = page.locator(selectors.widget.host).locator('#synaplan-widget-root')
+
+    // A site may keep any format under a key of this name.
+    await page.addInitScript(() => localStorage.setItem('language', 'de-AT'))
+
+    const expectHostUntouched = async () => {
+      await expect(page.locator('html')).toHaveAttribute('lang', 'de')
+      expect(await page.evaluate(() => localStorage.getItem('language'))).toBe('de-AT')
+    }
+
+    await test.step('Default language on a German page', async () => {
+      await openWidgetOnTestPage(page, widgetInfo.widgetId, apiUrl, { hostLang: 'de' })
+      await expect(widgetRoot).toHaveAttribute('lang', 'en')
+      await expectHostUntouched()
+    })
+
+    await test.step('Language from the address of the page', async () => {
+      await openWidgetOnTestPage(page, widgetInfo.widgetId, apiUrl, { hostLang: 'de', lang: 'fr' })
+      await expect(widgetRoot).toHaveAttribute('lang', 'fr')
+      await expectHostUntouched()
+    })
+  })
+
   test('fullscreen covers the page and then gives it back', async ({
     page,
     request,

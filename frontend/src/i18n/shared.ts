@@ -21,14 +21,23 @@ export function isSupportedLanguage(value: string): value is SupportedLanguage {
   return (supportedLanguages as readonly string[]).includes(value)
 }
 
+export function languageFromAddress(): SupportedLanguage | null {
+  const lang = new URLSearchParams(window.location.search).get('lang')?.toLowerCase()
+  return lang && isSupportedLanguage(lang) ? lang : null
+}
+
+/** What applies while nobody has picked a language. */
+export function defaultLanguage(): SupportedLanguage {
+  return (isNativeApp() ? detectDeviceLanguage() : null) ?? 'en'
+}
+
 export function getInitialLanguage(): SupportedLanguage {
   if (typeof window === 'undefined') {
     return 'en'
   }
 
-  const urlParams = new URLSearchParams(window.location.search)
-  const urlLang = urlParams.get('lang')?.toLowerCase()
-  if (urlLang && isSupportedLanguage(urlLang)) {
+  const urlLang = languageFromAddress()
+  if (urlLang) {
     localStorage.setItem('language', urlLang)
     return urlLang
   }
@@ -38,11 +47,7 @@ export function getInitialLanguage(): SupportedLanguage {
     return savedLanguage
   }
 
-  if (isNativeApp()) {
-    return detectDeviceLanguage() ?? 'en'
-  }
-
-  return 'en'
+  return defaultLanguage()
 }
 
 export function detectDeviceLanguage(): SupportedLanguage | null {

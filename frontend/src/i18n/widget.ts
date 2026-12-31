@@ -1,12 +1,11 @@
 import { createI18n } from 'vue-i18n'
 import {
-  getInitialLanguage,
   isSupportedLanguage,
-  persistLanguage,
   resilientMessageCompiler,
   supportedLanguages,
   type SupportedLanguage,
 } from './shared'
+import { getWidgetLanguage } from './widgetLanguage'
 import { WIDGET_I18N_NAMESPACES, type WidgetI18nNamespace } from './namespaces'
 
 type LocaleModule = { default: Record<string, unknown> }
@@ -41,7 +40,7 @@ const emptyMessages = Object.fromEntries(supportedLanguages.map((locale) => [loc
 
 export const i18n = createI18n({
   legacy: false,
-  locale: getInitialLanguage(),
+  locale: getWidgetLanguage(),
   fallbackLocale: 'en',
   messageCompiler: resilientMessageCompiler,
   messages: emptyMessages,
@@ -49,8 +48,9 @@ export const i18n = createI18n({
 
 const widgetI18n = i18n
 
+/** Returns the language it loaded; the caller marks the widget's own root with it. */
 export async function loadWidgetLocale(
-  lang: SupportedLanguage = getInitialLanguage()
+  lang: SupportedLanguage = getWidgetLanguage()
 ): Promise<SupportedLanguage> {
   const locale = isSupportedLanguage(lang) ? lang : 'en'
   const locales: SupportedLanguage[] = locale === 'en' ? ['en'] : [locale, 'en']
@@ -58,7 +58,6 @@ export async function loadWidgetLocale(
     locales.flatMap((loc) => WIDGET_I18N_NAMESPACES.map((namespace) => loadOne(loc, namespace)))
   )
   widgetI18n.global.locale.value = locale
-  persistLanguage(locale)
   return locale
 }
 

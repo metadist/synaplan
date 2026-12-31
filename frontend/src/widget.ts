@@ -425,7 +425,7 @@ class SynaplanWidget {
           import('./assets/widget-markdown.css?inline'),
         ])
 
-      await widgetI18n.loadWidgetLocale()
+      const language = await widgetI18n.loadWidgetLocale()
 
       // In lazy mode: hide button but keep it for later
       // In eager mode: remove button completely
@@ -475,7 +475,7 @@ class SynaplanWidget {
 
       // Create root element inside Shadow DOM for Vue to mount to
       const root = document.createElement('div')
-      root.id = 'synaplan-widget-root'
+      Object.assign(root, { id: 'synaplan-widget-root', lang: language })
       root.setAttribute(
         'style',
         `

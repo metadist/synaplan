@@ -70,6 +70,16 @@ SynaplanWidget.init({
 })
 ```
 
+### Language
+
+The widget's own labels come in English, German, Spanish, French and Turkish. It takes the first of these that names one of them:
+
+1. `?lang=` in the address of the page, for example `?lang=de`. The widget remembers it for later pages under its own key `synaplan_widget_language`.
+2. The key `language` in the page's `localStorage`. The widget only reads it.
+3. English.
+
+The widget marks its language on its own root element. It never changes the `lang` attribute of the page or the page's `language` key.
+
 ---
 
 ## Creating Widgets
