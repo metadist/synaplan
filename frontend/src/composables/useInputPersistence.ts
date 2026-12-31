@@ -96,12 +96,20 @@ function chatOfContent(chatId?: Ref<number | null>): () => number | null | undef
 
 interface DraftHandover {
   filled: () => boolean
-  /** Store the composer's content as the draft of the chat on screen, then empty it. */
-  leave: () => void
-  /** Make the composer's content the draft of the chat now on screen. */
+  /** Store the composer's content as the draft of the chat on screen. */
   keep: () => void
+  /** Take the content off the screen; what is stored stays. */
+  empty: () => void
   /** Load the draft of the chat now on screen. */
   restore: () => void
+}
+
+/** Whose the composer's content is, and whether it may be stored at all. */
+interface DraftContent {
+  owner: () => number | null
+  mayStore: () => boolean
+  /** The person changed the content while drafts are kept: from here on it is a draft. */
+  edited: () => void
 }
 
 /**
@@ -109,52 +117,97 @@ interface DraftHandover {
  * being left, and the composer empties for the chat being opened. When `held`
  * turns false, what was typed meanwhile becomes the draft of the chat now on
  * screen; an empty composer gets that chat's own draft instead.
- *
- * @returns the account the composer's content belongs to
  */
 function onDraftHandover(
   held: Ref<boolean> | undefined,
-  isDisabled: () => boolean,
+  disabled: Ref<boolean> | undefined,
   handover: DraftHandover
-): () => number | null {
+): DraftContent {
+  const isDisabled = () => disabled?.value === true
   if (held) {
     watch(held, (now, before) => {
       if (now === before || isDisabled()) return
-      if (now) handover.leave()
-      else if (handover.filled()) handover.keep()
+      if (now) {
+        handover.keep()
+        handover.empty()
+      } else if (handover.filled()) handover.keep()
       else handover.restore()
     })
   }
-  return ownerOfContent(isDisabled, handover)
+
+  // Typed in an incognito chat: ending that chat does not make it a draft.
+  let secret = false
+  if (disabled) watch(disabled, (now) => (secret = !now), { flush: 'sync' })
+
+  const { owner, signedOut } = followAccount({
+    swap: (change, fromGuest) => {
+      const isHeld = held?.value === true
+      if (!fromGuest) {
+        if (!isDisabled() && (!isHeld || handover.filled())) handover.keep()
+        handover.empty()
+      }
+      change()
+      if (!isDisabled() && !isHeld && !handover.filled()) handover.restore()
+    },
+    letGo: handover.empty,
+  })
+  return {
+    owner,
+    mayStore: () => !secret && !signedOut(),
+    edited: () => (secret = false),
+  }
 }
 
 /**
  * The content stays with the account it was typed in: also when the session
- * has ended, and when another account signs in while the composer is on
- * screen. What a guest typed goes with them into their account.
+ * has ended, and when another account signs in while the page is on screen.
+ * What a guest typed goes with them into their account. Once the person has
+ * signed out, nothing is stored until somebody signs in: an upload that
+ * finishes late must not leave a draft behind.
  */
-function ownerOfContent(isDisabled: () => boolean, handover: DraftHandover): () => number | null {
+function followAccount(content: {
+  swap: (change: () => void, fromGuest: boolean) => void
+  letGo: () => void
+}) {
   let owner = draftAccount.value
+  let signedOut = false
   watch(
     draftAccount,
     (now) => {
       if (now === null || now === owner) return
-      const isGuests = owner === null
-      if (!isGuests && !isDisabled()) handover.leave()
-      owner = now
-      if (!isGuests && !isDisabled()) handover.restore()
+      const fromGuest = owner === null && !signedOut
+      content.swap(() => {
+        owner = now
+        signedOut = false
+      }, fromGuest)
     },
     { flush: 'sync' }
   )
   watch(
     draftsForgotten,
     () => {
-      handover.leave()
+      content.letGo()
       owner = null
+      signedOut = true
     },
     { flush: 'sync' }
   )
-  return () => owner
+  return { owner: () => owner, signedOut: () => signedOut }
+}
+
+/**
+ * The same chat can be open in two tabs. A tab that goes away, or whose session
+ * ends, stores its content once more: content nobody changed here must not
+ * replace, or remove, what was typed in the other tab since.
+ */
+function sinceLastSync() {
+  let known = ''
+  return {
+    /** This is what the slot and the field both hold now. */
+    synced: (content: string) => (known = content),
+    isOutdated: (mine: string, stored: string) =>
+      mine === known && stored !== '' && stored !== mine,
+  }
 }
 
 /**
@@ -164,15 +217,20 @@ function ownerOfContent(isDisabled: () => boolean, handover: DraftHandover): () 
 export function useInputPersistence(
   baseKey: string,
   chatId?: Ref<number | null>,
-  owner: () => number | null = () => draftAccount.value
+  content: Pick<DraftContent, 'owner' | 'mayStore'> = {
+    owner: () => draftAccount.value,
+    mayStore: () => true,
+  }
 ) {
   /**
    * Get storage key for a given chat id (falls back to the reactive chatId, then to the
    * bare base key for the no-chat-yet case).
    */
   function getStorageKey(idOverride?: number | null): string {
-    return chatSlotKey(draftSlot(owner(), baseKey), chatId, idOverride)
+    return chatSlotKey(draftSlot(content.owner(), baseKey), chatId, idOverride)
   }
+
+  const { synced, isOutdated } = sinceLastSync()
 
   /**
    * Save input to localStorage.
@@ -180,6 +238,8 @@ export function useInputPersistence(
    * draft for the chat we are leaving before the reactive chatId has updated).
    */
   function saveInput(message: string, idOverride?: number | null) {
+    if (!content.mayStore() || isOutdated(message, readInput(idOverride) ?? '')) return
+    synced(message)
     if (!message.trim()) {
       clearInput(idOverride)
       return
@@ -202,6 +262,12 @@ export function useInputPersistence(
    * Pass idOverride to read a specific chat's storage slot.
    */
   function loadInput(idOverride?: number | null): string | null {
+    const message = readInput(idOverride)
+    synced(message ?? '')
+    return message
+  }
+
+  function readInput(idOverride?: number | null): string | null {
     try {
       const stored = localStorage.getItem(getStorageKey(idOverride))
       if (!stored) return null
@@ -245,12 +311,15 @@ export function useInputPersistence(
  * User will need to re-select files after reload
  */
 export function useFilePersistence(storageKey: string) {
-  const slot = () => draftSlot(draftAccount.value, `files_${storageKey}`)
+  // An upload the session runs out under stores the list after the account is gone.
+  const { owner, signedOut } = followAccount({ swap: (change) => change(), letGo: () => {} })
+  const slot = () => draftSlot(owner(), `files_${storageKey}`)
 
   /**
    * Save file metadata (not the actual files!)
    */
   function saveFileMetadata(files: File[]) {
+    if (signedOut()) return
     if (files.length === 0) {
       clearFiles()
       return
@@ -337,10 +406,9 @@ export function useAutoPersist(
   const isDisabled = () => disabled?.value === true
   const isHeld = () => held?.value === true
   const contentChat = chatOfContent(chatId)
-  const owner = onDraftHandover(held, isDisabled, {
+  const content = onDraftHandover(held, disabled, {
     filled: () => inputRef.value.trim() !== '',
-    leave: () => {
-      saveInput(inputRef.value)
+    empty: () => {
       inputRef.value = ''
     },
     keep: () => saveInput(inputRef.value),
@@ -348,7 +416,7 @@ export function useAutoPersist(
       inputRef.value = loadInput() || ''
     },
   })
-  const { saveInput, loadInput, clearInput } = useInputPersistence(baseKey, chatId, owner)
+  const { saveInput, loadInput, clearInput } = useInputPersistence(baseKey, chatId, content)
 
   // Load persisted input on mount
   const persisted = loadInput()
@@ -374,6 +442,8 @@ export function useAutoPersist(
         // typed into the field during that window. Carry the text into the new slot
         // instead of wiping it.
         if (!incoming && oldId == null && inputRef.value.trim()) {
+          // No copy stays behind: it would come back after the text was sent.
+          clearInput(oldId)
           saveInput(inputRef.value, newId)
           return
         }
@@ -390,7 +460,9 @@ export function useAutoPersist(
     inputRef,
     (newValue) => {
       if (saveTimeout) clearTimeout(saveTimeout)
-      if (isDisabled() || isHeld()) return
+      if (isDisabled()) return
+      content.edited()
+      if (isHeld()) return
 
       saveTimeout = setTimeout(() => {
         if (isDisabled() || isHeld()) return
@@ -406,11 +478,7 @@ export function useAutoPersist(
   onBeforeUnmount(() => {
     if (saveTimeout) clearTimeout(saveTimeout)
     if (isDisabled() || isHeld()) return
-    if (inputRef.value.trim()) {
-      saveInput(inputRef.value, contentChat())
-      return
-    }
-    clearInput(contentChat())
+    saveInput(inputRef.value, contentChat())
   })
 
   return {
@@ -430,6 +498,11 @@ export interface PersistedChatAttachment {
 interface PersistedAttachments {
   files: PersistedChatAttachment[]
   timestamp: number
+}
+
+/** A list as one text to compare; an empty one is no draft at all. */
+function snapshot(items: object[]): string {
+  return items.length === 0 ? '' : JSON.stringify(items)
 }
 
 function toPersisted(files: PersistedChatAttachment[]): PersistedChatAttachment[] {
@@ -463,15 +536,15 @@ export function useAttachmentPersist<T extends PersistedChatAttachment>(
   held?: Ref<boolean>
 ) {
   const storageKey = (id?: number | null) =>
-    chatSlotKey(draftSlot(owner(), `attach_${baseKey}`), chatId, id)
+    chatSlotKey(draftSlot(content.owner(), `attach_${baseKey}`), chatId, id)
 
   const isDisabled = () => disabled?.value === true
   const isHeld = () => held?.value === true
   const contentChat = chatOfContent(chatId)
-  const owner = onDraftHandover(held, isDisabled, {
+  const { synced, isOutdated } = sinceLastSync()
+  const content = onDraftHandover(held, disabled, {
     filled: () => filesRef.value.length > 0,
-    leave: () => {
-      save(toPersisted(filesRef.value))
+    empty: () => {
       filesRef.value = []
     },
     keep: () => save(toPersisted(filesRef.value)),
@@ -481,6 +554,8 @@ export function useAttachmentPersist<T extends PersistedChatAttachment>(
   })
 
   function save(files: PersistedChatAttachment[], idOverride?: number | null) {
+    if (!content.mayStore() || isOutdated(snapshot(files), snapshot(read(idOverride)))) return
+    synced(snapshot(files))
     const key = storageKey(idOverride)
     if (files.length === 0) {
       forgetSlot(key)
@@ -495,6 +570,12 @@ export function useAttachmentPersist<T extends PersistedChatAttachment>(
   }
 
   function load(idOverride?: number | null): PersistedChatAttachment[] {
+    const files = read(idOverride)
+    synced(snapshot(files))
+    return files
+  }
+
+  function read(idOverride?: number | null): PersistedChatAttachment[] {
     try {
       const stored = localStorage.getItem(storageKey(idOverride))
       if (!stored) return []
@@ -550,7 +631,9 @@ export function useAttachmentPersist<T extends PersistedChatAttachment>(
   watch(
     filesRef,
     (files) => {
-      if (isDisabled() || isHeld()) return
+      if (isDisabled()) return
+      content.edited()
+      if (isHeld()) return
       save(toPersisted(files))
     },
     { deep: true }
@@ -596,15 +679,15 @@ export function usePastedBlocksPersist(
   held?: Ref<boolean>
 ) {
   const storageKey = (id?: number | null) =>
-    chatSlotKey(draftSlot(owner(), `pasted_${baseKey}`), chatId, id)
+    chatSlotKey(draftSlot(content.owner(), `pasted_${baseKey}`), chatId, id)
 
   const isDisabled = () => disabled?.value === true
   const isHeld = () => held?.value === true
   const contentChat = chatOfContent(chatId)
-  const owner = onDraftHandover(held, isDisabled, {
+  const { synced, isOutdated } = sinceLastSync()
+  const content = onDraftHandover(held, disabled, {
     filled: () => blocksRef.value.length > 0,
-    leave: () => {
-      save(blocksRef.value)
+    empty: () => {
       blocksRef.value = []
     },
     keep: () => save(blocksRef.value),
@@ -614,6 +697,8 @@ export function usePastedBlocksPersist(
   })
 
   function save(blocks: Array<{ id: string; content: string }>, idOverride?: number | null) {
+    if (!content.mayStore() || isOutdated(snapshot(blocks), snapshot(read(idOverride)))) return
+    synced(snapshot(blocks))
     const key = storageKey(idOverride)
     if (blocks.length === 0 || payloadBytes(blocks) > PASTED_BLOCKS_MAX_BYTES) {
       forgetSlot(key)
@@ -632,6 +717,12 @@ export function usePastedBlocksPersist(
   }
 
   function load(idOverride?: number | null): Array<{ id: string; content: string }> {
+    const blocks = read(idOverride)
+    synced(snapshot(blocks))
+    return blocks
+  }
+
+  function read(idOverride?: number | null): Array<{ id: string; content: string }> {
     try {
       const stored = localStorage.getItem(storageKey(idOverride))
       if (!stored) return []
@@ -684,7 +775,9 @@ export function usePastedBlocksPersist(
   watch(
     blocksRef,
     (blocks) => {
-      if (isDisabled() || isHeld()) return
+      if (isDisabled()) return
+      content.edited()
+      if (isHeld()) return
       save(blocks)
     },
     { deep: true }

@@ -207,11 +207,22 @@ describe('useAuthStore — impersonation', () => {
     const key = 'synaplan_input_u2_chat_7'
     localStorage.setItem(key, JSON.stringify({ message: 'Half', timestamp: Date.now() }))
 
+    const { authService } = await import('@/services/authService')
+    const told = () => JSON.parse(localStorage.getItem('synaplan_auth_principal') ?? 'null')
+    let toldAtOnce: unknown
+    vi.mocked(authService.logout).mockImplementationOnce(async () => {
+      toldAtOnce = told()
+      localStorage.removeItem('synaplan_auth_principal')
+      return 'ended'
+    })
+
     await useAuthStore().logout(silent)
 
     expect(localStorage.getItem(key) !== null).toBe(left)
-    const told = JSON.parse(localStorage.getItem('synaplan_auth_principal') ?? '{}')
-    expect(told).toMatchObject({ userId: null, signedOut: !silent })
+    expect(toldAtOnce).toMatchObject({ userId: null, signedOut: !silent })
+    // Once more when the server has ended the session: a tab may have asked it too early.
+    if (silent) expect(told()).toBeNull()
+    else expect(told()).toMatchObject({ userId: null, signedOut: true })
   })
 
   it('logout gives a guest chat still waiting to be kept to nobody', async () => {

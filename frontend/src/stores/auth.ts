@@ -26,6 +26,7 @@ import {
   type AuthPrincipal,
 } from '@/services/authPrincipal'
 import { forgetDrafts, setDraftAccount } from '@/services/draftStorage'
+import { leaveForSignIn, leaveSignInForm } from '@/services/otherTabNavigation'
 
 export type User = AuthUser
 export type { ImpersonatorInfo } from '@/services/authService'
@@ -82,6 +83,8 @@ export const useAuthStore = defineStore('auth', () => {
   const initialized = ref(false)
 
   let applyingRemotePrincipal = false
+  /** The last thing another tab said while this one was still following the one before. */
+  let waitingPrincipal: AuthPrincipal | null = null
 
   function currentPrincipalId(): number | null {
     return user.value?.id ?? null
@@ -95,17 +98,26 @@ export const useAuthStore = defineStore('auth', () => {
     announcePrincipal({ userId: currentPrincipalId(), signedOut })
   }
 
-  async function applyRemotePrincipal({ userId: nextUserId, signedOut }: AuthPrincipal) {
+  async function applyRemotePrincipal(principal: AuthPrincipal) {
     if (user.value === null) await authReady
-    if (applyingRemotePrincipal || nextUserId === currentPrincipalId()) return
+    if (applyingRemotePrincipal) {
+      waitingPrincipal = principal
+      return
+    }
+    if (principal.userId === currentPrincipalId()) return
     applyingRemotePrincipal = true
-    if (signedOut) forgetDrafts()
     try {
+      if (principal.signedOut) {
+        user.value = null
+        impersonator.value = null
+        await leaveForSignIn()
+      }
       await resetUserScopedClientState()
       const currentUser = await authService.getCurrentUser()
       if (currentUser) {
         await syncFromAuthService()
         await useConfigStore().reload()
+        if (!principal.signedOut) await leaveSignInForm()
       } else {
         user.value = null
         impersonator.value = null
@@ -116,10 +128,17 @@ export const useAuthStore = defineStore('auth', () => {
       impersonator.value = null
     } finally {
       applyingRemotePrincipal = false
+      const next = waitingPrincipal
+      waitingPrincipal = null
+      if (next) void applyRemotePrincipal(next)
     }
   }
 
-  onPrincipalAnnounced((principal) => void applyRemotePrincipal(principal))
+  onPrincipalAnnounced((principal) => {
+    // At once: what somebody typed does not wait for the server's answer.
+    if (principal.signedOut) forgetDrafts()
+    void applyRemotePrincipal(principal)
+  })
 
   // Computed
   const isAuthenticated = computed(() => !!user.value)
@@ -374,6 +393,8 @@ export const useAuthStore = defineStore('auth', () => {
       loading.value = false
       error.value = null
     }
+    // A tab that asked the server before it had ended the session asks again.
+    if (!silent && user.value === null) publishPrincipal(true)
     if ('unconfirmed' === signOut) await warnOfUnconfirmedSignOut()
   }
 

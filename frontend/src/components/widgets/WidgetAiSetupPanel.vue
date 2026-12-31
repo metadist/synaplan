@@ -189,7 +189,7 @@ import { Icon } from '@iconify/vue'
 import * as widgetsApi from '@/services/api/widgetsApi'
 import type { MemorySuggestion } from '@/services/api/widgetsApi'
 import WidgetMemorySuggestionsModal from './WidgetMemorySuggestionsModal.vue'
-import { WIDGET_SETUP_PREFIX } from '@/services/draftStorage'
+import { draftsForgotten, WIDGET_SETUP_PREFIX } from '@/services/draftStorage'
 import { useI18n } from 'vue-i18n'
 import { getMarkdownRenderer } from '@/composables/useMarkdown'
 
@@ -300,7 +300,11 @@ function applyChip(chip: QuickChip) {
   }
 }
 
+const signOutsBefore = draftsForgotten.value
+
 function saveToSession() {
+  // An answer that arrives after the sign-out stores nothing.
+  if (draftsForgotten.value !== signOutsBefore) return
   try {
     sessionStorage.setItem(
       storageKey.value,

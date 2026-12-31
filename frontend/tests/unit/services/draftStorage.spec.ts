@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { DRAFT_MAX_AGE_MS, forgetDrafts, setDraftAccount } from '@/services/draftStorage'
 
 const draft = (message: string, age = 0) => JSON.stringify({ message, timestamp: Date.now() - age })
@@ -43,6 +43,34 @@ describe('draftStorage', () => {
     expect(localStorage.getItem('synaplan_input_u3_chat_7')).toBeNull()
     expect(localStorage.getItem('synaplan_input_u2_chat_8')).toBeNull()
     expect(localStorage.getItem('synaplan_input_u2_chat_9')).toBeNull()
+  })
+
+  it('does not leave a guest draft for the next account when the storage is full', () => {
+    localStorage.setItem('synaplan_input_chat', draft('from a guest'))
+    const full = vi.spyOn(localStorage, 'setItem').mockImplementation(() => {
+      throw new DOMException('full', 'QuotaExceededError')
+    })
+
+    setDraftAccount(2)
+    full.mockRestore()
+
+    expect(names(localStorage)).toEqual([])
+  })
+
+  it('signs in and out in a browser that refuses its storage', () => {
+    const refused = vi.spyOn(globalThis, 'localStorage', 'get').mockImplementation(() => {
+      throw new DOMException('refused', 'SecurityError')
+    })
+
+    try {
+      expect(() => {
+        setDraftAccount(2)
+        forgetDrafts()
+        setDraftAccount(null)
+      }).not.toThrow()
+    } finally {
+      refused.mockRestore()
+    }
   })
 
   it('forgets everything typed and nothing else', () => {

@@ -60,8 +60,10 @@ function adoptGuestDrafts(userId: number): void {
       if (!key.startsWith(PREFIX) || OWNED.test(key)) return false
       const own = draftSlot(userId, key.slice(PREFIX.length))
       const draft = localStorage.getItem(key)
+      // Removed first: a full storage must not leave it for the next account.
+      localStorage.removeItem(key)
       if (draft !== null && localStorage.getItem(own) === null) localStorage.setItem(own, draft)
-      return true
+      return false
     }
   )
 }
