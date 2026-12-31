@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Service\Research\Run\Stage;
 
+use App\Service\Research\Run\Ledger\PassageText;
+
 /**
  * What the checker model is asked and how its answer is read. The research
  * check stage and the check before a chat run is delivered use the same
@@ -39,6 +41,34 @@ final class CheckVerdicts
         }
 
         return implode("\n", $lines);
+    }
+
+    /**
+     * The report loses a rejected statement by its text. The same text under
+     * another heading would go in its place, so it shares the verdict.
+     *
+     * @param list<array{id: string, sentence: string, bare: string, context: string, passages: string}> $asked
+     * @param array<string, array{verdict: string, part: string, note?: string}>                         $verdicts
+     *
+     * @return array<string, array{verdict: string, part: string, note?: string}>
+     */
+    public static function onePerText(array $asked, array $verdicts): array
+    {
+        $rejected = [];
+        foreach ($asked as $item) {
+            $verdict = $verdicts[$item['id']] ?? ['verdict' => 'unsupported', 'part' => ''];
+            if (self::SUPPORTED !== $verdict['verdict']) {
+                $rejected[PassageText::normalise($item['bare'])] ??= $verdict;
+            }
+        }
+        foreach ($asked as $item) {
+            $verdict = $rejected[PassageText::normalise($item['bare'])] ?? null;
+            if (null !== $verdict && self::SUPPORTED === ($verdicts[$item['id']]['verdict'] ?? null)) {
+                $verdicts[$item['id']] = $verdict;
+            }
+        }
+
+        return $verdicts;
     }
 
     /**

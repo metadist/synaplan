@@ -86,6 +86,7 @@ final readonly class CheckStage implements ResearchStage
             return $this->deliverUnchecked($ctx, $original, $prepared['plan']);
         }
 
+        $verdicts = CheckVerdicts::onePerText($sorted['ask'], $verdicts);
         CheckVerdictEvents::announce($ctx, $sorted, $verdicts);
         $counts = $this->counts($sorted, $verdicts);
         $brief = $ctx->state->ledger->brief();

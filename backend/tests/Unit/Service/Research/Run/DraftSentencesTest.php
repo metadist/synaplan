@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Service\Research\Run;
 
 use App\Service\Research\Run\Stage\DraftSentences;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 final class DraftSentencesTest extends TestCase
@@ -53,6 +54,67 @@ final class DraftSentencesTest extends TestCase
             '| 20 | 3 mm [e7] |' => "Tomorrow, 1 January\nWind\n**Evening**\n| Hour | Rain |",
             'Dry. [e8]' => 'Next week',
         ], array_column(DraftSentences::placed($report), 'context', 'sentence'));
+    }
+
+    /**
+     * @param array<string, string> $expected
+     */
+    #[DataProvider('outlines')]
+    public function testOnlyWhatStandsAboveAStatementCounts(string $report, array $expected): void
+    {
+        self::assertSame($expected, array_intersect_key(array_column(DraftSentences::placed($report), 'context', 'sentence'), $expected));
+    }
+
+    /**
+     * @return iterable<string, array{string, array<string, string>}>
+     */
+    public static function outlines(): iterable
+    {
+        yield 'a nested list belongs to its item, the next item does not' => [
+            "Forecast:\n\n- Monday:\n  - Rain [e1]\n- Tuesday 7 °C [e2]",
+            ['Rain [e1]' => "Forecast:\nMonday:", 'Tuesday 7 °C [e2]' => 'Forecast:'],
+        ];
+        yield 'a paragraph inside a list item' => [
+            "1. Berlin\n\n   At most 7 °C. [e1]\n\nThat is all. [e2]",
+            ['At most 7 °C. [e1]' => 'Berlin', 'That is all. [e2]' => ''],
+        ];
+        yield 'the lines of one paragraph' => [
+            "On Friday it rains. [e1]\nAt most 5 °C. [e2]\n\nIt snows. [e3]",
+            ['At most 5 °C. [e2]' => 'On Friday it rains.', 'It snows. [e3]' => ''],
+        ];
+        yield 'a bold sentence is no heading' => [
+            "**The basic plan costs 12 EUR.** [e1]\n\n**It has no limit.**\n\n**Pro** [e2]\n\nIt costs 20 EUR. [e3]",
+            ['It costs 20 EUR. [e3]' => ''],
+        ];
+        yield 'a bold line replaces the one before it and its list' => [
+            "**Friday**\n\nThe wind:\n\n- 20 km/h [e1]\n\n**Saturday:**\n\n- 5 °C [e2]",
+            ['20 km/h [e1]' => "**Friday**\nThe wind:", '5 °C [e2]' => '**Saturday:**'],
+        ];
+        yield 'the opening line ends with the section' => [
+            "The wind:\n\n- 20 km/h [e1]\n\n## Rain\n\n- 3 mm [e2]",
+            ['3 mm [e2]' => 'Rain'],
+        ];
+        yield 'a table stands under its opening line, not under the list before it' => [
+            "- Dry [e1]\n\nBy hour:\n\n| Hour | Rain |\n|---|---|\n| 20 | 3 mm [e2] |\n| 21 | 4 mm [e3] |\n\nWet. [e4]",
+            ['| 20 | 3 mm [e2] |' => "By hour:\n| Hour | Rain |", '| 21 | 4 mm [e3] |' => "By hour:\n| Hour | Rain |", 'Wet. [e4]' => ''],
+        ];
+        yield 'rows without titles do not take those of another table' => [
+            "| Berlin | Rain |\n|---|---|\n| 20 | 3 mm [e1] |\n\n- Dry [e2]\n\n| 21 | 4 mm [e3] |",
+            ['| 21 | 4 mm [e3] |' => ''],
+        ];
+        yield 'the titles end with their table' => [
+            "| Berlin | Rain |\n|---|---|\n| 20 | 3 mm [e1] |\n\n| 21 | 4 mm [e2] |",
+            ['| 21 | 4 mm [e2] |' => ''],
+        ];
+        yield 'a line over dashes is a heading' => [
+            "Paris\n---\n\n7 °C [e1]",
+            ['7 °C [e1]' => 'Paris'],
+        ];
+    }
+
+    public function testACitedStatementOverADividingLineIsAStatement(): void
+    {
+        self::assertSame(['Pro costs 99 EUR. [e1]', 'It has no limit. [e2]'], DraftSentences::split("Pro costs 99 EUR. [e1]\n---\nIt has no limit. [e2]"));
     }
 
     public function testALongParagraphKeepsWhatStandsNextToTheStatement(): void

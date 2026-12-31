@@ -8,9 +8,9 @@ use App\Service\Research\Run\Ledger\PassageText;
 
 /**
  * A revision checks a cited sentence again unless the same words with the
- * same citations already stood in the checked part of the previous report.
- * A sentence moved out of Not confirmed, or one that now cites other
- * evidence, is checked again.
+ * same citations already stood under the same headings in the checked part
+ * of the previous report. A sentence moved out of Not confirmed or under
+ * another heading, or one that now cites other evidence, is checked again.
  */
 final class ChangedSentences
 {
@@ -22,8 +22,8 @@ final class ChangedSentences
     public static function split(string $prior, array $ask): array
     {
         $known = [];
-        foreach (DraftSentences::split(CheckReport::withoutNotConfirmed($prior)) as $sentence) {
-            $key = self::key($sentence);
+        foreach (DraftSentences::placed(CheckReport::withoutNotConfirmed($prior)) as $item) {
+            $key = self::key($item);
             if (null !== $key) {
                 $known[$key] = true;
             }
@@ -31,7 +31,7 @@ final class ChangedSentences
         $changed = [];
         $same = [];
         foreach ($ask as $item) {
-            $key = self::key($item['sentence']);
+            $key = self::key($item);
             if (null !== $key && isset($known[$key])) {
                 $same[] = $item;
             } else {
@@ -42,20 +42,23 @@ final class ChangedSentences
         return [$changed, $same];
     }
 
-    private static function key(string $sentence): ?string
+    /**
+     * @param array{sentence: string, context: string, ...} $item
+     */
+    private static function key(array $item): ?string
     {
-        preg_match_all('/e\d+/i', implode(' ', self::markers($sentence)), $ids);
+        preg_match_all('/e\d+/i', implode(' ', self::markers($item['sentence'])), $ids);
         $cited = array_values(array_unique(array_map('strtolower', $ids[0])));
         if ([] === $cited) {
             return null;
         }
         sort($cited);
-        $bare = trim((string) preg_replace('/\s+/u', ' ', (string) preg_replace(DraftSentences::MARKER, '', $sentence)));
+        $bare = trim((string) preg_replace('/\s+/u', ' ', (string) preg_replace(DraftSentences::MARKER, '', $item['sentence'])));
         if ('' === $bare) {
             return null;
         }
 
-        return PassageText::normalise($bare).'|'.implode(',', $cited);
+        return PassageText::normalise($bare).'|'.implode(',', $cited).'|'.PassageText::normalise($item['context']);
     }
 
     /**
