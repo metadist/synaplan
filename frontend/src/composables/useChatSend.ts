@@ -82,13 +82,15 @@ export function toolCommandOf(
   backend: string
 ): { tool: ToolTag | null; display: string; backend: string } {
   const match = display.startsWith('/') ? display.match(/^\/(\w+)\s+([\s\S]*)$/) : null
-  const known = match ? TOOL_COMMANDS[match[1]] : undefined
+  // The backend reads a command in any case, so the question shows it in any case.
+  const command = match?.[1].toLowerCase() ?? ''
+  const known = Object.hasOwn(TOOL_COMMANDS, command) ? TOOL_COMMANDS[command] : undefined
   if (!match || !known) return { tool: null, display, backend }
   const args = (match[2] || '').trim()
   return {
-    tool: { command: match[1], ...known },
+    tool: { command, ...known },
     display: args,
-    backend: match[1] === 'search' ? args : backend,
+    backend: command === 'search' ? args : backend,
   }
 }
 
@@ -116,6 +118,32 @@ async function loadFiles(fileIds: number[] | undefined): Promise<MessageFile[] |
     })
   )
   return loaded.filter((file): file is MessageFile => file !== null)
+}
+
+/**
+ * What the question shows, what the AI gets, and whether it asks for the web.
+ * A file-only send invents no instruction (see fileOnlyTurnMessages). Typed
+ * out instead of picked, /search asks for the web all the same: the text goes
+ * without it.
+ */
+function turnOf(
+  content: string,
+  files: MessageFile[] | undefined,
+  sendOptions: SendOptions | undefined,
+  voiceText: string
+) {
+  const hasFiles = Boolean(sendOptions?.fileIds?.length)
+  const onlyAudio =
+    hasFiles &&
+    files !== undefined &&
+    files.length > 0 &&
+    files.every((file) => isAudioFileType(file.fileType, file.fileMime))
+  const turn = fileOnlyTurnMessages(content, hasFiles, onlyAudio, voiceText)
+  const command = toolCommandOf(turn.display, turn.backend)
+  return {
+    ...command,
+    webSearch: Boolean(sendOptions?.webSearch) || command.tool?.command === 'search',
+  }
 }
 
 /**
@@ -267,22 +295,12 @@ export function useChatSend(options: ChatSendOptions) {
     options.followNewTurn()
     if (taximeter.active) taximeter.registerPrompt()
 
-    // A file-only send invents no instruction (see fileOnlyTurnMessages).
-    const hasFiles = Boolean(sendOptions?.fileIds?.length)
-    const onlyAudio =
-      hasFiles &&
-      files !== undefined &&
-      files.length > 0 &&
-      files.every((file) => isAudioFileType(file.fileType, file.fileMime))
-    const turn = fileOnlyTurnMessages(
+    const { tool, display, backend, webSearch } = turnOf(
       content,
-      hasFiles,
-      onlyAudio,
+      files,
+      sendOptions,
       t('chat.voiceMessageDefaultMessage')
     )
-    const { tool, display, backend } = toolCommandOf(turn.display, turn.backend)
-    // Typed out instead of picked, /search asks for the web all the same: the text goes without it.
-    const webSearch = sendOptions?.webSearch || tool?.command === 'search'
 
     // Read before the question is added: an unstamped question reads as
     // "not an assistant chat" and would drop the ?agentId= pin on the first send.

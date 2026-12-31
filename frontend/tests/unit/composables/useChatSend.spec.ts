@@ -69,6 +69,19 @@ describe('toolCommandOf', () => {
     })
   })
 
+  it('reads a command in any case, as the backend does', () => {
+    expect(toolCommandOf('/SEARCH cats', '/SEARCH cats')).toEqual({
+      tool: { command: 'search', label: 'Web Search', icon: 'mdi:web' },
+      display: 'cats',
+      backend: 'cats',
+    })
+    expect(toolCommandOf('/Pic a cat', '/Pic a cat')).toMatchObject({
+      tool: { command: 'pic' },
+      display: 'a cat',
+      backend: '/Pic a cat',
+    })
+  })
+
   it('keeps /pic for the backend and leaves unknown commands alone', () => {
     expect(toolCommandOf('/pic a cat', '/pic a cat').backend).toBe('/pic a cat')
     expect(toolCommandOf('/pic a cat', '/pic a cat').display).toBe('a cat')
@@ -77,6 +90,7 @@ describe('toolCommandOf', () => {
       display: '/foo bar',
       backend: '/foo bar',
     })
+    expect(toolCommandOf('/constructor x', '/constructor x').tool).toBeNull()
     expect(toolCommandOf('/search', '/search').tool).toBeNull()
   })
 })

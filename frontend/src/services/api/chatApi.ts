@@ -955,6 +955,7 @@ export const chatApi = {
     chatId: number
     trackId?: number
     onUpdate: (data: StreamUpdatePayload) => void
+    webSearch?: boolean
     quotedText?: string
     quotedMessageId?: number
   }): () => void {
@@ -965,11 +966,10 @@ export const chatApi = {
     }
 
     if (opts.trackId) paramsObj.trackId = opts.trackId.toString()
+    if (opts.webSearch) paramsObj.webSearch = '1'
     if (opts.quotedText) paramsObj.quotedText = opts.quotedText
     if (opts.quotedMessageId) paramsObj.quotedMessageId = opts.quotedMessageId.toString()
-
-    // Same POST transport as streamMessage: the guest session id authorizes
-    // the request via the guestSession body property.
+    // The same POST transport as streamMessage; `guestSession` in the body authorizes it.
     return openStreamPost(paramsObj, opts.onUpdate)
   },
 }
