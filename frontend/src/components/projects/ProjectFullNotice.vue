@@ -9,7 +9,7 @@
       <span class="min-w-0">
         {{ $t('projects.composer.projectFull') }}
         <router-link
-          v-if="projectId && mayMakeRoom"
+          v-if="projectId"
           :to="projectFilesLink(projectId)"
           class="txt-brand underline underline-offset-2"
           data-testid="link-project-full-files"
@@ -26,8 +26,6 @@ import { computed } from 'vue'
 import { InformationCircleIcon } from '@heroicons/vue/24/outline'
 import { useChatsStore } from '@/stores/chats'
 import { useProjectChatsStore } from '@/stores/projectChats'
-import { useProjectsStore } from '@/stores/projects'
-import { ownsProject } from '@/utils/projectAccess'
 import { projectFilesLink } from '@/utils/projectLinks'
 
 /**
@@ -38,14 +36,8 @@ import { projectFilesLink } from '@/utils/projectLinks'
  */
 const chats = useChatsStore()
 const projectChats = useProjectChatsStore()
-const projects = useProjectsStore()
 
 const projectId = computed(() =>
   chats.activeChatId == null ? undefined : projectChats.projectIdOfChat.get(chats.activeChatId)
 )
-/** Files are removed by the owner: the link would lead a member to a list they can only read. */
-const mayMakeRoom = computed(() => {
-  const project = projects.projectOfChat(chats.activeChatId)
-  return project === undefined || ownsProject(project)
-})
 </script>

@@ -6,6 +6,7 @@ namespace App\Service\Project\Item;
 
 use App\Entity\ProjectItem;
 use App\Repository\ProjectItemRepository;
+use App\Service\Chat\Shared\WriterNames;
 use App\Service\Project\ProjectCurrencyCode;
 
 /**
@@ -18,6 +19,7 @@ final readonly class ProjectItemPresenter
     public function __construct(
         private ProjectItemRepository $items,
         private ProjectItemSources $sources,
+        private WriterNames $names,
     ) {
     }
 
@@ -34,9 +36,14 @@ final readonly class ProjectItemPresenter
 
         $chats = $this->sources->chatsOf($projectId, $viewerId, $items);
         $files = $this->sources->filesOf($projectId, $items, $viewerId);
+        $others = array_values(array_unique(array_filter(
+            array_map(static fn (ProjectItem $item): int => $item->getCreatedBy(), $items),
+            static fn (int $userId): bool => $userId !== $viewerId,
+        )));
+        $names = $this->names->ofExisting($others);
 
         // A message and a file can have the same number: the kind says which of the two is meant.
-        return array_map(function (ProjectItem $item) use ($parents, $chats, $files, $viewerId): array {
+        return array_map(function (ProjectItem $item) use ($parents, $chats, $files, $names, $viewerId): array {
             $source = $item->getSourceId() ?? 0;
             $changedBy = $item->getProposedChange()['fileId'] ?? 0;
 
@@ -48,6 +55,7 @@ final readonly class ProjectItemPresenter
                 $files[$changedBy] ?? null,
             ),
                 'mine' => $item->getCreatedBy() === $viewerId,
+                'addedBy' => $item->getCreatedBy() === $viewerId ? null : ['id' => $item->getCreatedBy(), 'name' => $names[$item->getCreatedBy()] ?? null],
                 // Without a number it was read out of a text or a file inside a chat. One the person does not see is not gone.
                 'sourceFileGone' => ProjectItem::SOURCE_FILE === $item->getSourceKind() && 0 !== $source && !\array_key_exists($source, $files),
                 'proposedChangeFileGone' => 0 !== $changedBy && !\array_key_exists($changedBy, $files),

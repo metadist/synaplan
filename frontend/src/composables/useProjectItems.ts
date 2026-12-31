@@ -1,6 +1,7 @@
 import { computed, onUnmounted, ref, watch, type ComputedRef, type Ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useNotification } from '@/composables/useNotification'
+import { useProjectShowToAll } from '@/composables/useProjectShowToAll'
 import {
   useProjectItemList,
   type ItemsRest,
@@ -14,6 +15,7 @@ import {
 } from '@/services/api/projectBoardApi'
 import { useProjectBoardStore, useProjectBoardSwitch } from '@/stores/projectBoard'
 import { useProjectsStore } from '@/stores/projects'
+import { isOnlyMine } from '@/utils/projectAccess'
 
 /** How long "Removed · Undo" stays: long enough to reach it with the keyboard. */
 const UNDO_TOAST_MS = 12000
@@ -44,6 +46,10 @@ export interface ProjectItems {
   remove: (item: BoardItem) => Promise<void>
   /** Correct what a note says; false when it was not stored. */
   edit: (item: BoardItem, fields: NoteFields) => Promise<boolean>
+  /** Nobody else in the project sees the item: it came from a private chat. */
+  onlyMine: (item: BoardItem) => boolean
+  /** Shows such an item to everybody in the project, after a question. */
+  showToAll: (item: BoardItem) => Promise<void>
   /** A date can be saved as a calendar file. */
   savesDates: ComputedRef<boolean>
   saveDate: (item: BoardItem) => Promise<void>
@@ -176,6 +182,40 @@ function useDateFiles(projectId: Ref<string>): Pick<ProjectItems, 'savesDates' |
   return { savesDates, saveDate }
 }
 
+/** The items only the person sees, and showing one to the others in the project. */
+function useOnlyMine(
+  projectId: Ref<string>,
+  busy: Ref<Set<string>>,
+  list: ProjectItemList
+): Pick<ProjectItems, 'onlyMine' | 'showToAll'> {
+  const projects = useProjectsStore()
+  const askToShow = useProjectShowToAll()
+
+  function onlyMine(item: BoardItem): boolean {
+    const project = projects.projectById(projectId.value)
+    return project !== undefined && isOnlyMine(project, item)
+  }
+
+  async function showToAll(item: BoardItem): Promise<void> {
+    const project = projectId.value
+    const shown = await askToShow(project, 'item', item.title, async () => {
+      busy.value = new Set(busy.value).add(item.id)
+      try {
+        return await projectBoardApi.showItem(project, item.id)
+      } catch (error) {
+        // The list may be behind the board: an item someone else removed.
+        if (project === projectId.value) void list.load()
+        throw error
+      } finally {
+        busy.value = new Set([...busy.value].filter((id) => id !== item.id))
+      }
+    })
+    if (shown && project === projectId.value) list.put([shown])
+  }
+
+  return { onlyMine, showToAll }
+}
+
 /**
  * The items of one project's board for its Tasks and Calendar tabs: read
  * once, read again when an answer in the chat changed the board, and
@@ -274,6 +314,7 @@ export function useProjectItems(projectId: Ref<string>): ProjectItems {
     answerAll,
     remove,
     edit,
+    ...useOnlyMine(projectId, busy, list),
     ...useDateFiles(projectId),
   }
 }

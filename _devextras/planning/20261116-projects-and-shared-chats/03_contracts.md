@@ -1706,6 +1706,8 @@ Adds to §6, §7 and §13, for §0 #55 and #99.
   owner say what the project can do (board, calendar).
 - **Fields of a source:** `addedBy {id, name} | null` (null: the reader),
   `canManage`, `visibility`. A project says `canAddSources`.
+  An item says `addedBy` too: `{id, name}` of somebody else, `name` null for
+  an account that is gone, and null for the reader's own.
 - **Leaving:** `ProjectFileRelease` takes files out within the transaction
   that ends the membership or the project: no row, no folder, nothing
   deleted. The index entries follow after the commit. A file stored in the

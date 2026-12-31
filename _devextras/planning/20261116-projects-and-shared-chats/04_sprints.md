@@ -712,6 +712,8 @@ writing into calendars (§0 #103).
   jump into the wrong chat. The second has sharing a chat and taking it
   back, "Show to everyone" and the names on notes. There is no area "Shared
   with me" for projects.
+- **2026-12-31:** the second one (`feat/project-member-app`) also has the
+  Files tab for members. PJ20 is complete with it.
 
 ### PJ47 — members on the board and "Since you were here"
 

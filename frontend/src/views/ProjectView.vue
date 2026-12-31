@@ -47,7 +47,13 @@
             @open-file="sourceFile.open"
           />
 
-          <TabNav v-model="tab" :tabs="tabs" :aria-label="project.name" testid="tabs-project" />
+          <TabNav
+            v-model="tab"
+            :tabs="tabs"
+            :aria-label="project.name"
+            testid="tabs-project"
+            :class="{ 'tab-nav-fit': hasPeopleTab(project) }"
+          />
 
           <div class="mt-4">
             <ProjectChatsTab v-if="tab === 'chats'" :project-id="project.id" />
@@ -103,7 +109,7 @@ import { useProjectFiles } from '@/composables/useProjectFiles'
 import { useProjectPresence } from '@/composables/useProjectPresence'
 import { useProjectSourceFile } from '@/composables/useProjectSourceFile'
 import { openMessageLocation } from '@/composables/useScrollToMessage'
-import { hasPeopleTab, ownsProject } from '@/utils/projectAccess'
+import { addsFiles, hasPeopleTab } from '@/utils/projectAccess'
 
 type TabId = ProjectTabId
 
@@ -175,7 +181,7 @@ const drop = usePageDrop(
     tab.value = 'files'
     takeDrop(dropped)
   },
-  () => project.value !== undefined && ownsProject(project.value)
+  () => project.value !== undefined && addsFiles(project.value)
 )
 
 function openingTab(): TabId {

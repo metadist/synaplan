@@ -29,12 +29,12 @@
   </div>
 
   <div
-    v-if="files.unreadCount.value > 1"
+    v-if="unread > 1"
     class="flex flex-wrap items-center justify-between gap-2 rounded-xl surface-card border border-light-border/30 dark:border-dark-border/20 px-3 py-2"
     data-testid="text-project-files-unread"
   >
     <p class="text-sm txt-secondary">
-      {{ $t('projects.files.unreadMany', files.unreadCount.value) }}
+      {{ $t('projects.files.unreadMany', unread) }}
     </p>
     <button
       type="button"
@@ -58,7 +58,11 @@ import type { ProjectFiles } from '@/composables/useProjectFiles'
  * What the Files tab says above its list: an upload on its way, the sentence
  * for a drop that brought no file, and files that still wait to be read.
  */
-const props = defineProps<{ files: ProjectFiles }>()
+const props = defineProps<{
+  files: ProjectFiles
+  /** How many files wait to be read that the person may have read. */
+  unread: number
+}>()
 
 const reading = ref(false)
 

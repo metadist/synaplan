@@ -113,7 +113,7 @@ nelmio_api_doc:
                 ProjectBoardItem:
                     type: object
                     description: "One item of a project's board. An all-day time is a calendar day (2026-11-30), any other time ISO 8601 in UTC."
-                    # `place`, `currency` and what proposed a change are not required: an app can be newer than the server it talks to.
+                    # `place`, `currency`, `addedBy` and what proposed a change are not required: an app can be newer than the server it talks to.
                     required: [id, kind, state, parentId, sort, visibility, waitingSince, title, detail, startAt, endAt, dueAt, allDay, rrule, contact, amount, estimated, sourceKind, sourceChat, sourceFile, sourceFileGone, proposedChange, createdAt, updatedAt]
                     properties:
                         id: {type: string, format: uuid}
@@ -123,6 +123,14 @@ nelmio_api_doc:
                         sort: {type: integer, nullable: true, description: "Order inside a plan"}
                         visibility: {type: string, enum: [project, private], description: "private: from a chat its author did not share with the project; only they see it"}
                         mine: {type: boolean, description: "The account added the item, or it came from its chat"}
+                        addedBy:
+                            type: object
+                            nullable: true
+                            description: "Who else added the item, or whose chat it came from; null for the account itself"
+                            required: [id, name]
+                            properties:
+                                id: {type: integer, example: 3}
+                                name: {type: string, nullable: true, example: "Ana Vogt", description: "Never a mail address; null for an account that no longer exists"}
                         waitingSince: {type: string, format: date-time, nullable: true, description: "Set while a task waits on someone else"}
                         title: {type: string, example: "Measure the kitchen niche"}
                         detail: {type: string, nullable: true}

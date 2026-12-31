@@ -201,8 +201,8 @@ each one starts)
    and private things that stay private. The second has the files of members
    (`03` §23.1). The app is two more (§0 #244): `feat/project-people-tab` has
    the People tab, finding a project, what a member sees and losing access;
-   sharing a chat, "Show to everyone", names on notes and the Files tab for
-   members follow. See `STATUS.md`, "PJ20, part 1", "PJ20, part 2" and "PJ20,
+   `feat/project-member-app` has sharing a chat, "Show to everyone", names on
+   notes and the Files tab for members. See `STATUS.md`, "PJ20, part 1", "PJ20, part 2" and "PJ20,
    the app".
 
 **Owner decisions of 2026-12-24** (in force)
