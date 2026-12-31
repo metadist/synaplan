@@ -154,7 +154,8 @@ final class ChatRunFinish
      * ({@see answersWith()}). Making a file of the answer or sending it
      * leaves it standing, and so does work that the model went on with when it
      * was asked what the answer lacks ({@see GO_ON}). What an earlier run
-     * wrote before the person asked to keep going is not this run's answer.
+     * wrote before the person asked to keep going is not this run's answer, nor
+     * is a first reply that owed a search.
      */
     public static function written(ChatRunState $state): ?string
     {
@@ -163,7 +164,7 @@ final class ChatRunFinish
         for ($i = \count($state->messages) - 1; $i >= $state->head; --$i) {
             $message = $state->messages[$i];
             $content = \is_string($message['content'] ?? null) ? $message['content'] : '';
-            if ('user' === ($message['role'] ?? null) && str_starts_with($content, ChatRunContinuation::INSTRUCTION)) {
+            if ('user' === ($message['role'] ?? null) && (ChatRunAnswer::NOT_SEARCHED === $content || str_starts_with($content, ChatRunContinuation::INSTRUCTION))) {
                 break;
             }
             if ('assistant' !== ($message['role'] ?? null)) {

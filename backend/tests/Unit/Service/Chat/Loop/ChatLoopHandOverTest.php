@@ -19,6 +19,7 @@ use App\Repository\ModelRepository;
 use App\Repository\RunRepository;
 use App\Repository\UserRepository;
 use App\Service\Chat\Incognito\IncognitoSessions;
+use App\Service\Chat\Loop\ChatLoopCall;
 use App\Service\Chat\Loop\ChatLoopConfig;
 use App\Service\Chat\Loop\ChatLoopGate;
 use App\Service\Chat\Loop\ChatLoopModels;
@@ -26,8 +27,10 @@ use App\Service\Chat\Loop\ChatLoopPrompt;
 use App\Service\Chat\Loop\ChatLoopScopes;
 use App\Service\Chat\Loop\ChatLoopTools;
 use App\Service\Chat\Loop\ChatLoopTurn;
+use App\Service\Chat\Loop\ChatRunAnswer;
 use App\Service\Chat\Loop\ChatRunCodeStop;
 use App\Service\Chat\Loop\ChatRunDelivery;
+use App\Service\Chat\Loop\ChatRunEnd;
 use App\Service\Chat\Loop\ChatRunEvents;
 use App\Service\Chat\Loop\ChatRunFinish;
 use App\Service\Chat\Loop\ChatRunLoopLimits;
@@ -521,6 +524,106 @@ final class ChatLoopHandOverTest extends ChatLoopCase
         self::assertSame($runId, $this->row?->getUuid());
     }
 
+    /**
+     * The model wrote that it will search and stopped there. The message
+     * needs the web, so that text is a step and the run does the search.
+     */
+    public function testAReplyThatOnlyAnnouncesTheSearchGoesOnInARun(): void
+    {
+        $model = $this->model(new ScriptedChatRunModel(
+            ScriptedChatRunModel::calls('web_search', ['query' => 'release']),
+            ScriptedChatRunModel::says('The release fixed the login.'),
+        ));
+        [$call, $meta] = $this->announced('I am looking up what changed.');
+
+        self::assertTrue($call->searchDue);
+        self::assertCount(2, $model->calls, 'the first reply is not paid for again');
+        self::assertSame([
+            ['role' => 'assistant', 'content' => 'I am looking up what changed.'],
+            ['role' => 'user', 'content' => ChatRunAnswer::NOT_SEARCHED],
+        ], \array_slice($model->calls[0]['messages'], -2));
+        self::assertSame('auto', $model->calls[0]['choice'], 'a forced choice would lose the cached prompt');
+        self::assertSame(['web_search'], array_column($this->tools->runs, 'name'));
+        $state = $this->stored((string) $meta[ChatRunDelivery::META]);
+        self::assertSame(ChatRunStatus::Completed, $state->status);
+        self::assertSame('The release fixed the login.', ChatRunDelivery::text($state));
+        self::assertSame("\n\nThe release fixed the login.", implode('', $this->streamed));
+        $said = array_values(array_filter($this->events->replay($state->runId, 0), static fn (array $event): bool => ChatRunEvents::SAID === $event['event']));
+        self::assertSame(['I am looking up what changed.'], array_column(array_column($said, 'data'), 'text'), 'the announcement stands in the step list, not in the answer');
+    }
+
+    /** A first reply that is a whole answer, but one from memory: stored with the second one it would stand there twice. */
+    public function testARunThatOwesASearchIsAskedOnceAndItsAnswerStandsAlone(): void
+    {
+        $model = $this->model(new ScriptedChatRunModel(ScriptedChatRunModel::says('As found above: the login.')));
+        [, $meta] = $this->announced(trim(str_repeat('The release fixed the login for everyone. ', 5)));
+
+        self::assertCount(1, $model->calls);
+        self::assertSame('As found above: the login.', ChatRunDelivery::text($this->stored((string) $meta[ChatRunDelivery::META])));
+    }
+
+    public function testAnEmptyReplyToTheRequestToSearchIsNoAnswer(): void
+    {
+        $model = $this->model(new ScriptedChatRunModel(
+            ScriptedChatRunModel::says(''),
+            ScriptedChatRunModel::says('The release fixed the login.'),
+        ));
+        [, $meta] = $this->announced('I am looking up what changed.');
+
+        self::assertCount(2, $model->calls);
+        self::assertSame('The release fixed the login.', $this->stored((string) $meta[ChatRunDelivery::META])->answer);
+    }
+
+    public function testTwoEmptyRepliesToTheRequestToSearchEndTheRunWithTheTrueReason(): void
+    {
+        $this->model(new ScriptedChatRunModel(ScriptedChatRunModel::says(''), ScriptedChatRunModel::says('')));
+        [, $meta] = $this->announced('I am looking up what changed.');
+
+        self::assertSame(ChatRunEnd::ModelFailed, $this->stored((string) $meta[ChatRunDelivery::META])->end);
+    }
+
+    /**
+     * @param array<string, mixed> $classification
+     * @param array<string, mixed> $options
+     * @param array<string, mixed> $promptMetadata
+     */
+    #[DataProvider('dueSearches')]
+    public function testASearchIsDueWhenAClassicTurnWouldSearch(bool $due, string $text, array $classification, array $options = [], array $promptMetadata = [], bool $searches = true): void
+    {
+        $this->model(new ScriptedChatRunModel());
+        $this->tools->searches = $searches;
+        $chatTurn = $this->chatTurn(classification: $classification, promptMetadata: $promptMetadata);
+        $chatTurn->message->setText($text);
+
+        $call = $this->turn()->prepare($chatTurn, $this->choice(), $this->messages(), [], $this->options($options));
+
+        self::assertNotNull($call);
+        self::assertSame($due, $call->searchDue);
+    }
+
+    /**
+     * @return iterable<string, array{0: bool, 1: string, 2: array<string, mixed>, 3?: array<string, mixed>, 4?: array<string, mixed>, 5?: bool}>
+     */
+    public static function dueSearches(): iterable
+    {
+        $vote = ['web_search' => true];
+        $weather = 'Will it rain in Rome tomorrow?';
+        $inWords = 'Search the web: will it rain in Rome tomorrow?';
+        $project = [ProjectTurnContext::TURN_OPTION => true];
+        yield 'the sorter voted for it' => [true, $weather, $vote];
+        yield 'the person asked for it' => [true, 'What changed?', ['web_search' => false], ['web_search' => true]];
+        yield 'the sorter voted against it' => [false, 'What changed?', ['web_search' => false]];
+        yield 'no vote' => [false, $weather, []];
+        yield 'small talk, whatever the sorter says' => [false, 'Hallo', $vote];
+        yield 'asked for in words' => [true, $inWords, ['web_search' => false]];
+        yield 'a project answers from its files first' => [false, $weather, $vote, $project];
+        yield 'a project does not search for a request in words' => [false, $inWords, $vote, $project];
+        yield 'the web switch in a project' => [true, $weather, [], ['web_search' => true] + $project];
+        yield '/search in a project' => [true, $weather, ['force_web_search' => true], $project];
+        yield 'the prompt has no internet' => [false, $weather, $vote, [], ['tool_internet' => false]];
+        yield 'no search tool' => [false, $weather, $vote, [], [], false];
+    }
+
     /** The first answer already wrote everything and ticked its plan: it is the answer, not a sentence of the step list. */
     public function testAFirstAnswerThatIsCompleteIsOnlyAskedForTheRest(): void
     {
@@ -964,9 +1067,26 @@ final class ChatLoopHandOverTest extends ChatLoopCase
     }
 
     /**
-     * @param array<string, mixed> $options
+     * Hands over a first reply that called no tool, in a turn the sorter wants searched.
+     *
+     * @return array{0: ChatLoopCall, 1: array<string, mixed>}
      */
-    private function chatTurn(ChatKnowledge $knowledge = new ChatKnowledge(), array $options = []): ChatTurn
+    private function announced(string $text): array
+    {
+        $turn = $this->turn();
+        $chatTurn = $this->chatTurn(classification: ['web_search' => true]);
+        $call = $turn->prepare($chatTurn, $this->choice(), $this->messages(), [], $this->options());
+        self::assertNotNull($call);
+
+        return [$call, $turn->handOver($call, $chatTurn, $this->choice(), new ChatReply($text, ['provider' => 'test', 'model' => 'test-model']), $this->stream(...), $this->progress(...))];
+    }
+
+    /**
+     * @param array<string, mixed> $options
+     * @param array<string, mixed> $classification
+     * @param array<string, mixed> $promptMetadata
+     */
+    private function chatTurn(ChatKnowledge $knowledge = new ChatKnowledge(), array $options = [], array $classification = [], array $promptMetadata = []): ChatTurn
     {
         $chat = $this->createStub(Chat::class);
         $chat->method('getId')->willReturn(self::CHAT_ID);
@@ -980,7 +1100,7 @@ final class ChatLoopHandOverTest extends ChatLoopCase
             ->setDirection('IN');
         (new \ReflectionProperty(Message::class, 'id'))->setValue($message, 5);
 
-        return new ChatTurn($message, [], ['topic' => 'general', 'language' => 'de'], ['track_id' => self::TRACK_ID, ...$options], null, null, new PerfTimer(), $knowledge, new ChatPersonalContext($this->user));
+        return new ChatTurn($message, [], ['topic' => 'general', 'language' => 'de', ...$classification], ['track_id' => self::TRACK_ID, ...$options], null, ['metadata' => $promptMetadata], new PerfTimer(), $knowledge, new ChatPersonalContext($this->user));
     }
 
     /** A turn of an incognito tab: no chat, and the message has no row. */
