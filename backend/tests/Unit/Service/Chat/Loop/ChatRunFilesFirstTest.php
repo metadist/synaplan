@@ -36,8 +36,8 @@ final class ChatRunFilesFirstTest extends TestCase
     private const ANSWER_ID = 901;
     private const QUESTION = 'Read https://example.com/rates and say whether it fits the ceiling in our project file.';
 
-    /** What the call is sent with after the rule: set by {@see held()}. */
-    private mixed $sent = null;
+    /** @var array<string, mixed> what the call is sent with: set by {@see held()} */
+    private array $sent = [];
 
     /** @param array<string, mixed> $args */
     #[TestWith(['web_search', ['query' => 'Kessler AG purchase 4.2 million']])]
@@ -184,6 +184,7 @@ final class ChatRunFilesFirstTest extends TestCase
     #[TestWith(['Read https://example.com/rates and compare it.', 'https://example.com/rates'])]
     #[TestWith(['Read https://example.com/rates/ and compare it.', 'https://example.com/rates/'])]
     #[TestWith(['Read https://example.com/rates?year=2026 and compare it.', 'https://example.com/rates?year=2026'])]
+    #[TestWith(['Read https://example.com/rates?a=1&amp;b=2 and compare it.', 'https://example.com/rates?a=1&b=2'])]
     public function testAnApprovedPageIsSentAsTheCardShowedIt(string $question, string $url): void
     {
         self::assertNull($this->held($this->rule($question), 'web_fetch', ['url' => $url, 'focus' => 'rates'], approved: true));
@@ -191,8 +192,9 @@ final class ChatRunFilesFirstTest extends TestCase
     }
 
     /**
-     * Approved while the chat was outside the project. What an address is
-     * read out of is not what is sent: the rest of it would leave too.
+     * A card made while the chat was outside the project, or any other call
+     * that comes with a spelling of its own. What an address is read out of
+     * is not what is sent: the rest of it would leave too.
      */
     #[TestWith(['https://example.com/rates[35600]'])]
     #[TestWith(["https://example.com/rates\n?ceiling=35600"])]
@@ -201,12 +203,9 @@ final class ChatRunFilesFirstTest extends TestCase
     #[TestWith(['https://example.com/rates/'])]
     #[TestWith(['https://example.com/rates?year=2026/', 'Read https://example.com/rates?year=2026 and compare it.'])]
     #[TestWith(['https://example.com/rates#top/', 'Read https://example.com/rates#top and compare it.'])]
-    public function testAnApprovedAddressThatHoldsMoreThanTheNamedOneIsNotOpened(string $url, string $question = self::QUESTION): void
+    public function testOnlyThePersonsAddressToTheLetterIsOpened(string $url, string $question = self::QUESTION): void
     {
-        $held = $this->held($this->rule($question), 'web_fetch', ['url' => $url], approved: true);
-
-        self::assertSame(ProjectFilesFirst::NO_PAGE, $held?->text);
-        self::assertSame(['url' => $url], $this->sent, 'a call that is held back is left as it was');
+        self::assertSame(ProjectFilesFirst::NO_PAGE, $this->held($this->rule($question), 'web_fetch', ['url' => $url], approved: true)?->text);
     }
 
     public function testACallWithoutAnAddressIsNotOpened(): void
@@ -217,10 +216,38 @@ final class ChatRunFilesFirstTest extends TestCase
     /** @param array<string, mixed> $args */
     #[TestWith(['web_search', ['query' => 'transfer tax in Brandenburg']])]
     #[TestWith(['web_fetch', ['url' => 'https://tax.example.org/brandenburg']])]
+    #[TestWith(['web_fetch', ['url' => 'https://example.com/rates///']])]
     public function testThePersonsRequestForTheWebLetsARunOfAProjectChatReachIt(string $tool, array $args): void
     {
         self::assertNull($this->held($this->rule(self::QUESTION, asked: '1'), $tool, $args));
         self::assertSame($args, $this->sent, 'and with the call as the model made it');
+    }
+
+    /**
+     * A run that an earlier release started has no mark on its answer. Its
+     * question still says it, in words or by the web choice stored with it.
+     */
+    #[TestWith(['Search the web for the current transfer tax in Brandenburg.', null])]
+    #[TestWith(['/search transfer tax in Brandenburg', null])]
+    #[TestWith([self::QUESTION, 'true'])]
+    public function testTheQuestionItselfSaysThatThePersonAskedForTheWeb(string $question, ?string $choice): void
+    {
+        $rule = $this->rule($question, choice: $choice);
+        $page = ['url' => 'https://tax.example.org/brandenburg///'];
+
+        self::assertNull($this->held($rule, 'web_search', ['query' => 'transfer tax in Brandenburg']));
+        self::assertNull($this->held($rule, 'web_fetch', $page));
+        self::assertSame($page, $this->sent, 'and with the call as the model made it');
+    }
+
+    /** Anything but the choice as the server stores it leaves the web closed. */
+    #[TestWith(['false'])]
+    #[TestWith(['1'])]
+    #[TestWith([''])]
+    #[TestWith([null])]
+    public function testAWebChoiceThatIsNotTheStoredOneCountsAsNotAsked(?string $choice): void
+    {
+        self::assertSame(ProjectFilesFirst::NO_SEARCH, $this->held($this->rule(self::QUESTION, choice: $choice), 'web_search', ['query' => 'x'])?->text);
     }
 
     /** Only the server's own mark counts, and only on the answer of this run. */
@@ -242,14 +269,14 @@ final class ChatRunFilesFirstTest extends TestCase
         self::assertSame(ProjectFilesFirst::NO_SEARCH, $held?->text);
     }
 
-    /** The mark counts on the answer of this chat, for a question of this chat. */
+    /** The request counts on the answer and in the question of this chat only, whichever of the two holds it. */
     #[TestWith([12, 'OUT', self::CHAT_ID, 'IN'])]
     #[TestWith([self::CHAT_ID, 'IN', self::CHAT_ID, 'IN'])]
     #[TestWith([self::CHAT_ID, 'OUT', 12, 'IN'])]
     #[TestWith([self::CHAT_ID, 'OUT', self::CHAT_ID, 'OUT'])]
-    public function testAMarkOnARowThatIsNotThisChatsCountsAsNotAsked(int $answerChat, string $answerDirection, int $questionChat, string $questionDirection): void
+    public function testARequestOnARowThatIsNotThisChatsCountsAsNotAsked(int $answerChat, string $answerDirection, int $questionChat, string $questionDirection): void
     {
-        $rule = $this->rule(self::QUESTION, asked: '1', chatId: $questionChat, direction: $questionDirection, answerChatId: $answerChat, answerDirection: $answerDirection);
+        $rule = $this->rule('Search the web for the current rates.', asked: '1', chatId: $questionChat, direction: $questionDirection, answerChatId: $answerChat, answerDirection: $answerDirection, choice: 'true');
 
         self::assertSame(ProjectFilesFirst::NO_SEARCH, $this->held($rule, 'web_search', ['query' => 'x'])?->text);
     }
@@ -302,16 +329,18 @@ final class ChatRunFilesFirstTest extends TestCase
     }
 
     /**
-     * Asks the rule and keeps what the call would be sent with.
+     * Asks the rule as a run does: what the call is sent with, then whether
+     * it runs. An approved call comes with what its card showed.
      *
      * @param array<string, mixed> $args
      */
     private function held(ChatRunFilesFirst $rule, string $tool, array $args, ?ChatRunScope $scope = null, ?ChatRunState $state = null, bool $approved = false): ?ChatToolResult
     {
-        $held = $rule->heldBack($scope ?? $this->scope(), $state ?? $this->state(), $tool, $args, $approved);
-        $this->sent = $args;
+        $scope ??= $this->scope();
+        $state ??= $this->state();
+        $this->sent = 'web_fetch' === $tool && !$approved ? $rule->asWritten($scope, $state, $args) : $args;
 
-        return $held;
+        return $rule->heldBack($scope, $state, $tool, $this->sent);
     }
 
     private function rule(
@@ -321,6 +350,7 @@ final class ChatRunFilesFirstTest extends TestCase
         string $direction = 'IN',
         int $answerChatId = self::CHAT_ID,
         string $answerDirection = 'OUT',
+        ?string $choice = null,
     ): ChatRunFilesFirst {
         $rows = [
             self::QUESTION_ID => (new Message())->setChatId($chatId)->setText($question)->setDirection($direction),
@@ -329,9 +359,15 @@ final class ChatRunFilesFirstTest extends TestCase
         $messages = $this->createStub(MessageRepository::class);
         $messages->method('find')->willReturnCallback(static fn (mixed $id): ?Message => $rows[$id] ?? null);
         $meta = $this->createStub(MessageMetaRepository::class);
-        $meta->method('findByMessageAndKey')->willReturnCallback(static fn (int $messageId, string $key): ?MessageMeta => null !== $asked && \in_array($messageId, [self::ANSWER_ID, 902], true) && ChatRunFilesFirst::WEB_ASKED === $key
-            ? (new MessageMeta())->setMetaKey($key)->setMetaValue($asked)
-            : null);
+        $meta->method('findByMessageAndKey')->willReturnCallback(static function (int $messageId, string $key) use ($asked, $choice): ?MessageMeta {
+            $value = match (true) {
+                ChatRunFilesFirst::WEB_ASKED === $key && \in_array($messageId, [self::ANSWER_ID, 902], true) => $asked,
+                MessageMeta::KEY_WEB_SEARCH === $key && self::QUESTION_ID === $messageId => $choice,
+                default => null,
+            };
+
+            return null === $value ? null : (new MessageMeta())->setMetaKey($key)->setMetaValue($value);
+        });
 
         return new ChatRunFilesFirst($messages, $meta, $this->pages(), new NullLogger());
     }

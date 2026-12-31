@@ -6600,10 +6600,14 @@ planned path.
   the exact one when the person wrote two spellings. The planned path uses
   the same function now, so `UrlFetchRunner` opens the person's spelling
   too.
-- A call the person approved is asked the same question when it runs. It
-  runs as its card showed it, in no other spelling, so the approved address
-  must be the person's to the letter. A card of a project chat shows that
-  one; a card made before the chat came into the project may show another.
+- The step takes that address before it does anything with the call
+  (`ChatRunToolbox::sentArgs()`), so the approval card, a repeat of the
+  call and the step list go by it. The check in `run()` then opens an
+  address of the message to the letter and nothing else.
+- A call the person approved is asked the same question when it runs, and
+  runs as its card showed it. A card of a project chat shows the person's
+  address; a card made before the chat came into the project may show
+  another, and that one does not run.
 - A call that is held back gets the sentences of the planned path
   (`ProjectFilesFirst::NO_SEARCH`, `NO_PAGE`) as a failed step: the step
   list does not say that a page was read. The person reads why in their
@@ -6613,12 +6617,14 @@ planned path.
 
 **Where the run reads it.** A run has no request. Whether the person asked
 stands on the answer's message as meta `web_asked`, written in
-`ChatLoopTurn::replyRow()` before the run starts. The addresses are read
-from the person's message at each call. The mark and the addresses count
-only when the answer and the question are rows of the run's own chat. A run
-without an answer row, or whose message is gone, counts as not asked and
-not named. A run that is continued keeps both messages, so it keeps the
-rule.
+`ChatLoopTurn::replyRow()` before the run starts. The question says it too,
+in its words and by the web choice stored with it
+(`MessageMeta::KEY_WEB_SEARCH`): a run that an earlier release started has
+no `web_asked`. The addresses are read from the person's message at each
+call. All of it counts only when the answer and the question are rows of
+the run's own chat. A run without an answer row, or whose message is gone,
+counts as not asked and not named. A run that is continued keeps both
+messages, so it keeps the rule.
 
 That a run worked in a project stands in its state from its first call on
 (`ChatRunState::$filesFirst`), and "Keep going" takes it over. A chat can
@@ -6679,6 +6685,12 @@ in every project chat that the chat belongs to a project
 - A chat outside a project is not held to it. A chat that left its project
   is one from its next message on, although its earlier answers still stand
   in it.
+- A run that an earlier release started outside a project counts as a plain
+  chat's, also when its chat was moved into a project and out again while
+  the run worked: nothing stored tells it apart. Holding back every run
+  without the note would take the web from each plain chat that is answered
+  while an update is rolled out, because old and new nodes work on one
+  queue. It is over when the last of those runs has ended.
 
 **Checked.** `ProjectChatRunWebTest` drives the real step and the real
 tools with a scripted model and an HTTP client that notes every address.

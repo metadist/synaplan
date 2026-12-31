@@ -6,6 +6,7 @@ namespace App\Service\Chat\Loop;
 
 use App\AI\Messages\Tools\WebFetchTool;
 use App\Entity\Message;
+use App\Entity\MessageMeta;
 use App\Repository\MessageMetaRepository;
 use App\Repository\MessageRepository;
 use App\Service\Project\ProjectFilesFirst;
@@ -25,9 +26,9 @@ use Psr\Log\LoggerInterface;
  * project meanwhile ({@see ChatRunState::$filesFirst}).
  *
  * Whether the person asked stands on the answer's message, written before
- * the run starts ({@see WEB_ASKED}). The addresses are read from the
- * person's message at every call. Both rows must be this chat's: whatever
- * cannot be read counts as not asked and not named.
+ * the run starts ({@see WEB_ASKED}), and in the question itself. The
+ * addresses are read from the question at every call. Both rows must be
+ * this chat's: whatever cannot be read counts as not asked and not named.
  *
  * A call that is held back is a failed step: the model reads what to do
  * instead, the person reads why in their language.
@@ -46,28 +47,42 @@ final readonly class ChatRunFilesFirst
     }
 
     /**
-     * What stands in for a web call the run may not make, or null when it may run.
+     * The arguments a page is asked for with: where the model means a page
+     * the person named, its address as the person wrote it, so nothing of the
+     * model's own spelling of it reaches the server. Anything else stays as
+     * the model wrote it, and {@see heldBack()} says whether it runs.
      *
-     * A page the person named is opened at the address as the person wrote
-     * it: `$args` is changed to that address, so nothing of the model's own
-     * spelling of it reaches the server. A call the person approved stays as
-     * its card showed it, and runs only when that is the person's address to
-     * the letter.
-     *
-     * @param string               $tool     the web tool of the registry that is called: reading a page, or a search
      * @param array<string, mixed> $args
-     * @param bool                 $approved whether the person approved this very call
      *
-     * @param-out array<string, mixed> $args
+     * @return array<string, mixed>
      */
-    public function heldBack(ChatRunScope $scope, ChatRunState $state, string $tool, array &$args, bool $approved = false): ?ChatToolResult
+    public function asWritten(ChatRunScope $scope, ChatRunState $state, array $args): array
     {
-        if (null === $scope->project && !$state->filesFirst) {
+        $question = self::holds($scope, $state) ? $this->question($state) : null;
+        if (null === $question || $this->asked($state, $question)) {
+            return $args;
+        }
+        $page = $this->meant($question, $args['url'] ?? null);
+
+        return null === $page ? $args : [...$args, 'url' => $page];
+    }
+
+    /**
+     * What stands in for a web call the run may not make, or null when it may
+     * run. A page is opened only at an address of the person's message to the
+     * letter, also when the person approved the call: the card may have shown
+     * another one before the chat came into the project.
+     *
+     * @param string               $tool the web tool of the registry that is called: reading a page, or a search
+     * @param array<string, mixed> $args what the call is sent with
+     */
+    public function heldBack(ChatRunScope $scope, ChatRunState $state, string $tool, array $args): ?ChatToolResult
+    {
+        if (!self::holds($scope, $state)) {
             return null;
         }
-        $answer = $this->row($state, $state->replyMessageId, 'OUT');
-        $question = null !== $answer ? $this->row($state, $state->incomingMessageId, 'IN') : null;
-        if (null !== $question && $this->asked($state)) {
+        $question = $this->question($state);
+        if (null !== $question && $this->asked($state, $question)) {
             return null;
         }
         if (WebFetchTool::NAME !== $tool) {
@@ -75,10 +90,7 @@ final readonly class ChatRunFilesFirst
 
             return ChatToolResult::failed(ProjectFilesFirst::NO_SEARCH)->shownAs(ChatRunStepText::WebNotAsked->in($state->locale));
         }
-        $page = null !== $question ? $this->page($question, $args['url'] ?? null, $approved) : null;
-        if (null !== $page) {
-            $args['url'] = $page;
-
+        if (null !== $question && \in_array($args['url'] ?? null, $this->addresses($question->getText()), true)) {
             return null;
         }
         // The address stays out of the log: it can hold what the run read.
@@ -87,13 +99,34 @@ final readonly class ChatRunFilesFirst
         return ChatToolResult::failed(ProjectFilesFirst::NO_PAGE)->shownAs(ChatRunStepText::PageNotNamed->in($state->locale));
     }
 
-    private function asked(ChatRunState $state): bool
+    /** Whether the chat of the run is in a project, or was while the run worked. */
+    private static function holds(ChatRunScope $scope, ChatRunState $state): bool
     {
-        return null !== $state->replyMessageId
-            && '1' === $this->meta->findByMessageAndKey($state->replyMessageId, self::WEB_ASKED)?->getMetaValue();
+        return null !== $scope->project || $state->filesFirst;
     }
 
-    /** The question or the answer of the run, when it is a row of the run's own chat. */
+    /**
+     * Whether the person asked for the web for this message: the turn wrote
+     * it on the answer, or the question says it, by its stored web choice or
+     * in words. A run that an earlier release started has the question alone.
+     */
+    private function asked(ChatRunState $state, Message $question): bool
+    {
+        return '1' === $this->stored($state->replyMessageId, self::WEB_ASKED)
+            || ProjectFilesFirst::asked(['web_search' => 'true' === $this->stored($state->incomingMessageId, MessageMeta::KEY_WEB_SEARCH)], messageText: $question->getText());
+    }
+
+    private function stored(?int $messageId, string $key): ?string
+    {
+        return null === $messageId ? null : $this->meta->findByMessageAndKey($messageId, $key)?->getMetaValue();
+    }
+
+    /** The person's message the run answers, when it and the answer are rows of the run's own chat. */
+    private function question(ChatRunState $state): ?Message
+    {
+        return null === $this->row($state, $state->replyMessageId, 'OUT') ? null : $this->row($state, $state->incomingMessageId, 'IN');
+    }
+
     private function row(ChatRunState $state, ?int $messageId, string $direction): ?Message
     {
         if (null === $messageId) {
@@ -107,18 +140,6 @@ final readonly class ChatRunFilesFirst
     }
 
     /**
-     * The address the call is sent with, or null when the person wrote no
-     * such address. An approved call is not rewritten, so its address must be
-     * the person's as it stands. A card of a project chat shows that one.
-     */
-    private function page(Message $question, mixed $url, bool $approved): ?string
-    {
-        $written = $this->written($question, $url);
-
-        return $approved && $written !== $url ? null : $written;
-    }
-
-    /**
      * The address of the person's message that the model means, as the
      * person wrote it, or null when the person wrote no such address.
      *
@@ -126,17 +147,17 @@ final readonly class ChatRunFilesFirst
      * full stop after it, `&amp;` for `&`), and are compared as a planned
      * turn compares them ({@see ProjectFilesFirst::named()}).
      */
-    private function written(Message $question, mixed $url): ?string
+    private function meant(Message $question, mixed $url): ?string
     {
-        if (!\is_string($url)) {
-            return null;
-        }
-        // One page a call: a second address beside it is not the person's page.
-        $meant = array_values($this->pages->extractUrls($url));
-        if (1 !== \count($meant)) {
-            return null;
-        }
+        $meant = \is_string($url) ? $this->addresses($url) : [];
 
-        return ProjectFilesFirst::named($meant, array_values($this->pages->extractUrls($question->getText())))[0] ?? null;
+        // One page a call: a second address beside it is not the person's page.
+        return 1 === \count($meant) ? ProjectFilesFirst::named($meant, $this->addresses($question->getText()))[0] ?? null : null;
+    }
+
+    /** @return list<string> */
+    private function addresses(string $text): array
+    {
+        return array_values($this->pages->extractUrls($text));
     }
 }

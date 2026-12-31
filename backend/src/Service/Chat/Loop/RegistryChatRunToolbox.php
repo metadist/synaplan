@@ -95,6 +95,13 @@ final readonly class RegistryChatRunToolbox implements ChatRunToolbox
         return ChatRunIncognitoTools::filter($scope, [...$out, ...$this->lookups->declarations($scope), ...$this->actions->declarations($scope), ...$this->account->declarations($scope)]);
     }
 
+    public function sentArgs(ChatRunScope $scope, ChatRunState $state, array $call): array
+    {
+        $page = WebFetchTool::NAME === $call['name'] && ToolSource::Builtin === $this->find($scope, $call['name'])?->source;
+
+        return $page ? $this->web->asWritten($scope, $state, $call['args']) : $call['args'];
+    }
+
     public function run(ChatRunScope $scope, ChatRunState $state, array $call, ?int $approvalId = null): ChatToolResult
     {
         if (!ChatRunIncognitoTools::allows($scope, $call['name'])) {
@@ -137,7 +144,7 @@ final readonly class RegistryChatRunToolbox implements ChatRunToolbox
         }
         $requestedBy = ChatRunApprovals::requestedBy($state->runId);
         $web = ToolSource::Builtin === $descriptor->source && \in_array($descriptor->name, self::BUILTINS, true);
-        $held = $web ? $this->web->heldBack($scope, $state, $descriptor->name, $args, null !== $approvalId) : null;
+        $held = $web ? $this->web->heldBack($scope, $state, $descriptor->name, $args) : null;
         if (null !== $held) {
             // Before the policy is asked: no card for a call that does not run. An approved one says it did not run.
             if (null !== $approvalId) {

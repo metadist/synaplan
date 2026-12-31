@@ -157,7 +157,9 @@ final readonly class ChatRunCodec implements RunStateCodec
         // A run stored before the switch was carried reads nothing saved, as it did.
         $state->savedContext = null !== $state->incognito && true === ($data['savedContext'] ?? false);
         $state->shared = true === ($data['shared'] ?? false);
-        // A run stored before this was kept: the prompt of a project chat says that it is one.
+        // A run stored before this was kept: the prompt of a project chat says that it is one. Without that it counts as
+        // a plain chat's, although its chat may have been in a project for a while: holding back every such run would
+        // take the web from each plain chat that is answered while an update is rolled out.
         $state->filesFirst = true === ($data['filesFirst'] ?? str_contains($data['basePrompt'], ChatPromptBlocks::IN_PROJECT));
         $state->dearestMicro = max(0, (int) ($data['dearestMicro'] ?? 0));
         $state->lastCallMicro = max(0, (int) ($data['lastCallMicro'] ?? 0));

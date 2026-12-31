@@ -10,6 +10,7 @@ use App\Entity\Project;
 use App\Entity\User;
 use App\Repository\ConfigRepository;
 use App\Service\Chat\Loop\ChatLoopConfig;
+use App\Service\Chat\Loop\ChatRunEvents;
 use App\Service\Chat\Loop\ChatRunFilesFirst;
 use App\Service\Chat\Loop\ChatRunState;
 use App\Service\Chat\Loop\ChatRunStep;
@@ -45,6 +46,7 @@ final class ProjectChatRunWebTest extends KernelTestCase
     private const ENGINE = 'https://search.example.org';
     private const MADE = 'https://quotes.example.net/offer?ceiling=35600';
     private const PHRASE = ['query' => 'kitchen offer 35600'];
+    private const RUN_ID = '01JD6Q3Z8Y9X7W6V5T4S3R2Q1P';
 
     /** @var list<string> every address of the web a request was sent to */
     private array $requested = [];
@@ -120,6 +122,14 @@ final class ProjectChatRunWebTest extends KernelTestCase
         self::assertStringContainsString('35600', $this->requested[0]);
     }
 
+    /** A run that an earlier release started has no note of the request on its answer: the question still says it. */
+    public function testASearchTheQuestionAsksForIsRequestedWithoutTheNote(): void
+    {
+        $this->turn('Search the web for the current kitchen prices and compare them with our offer.', WebSearchTool::NAME, ['query' => 'kitchen prices']);
+
+        self::assertCount(1, $this->requested);
+    }
+
     /**
      * The model asks while the chat is in the project, and the person moves
      * the chat out before the call is carried out: what the model read there
@@ -137,7 +147,7 @@ final class ProjectChatRunWebTest extends KernelTestCase
         self::assertSame($expected, $told);
     }
 
-    /** Whatever the model puts around it: what is requested is what the person wrote. */
+    /** Whatever the model puts around it: what is requested is what the person wrote, and the step list says so. */
     #[TestWith(['https://quotes.example.net/offer'])]
     #[TestWith(['https://quotes.example.net/offer///'])]
     public function testThePageThePersonNamedIsRequestedAsThePersonWroteIt(string $url): void
@@ -146,6 +156,13 @@ final class ProjectChatRunWebTest extends KernelTestCase
 
         self::assertSame(['https://quotes.example.net/offer'], $this->requested);
         self::assertStringContainsString('The rate is 6.5 percent.', $told);
+        $shown = [];
+        foreach (static::getContainer()->get(ChatRunEvents::class)->replay(self::RUN_ID, 0) as $record) {
+            if (ChatRunEvents::TOOL_RESULT === $record['event']) {
+                $shown[] = json_decode((string) $record['data']['args'], true);
+            }
+        }
+        self::assertSame([['url' => 'https://quotes.example.net/offer']], $shown);
     }
 
     public function testAChatOutsideAProjectOpensThePageAsBefore(): void
@@ -182,7 +199,7 @@ final class ProjectChatRunWebTest extends KernelTestCase
             $reply->setMeta(ChatRunFilesFirst::WEB_ASKED, '1');
         }
         $this->entityManager()->flush();
-        $state = new ChatRunState('01JD6Q3Z8Y9X7W6V5T4S3R2Q1P', (int) $this->ana->getId(), (int) $chat->getId(), (int) $message->getId(), 'test', 'test-model', 'en', '', [['role' => 'user', 'content' => $question]], 1);
+        $state = new ChatRunState(self::RUN_ID, (int) $this->ana->getId(), (int) $chat->getId(), (int) $message->getId(), 'test', 'test-model', 'en', '', [['role' => 'user', 'content' => $question]], 1);
         $state->replyMessageId = (int) $reply->getId();
 
         $step = static::getContainer()->get(ChatRunStep::class);

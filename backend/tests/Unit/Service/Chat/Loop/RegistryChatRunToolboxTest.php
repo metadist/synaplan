@@ -317,12 +317,37 @@ final class RegistryChatRunToolboxTest extends TestCase
             return new ToolOutcome(ToolOutcomeKind::Done, 'page');
         });
         $toolbox = $this->toolbox(registry: true, invoker: $invoker, extra: [self::descriptor(WebFetchTool::NAME, ToolSource::Builtin)]);
+        $scope = $this->scope(new ProjectTurnContext('project-key', 'Launch', null));
+        $call = ['id' => 'c1', 'name' => WebFetchTool::NAME, 'args' => ['url' => 'https://example.com/rates///', 'focus' => 'rates']];
 
-        $result = $toolbox->run($this->scope(new ProjectTurnContext('project-key', 'Launch', null)), $this->state(), ['id' => 'c1', 'name' => WebFetchTool::NAME, 'args' => ['url' => 'https://example.com/rates///', 'focus' => 'rates']]);
+        $asItCame = $toolbox->run($scope, $this->state(), $call);
+        $call['args'] = $toolbox->sentArgs($scope, $this->state(), $call);
+        $result = $toolbox->run($scope, $this->state(), $call);
 
+        self::assertSame(ProjectFilesFirst::NO_PAGE, $asItCame->text, 'the spelling of the model alone opens nothing');
         self::assertSame('page', $result->text);
         self::assertFalse($result->failed);
-        self::assertSame(['url' => 'https://example.com/rates', 'focus' => 'rates'], $sent);
+        self::assertSame(['url' => 'https://example.com/rates', 'focus' => 'rates'], $call['args']);
+        self::assertSame($call['args'], $sent);
+    }
+
+    /**
+     * Only a page of a project chat is sent otherwise than the model wrote it.
+     *
+     * @param array<string, mixed> $args
+     */
+    #[TestWith([true, ToolSource::Builtin, 'web_search', ['query' => 'rates', 'url' => 'https://example.com/rates///']])]
+    #[TestWith([false, ToolSource::Builtin, WebFetchTool::NAME, ['url' => 'https://example.com/rates///']])]
+    #[TestWith([true, ToolSource::Custom, WebFetchTool::NAME, ['url' => 'https://example.com/rates///']])]
+    #[TestWith([true, ToolSource::Builtin, 'custom_order', ['url' => 'https://example.com/rates///']])]
+    #[TestWith([true, ToolSource::Builtin, 'gone', ['url' => 'https://example.com/rates///']])]
+    public function testAnyOtherCallIsSentAsTheModelWroteIt(bool $inProject, ToolSource $source, string $name, array $args): void
+    {
+        $this->question = 'Read https://example.com/rates and compare it with our file.';
+        $toolbox = $this->toolbox(registry: true, extra: [self::descriptor(WebFetchTool::NAME, $source)]);
+        $scope = $this->scope($inProject ? new ProjectTurnContext('project-key', 'Launch', null) : null);
+
+        self::assertSame($args, $toolbox->sentArgs($scope, $this->state(), ['id' => 'c1', 'name' => $name, 'args' => $args]));
     }
 
     /** What the person approved is what the rule reads, not what the call says now. */

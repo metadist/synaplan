@@ -318,6 +318,10 @@ final readonly class ChatRunStep
             if (null === $decision && isset($call['approval'])) {
                 return $this->awaitApproval($state, $call['name']);
             }
+            if (null === $decision) {
+                // Kept with the call: it may wait for its card, and the step list says what was sent.
+                $call['args'] = $state->pending[0]['args'] = $this->tools->sentArgs($scope, $state, $call);
+            }
             $lost = $state->began === $call['id'];
             $acts = !$lost && ChatRunState::DECISION_REJECTED !== $decision && $this->tools->acts($scope, $call['name']);
             if (!$lost && ChatRunState::DECISION_APPROVED === $decision) {
