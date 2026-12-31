@@ -14,9 +14,7 @@ function composer() {
   const pastedBlocks = ref<Array<{ id: string; content: string }>>([])
   const scope = { chatId: ref<number | null>(7), disabled: ref(false), held: ref(false) }
   const page = effectScope()
-  const { clearDrafts } = page.run(() =>
-    useComposerDrafts({ text, files, pastedBlocks }, scope)
-  )!
+  const { clearDrafts } = page.run(() => useComposerDrafts({ text, files, pastedBlocks }, scope))!
   return { text, files, pastedBlocks, clearDrafts, close: () => page.stop() }
 }
 

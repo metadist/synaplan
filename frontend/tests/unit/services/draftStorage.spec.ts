@@ -1,8 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { DRAFT_MAX_AGE_MS, forgetDrafts, setDraftAccount } from '@/services/draftStorage'
 
-const draft = (message: string, age = 0) =>
-  JSON.stringify({ message, timestamp: Date.now() - age })
+const draft = (message: string, age = 0) => JSON.stringify({ message, timestamp: Date.now() - age })
 
 /** The names in a storage; the one of the test setup cannot be read with Object.keys. */
 const names = (storage: Storage) =>
