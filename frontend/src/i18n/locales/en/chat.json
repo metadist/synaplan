@@ -2017,6 +2017,7 @@
     "from": "from {name}",
     "people": {
       "intro": "Everyone here sees the project’s files and board and can write in it.",
+      "introFiles": "Everyone here sees the project’s files.",
       "invite": "Invite",
       "onlyYou": "Only you so far",
       "onlyYouHint": "Invite people or groups to work on this project with you.",

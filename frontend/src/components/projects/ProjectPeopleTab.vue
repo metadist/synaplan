@@ -1,8 +1,11 @@
 <template>
   <section ref="tab" class="space-y-4" data-testid="section-project-people">
-    <div v-if="people.loaded.value && !alone" class="flex flex-wrap items-center justify-between gap-3">
+    <div
+      v-if="people.loaded.value && !alone"
+      class="flex flex-wrap items-center justify-between gap-3"
+    >
       <p class="min-w-0 flex-1 basis-64 text-sm txt-secondary">
-        {{ $t('projects.people.intro') }}
+        {{ $t(board.onIn(project) ? 'projects.people.intro' : 'projects.people.introFiles') }}
       </p>
       <button
         v-if="mayInvite"
@@ -151,6 +154,7 @@ import { isIamSharingEnabled } from '@/composables/useIamFeature'
 import { useProjectActions } from '@/composables/useProjectActions'
 import { useProjectPeople } from '@/composables/useProjectPeople'
 import type { ProjectItem, ProjectMemberItem } from '@/services/api/projectsApi'
+import { useProjectBoardSwitch } from '@/stores/projectBoard'
 import { useProjectChatsStore } from '@/stores/projectChats'
 import { groupNames, ownsProject } from '@/utils/projectAccess'
 
@@ -170,6 +174,7 @@ const REMOVE =
 const { t } = useI18n()
 const actions = useProjectActions()
 const chats = useProjectChatsStore()
+const board = useProjectBoardSwitch()
 
 const inviting = ref(false)
 const owns = computed(() => ownsProject(props.project))

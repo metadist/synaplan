@@ -34,6 +34,8 @@ export interface ProjectChatBootOptions {
   /** The pinned assistant has nothing to decide on a project page. */
   markBootstrapped: () => void
   isUnmounted: () => boolean
+  /** Right before the chat area is there, with the chat it will show. */
+  beforeShown?: (chatId: number) => void
 }
 
 /**
@@ -82,6 +84,7 @@ export function useProjectChatBoot(options: ProjectChatBootOptions) {
       options.loads.settleBoot()
       options.markBootstrapped()
       if (existing === null) firstChat = chatId
+      options.beforeShown?.(chatId)
       ready.value = true
       prefetchSseToken()
     } catch {

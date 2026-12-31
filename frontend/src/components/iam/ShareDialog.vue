@@ -113,7 +113,7 @@
               </button>
             </div>
             <p
-              v-else-if="shares.length === 0"
+              v-else-if="loaded && shares.length === 0"
               class="text-sm txt-secondary"
               data-testid="iam-share-empty"
             >

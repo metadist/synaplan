@@ -165,6 +165,24 @@ describe('SubjectPicker', () => {
       after.remove()
     })
 
+    it('goes back to the field when a new list takes the suggestion away', async () => {
+      const { wrapper, field, after, isOpen } = await openList()
+      vi.mocked(iamApi.searchSubjects).mockResolvedValueOnce({
+        subjects: [{ type: 'user', id: 3, name: 'Dora' }],
+        personScope: 'everyone',
+      } as never)
+      await field.setValue('do')
+      wrapper.get<HTMLElement>('[data-testid="btn-iam-subject-user-1"]').element.focus()
+      await vi.waitFor(() =>
+        expect(wrapper.find('[data-testid="btn-iam-subject-user-3"]').exists()).toBe(true)
+      )
+      await flushPromises()
+      expect(document.activeElement).toBe(field.element)
+      expect(isOpen()).toBe(true)
+      wrapper.unmount()
+      after.remove()
+    })
+
     it('closes the list when the focus goes to something else', async () => {
       const { wrapper, after, isOpen } = await openList()
       after.focus()

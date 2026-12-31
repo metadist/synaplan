@@ -106,6 +106,14 @@ describe('the owner', () => {
     expect(read).toHaveBeenCalledExactlyOnceWith(5, 0, 50, true)
   })
 
+  it('does not speak of a board the project does not have', async () => {
+    const people = [{ ...OWNER, isYou: true }, person({ userId: 2, name: 'Ben' })]
+    expect((await open(people, { board: true })).text()).toContain('files and board')
+    const without = (await open(people, { board: false })).text()
+    expect(without).toContain('Everyone here sees the project’s files.')
+    expect(without).not.toContain('board')
+  })
+
   it('removes a person after reading what happens to their chats and files', async () => {
     const wrapper = await open([{ ...OWNER, isYou: true }, person({ userId: 2, name: 'Ben' })])
     expect(row(wrapper, 1).find('button').exists()).toBe(false)

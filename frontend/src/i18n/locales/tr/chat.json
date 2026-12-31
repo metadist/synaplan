@@ -1958,6 +1958,7 @@
     "from": "{name} tarafından",
     "people": {
       "intro": "Buradaki herkes projenin dosyalarını ve panosunu görür ve projeye yazabilir.",
+      "introFiles": "Buradaki herkes projenin dosyalarını görür.",
       "invite": "Davet et",
       "onlyYou": "Şimdilik yalnızca siz",
       "onlyYouHint": "Bu projede birlikte çalışmak için kişileri veya grupları davet edin.",

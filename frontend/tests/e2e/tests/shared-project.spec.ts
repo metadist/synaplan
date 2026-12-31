@@ -74,7 +74,8 @@ test.describe('@ci A project with several people', () => {
         await expect(dialog).toBeVisible({ timeout: TIMEOUTS.STANDARD })
         await expect(dialog.locator(SHARE.iamConsequence)).toContainText('shares no chat')
         if (withChats) await dialog.locator(PROJECTS.inviteChats).check()
-        await dialog.locator(SHARE.iamSubjectSearch).fill(name)
+        // As people type it: in small letters, first and last name.
+        await dialog.locator(SHARE.iamSubjectSearch).fill(name.toLowerCase())
         await owner
           .locator(kind === 'group' ? SHARE.iamSubjectGroup : SHARE.iamSubjectUser, {
             hasText: name,
@@ -94,7 +95,7 @@ test.describe('@ci A project with several people', () => {
           const chat = new ChatHelper(owner)
           await chat.waitForAnswer(await chat.sendMessage(`Which tiles ${stamp}`))
           await owner.locator(PROJECTS.tabPeople).click()
-          await invite(`Benno${at}`, 'user', true)
+          await invite(benName, 'user', true)
           await expect(owner.locator(PROJECTS.people)).toContainText(benName, {
             timeout: TIMEOUTS.STANDARD,
           })

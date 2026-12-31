@@ -83,7 +83,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { iamApi, type IamSubject } from '@/services/api/iamApi'
 
@@ -117,9 +117,12 @@ const panelOpen = computed(() => focused.value && (props.active === undefined ||
 
 watch(panelOpen, (open) => emit('open', open))
 
+const hasFocus = () => root.value?.contains(document.activeElement) === true
+
 const load = async () => {
+  let hadFocus = false
   try {
-    const result = await iamApi.searchSubjects(query.value)
+    const result = await iamApi.searchSubjects(query.value).finally(() => (hadFocus = hasFocus()))
     subjects.value = result.subjects.filter((one) => props.everyone || one.type !== 'everyone')
     personScope.value = result.personScope
     searchError.value = false
@@ -129,6 +132,9 @@ const load = async () => {
   } finally {
     loaded.value = true
   }
+  // The suggestion the keyboard was on may be gone with the new list.
+  await nextTick()
+  if (hadFocus && !hasFocus()) input.value?.focus()
 }
 
 watch(

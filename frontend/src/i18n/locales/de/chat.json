@@ -2015,6 +2015,7 @@
     "from": "von {name}",
     "people": {
       "intro": "Alle hier sehen die Dateien und das Board des Projekts und können darin schreiben.",
+      "introFiles": "Alle hier sehen die Dateien des Projekts.",
       "invite": "Einladen",
       "onlyYou": "Bisher nur du",
       "onlyYouHint": "Lade Personen oder Gruppen ein, um gemeinsam an diesem Projekt zu arbeiten.",

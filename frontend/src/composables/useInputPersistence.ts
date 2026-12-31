@@ -22,6 +22,8 @@ interface PersistedFiles {
 
 const STORAGE_KEY_PREFIX = 'synaplan_input_'
 const MAX_AGE_MS = 30 * 60 * 1000 // 30 minutes
+/** A draft's text, attached files and pasted blocks each have a slot. */
+const DRAFT_KINDS = ['', 'attach_', 'pasted_']
 
 /** Drops a storage slot; a storage that refuses is treated as already empty. */
 function forgetSlot(key: string): void {
@@ -47,7 +49,7 @@ function chatSlotKey(
  * pasted blocks under `baseKey`, not older than a draft is kept.
  */
 export function hasPersistedDraft(baseKey: string, chatId: number): boolean {
-  return ['', 'attach_', 'pasted_'].some((kind) => {
+  return DRAFT_KINDS.some((kind) => {
     try {
       const stored = localStorage.getItem(`${STORAGE_KEY_PREFIX}${kind}${baseKey}_${chatId}`)
       if (!stored) return false
@@ -57,6 +59,33 @@ export function hasPersistedDraft(baseKey: string, chatId: number): boolean {
       return false
     }
   })
+}
+
+/** Hands what one chat's draft holds to another chat, unless that one has a draft itself. */
+export function movePersistedDraft(baseKey: string, from: number, to: number): void {
+  if (from === to || hasPersistedDraft(baseKey, to)) return
+  for (const kind of DRAFT_KINDS) {
+    const slot = `${STORAGE_KEY_PREFIX}${kind}${baseKey}`
+    try {
+      const stored = localStorage.getItem(`${slot}_${from}`)
+      if (stored) localStorage.setItem(`${slot}_${to}`, stored)
+    } catch {
+      continue
+    }
+    forgetSlot(`${slot}_${from}`)
+  }
+}
+
+/**
+ * The chat the composer's content belongs to. A composer that goes away in the
+ * very moment its chat is replaced never learns of the new one: its text must
+ * not become that chat's draft. Content of no chat yet goes to the one now on
+ * screen, as it does while the composer stays.
+ */
+function chatOfContent(chatId?: Ref<number | null>): () => number | null | undefined {
+  let known = chatId?.value
+  if (chatId) watch(chatId, (id) => (known = id))
+  return () => known ?? chatId?.value
 }
 
 interface DraftHandover {
@@ -270,6 +299,7 @@ export function useAutoPersist(
 
   const isDisabled = () => disabled?.value === true
   const isHeld = () => held?.value === true
+  const contentChat = chatOfContent(chatId)
 
   // Load persisted input on mount
   const persisted = loadInput()
@@ -340,10 +370,10 @@ export function useAutoPersist(
     if (saveTimeout) clearTimeout(saveTimeout)
     if (isDisabled() || isHeld()) return
     if (inputRef.value.trim()) {
-      saveInput(inputRef.value)
+      saveInput(inputRef.value, contentChat())
       return
     }
-    clearInput()
+    clearInput(contentChat())
   })
 
   return {
@@ -400,6 +430,7 @@ export function useAttachmentPersist<T extends PersistedChatAttachment>(
 
   const isDisabled = () => disabled?.value === true
   const isHeld = () => held?.value === true
+  const contentChat = chatOfContent(chatId)
 
   function save(files: PersistedChatAttachment[], idOverride?: number | null) {
     const key = storageKey(idOverride)
@@ -491,7 +522,7 @@ export function useAttachmentPersist<T extends PersistedChatAttachment>(
 
   onBeforeUnmount(() => {
     if (isDisabled() || isHeld()) return
-    save(toPersisted(filesRef.value))
+    save(toPersisted(filesRef.value), contentChat())
   })
 
   return { clearAttachments: clear }
@@ -533,6 +564,7 @@ export function usePastedBlocksPersist(
 
   const isDisabled = () => disabled?.value === true
   const isHeld = () => held?.value === true
+  const contentChat = chatOfContent(chatId)
 
   function save(blocks: Array<{ id: string; content: string }>, idOverride?: number | null) {
     const key = storageKey(idOverride)
@@ -625,7 +657,7 @@ export function usePastedBlocksPersist(
 
   onBeforeUnmount(() => {
     if (isDisabled() || isHeld()) return
-    save(blocksRef.value)
+    save(blocksRef.value, contentChat())
   })
 
   return { clearPastedBlocks: clear }

@@ -1958,6 +1958,7 @@
     "from": "de {name}",
     "people": {
       "intro": "Todos aquí ven los archivos y el tablero del proyecto y pueden escribir en él.",
+      "introFiles": "Todos aquí ven los archivos del proyecto.",
       "invite": "Invitar",
       "onlyYou": "Por ahora solo tú",
       "onlyYouHint": "Invita a personas o grupos a trabajar contigo en este proyecto.",

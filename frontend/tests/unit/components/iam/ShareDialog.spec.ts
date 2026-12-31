@@ -79,8 +79,9 @@ describe('ShareDialog', () => {
     expect(wrapper.find('[data-testid="modal-iam-share"]').exists()).toBe(false)
   })
 
-  it('renders the one-row add pattern with owner and kind-specific copy', () => {
+  it('renders the one-row add pattern with owner and kind-specific copy', async () => {
     const wrapper = mountDialog()
+    await flushPromises()
 
     expect(wrapper.find('[data-testid="modal-iam-share"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="iam-share-add-row"]').exists()).toBe(true)

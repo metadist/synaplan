@@ -106,6 +106,23 @@ describe('inviting to a project', () => {
     expect(wrapper.find('[data-testid="btn-project-invite-chats-retry"]').exists()).toBe(false)
   })
 
+  it('does not say that nobody is in before that is known', async () => {
+    let answer: (value: unknown) => void = () => undefined
+    const wrapper = await open([share])
+    await wrapper.setProps({ isOpen: false })
+    vi.mocked(iamApi.listShares).mockReturnValue(
+      new Promise((resolve) => (answer = resolve)) as never
+    )
+    await wrapper.setProps({ isOpen: true, resourceId: 'p2' })
+    answer({ shares: [], shareBlocked: false })
+    await flushPromises()
+    expect(wrapper.find('[data-testid="iam-share-empty"]').exists()).toBe(true)
+
+    vi.mocked(iamApi.listShares).mockReturnValue(new Promise(() => undefined) as never)
+    await wrapper.setProps({ resourceId: 'p3' })
+    expect(wrapper.find('[data-testid="iam-share-empty"]').exists()).toBe(false)
+  })
+
   it('does not ask once somebody is in, nor without chats', async () => {
     expect((await open([share])).find(TICK).exists()).toBe(false)
     expect((await open([], false)).find(TICK).exists()).toBe(false)
