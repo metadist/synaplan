@@ -25,6 +25,8 @@ const LIST_GAP = 7
 const MIN_LIST_HEIGHT = 60
 /** One line that says there is nothing to pick. */
 const MIN_EMPTY_LIST_HEIGHT = 20
+// The lowest page there is (a phone on its side in Safari): the name of one entry.
+const MIN_LOW_LIST_HEIGHT = 36
 
 test.use({ viewport: { width: WIDTH, height: FULL_HEIGHT } })
 
@@ -163,7 +165,11 @@ test.describe('Native keyboard shrink — chat', () => {
 })
 
 /** The list ends right above the message card and nothing of it leaves the screen. */
-async function expectListOnCard(page: Page, list: string): Promise<void> {
+async function expectListOnCard(
+  page: Page,
+  list: string,
+  minHeight = MIN_LIST_HEIGHT
+): Promise<void> {
   await expect(page.locator(list)).toBeVisible()
   await expect
     .poll(async () => {
@@ -175,7 +181,7 @@ async function expectListOnCard(page: Page, list: string): Promise<void> {
   expect(box?.y).toBeGreaterThanOrEqual(0)
   // Room for at least one entry, or for the line that says there is none.
   const entries = await page.locator(list).locator('button').count()
-  expect(box?.height).toBeGreaterThanOrEqual(entries > 0 ? MIN_LIST_HEIGHT : MIN_EMPTY_LIST_HEIGHT)
+  expect(box?.height).toBeGreaterThanOrEqual(entries > 0 ? minHeight : MIN_EMPTY_LIST_HEIGHT)
 }
 
 for (const [name, width, height, keyboard] of [
@@ -224,6 +230,20 @@ test('@ci on a phone on its side the lists leave a way to go on', async ({ page 
   await input.fill('/')
   await expect(send).toBeHidden()
   await input.press('Escape')
+  await expect(send).toBeVisible()
+})
+
+test('@ci the lists stay usable where the browser itself makes the page lower', async ({ page }) => {
+  await page.setViewportSize({ width: 844, height: 390 })
+  await openApp(page)
+  const send = page.locator(selectors.chat.sendBtn)
+
+  // Safari and Chrome on a phone: no keyboard event, only a very low page.
+  await page.setViewportSize({ width: 844, height: 138 })
+  await page.locator(selectors.chat.textInput).fill('/')
+  await expectListOnCard(page, selectors.chat.commandPalette, MIN_LOW_LIST_HEIGHT)
+  await expect(send).toBeHidden()
+  await page.locator(selectors.chat.textInput).press('Escape')
   await expect(send).toBeVisible()
 })
 

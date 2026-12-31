@@ -18,10 +18,10 @@
       data-testid="comp-command-palette"
       @click.stop
     >
-      <!-- Header -->
+      <!-- Header: keys that a touch keyboard does not have -->
       <div
         data-composer-list-hint
-        class="flex-shrink-0 px-4 py-3 border-b border-light-border/20 dark:border-dark-border/20 bg-black/5 dark:bg-white/5"
+        class="pointer-coarse:hidden flex-shrink-0 px-4 py-3 border-b border-light-border/20 dark:border-dark-border/20 bg-black/5 dark:bg-white/5"
       >
         <p class="text-xs txt-secondary flex flex-wrap gap-x-3 gap-y-1.5">
           <span class="flex items-center gap-1.5">

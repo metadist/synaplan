@@ -9,6 +9,24 @@
  */
 @custom-variant dark (&:where(.dark, .dark *));
 
+/*
+ * The composer of a phone on its side with the keyboard up. The app and older
+ * browsers keep the page as high as the screen and mark the open keyboard with
+ * a class. Safari and Chrome on the phone make the page itself lower instead
+ * (`interactive-widget` in index.html), so there only the height tells.
+ */
+@custom-variant composer-squeezed {
+  @media (max-height: 519px) {
+    html.synaplan-keyboard-open &,
+    &.chat-composer-sticky--kb-open {
+      @slot;
+    }
+  }
+  @media (max-height: 299px) {
+    @slot;
+  }
+}
+
 @theme {
   --color-light-border: rgb(0 0 0);
   --color-dark-border: rgb(255 255 255);
@@ -800,8 +818,8 @@ html.synaplan-viewing-as {
      and opens between the fixed buttons in the top corners, which are level
      with it there. With something to pick it also gets the height of the
      control bar; with nothing to pick the bar stays, so the text can be sent. */
-  @media (max-height: 519px) {
-    :is(html.synaplan-keyboard-open .chat-composer-sticky, .chat-composer-sticky--kb-open) {
+  .chat-composer-sticky {
+    @variant composer-squeezed {
       [data-composer-list-hint] {
         display: none;
       }

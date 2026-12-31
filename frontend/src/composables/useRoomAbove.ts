@@ -4,8 +4,8 @@ import { nextTick, onBeforeUnmount, ref, watch, type Ref } from 'vue'
 const GAP = 8
 /** The fixed buttons at the top of the phone layout. The list stays below them where it can. */
 const TOP_BUTTONS = 56
-/** With less than this, the list takes the row of the top buttons as well. */
-const ENOUGH = 200
+/** Two entries. With less than this, the list takes the row of the top buttons as well. */
+const ENOUGH = 110
 
 function topInset(): number {
   // The inset is an env() expression: only a real property resolves it to pixels.

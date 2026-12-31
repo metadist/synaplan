@@ -66,6 +66,11 @@ describe('roomBetween', () => {
     expect(roomBetween(47, 700)).toBe(700 - 47 - 16 - 56)
   })
 
+  it('stays below that row while two entries fit', () => {
+    expect(roomBetween(0, 56 + 16 + 110)).toBe(110)
+    expect(roomBetween(0, 56 + 16 + 109)).toBe(165)
+  })
+
   it('takes that row as well on a low screen', () => {
     expect(roomBetween(0, 120)).toBe(104)
   })
