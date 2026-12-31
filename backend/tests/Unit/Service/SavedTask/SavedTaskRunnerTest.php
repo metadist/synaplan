@@ -496,11 +496,11 @@ final class SavedTaskRunnerTest extends TestCase
         $rateLimits->method('checkLimit')->willReturn(['allowed' => true]);
 
         $capturedOptions = null;
-        $brought = null;
+        $typed = null;
         $processor = $this->createMock(MessageProcessor::class);
-        $processor->method('process')->willReturnCallback(function (Message $message, array $options) use (&$capturedOptions, &$brought): array {
+        $processor->method('process')->willReturnCallback(function (Message $message, array $options) use (&$capturedOptions, &$typed): array {
             $capturedOptions = $options;
-            $brought = $message->getMeta(MessageMeta::KEY_BROUGHT_TEXT);
+            $typed = $message->getMeta(MessageMeta::KEY_TYPED_ADDRESSES);
 
             return ['success' => true, 'response' => ['content' => '', 'metadata' => []], 'classification' => []];
         });
@@ -524,12 +524,12 @@ final class SavedTaskRunnerTest extends TestCase
             new SavedTaskOutcomeNarrator(ApprovalsTranslator::taskWording()),
         );
 
-        $result = $runner->run(9, 14, 'A new mail arrived', 'inbound_email');
+        $result = $runner->run(9, 14, 'A new mail arrived: https://example.com/a.png', 'inbound_email');
 
         $this->assertSame('completed', $result['run']->getStatus(), 'run error: '.(string) $result['run']->getError());
         $this->assertArrayNotHasKey('schedule_search', $capturedOptions);
         $this->assertSame(8, $capturedOptions['agentId'] ?? null);
-        $this->assertSame('1', $brought, 'the text of a mail is not one the owner typed');
+        $this->assertNull($typed, 'the address in a mail is not one the owner typed');
     }
 
     private function setId(SavedTask $task, int $id): void

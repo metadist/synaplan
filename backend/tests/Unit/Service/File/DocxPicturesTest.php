@@ -125,6 +125,33 @@ final class DocxPicturesTest extends TestCase
         self::assertCount(1, $media);
     }
 
+    public function testABreakInCodeIsText(): void
+    {
+        [$document] = $this->word("Dear <Name>,\n\n`a<br>b`");
+
+        self::assertStringContainsString('a&lt;br&gt;b', $document);
+    }
+
+    /** They come along with text copied from a PDF, and Word files may not hold them. */
+    public function testAControlCharacterLeavesTheRestAsItIs(): void
+    {
+        $pictures = new AddressedPictures(static fn (): string => self::png());
+        [$document, , $media] = $this->word("**Seite**\x0c zwei &#12; drei\n\n![Logo](".self::ADDRESS.')', $pictures);
+
+        self::assertStringNotContainsString('**', $document);
+        self::assertCount(1, $media);
+    }
+
+    /** PhpWord cannot put a picture between the cells of a table and gives up. */
+    public function testADocumentThatFallsBackToBareTextSaysThatItsPicturesAreMissing(): void
+    {
+        $pictures = new AddressedPictures(static fn (): string => self::png());
+        [, , $media] = $this->word('<table><tr><img src="'.self::ADDRESS.'"/></tr></table>', $pictures);
+
+        self::assertSame([], $media);
+        self::assertSame([self::ADDRESS], $pictures->leftOut());
+    }
+
     public function testAPictureThatStandsInTheTextItselfIsKept(): void
     {
         [, , $media] = $this->word('![Logo](data:image/png;base64,'.base64_encode(self::png()).')');

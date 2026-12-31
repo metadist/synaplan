@@ -27,10 +27,15 @@ final class SavedTaskInstruction
         return is_string($instruction) ? trim($instruction) : '';
     }
 
-    /** Whether the text of the run is, or holds, something nobody typed for it: only a person who starts a task types one. */
-    public static function holdsBroughtText(string $text, string $trigger): bool
+    /**
+     * Whether the owner typed all of what {@see forRun()} returns: the stored
+     * instruction alone, or with it what they typed to start this run.
+     *
+     * @param string $text what the start brought
+     */
+    public static function isTyped(string $text, string $trigger): bool
     {
-        return '' !== trim($text) && !\in_array($trigger, [SavedTask::TRIGGER_MANUAL, SavedTask::TRIGGER_CHAT], true);
+        return '' === trim($text) || \in_array($trigger, [SavedTask::TRIGGER_MANUAL, SavedTask::TRIGGER_CHAT], true);
     }
 
     /**

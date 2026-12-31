@@ -35,7 +35,7 @@ final readonly class ChatRunDocuments
     public const NO_PDF = 'A PDF copy could not be made here; only the file above exists.';
     public const NOT_A_PICTURE = 'file_id %d is not a picture in this chat. Use the file_id of a picture listed in this chat or one you made in this run. Nothing was created.';
     public const PICTURES_ONLY_IN_OFFICE = 'Pictures go only into docx or pptx. Remove the {{IMAGE:…}} lines or choose docx or pptx. Nothing was created.';
-    public const PICTURES_LEFT_OUT = 'The file does NOT show this picture, it only holds a link to it: %s. Your answer must say that it is a link and no picture. It becomes a picture when the person attaches it here or writes the address of the image itself.';
+    public const PICTURES_LEFT_OUT = 'The file does NOT show this picture: %s. A web address stands in it as a link. Your answer must say that the picture is missing. It gets in when the person attaches the picture itself here; do not ask them for an address.';
     public const PICTURE_BY_ID = 'Name a picture of this chat by its number, as {{IMAGE:file:<file_id>}}, and one the person gave as a web address as ![name](address). Nothing was created.';
 
     /** The formats a picture can be placed in. */

@@ -15,6 +15,8 @@ final class AddressedPictures
     private const FORMATS = [ImageSignature::JPEG, ImageSignature::PNG, ImageSignature::GIF, ImageSignature::WEBP];
     /** A 24 megapixel photo passes. */
     private const MAX_PIXELS = 25_000_000;
+    /** Characters of an address that is none of the web: a whole picture can stand in it. */
+    private const SHOWN = 80;
 
     /** @var array<string, string|null> */
     private array $found = [];
@@ -52,20 +54,28 @@ final class AddressedPictures
         return 1 === preg_match(self::WEB, $address);
     }
 
-    /** The document shows this picture only as a link after all. */
+    /** The document does not show this picture after all. */
     public function leaveOut(string $address): void
     {
         $this->found[$address] = null;
     }
 
+    /** The document shows none of them after all. */
+    public function leaveOutAll(): void
+    {
+        $this->found = array_fill_keys(array_keys($this->found), null);
+    }
+
     /**
-     * The web addresses the document asked for and did not get.
+     * The addresses the document asked for and did not get, as its text spells them.
      *
      * @return list<string>
      */
     public function leftOut(): array
     {
-        return array_values(array_filter(array_map(strval(...), array_keys($this->found, null, true)), self::isWeb(...)));
+        $addresses = array_filter(array_map(strval(...), array_keys($this->found, null, true)), static fn (string $address): bool => '' !== $address);
+
+        return array_values(array_map(static fn (string $address): string => self::isWeb($address) ? $address : mb_strimwidth($address, 0, self::SHOWN, '…'), $addresses));
     }
 
     private static function isPicture(string $bytes): bool

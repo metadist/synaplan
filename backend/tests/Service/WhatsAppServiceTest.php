@@ -10,6 +10,7 @@ use App\AI\Service\AiFacade;
 use App\DTO\WhatsApp\IncomingMessageDto;
 use App\Entity\Chat;
 use App\Entity\Message;
+use App\Entity\MessageMeta;
 use App\Entity\User;
 use App\Repository\ChatRepository;
 use App\Service\Auth\AccountActivityRecorder;
@@ -1930,7 +1931,7 @@ class WhatsAppServiceTest extends TestCase
      *
      * @return list<array<string, mixed>> captured request json payloads, in send order
      */
-    private function dispatchTurn(array $aiResponse, ?callable $onSend = null): array
+    private function dispatchTurn(array $aiResponse, ?callable $onSend = null, string $text = 'Write me a poem with audio and image'): array
     {
         $sends = [];
         $httpResponse = $this->createMock(ResponseInterface::class);
@@ -1979,7 +1980,7 @@ class WhatsAppServiceTest extends TestCase
             'id' => 'wamid.dispatch.'.bin2hex(random_bytes(4)),
             'timestamp' => (string) time(),
             'type' => 'text',
-            'text' => ['body' => 'Write me a poem with audio and image'],
+            'text' => ['body' => $text],
         ];
         $value = [
             'messaging_product' => 'whatsapp',
@@ -2016,6 +2017,17 @@ class WhatsAppServiceTest extends TestCase
             ->with(777, 1);
 
         $this->dispatchTurn(['content' => 'Hello back!', 'metadata' => []]);
+    }
+
+    public function testAnAddressInTheMessageIsTypedByItsSender(): void
+    {
+        $this->dispatchTurn(['content' => 'See https://example.com/b', 'metadata' => []], text: 'Our logo: https://example.com/a.png');
+
+        $messages = array_values(array_filter($this->persisted, static fn (object $entity): bool => $entity instanceof Message));
+        $this->assertSame(
+            [['IN', '1'], ['OUT', null]],
+            array_map(static fn (Message $m): array => [$m->getDirection(), $m->getMeta(MessageMeta::KEY_TYPED_ADDRESSES)], $messages),
+        );
     }
 
     public function testDocReferencesBecomeLinksOnWhatsAppAndStayTaggedInTheChat(): void

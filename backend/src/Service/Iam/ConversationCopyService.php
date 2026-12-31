@@ -6,7 +6,6 @@ namespace App\Service\Iam;
 
 use App\Entity\Chat;
 use App\Entity\Message;
-use App\Entity\MessageMeta;
 use App\Entity\User;
 use App\Repository\FileRepository;
 use App\Repository\MessageRepository;
@@ -109,9 +108,6 @@ final readonly class ConversationCopyService
         // Nobody works in the copy on what waits for its answer or is being answered in the original.
         $message->setStatus(\in_array($original->getStatus(), [Message::STATUS_WAITING, 'processing'], true) ? 'complete' : $original->getStatus());
         $message->setFileText($original->getFileText());
-        if ('IN' === $original->getDirection() && (Message::personOf($original) !== $userId || null !== $original->getMeta(MessageMeta::KEY_BROUGHT_TEXT))) {
-            $message->setMeta(MessageMeta::KEY_BROUGHT_TEXT, '1');
-        }
 
         $this->em->persist($message);
 

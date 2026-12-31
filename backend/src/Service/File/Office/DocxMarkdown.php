@@ -30,6 +30,9 @@ final class DocxMarkdown
 
     private const KEPT_ENTITIES = ['&lt;' => '_lt_', '&gt;' => '_gt_', '&amp;' => '_amp_', '&quot;' => '_quot_'];
 
+    /** Control characters: one of them, copied along from a PDF, makes the whole text unreadable. */
+    private const NOT_IN_XML = '/[\x00-\x08\x0B\x0C\x0E-\x1F]/';
+
     /** @var list<string> */
     private array $temporary = [];
 
@@ -50,6 +53,12 @@ final class DocxMarkdown
             ?? throw new \RuntimeException('The text of the document cannot be read as HTML');
 
         WordHtml::addHtml($section, $this->settled($dom), false, false);
+    }
+
+    /** The document holds the bare text after all, without the pictures it names. */
+    public function gaveUp(): void
+    {
+        $this->pictures->leaveOutAll();
     }
 
     /** Call once the document is saved: until then it reads the pictures from disk. */
@@ -84,6 +93,7 @@ final class DocxMarkdown
         $html = strtr(self::closeVoidTags(str_replace(["\n", "\r"], '', $html)), self::KEPT_ENTITIES);
         $html = str_replace('&', '&amp;', html_entity_decode($html, \ENT_QUOTES, 'UTF-8'));
         $html = strtr($html, array_flip(self::KEPT_ENTITIES));
+        $html = preg_replace(self::NOT_IN_XML, '', $html) ?? $html;
 
         $dom = new \DOMDocument();
         $previous = libxml_use_internal_errors(true);
@@ -198,9 +208,9 @@ final class DocxMarkdown
         return preg_replace('/<(br|hr|img)(\s[^>]*?)?\s*(?<!\/)>/i', '<$1$2/>', $html) ?? $html;
     }
 
-    /** `<br>` is the one tag Markdown has no sign for, in a table cell above all. */
+    /** `<br>` is the one tag Markdown has no sign for, in a table cell above all. In code it is text. */
     private static function withLineBreaks(string $escaped): string
     {
-        return preg_replace('/&lt;br\s*\/?&gt;/i', '<br/>', $escaped) ?? $escaped;
+        return preg_replace('~<code\b.*?</code>(*SKIP)(*FAIL)|&lt;br\s*/?&gt;~is', '<br/>', $escaped) ?? $escaped;
     }
 }

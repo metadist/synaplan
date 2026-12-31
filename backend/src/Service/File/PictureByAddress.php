@@ -10,6 +10,7 @@ use App\Repository\TypedTextRepository;
 use App\Service\Research\UrlContentService;
 use App\Service\Security\GuardedHttpFetch;
 use App\Service\Security\SsrfGuard;
+use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\HttpClient\Exception\TransportException;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
@@ -45,6 +46,7 @@ final readonly class PictureByAddress
         private UrlContentService $pages,
         private HttpClientInterface $http,
         SsrfGuard $ssrfGuard,
+        private ClockInterface $clock,
         private LoggerInterface $logger,
     ) {
         $this->fetch = new GuardedHttpFetch($http, $ssrfGuard);
@@ -54,18 +56,23 @@ final readonly class PictureByAddress
     public function forTurnOf(Message $message): AddressedPictures
     {
         $typed = null;
-        $requested = 0;
         $deadline = null;
+        $loaded = [];
 
-        return new AddressedPictures(function (string $address) use ($message, &$typed, &$requested, &$deadline): ?string {
+        return new AddressedPictures(function (string $address) use ($message, &$typed, &$deadline, &$loaded): ?string {
             $meant = $this->pages->extractUrls($address);
             $typed ??= $this->typedBy($message);
-            $url = 1 === \count($meant) ? $typed[self::key($meant[0])] ?? null : null;
-            if (null === $url || ++$requested > self::MAX_PICTURES) {
+            $key = 1 === \count($meant) ? self::key($meant[0]) : '';
+            if (!isset($typed[$key])) {
                 return null;
             }
+            // Once each, however often and in however many spellings the document names it.
+            if (!\array_key_exists($key, $loaded)) {
+                $deadline ??= $this->now() + self::SECONDS;
+                $loaded[$key] = \count($loaded) < self::MAX_PICTURES ? $this->load($typed[$key], $deadline) : null;
+            }
 
-            return $this->load($url, $deadline ??= microtime(true) + self::SECONDS);
+            return $loaded[$key];
         });
     }
 
@@ -103,11 +110,16 @@ final readonly class PictureByAddress
         return strtolower($parts[0].'//'.($parts[2] ?? '')).'/'.rawurldecode($parts[3] ?? '');
     }
 
+    private function now(): float
+    {
+        return (float) $this->clock->now()->format('U.u');
+    }
+
     private function load(string $url, float $deadline): ?string
     {
         // Each redirect is a request of its own, so the limit of one request is not the limit of all.
-        $inTime = static function () use ($deadline): void {
-            if (microtime(true) > $deadline) {
+        $inTime = function () use ($deadline): void {
+            if ($this->now() > $deadline) {
                 throw new TransportException('The time for the pictures of this document is used up');
             }
         };

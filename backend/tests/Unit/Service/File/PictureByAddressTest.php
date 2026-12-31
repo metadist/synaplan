@@ -15,7 +15,7 @@ use App\Service\Security\SsrfGuard;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
-use Symfony\Component\HttpClient\Exception\TimeoutException;
+use Symfony\Component\Clock\MockClock;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
 
@@ -31,6 +31,12 @@ final class PictureByAddressTest extends TestCase
 
     /** @var list<string> */
     private array $requested = [];
+    private MockClock $clock;
+
+    protected function setUp(): void
+    {
+        $this->clock = new MockClock();
+    }
 
     public function testThePictureThePersonNamedIsLoadedOnce(): void
     {
@@ -64,13 +70,16 @@ final class PictureByAddressTest extends TestCase
         self::assertSame([], $this->requested);
     }
 
-    public function testWhatStaysOutIsNamedWithoutPathsOfTheServer(): void
+    public function testWhatStaysOutIsNamed(): void
     {
         $pictures = $this->pictures(['Mach mir ein Word.']);
         $pictures->bytes('https://collect.example/x.png');
-        $pictures->bytes('/var/www/a.png');
+        $pictures->bytes('/api/v1/files/12');
+        $pictures->bytes('');
+        $pictures->bytes('data:image/png;base64,'.str_repeat('A', 5000));
 
-        self::assertSame(['https://collect.example/x.png'], $pictures->leftOut());
+        self::assertSame(['https://collect.example/x.png', '/api/v1/files/12'], \array_slice($pictures->leftOut(), 0, 2));
+        self::assertSame([3, 80], [\count($pictures->leftOut()), mb_strlen($pictures->leftOut()[2])]);
     }
 
     /** The model writes the address its own way; what is requested is what the person typed. */
@@ -92,11 +101,27 @@ final class PictureByAddressTest extends TestCase
 
     public function testAllPicturesTogetherHaveALimitInTime(): void
     {
-        $slow = static fn (): MockResponse => throw new TimeoutException('too slow');
-        $pictures = $this->pictures([self::LOGO], answer: $slow);
+        $slow = function (): MockResponse {
+            $this->clock->sleep(8);
 
-        self::assertNull($pictures->bytes(self::LOGO));
-        self::assertSame([self::LOGO], $pictures->leftOut());
+            return new MockResponse(self::png());
+        };
+        $addresses = array_map(static fn (int $n): string => "https://pictures.example/{$n}.png", range(1, 4));
+        $pictures = $this->pictures([implode(' ', $addresses)], answer: $slow);
+
+        self::assertSame([true, true, false, false], array_map(static fn (string $address): bool => null !== $pictures->bytes($address), $addresses));
+        self::assertSame(\array_slice($addresses, 0, 3), $this->requested, 'the third takes too long, the fourth is not asked for');
+    }
+
+    /** Which spelling is asked for how often could tell a server something. */
+    public function testAnAddressInManySpellingsIsRequestedOnce(): void
+    {
+        $pictures = $this->pictures(['Logo: https://pictures.example/logo.png']);
+
+        foreach (['logo.png', '%6Cogo.png', 'l%6Fgo.png'] as $spelling) {
+            self::assertNotNull($pictures->bytes('https://pictures.example/'.$spelling));
+        }
+        self::assertSame(['https://pictures.example/logo.png'], $this->requested);
     }
 
     /**
@@ -184,7 +209,7 @@ final class PictureByAddressTest extends TestCase
             }
         });
 
-        return (new PictureByAddress($messages, $typed, new UrlContentService($http, $guard, new NullLogger()), $http, $guard, new NullLogger()))
+        return (new PictureByAddress($messages, $typed, new UrlContentService($http, $guard, new NullLogger()), $http, $guard, $this->clock, new NullLogger()))
             ->forTurnOf($turn ?? $this->message(self::PERSON, $written[0]));
     }
 
