@@ -116,6 +116,7 @@ final class ProjectMemoryReadersTest extends TestCase
         'src/Service/Iam/ConversationFeedbackCleanup.php' => 'withdraws feedback when access to a conversation ends',
         'src/Service/Project/Sharing/ProjectChatHandOver.php' => 'takes a chat out of the digests of the person who left it behind; reads none',
         'src/Service/Chat/Erasure/ChatDigestEraser.php' => 'deactivates the digests of a deleted chat',
+        'src/Service/Chat/Erasure/ChatLeftovers.php' => 'deletes the digests earlier releases left of deleted chats; reads none',
         'src/Service/Chat/Erasure/ChatFeedbackEraser.php' => 'deletes the feedback others gave in a deleted chat',
         'src/Service/Config/FeatureStatusReporter.php' => 'reports whether the memory service is up',
         'src/Service/Config/Readiness/ServiceReadinessProbes.php' => 'reports whether the memory service is up',

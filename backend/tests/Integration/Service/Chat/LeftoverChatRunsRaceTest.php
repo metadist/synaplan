@@ -6,6 +6,7 @@ namespace App\Tests\Integration\Service\Chat;
 
 use App\Entity\Run;
 use App\Repository\ChatRepository;
+use App\Repository\DeletedChatApprovals;
 use App\Repository\RunRepository;
 use App\Repository\RunStepRepository;
 use App\Service\Chat\Loop\ChatRunTraces;
@@ -67,9 +68,9 @@ final class LeftoverChatRunsRaceTest extends KernelTestCase
             $wrote = 1 === $this->step($this->worker, $atWork, 2);
         });
         $container = static::getContainer();
-        $leftovers = new LeftoverChatRuns($this->connection, $container->get(ChatRepository::class), $container->get(RunRepository::class), $container->get(RunStepRepository::class), $container->get(ChatRunTraces::class), 0);
+        $leftovers = new LeftoverChatRuns($this->connection, $container->get(ChatRepository::class), $container->get(RunRepository::class), $container->get(RunStepRepository::class), $container->get(ChatRunTraces::class), $container->get(DeletedChatApprovals::class), 0);
 
-        self::assertSame(['runs' => 1, 'steps' => 30], $leftovers->delete(10));
+        self::assertSame(['runs' => 1, 'steps' => 30, 'approvals' => 0], $leftovers->delete(10));
 
         self::assertTrue($wrote);
         self::assertSame(TransactionIsolationLevel::READ_COMMITTED, $level);

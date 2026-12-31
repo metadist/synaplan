@@ -119,23 +119,25 @@ final class MessageDigestMaintenanceTest extends TestCase
             $points[] = $pointIds;
         });
         $rows = [];
-        $this->digestRepository->method('deleteByIds')->willReturnCallback(static function (array $ids) use (&$rows): void {
+        $this->digestRepository->method('deleteForgotten')->willReturnCallback(static function (array $ids) use (&$rows): int {
             $rows[] = $ids;
+
+            return \count($ids);
         });
 
-        $this->maintenance->deleteForgotten($this->maintenance->forgetChats([42]));
+        self::assertSame(3, $this->maintenance->deleteForgotten($this->maintenance->forgetChats([42])));
 
         self::assertSame([['dig_7_201', 'dig_7_203'], ['dig_8_202']], $points);
         self::assertSame([[201, 203], [202]], $rows);
     }
 
-    /** The reindex finds a point that is left only by its row. */
+    /** The reindex and the nightly job find a point that is left only by its row. Nobody waits for Qdrant once per account. */
     public function testARowStaysWhileItsPointCannotBeDeleted(): void
     {
         $this->qdrantClient->expects(self::once())->method('deleteDigests')->willThrowException(new \RuntimeException('qdrant down'));
-        $this->digestRepository->expects(self::never())->method('deleteByIds');
+        $this->digestRepository->expects(self::never())->method('deleteForgotten');
 
-        $this->maintenance->deleteForgotten([201 => 7]);
+        self::assertSame(0, $this->maintenance->deleteForgotten([201 => 7, 202 => 8]));
     }
 
     public function testDeactivateOwnedRemovesOnlyThatPoint(): void

@@ -162,14 +162,14 @@ class MessageDigestController extends AbstractController
                                         type: 'integer',
                                         nullable: true,
                                         example: 42,
-                                        description: 'Source chat id, or null when the message had no chat. A deleted chat still has an id; chatTitle is then null.'
+                                        description: 'Source chat id, or null when the message had no chat. An entry goes with its chat.'
                                     ),
                                     new OA\Property(
                                         property: 'chatTitle',
                                         type: 'string',
                                         nullable: true,
                                         example: 'Q3 planning',
-                                        description: 'Title of the source chat when it still exists, belongs to the user, and is not a placeholder; otherwise null.'
+                                        description: 'Title of the source chat when it belongs to the user and is not a placeholder; otherwise null.'
                                     ),
                                     new OA\Property(property: 'channel', type: 'string', example: 'web'),
                                     new OA\Property(property: 'sourceDate', type: 'integer', example: 1747216800, description: 'Unix timestamp of the source message, in seconds'),
