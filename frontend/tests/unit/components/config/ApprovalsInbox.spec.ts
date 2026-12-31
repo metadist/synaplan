@@ -171,7 +171,7 @@ describe('ApprovalsInbox', () => {
             { name: 'body', label: 'Text', values: ['Hallo Ada,\n\nbis morgen'] },
           ],
         },
-        { ...row(7, 'custom:note', null), title: 'A tool', fields: null },
+        { ...row(7, 'custom:note', null), title: 'note', fields: null },
       ],
     })
     const router = createRouter({
@@ -199,7 +199,7 @@ describe('ApprovalsInbox', () => {
       ['search-flight — to: Berlin'],
       ['Offer helper'],
       ['E-Mail senden', 'An', 'ada@example.com', 'Text', 'Hallo Ada,\n\nbis morgen'],
-      ['A tool'],
+      ['note'],
     ])
   })
 

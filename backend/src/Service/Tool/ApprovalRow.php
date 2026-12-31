@@ -40,9 +40,7 @@ final readonly class ApprovalRow
             'tool' => $approval->getTool(),
             'sideEffect' => $approval->getSideEffect(),
             'preview' => $approval->getPreview(),
-            // The two go together: the title alone would leave out what stands behind it.
-            // An approval of a deleted chat keeps neither fields nor preview, and is still named.
-            'title' => null === $fields && null !== $approval->getPreview() ? null : $this->names->ofStored($approval, $locale),
+            'title' => $this->title($approval, null !== $fields, $locale),
             'fields' => $fields,
             'status' => $approval->getStatus(),
             'expiresAt' => $approval->getExpiresAt(),
@@ -54,6 +52,16 @@ final readonly class ApprovalRow
             'requestedBy' => $reference->toArray(),
             'canDecide' => AgentPublishReview::TOOL !== $approval->getTool(),
         ];
+    }
+
+    private function title(Approval $approval, bool $hasFields, string $locale): ?string
+    {
+        if ($hasFields) {
+            return $this->names->ofStored($approval, $locale);
+        }
+
+        // Beside a preview the title alone would leave out what stands behind it.
+        return null === $approval->getPreview() ? $this->names->ofEmptied($approval, $locale) : null;
     }
 
     private function deciderName(Approval $approval): ?string

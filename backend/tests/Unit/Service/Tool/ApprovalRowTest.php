@@ -11,9 +11,10 @@ use PHPUnit\Framework\TestCase;
 
 final class ApprovalRowTest extends TestCase
 {
-    #[TestWith(['custom:crm', 'A tool'])]
-    #[TestWith(['mcp:17:search-flight', 'A tool'])]
+    #[TestWith(['custom:create_ticket', 'create_ticket'])]
+    #[TestWith(['mcp:17:search-flight', 'search-flight'])]
     #[TestWith(['skill:email_me', 'Send a mail'])]
+    #[TestWith(['code_run', 'Work on files with code'])]
     public function testAnApprovalOfADeletedChatIsStillNamed(string $tool, string $name): void
     {
         $approval = new Approval(7, 'chat_run:01JD6Q3Z8Y9X7W6V5T4S3R2Q1P', $tool, 'write', time() + 3600);
