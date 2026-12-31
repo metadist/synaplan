@@ -125,34 +125,48 @@ class CloudWatchItemRepository extends ServiceEntityRepository
     }
 
     /**
-     * Versions that were handled, while the file they were stored in holds
-     * another version by now.
+     * The rows of these versions, each of its own file.
      *
-     * @param list<int>    $watchIds
-     * @param list<string> $sourceIds
+     * @param list<int>             $watchIds
+     * @param array<string, string> $versions cloud file id => version
      *
-     * @return list<CloudWatchItem>
+     * @return array<string, list<CloudWatchItem>> cloud file id => its rows
      */
-    public function overtaken(array $watchIds, array $sourceIds): array
+    public function ofVersions(array $watchIds, array $versions): array
     {
-        if ([] === $watchIds || [] === $sourceIds) {
+        if ([] === $watchIds || [] === $versions) {
             return [];
         }
         /** @var list<CloudWatchItem> $rows */
         $rows = $this->createQueryBuilder('i')
-            ->innerJoin(File::class, 'f', 'WITH', 'f.id = i.fileId')
             ->where('i.watchId IN (:watches)')
             ->andWhere('i.sourceId IN (:sources)')
-            ->andWhere('i.state IN (:handled)')
-            ->andWhere('f.ephemeral = false')
-            ->andWhere('f.sourceEtag <> i.version')
+            ->andWhere('i.version IN (:versions)')
             ->setParameter('watches', $watchIds)
-            ->setParameter('sources', $sourceIds)
-            ->setParameter('handled', [CloudWatchItem::STATE_DONE, CloudWatchItem::STATE_SKIPPED])
+            ->setParameter('sources', array_map(strval(...), array_keys($versions)))
+            ->setParameter('versions', array_values(array_unique($versions)))
             ->getQuery()
             ->getResult();
+        $of = [];
+        foreach ($rows as $row) {
+            if ($row->getVersion() === ($versions[$row->getSourceId()] ?? null)) {
+                $of[$row->getSourceId()][] = $row;
+            }
+        }
 
-        return $rows;
+        return $of;
+    }
+
+    /**
+     * Files whose request died before they were stored. Their rows go, so the
+     * cloud is told to send them again when it asks the next time.
+     */
+    public function forgetAbandoned(int $now): int
+    {
+        return (int) $this->getEntityManager()->getConnection()->executeStatement(
+            'DELETE i FROM BCLOUDWATCHES w INNER JOIN BCLOUDWATCHITEMS i ON i.BWATCHID = w.BID WHERE i.BSTATE = ? AND i.BUPDATED <= ? AND i.BFILEID IS NULL',
+            [CloudWatchItem::STATE_WAITING, $now - self::RECEIVING_SECONDS],
+        );
     }
 
     /** Files nobody has started on: for the person, one handed to the worker still waits. */
@@ -170,8 +184,7 @@ class CloudWatchItemRepository extends ServiceEntityRepository
 
     /**
      * Files that have settled since $cutoff, oldest first. One without a stored
-     * file is still being received; only when that took longer than any
-     * request does, its request died.
+     * file is still being received.
      *
      * @return list<CloudWatchItem>
      */
@@ -185,11 +198,10 @@ class CloudWatchItemRepository extends ServiceEntityRepository
             ->where('i.state = :waiting')
             ->andWhere('i.reason IS NULL')
             ->andWhere('i.updated <= :cutoff')
-            ->andWhere('i.fileId IS NOT NULL OR i.updated <= :abandoned')
+            ->andWhere('i.fileId IS NOT NULL')
             ->andWhere('w.state = :active')
             ->setParameter('waiting', CloudWatchItem::STATE_WAITING)
             ->setParameter('cutoff', $cutoff)
-            ->setParameter('abandoned', $cutoff - self::RECEIVING_SECONDS)
             ->setParameter('active', CloudWatch::STATE_ACTIVE)
             // Oldest first: a sweep takes the files in the order they came,
             // so of two files that end in one second the one with the higher

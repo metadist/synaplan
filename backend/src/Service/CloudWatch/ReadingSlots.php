@@ -101,11 +101,18 @@ final readonly class ReadingSlots
         /** @var array<string, array{file: int, version: string|null, until: int}> $slots */
         $slots = is_array($stored) ? $stored : [];
         $now = time();
+        $slots = array_filter($slots, static fn (array $slot): bool => $slot['until'] > $now);
+        if ([] === $slots) {
+            return [];
+        }
+        // Only what was counted since the oldest place was taken can be one of these.
+        $read = $this->usage->filesReadSince((int) $reader->getId(), min(array_column($slots, 'until')) - self::HOLD_SECONDS);
 
-        return array_filter(
-            $slots,
-            fn (array $slot): bool => $slot['until'] > $now && !$this->usage->hasReadFile((int) $reader->getId(), $slot['file'], $slot['version']),
-        );
+        return array_filter($slots, static function (array $slot) use ($read): bool {
+            $versions = $read[$slot['file']] ?? [];
+
+            return [] === $versions || (null !== $slot['version'] && !in_array($slot['version'], $versions, true));
+        });
     }
 
     /** @param array<string, array{file: int, version: string|null, until: int}> $slots */

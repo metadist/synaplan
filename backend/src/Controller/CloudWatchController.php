@@ -207,7 +207,7 @@ final class CloudWatchController extends AbstractController
                 throw new CloudWatchException(400, 'Send between 1 and 500 files.');
             }
 
-            return $this->uploads->reconcile($this->watches->open($user, $request, $id), $rows, $this->watches->instanceWatchIds($identity));
+            return $this->uploads->reconcile($this->watches->open($user, $request, $id), $this->watches->platformFor($identity), $rows);
         });
     }
 

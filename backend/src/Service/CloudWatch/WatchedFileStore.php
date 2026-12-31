@@ -91,18 +91,18 @@ final readonly class WatchedFileStore
      * The worker reads it once it has settled, and waits there when the
      * person's limit for reading files is used up.
      *
-     * @param list<int> $instanceWatchIds every watch of this cloud
+     * @param list<int> $ownWatchIds the person's watches that keep files of this cloud searchable: they share this file
      *
      * @return int|null null when a newer version came before this one
      */
-    public function searchable(CloudWatch $watch, User $user, PlatformInstance $instance, UploadedFile $upload, string $sourceId, string $version, string $name, string $path, array $instanceWatchIds): ?int
+    public function searchable(CloudWatch $watch, User $user, PlatformInstance $instance, UploadedFile $upload, string $sourceId, string $version, string $name, string $path, array $ownWatchIds): ?int
     {
         $lock = $this->locks->ofCloudFile((int) $user->getId(), $instance->getInstanceId(), $sourceId);
         $lock->acquire(true);
         try {
             // Looked up under the lock: another watch may just have stored a version.
             $current = $this->current($user, $instance, $sourceId);
-            if ($current instanceof File && $this->items->cameBefore($instanceWatchIds, $sourceId, $version, $current->getSourceEtag() ?? '')) {
+            if ($current instanceof File && $this->items->cameBefore($ownWatchIds, $sourceId, $version, $current->getSourceEtag() ?? '')) {
                 return null;
             }
             $this->requireRoom($user, (int) $upload->getSize(), $current);

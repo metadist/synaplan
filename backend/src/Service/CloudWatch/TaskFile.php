@@ -13,6 +13,7 @@ use App\Repository\FileRepository;
 use App\Service\File\FileProcessor;
 use App\Service\File\FileStorageService;
 use App\Service\File\ReaderOutage;
+use App\Service\RateLimitService;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
 
@@ -38,6 +39,7 @@ final readonly class TaskFile
         private CloudWatchItemRepository $items,
         private FileProcessor $reader,
         private LoggerInterface $logger,
+        private RateLimitService $rates,
     ) {
     }
 
@@ -91,8 +93,23 @@ final readonly class TaskFile
         $file->setFileText($text);
         $file->setStatus('extracted');
         $this->entityManager->flush();
+        $this->count($file);
 
         return TaskReading::Read;
+    }
+
+    /** Counted once it is read, also when its run then fails. The run counts the same file only once with this. */
+    private function count(File $file): void
+    {
+        $owner = $this->hasText($file) ? $this->entityManager->find(User::class, $file->getUserId()) : null;
+        if (!$owner instanceof User) {
+            return;
+        }
+        try {
+            $this->rates->recordFileAnalysisOnce($owner, (int) $file->getId(), ['filename' => $file->getFileName(), 'source' => 'WEB', 'stage' => 'watched_task']);
+        } catch (\Throwable $error) {
+            $this->logger->warning('Reading a watched file was not counted', ['file_id' => $file->getId(), 'error' => $error->getMessage()]);
+        }
     }
 
     /** Files still wait for their run, for example because their watch is paused: their copies stay. */

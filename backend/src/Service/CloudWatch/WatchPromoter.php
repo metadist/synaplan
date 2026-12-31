@@ -41,6 +41,7 @@ final readonly class WatchPromoter
 
     public function promote(int $now): int
     {
+        $this->items->forgetAbandoned($now);
         $hour = new WatchHour($this->items, $this->watches, $this->entityManager, $this->limits, $now - 3600);
         $messages = [];
         /** @var array<int, int> $waiting watch id => files that wait more, or fewer, than before */

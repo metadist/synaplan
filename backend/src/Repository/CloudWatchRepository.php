@@ -236,6 +236,27 @@ class CloudWatchRepository extends ServiceEntityRepository
         return array_map(static fn (int|string $id): int => (int) $id, $ids);
     }
 
+    /**
+     * The running and paused watches of one person that keep files of this
+     * cloud searchable. They share one file in Synaplan for each cloud file.
+     *
+     * @return list<int>
+     */
+    public function searchableIdsOf(int $ownerId, string $instanceId): array
+    {
+        /** @var list<int|string> $ids */
+        $ids = $this->scoped($instanceId)
+            ->select('w.id')
+            ->andWhere('w.ownerId = :owner AND w.action = :searchable AND w.state != :stopped')
+            ->setParameter('owner', $ownerId)
+            ->setParameter('searchable', CloudWatch::ACTION_SEARCHABLE)
+            ->setParameter('stopped', CloudWatch::STATE_STOPPED)
+            ->getQuery()
+            ->getSingleColumnResult();
+
+        return array_map(static fn (int|string $id): int => (int) $id, $ids);
+    }
+
     public function currentRevision(string $instanceId): int
     {
         $value = $this->getEntityManager()->getConnection()->fetchOne(

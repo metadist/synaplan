@@ -6,6 +6,8 @@ namespace App\Service\CloudWatch;
 
 use App\Entity\File;
 use App\Model\FileIndexingRow;
+use App\Repository\CloudWatchItemRepository;
+use App\Repository\CloudWatchRepository;
 use App\Repository\FileRepository;
 use App\Service\File\CloudFileIndexGuard;
 use App\Service\RAG\VectorStorage\VectorStorageFacade;
@@ -29,6 +31,8 @@ final readonly class OutdatedCopies
         private VectorStorageFacade $vectors,
         private EntityManagerInterface $entityManager,
         private LoggerInterface $logger,
+        private CloudWatchRepository $watches,
+        private CloudWatchItemRepository $items,
     ) {
     }
 
@@ -41,7 +45,7 @@ final readonly class OutdatedCopies
             return;
         }
         foreach ($this->files->findCopiesOfRemotes($current->getSource(), [$sourceId], $instanceId, $current->getUserId()) as $copy) {
-            if ($copy === $current || !$this->isOutdated($copy, $current)) {
+            if ($copy === $current || !$this->isOutdated($copy, $current) || $this->isNewer($copy, $current, $instanceId)) {
                 continue;
             }
             try {
@@ -63,6 +67,17 @@ final readonly class OutdatedCopies
 
         // A second file with the same content, searchable, says nothing old.
         return File::VECTOR_STATE_VECTORIZED !== $copy->getVectorState() || $copy->getSourceEtag() !== $current->getSourceEtag();
+    }
+
+    /** The person may have stored a later version as a file of its own. */
+    private function isNewer(File $copy, File $current, string $instanceId): bool
+    {
+        return $this->items->cameBefore(
+            $this->watches->searchableIdsOf($current->getUserId(), $instanceId),
+            (string) $current->getSourceId(),
+            $current->getSourceEtag() ?? '',
+            $copy->getSourceEtag() ?? '',
+        );
     }
 
     private function remove(File $copy): void

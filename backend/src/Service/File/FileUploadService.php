@@ -451,7 +451,7 @@ final readonly class FileUploadService
             $file->setStale(false);
             $file->setVectorState(File::VECTOR_STATE_PENDING);
             $file->setThumbPath(null);
-        });
+        }, fn (): bool => $this->storageService->deleteFile($newPath));
         // After the row: when that is not written, the version before is all there is.
         if ('' !== $oldPath && $oldPath !== $newPath) {
             $this->storageService->deleteFile($oldPath);

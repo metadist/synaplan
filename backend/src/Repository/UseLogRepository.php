@@ -37,17 +37,26 @@ class UseLogRepository extends ServiceEntityRepository
             ->getResult();
     }
 
-    /** Whether reading this file, in this version, is counted against the person's limit already. */
-    public function hasReadFile(int $userId, int $fileId, ?string $version): bool
+    /**
+     * The files whose reading was counted against the person's limit since then.
+     *
+     * @return array<int, list<string|null>> file id => the versions that were read, null where none was named
+     */
+    public function filesReadSince(int $userId, int $since): array
     {
-        return false !== $this->getEntityManager()->getConnection()->fetchOne(
-            "SELECT 1 FROM BUSELOG
-              WHERE BUSERID = :user AND BACTION = 'FILE_ANALYSIS'
-                AND JSON_EXTRACT(BMETADATA, '$.file_id') = :file
-                AND (:version IS NULL OR JSON_UNQUOTE(JSON_EXTRACT(BMETADATA, '$.file_version')) = :version)
-              LIMIT 1",
-            ['user' => $userId, 'file' => $fileId, 'version' => $version],
+        /** @var list<array{file: int|string|null, version: string|null}> $rows */
+        $rows = $this->getEntityManager()->getConnection()->fetchAllAssociative(
+            "SELECT JSON_VALUE(BMETADATA, '$.file_id') AS file, JSON_VALUE(BMETADATA, '$.file_version') AS version
+               FROM BUSELOG
+              WHERE BUSERID = :user AND BACTION = 'FILE_ANALYSIS' AND BUNIXTIMES >= :since",
+            ['user' => $userId, 'since' => $since],
         );
+        $read = [];
+        foreach ($rows as $row) {
+            $read[(int) $row['file']][] = $row['version'];
+        }
+
+        return $read;
     }
 
     /**
