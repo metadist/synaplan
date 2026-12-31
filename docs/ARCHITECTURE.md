@@ -197,7 +197,9 @@ requests get a pool of their own. A request that waits longer than
 `FRANKENPHP_MAX_WAIT_TIME` (15 seconds) is a 503. FrankenPHP writes that
 503 itself, so the public listener proxies PHP to `127.0.0.1:9080` in
 worker mode and replaces only that status with a `server_busy` body and
-`Retry-After: 5`. The entrypoint trusts that localhost hop, which keeps the
+`Retry-After: 5`, readable from another origin. A CORS preflight for a long
+route goes to the `api` pool, so a full `streams` pool cannot refuse it. The
+entrypoint trusts that localhost hop, which keeps the
 client address Caddy accepted. Dev and the ordinary test stack stay on
 `php_server` directly and do not proxy.
 

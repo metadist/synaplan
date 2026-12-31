@@ -252,7 +252,8 @@ worker mode.
 | `FRANKENPHP_MAX_THREADS` | unset | Upper bound for threads. Leave unset unless you set it |
 
 A 503 on a long route carries `Retry-After: 5` and a `server_busy` body. Chat
-and the widget retry three times, then say the server is busy.
+and the widget retry three times, then say the server is busy. A page on
+another origin (the mobile app, an embedded widget) can read that answer too.
 
 Before raising the stream pool on the web nodes, check that Galera
 `max_connections` can take one more connection per stream worker, and change
