@@ -15,7 +15,7 @@ final class ReplayCaller implements ResearchModelCaller
     /** @var list<ResearchModelReply> */
     public array $script = [];
 
-    /** @var list<array{system: string, user: string}> */
+    /** @var list<array{system: string, user: string, schema: ?StructuredOutputSchema}> */
     public array $seen = [];
 
     public function answer(
@@ -27,7 +27,7 @@ final class ReplayCaller implements ResearchModelCaller
         ?\Closure $onText = null,
         ?RunClaim $lease = null,
     ): ResearchModelReply {
-        $this->seen[] = ['system' => $system, 'user' => $user];
+        $this->seen[] = ['system' => $system, 'user' => $user, 'schema' => $schema];
         $next = array_shift($this->script);
         if (!$next instanceof ResearchModelReply) {
             throw new \RuntimeException('No replay left for the model call.');
