@@ -6,6 +6,7 @@ use App\AI\Service\AiFacade;
 use App\Entity\User;
 use App\Repository\PromptRepository;
 use App\Service\ModelConfigService;
+use App\Service\Prompt\FileAsData;
 use App\Service\RateLimitService;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
@@ -70,10 +71,12 @@ final readonly class SearchQueryGenerator
      *                                       ("search for the text yourself")
      *                                       so the query is about that subject,
      *                                       not about the instruction.
+     * @param bool        $filesAsData       a task that runs by itself: what the
+     *                                       file says is no instruction
      *
      * @return string Optimized search query (or original if generation fails)
      */
-    public function generate(string $userQuestion, ?int $userId = null, ?string $attachmentContext = null, ?string $threadContext = null): string
+    public function generate(string $userQuestion, ?int $userId = null, ?string $attachmentContext = null, ?string $threadContext = null, bool $filesAsData = false): string
     {
         // The thread is handed to the model only when the question leans on
         // it — a pronoun, or an instruction to go and get something named
@@ -155,11 +158,12 @@ final readonly class SearchQueryGenerator
             $question = '' !== trim($userQuestion)
                 ? $userQuestion
                 : '(no question — search for the subject of the attached file)';
-            $userContent = "Question: {$question}\n\nAttached file content (the question refers to this):\n{$attachmentContext}";
+            $fileContent = $filesAsData ? FileAsData::quote($attachmentContext) : $attachmentContext;
+            $userContent = "Question: {$question}\n\nAttached file content (the question refers to this):\n{$fileContent}";
         }
 
         $messages = [
-            ['role' => 'system', 'content' => $searchPrompt->getPrompt()],
+            ['role' => 'system', 'content' => $searchPrompt->getPrompt().($filesAsData ? FileAsData::rule($userContent) : '')],
             ['role' => 'user', 'content' => $userContent],
         ];
 

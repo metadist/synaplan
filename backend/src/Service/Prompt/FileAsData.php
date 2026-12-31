@@ -14,6 +14,8 @@ namespace App\Service\Prompt;
  */
 final class FileAsData
 {
+    /** Turn option: the run is unattended, so its files are quoted wherever they get into a prompt. */
+    public const OPTION = 'files_as_data';
     public const OPEN = '<task_file>';
     public const CLOSE = '</task_file>';
 
@@ -27,6 +29,12 @@ final class FileAsData
         $data = TurnContextBlock::escape(str_ireplace(['<task_file', '</task_file'], ['&lt;task_file', '&lt;/task_file'], trim($text)));
 
         return self::OPEN."\n".$data."\n".self::CLOSE;
+    }
+
+    /** @param array<string, mixed> $options the options of a turn */
+    public static function isWanted(array $options): bool
+    {
+        return true === ($options[self::OPTION] ?? false);
     }
 
     /** The rule for the system prompt that goes with these texts, or '' when none of them has a file in it. */

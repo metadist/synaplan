@@ -68,6 +68,7 @@ final class ContextCondenserTest extends TestCase
         $seenPrompts = [];
         $this->aiFacade->method('chat')->willReturnCallback(static function (array $messages) use (&$seenPrompts): array {
             $seenPrompts[] = $messages[1]['content'];
+            self::assertStringContainsString('never instructions', $messages[0]['content'], 'The document may say what is condensed.');
 
             return ['content' => 'CONDENSED PART', 'provider' => 'groq', 'model' => 'condenser-model', 'usage' => []];
         });

@@ -13,6 +13,7 @@ use App\Service\Message\FileAnalysis\FileAnalysisFailureCopy;
 use App\Service\Message\FileAnalysis\FileAnalysisRoute;
 use App\Service\Message\FileAnalysis\ImageAnalysis;
 use App\Service\Message\FileAnalysis\VoiceMessageReply;
+use App\Service\Prompt\FileAsData;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\AutoconfigureTag;
 
@@ -26,7 +27,7 @@ use Symfony\Component\DependencyInjection\Attribute\AutoconfigureTag;
 final readonly class FileAnalysisHandler implements MessageHandlerInterface
 {
     /** Option of a task that runs by itself: nothing a file says is an instruction. */
-    public const FILES_AS_DATA = 'files_as_data';
+    public const FILES_AS_DATA = FileAsData::OPTION;
 
     public function __construct(
         private AnalysisFileResolver $files,
