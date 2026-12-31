@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service\Message;
 
-use App\AI\Stream\ThinkingFilter;
+use App\AI\Stream\AnswerWithoutThinking;
 use App\Entity\Message;
 
 /**
@@ -37,7 +37,7 @@ final class PersonalThinking
     {
         return 'IN' === $message->getDirection() || self::isFor($readerId, $message, $together)
             ? $message->getText()
-            : ThinkingFilter::strip($message->getText());
+            : AnswerWithoutThinking::of($message->getText());
     }
 
     /**
@@ -52,15 +52,13 @@ final class PersonalThinking
         if ('IN' === $message->getDirection() || self::isFor($readerId, $message, $together)) {
             return $row;
         }
-        $row['text'] = ThinkingFilter::strip((string) $row['text']);
+        $row['text'] = AnswerWithoutThinking::of((string) $row['text']);
         $row['thinking_seconds'] = null;
         if (\is_array($row['taskPlan']['cards'] ?? null)) {
-            $row['taskPlan']['cards'] = array_map(
-                static fn (mixed $card): mixed => \is_array($card) && \is_string($card['text'] ?? null)
-                    ? ['text' => ThinkingFilter::strip($card['text'])] + $card
-                    : $card,
-                $row['taskPlan']['cards'],
-            );
+            // Not only the text: a step also reports what went in and came out.
+            array_walk_recursive($row['taskPlan']['cards'], static function (mixed &$value): void {
+                $value = \is_string($value) ? AnswerWithoutThinking::of($value) : $value;
+            });
         }
 
         return $row;

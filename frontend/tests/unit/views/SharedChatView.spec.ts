@@ -403,6 +403,22 @@ describe('SharedChatView answer still being written', () => {
     expect(httpClient).toHaveBeenCalledTimes(2)
   })
 
+  it('says that an answer holds no text instead of drawing an empty card', async () => {
+    vi.mocked(httpClient).mockResolvedValue(
+      GetSharedChatResponseSchema.parse({
+        success: true,
+        chat,
+        messages: [question, { ...answer, text: '' }, { ...answer, id: 3 }],
+      })
+    )
+
+    const wrapper = await open()
+
+    const notes = wrapper.findAll('[data-testid="shared-answer-empty"]')
+    expect(notes).toHaveLength(1)
+    expect(notes[0]?.text()).toBe('This answer has no text.')
+  })
+
   it('reads a finished chat once and asks nothing more', async () => {
     vi.mocked(httpClient).mockResolvedValue(
       GetSharedChatResponseSchema.parse({ success: true, chat, messages: [question, answer] })

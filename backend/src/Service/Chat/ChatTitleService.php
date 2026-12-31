@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Service\Chat;
 
 use App\AI\Service\AiFacade;
+use App\AI\Stream\AnswerWithoutThinking;
 use App\Entity\Chat;
 use App\Entity\Message;
 use App\Repository\MessageRepository;
@@ -231,9 +232,11 @@ final readonly class ChatTitleService
         $turns = [];
 
         foreach ($messages as $message) {
+            // Everybody who sees the chat reads its title, also through a public link: it says nothing the model only thought.
+            $said = 'IN' === $message->getDirection() ? $message->getText() : AnswerWithoutThinking::of($message->getText());
             $raw = null !== $this->mediaTextRenderer
-                ? $this->mediaTextRenderer->forModel($message->getText())
-                : GeneratedMediaTextRenderer::renderModel((string) $message->getText());
+                ? $this->mediaTextRenderer->forModel($said)
+                : GeneratedMediaTextRenderer::renderModel($said);
             $text = trim($raw);
             if ('' === $text) {
                 continue;

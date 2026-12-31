@@ -539,6 +539,7 @@
     "user": "Usuario",
     "assistant": "{brand} AI",
     "answering": "{brand} AI todavía está trabajando en esta respuesta. Aparecerá aquí en cuanto esté lista.",
+    "answerEmpty": "Esta respuesta no contiene texto.",
     "answerStalled": "Esta respuesta está tardando más de lo habitual. Puede que esté esperando a la persona que compartió este chat.",
     "checkAgain": "Comprobar de nuevo",
     "ctaTitle": "¿Quieres crear tus propias conversaciones de IA?",

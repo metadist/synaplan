@@ -225,6 +225,13 @@
                   :readonly="true"
                 />
               </template>
+              <p
+                v-if="isEmptyAnswer(message)"
+                class="text-sm txt-secondary"
+                data-testid="shared-answer-empty"
+              >
+                {{ $t('shared.answerEmpty') }}
+              </p>
 
               <KnowledgeSources
                 v-if="
@@ -499,6 +506,16 @@ function showsGeneratedMedia(message: Message): boolean {
 function sharedAttachments(message: Message): SharedChatFile[] {
   const shown = showsGeneratedMedia(message) ? storedPath(message.file?.path) : ''
   return (message.files ?? []).filter((file) => storedPath(file.filePath) !== shown)
+}
+
+/** An answer that was stopped while the model was still thinking: a public link holds nothing of it. */
+function isEmptyAnswer(message: Message): boolean {
+  return (
+    message.direction === 'OUT' &&
+    parseMessageParts(message).length === 0 &&
+    !showsGeneratedMedia(message) &&
+    sharedAttachments(message).length === 0
+  )
 }
 
 // Get token from route (works with both /shared/:token and /shared/:lang/:token)
