@@ -245,7 +245,7 @@ final class CheckReportTest extends TestCase
 
     private function removing(string $draft, string $sentence): string
     {
-        $asked = [['id' => 'c1', 'sentence' => $sentence, 'bare' => DraftSentences::bare($sentence), 'passages' => '']];
+        $asked = [['id' => 'c1', 'sentence' => $sentence, 'bare' => DraftSentences::bare($sentence), 'context' => '', 'passages' => '']];
 
         return CheckReport::apply($draft, [], ['c1' => 'unsupported'], $asked, 'en', self::COUNTS, false);
     }

@@ -40,6 +40,12 @@ final class DraftSentences
     private const WORD = '/[\p{L}\p{N}]/u';
     /** How far back an open bracket is looked for, so a bracket nobody closed does not swallow the paragraph. */
     private const BRACKET_REACH = 240;
+    /** A line that is bold as a whole stands for a heading, below the six real levels. */
+    private const BOLD_LINE = '/^(\*\*|__)(?:(?!\1).)+\1:?$/u';
+    private const BOLD_LEVEL = 7;
+    /** "Tomorrow:" before a list or a table. */
+    private const OPENS = '/:(?:\*\*|__)?$/u';
+    private const CONTEXT_CHARS = 400;
     private const LIST_MARKER = '/^(?:[-*+•]|\d{1,3}[.)])\s+/u';
     public const TABLE_RULE = '/^\|?\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)*\|?$/';
 
@@ -48,14 +54,32 @@ final class DraftSentences
      */
     public static function split(string $report): array
     {
+        return array_column(self::placed($report), 'sentence');
+    }
+
+    /**
+     * The statements, each with the text that says what it is about: the
+     * headings above it, the line that opens its list or table, the column
+     * titles, and what stands before it in the same line. "At most 5 °C"
+     * names no day without them.
+     *
+     * @return list<array{sentence: string, context: string}>
+     */
+    public static function placed(string $report): array
+    {
         $lines = preg_split("/\r\n|\r|\n/u", $report) ?: [];
         $out = [];
         $inSources = false;
+        $headings = [];
+        $opening = '';
+        $columns = '';
         $rows = self::tableRows($lines);
         foreach ($lines as $index => $line) {
             $trimmed = trim($line);
             if (str_starts_with($trimmed, '#')) {
                 $inSources = 1 === preg_match(self::SOURCES, $trimmed);
+                $headings = self::under($headings, strspn($trimmed, '#'), ltrim($trimmed, '# '));
+                $opening = '';
                 continue;
             }
             if ($inSources || '' === $trimmed || self::isTableRule($trimmed)) {
@@ -63,24 +87,64 @@ final class DraftSentences
             }
             // A row stays a row when a dividing line follows it directly.
             if (isset($rows[$index])) {
-                $out[] = $trimmed;
+                $out[] = ['sentence' => $trimmed, 'context' => self::context([...$headings, $opening, $columns])];
                 continue;
             }
             if (self::isTableRule(trim($lines[$index + 1] ?? ''))) {
+                $columns = $trimmed;
                 continue;
             }
+            $isItem = 1 === preg_match(self::LIST_MARKER, $trimmed);
             $trimmed = preg_replace(self::LIST_MARKER, '', $trimmed) ?? $trimmed;
+            $opening = $isItem ? $opening : '';
+            $before = '';
             foreach (self::sentencesOf($trimmed) as $part) {
                 $markersOnly = '' === trim(self::withoutMarkers($part));
                 if ($markersOnly && [] !== $out) {
-                    $out[array_key_last($out)] .= ' '.$part;
+                    $out[array_key_last($out)]['sentence'] .= ' '.$part;
                     continue;
                 }
-                $out[] = $part;
+                $out[] = ['sentence' => $part, 'context' => self::context([...$headings, $opening, $before])];
+                $before .= ' '.$part;
+            }
+            if (1 === preg_match(self::BOLD_LINE, self::bare($trimmed))) {
+                $headings = self::under($headings, self::BOLD_LEVEL, $trimmed);
+                $opening = '';
+            } elseif (1 === preg_match(self::OPENS, self::bare($trimmed))) {
+                $opening = $trimmed;
             }
         }
 
         return $out;
+    }
+
+    /**
+     * The headings a line stands under once this one is read: it replaces
+     * those of its own level and below.
+     *
+     * @param array<int, string> $headings by level
+     *
+     * @return array<int, string>
+     */
+    private static function under(array $headings, int $level, string $heading): array
+    {
+        return array_filter($headings, static fn (int $above): bool => $above < $level, ARRAY_FILTER_USE_KEY) + [$level => $heading];
+    }
+
+    /**
+     * @param list<string> $parts a long one keeps its end, which is next to the statement
+     */
+    private static function context(array $parts): string
+    {
+        $kept = [];
+        foreach ($parts as $part) {
+            $part = self::bare($part);
+            if ('' !== $part) {
+                $kept[] = mb_strlen($part) > self::CONTEXT_CHARS ? '… '.mb_substr($part, -self::CONTEXT_CHARS) : $part;
+            }
+        }
+
+        return implode("\n", $kept);
     }
 
     /**
@@ -122,13 +186,13 @@ final class DraftSentences
         return $out;
     }
 
-    /** The sentence without citation markers and the space they left before punctuation. */
     /** The text without its citation markers, a bracket that held only markers included. */
     public static function withoutMarkers(string $text): string
     {
         return (string) preg_replace([self::MARKER_BRACKET, self::MARKER], '', $text);
     }
 
+    /** The sentence without citation markers and the space they left before punctuation. */
     public static function bare(string $sentence): string
     {
         $text = self::withoutMarkers($sentence);

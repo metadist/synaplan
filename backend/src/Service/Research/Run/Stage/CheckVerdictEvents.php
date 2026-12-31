@@ -16,8 +16,8 @@ final readonly class CheckVerdictEvents
     private const MAX_SHOWN = 8;
 
     /**
-     * @param array{drop: list<array{sentence: string, text: string, reason: string}>, ask: list<array{id: string, sentence: string, bare: string, passages: string}>} $sorted
-     * @param array<string, array{verdict: string, part: string, note?: string}>                                                                                       $verdicts
+     * @param array{drop: list<array{sentence: string, text: string, reason: string}>, ask: list<array{id: string, sentence: string, bare: string, context: string, passages: string}>} $sorted
+     * @param array<string, array{verdict: string, part: string, note?: string}>                                                                                                        $verdicts
      */
     public static function announce(StageContext $ctx, array $sorted, array $verdicts): void
     {

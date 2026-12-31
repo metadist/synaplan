@@ -31,7 +31,7 @@ final readonly class CheckJudge
      * A statement without a verdict was not judged. A stage result ends the
      * run: it was stopped before any verdict, or another worker took it over.
      *
-     * @param list<array{id: string, sentence: string, bare: string, passages: string}> $ask
+     * @param list<array{id: string, sentence: string, bare: string, context: string, passages: string}> $ask
      *
      * @return array<string, array{verdict: string, part: string, note: string}>|StageResult
      */
@@ -72,7 +72,7 @@ final readonly class CheckJudge
     }
 
     /**
-     * @param list<array{id: string, sentence: string, bare: string, passages: string}> $group
+     * @param list<array{id: string, sentence: string, bare: string, context: string, passages: string}> $group
      */
     private function ask(StageContext $ctx, array $group): StageCallResult
     {

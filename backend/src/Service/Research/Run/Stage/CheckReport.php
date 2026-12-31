@@ -86,10 +86,10 @@ final class CheckReport
     }
 
     /**
-     * @param list<array{sentence: string, text: string}>                               $dropped
-     * @param array<string, string>                                                     $verdicts statement id to verdict
-     * @param list<array{id: string, sentence: string, bare: string, passages: string}> $asked
-     * @param array{statements: int, supported: int, removed: int}                      $counts
+     * @param list<array{sentence: string, text: string}>                                                $dropped
+     * @param array<string, string>                                                                      $verdicts statement id to verdict
+     * @param list<array{id: string, sentence: string, bare: string, context: string, passages: string}> $asked
+     * @param array{statements: int, supported: int, removed: int}                                       $counts
      */
     public static function apply(string $report, array $dropped, array $verdicts, array $asked, string $language, array $counts, bool $sameProvider): string
     {

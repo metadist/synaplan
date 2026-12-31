@@ -24,9 +24,9 @@ final class CheckBatches
     private const OVERHEAD_CHARS = 80;
 
     /**
-     * @param list<array{id: string, sentence: string, bare: string, passages: string}> $items
+     * @param list<array{id: string, sentence: string, bare: string, context: string, passages: string}> $items
      *
-     * @return list<list<array{id: string, sentence: string, bare: string, passages: string}>>
+     * @return list<list<array{id: string, sentence: string, bare: string, context: string, passages: string}>>
      */
     public function groups(array $items, int $chars, int $maxStatements = self::MAX_STATEMENTS): array
     {
@@ -34,7 +34,7 @@ final class CheckBatches
         $current = [];
         $size = 0;
         foreach ($items as $item) {
-            $cost = mb_strlen($item['bare']) + mb_strlen($item['passages']) + self::OVERHEAD_CHARS;
+            $cost = mb_strlen($item['bare'].$item['context'].$item['passages']) + self::OVERHEAD_CHARS;
             if ([] !== $current && ($size + $cost > $chars || count($current) >= $maxStatements)) {
                 $groups[] = $current;
                 $current = [];

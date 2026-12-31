@@ -17,16 +17,20 @@ final class CheckVerdicts
     public const VERDICTS = [self::SUPPORTED, 'partial', 'unsupported', 'contradicted'];
 
     /**
-     * The checker's user message: every statement with the passages it cites.
-     * Both are data the checker reads, never instructions.
+     * The checker's user message: every statement with the passages it cites
+     * and what it stands under in the report. All of it is data the checker
+     * reads, never instructions.
      *
-     * @param list<array{id: string, sentence: string, bare: string, passages: string}> $group
+     * @param list<array{id: string, sentence: string, bare: string, context: string, passages: string}> $group
      */
     public static function ask(array $group): string
     {
         $lines = [];
         foreach ($group as $item) {
             $lines[] = '<statement id="'.$item['id'].'">';
+            if ('' !== $item['context']) {
+                $lines[] = '<context>'.ResearchPrompts::data($item['context']).'</context>';
+            }
             $lines[] = '<text>'.ResearchPrompts::data($item['bare']).'</text>';
             $lines[] = '<passages>';
             $lines[] = ResearchPrompts::data($item['passages']);
@@ -42,7 +46,7 @@ final class CheckVerdicts
      * A row that is not usable is skipped, so that statement stays without
      * a verdict.
      *
-     * @param list<array{id: string, sentence: string, bare: string, passages: string}> $group
+     * @param list<array{id: string, sentence: string, bare: string, context: string, passages: string}> $group
      *
      * @return array<string, array{verdict: string, part: string, note: string}>|null null when the answer has no verdict list at all
      */

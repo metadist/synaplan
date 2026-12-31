@@ -15,9 +15,9 @@ use App\Service\Research\Run\Ledger\PassageText;
 final class ChangedSentences
 {
     /**
-     * @param list<array{id: string, sentence: string, bare: string, passages: string}> $ask
+     * @param list<array{id: string, sentence: string, bare: string, context: string, passages: string}> $ask
      *
-     * @return array{0: list<array{id: string, sentence: string, bare: string, passages: string}>, 1: list<array{id: string, sentence: string, bare: string, passages: string}>}
+     * @return array{0: list<array{id: string, sentence: string, bare: string, context: string, passages: string}>, 1: list<array{id: string, sentence: string, bare: string, context: string, passages: string}>}
      */
     public static function split(string $prior, array $ask): array
     {

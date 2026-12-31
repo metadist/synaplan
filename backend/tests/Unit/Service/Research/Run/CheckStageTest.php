@@ -140,6 +140,18 @@ REPORT);
         self::assertSame($answers, str_contains((string) $ctx->state->ledger->report(), 'Pro costs 5 EUR'));
     }
 
+    public function testTheCheckerSeesTheHeadingAStatementStandsUnder(): void
+    {
+        [$ctx, $caller] = $this->open(false);
+        $this->card($ctx, 'At most 5 °C.');
+        $ctx->state->ledger->setReport("## Friday, 1 January\n\nAt most 5 °C. [e1]");
+        $caller->script[] = $this->verdicts([['c1', 'supported']]);
+
+        $this->stage($caller)->run($ctx);
+
+        self::assertStringContainsString("<context>Friday, 1 January</context>\n<text>At most 5 °C.</text>", $caller->seen[0]['user']);
+    }
+
     public function testACitedFootnoteIsNoLineAbove(): void
     {
         [$ctx, $caller] = $this->open(false);
@@ -555,7 +567,7 @@ REPORT);
     {
         $items = [];
         for ($i = 1; $i <= 7; ++$i) {
-            $items[] = ['id' => 'c'.$i, 'sentence' => 's', 'bare' => 's', 'passages' => 'p'];
+            $items[] = ['id' => 'c'.$i, 'sentence' => 's', 'bare' => 's', 'context' => '', 'passages' => 'p'];
         }
 
         $groups = (new CheckBatches())->groups($items, 100000, 3);

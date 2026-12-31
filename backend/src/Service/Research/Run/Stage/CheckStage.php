@@ -187,7 +187,7 @@ final readonly class CheckStage implements ResearchStage
      * @param list<string>|null     $freshIds evidence inside the brief's dates, or null when the brief sets no dates
      * @param array<string, string> $notes    what the checker is told beside the passages; the draft check never sees it
      *
-     * @return array{drop: list<array{sentence: string, text: string, reason: string}>, ask: list<array{id: string, sentence: string, bare: string, passages: string}>}
+     * @return array{drop: list<array{sentence: string, text: string, reason: string}>, ask: list<array{id: string, sentence: string, bare: string, context: string, passages: string}>}
      */
     private function sort(string $report, array $passages, ?array $freshIds = null, array $notes = []): array
     {
@@ -198,7 +198,7 @@ final readonly class CheckStage implements ResearchStage
         $drop = [];
         $ask = [];
         $number = 0;
-        foreach (DraftSentences::split($report) as $sentence) {
+        foreach (DraftSentences::placed($report) as ['sentence' => $sentence, 'context' => $context]) {
             $key = PassageText::normalise(DraftSentences::withoutMarkers($sentence));
             $bare = DraftSentences::bare($sentence);
             $reason = $flagged[$key] ?? null;
@@ -218,6 +218,7 @@ final readonly class CheckStage implements ResearchStage
                 'id' => 'c'.$number,
                 'sentence' => $sentence,
                 'bare' => $bare,
+                'context' => $context,
                 'passages' => $this->citedText($this->ids($sentence), $passages, $notes),
             ];
         }
@@ -229,10 +230,10 @@ final readonly class CheckStage implements ResearchStage
      * A sentence cited only as a plan point is not evidence. It leaves,
      * even when it names no number the draft check would catch.
      *
-     * @param array{drop: list<array{sentence: string, text: string, reason: string}>, ask: list<array{id: string, sentence: string, bare: string, passages: string}>} $sorted
-     * @param array<string, true>                                                                                                                                      $plan
+     * @param array{drop: list<array{sentence: string, text: string, reason: string}>, ask: list<array{id: string, sentence: string, bare: string, context: string, passages: string}>} $sorted
+     * @param array<string, true>                                                                                                                                                       $plan
      *
-     * @return array{drop: list<array{sentence: string, text: string, reason: string}>, ask: list<array{id: string, sentence: string, bare: string, passages: string}>}
+     * @return array{drop: list<array{sentence: string, text: string, reason: string}>, ask: list<array{id: string, sentence: string, bare: string, context: string, passages: string}>}
      */
     private function withoutPlan(array $sorted, array $plan, string $report): array
     {
@@ -267,8 +268,8 @@ final readonly class CheckStage implements ResearchStage
     }
 
     /**
-     * @param array{drop: list<array{sentence: string, text: string}>, ask: list<array{id: string, sentence: string, bare: string, passages: string}>} $sorted
-     * @param array<string, array{verdict: string, part: string}>                                                                                      $verdicts
+     * @param array{drop: list<array{sentence: string, text: string}>, ask: list<array{id: string, sentence: string, bare: string, context: string, passages: string}>} $sorted
+     * @param array<string, array{verdict: string, part: string}>                                                                                                       $verdicts
      *
      * @return list<string>
      */
@@ -289,8 +290,8 @@ final readonly class CheckStage implements ResearchStage
     }
 
     /**
-     * @param array{drop: list<array{sentence: string, text: string}>, ask: list<array{id: string, sentence: string, bare: string, passages: string}>} $sorted
-     * @param array<string, array{verdict: string, part: string}>                                                                                      $verdicts
+     * @param array{drop: list<array{sentence: string, text: string}>, ask: list<array{id: string, sentence: string, bare: string, context: string, passages: string}>} $sorted
+     * @param array<string, array{verdict: string, part: string}>                                                                                                       $verdicts
      *
      * @return array{statements: int, supported: int, removed: int}
      */
@@ -327,8 +328,8 @@ final readonly class CheckStage implements ResearchStage
     }
 
     /**
-     * @param array{drop: list<array{sentence: string, text: string}>, ask: list<array{id: string, sentence: string, bare: string, passages: string}>} $sorted
-     * @param array<string, array{verdict: string, part: string}>                                                                                      $verdicts
+     * @param array{drop: list<array{sentence: string, text: string}>, ask: list<array{id: string, sentence: string, bare: string, context: string, passages: string}>} $sorted
+     * @param array<string, array{verdict: string, part: string}>                                                                                                       $verdicts
      *
      * @return array{statements: int, supported: int, softened: int, removed: int}
      */
@@ -372,9 +373,9 @@ final readonly class CheckStage implements ResearchStage
     }
 
     /**
-     * @param array<string, string>                                                                                                                    $passages
-     * @param array{drop: list<array{sentence: string, text: string}>, ask: list<array{id: string, sentence: string, bare: string, passages: string}>} $sorted
-     * @param array<string, array{verdict: string, part: string}>                                                                                      $verdicts
+     * @param array<string, string>                                                                                                                                     $passages
+     * @param array{drop: list<array{sentence: string, text: string}>, ask: list<array{id: string, sentence: string, bare: string, context: string, passages: string}>} $sorted
+     * @param array<string, array{verdict: string, part: string}>                                                                                                       $verdicts
      */
     private function revise(StageContext $ctx, string $original, array $passages, array $sorted, array $verdicts, string $language, string $fallback): string|StageResult|null
     {
@@ -427,8 +428,8 @@ final readonly class CheckStage implements ResearchStage
     }
 
     /**
-     * @param array{drop: list<array{sentence: string, text: string}>, ask: list<array{id: string, sentence: string, bare: string, passages: string}>} $sorted
-     * @param array<string, array{verdict: string, part: string}>                                                                                      $verdicts
+     * @param array{drop: list<array{sentence: string, text: string}>, ask: list<array{id: string, sentence: string, bare: string, context: string, passages: string}>} $sorted
+     * @param array<string, array{verdict: string, part: string}>                                                                                                       $verdicts
      */
     private function wantsRevision(StageContext $ctx, array $sorted, array $verdicts): bool
     {
@@ -448,8 +449,8 @@ final readonly class CheckStage implements ResearchStage
     }
 
     /**
-     * @param array{drop: list<array{sentence: string, text: string}>, ask: list<array{id: string, sentence: string, bare: string, passages: string}>} $sorted
-     * @param array<string, array{verdict: string, part: string}>                                                                                      $verdicts
+     * @param array{drop: list<array{sentence: string, text: string}>, ask: list<array{id: string, sentence: string, bare: string, context: string, passages: string}>} $sorted
+     * @param array<string, array{verdict: string, part: string}>                                                                                                       $verdicts
      */
     private function verdictBlock(array $sorted, array $verdicts): string
     {
