@@ -1,7 +1,8 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import type { WidgetSession } from '@/services/api/widgetSessionsApi'
+import { setApiBaseUrl } from '@/services/api/httpClient'
+import type { SessionMessage, WidgetSession } from '@/services/api/widgetSessionsApi'
 
 vi.mock('@/services/realtime/widgetOperatorRealtime', async () => {
   const { NOOP_TYPING_HANDLE } = await import('@/services/realtime/widgetTypingChannel')
@@ -38,9 +39,27 @@ vi.mock('vue-router', async (importOriginal) => ({
   useRouter: () => ({ push: vi.fn() }),
 }))
 vi.mock('@/composables/useDialog', () => ({ useDialog: () => ({ confirm: vi.fn() }) }))
+const notifyError = vi.hoisted(() => vi.fn())
 vi.mock('@/composables/useNotification', () => ({
-  useNotification: () => ({ success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() }),
+  useNotification: () => ({
+    success: vi.fn(),
+    error: notifyError,
+    warning: vi.fn(),
+    info: vi.fn(),
+  }),
 }))
+
+const app = vi.hoisted(() => ({ native: false }))
+vi.mock('@/services/api/nativeRuntime', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/services/api/nativeRuntime')>()),
+  isNativeApp: () => app.native,
+}))
+vi.mock('@/services/api/nativeAuth', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/services/api/nativeAuth')>()),
+  getNativeAccessToken: () => 'app-token',
+}))
+const saveBlob = vi.hoisted(() => vi.fn<(blob: Blob, filename: string) => Promise<void>>())
+vi.mock('@/services/api/nativeDownload', () => ({ saveOrDownloadBlob: saveBlob }))
 
 import WidgetSessionsView from '@/views/WidgetSessionsView.vue'
 
@@ -71,7 +90,8 @@ function session(mode: WidgetSession['mode']): WidgetSession {
 
 async function openSession(
   mode: WidgetSession['mode'],
-  allowFileUpload: boolean
+  allowFileUpload: boolean,
+  messages: SessionMessage[] = []
 ): Promise<VueWrapper> {
   widgetsApi.getWidget.mockResolvedValue({
     widgetId: 'wdg_1',
@@ -87,7 +107,7 @@ async function openSession(
   sessionsApi.getWidgetSession.mockResolvedValue({
     success: true,
     session: session(mode),
-    messages: [],
+    messages,
   })
   const wrapper = mount(WidgetSessionsView, {
     global: {
@@ -169,5 +189,66 @@ describe('WidgetSessionsView attachments', () => {
   it('offers no attachment in an internal chat of a widget that takes no files', async () => {
     expect(attachButton(await openSession('internal', false)).exists()).toBe(false)
     expect(attachButton(await openSession('internal', true)).exists()).toBe(true)
+  })
+})
+
+describe('WidgetSessionsView attachment download', () => {
+  const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>()
+  const message: SessionMessage = {
+    id: 1,
+    direction: 'IN',
+    text: 'See attachment',
+    timestamp: 1,
+    sender: 'user',
+    files: [
+      { id: 41, filename: 'prices.txt', mimeType: 'text/plain', size: 8 },
+      { id: 42, filename: 'offer.pdf', mimeType: 'application/pdf', size: 2048 },
+    ],
+  }
+
+  async function clickSecondFile() {
+    const wrapper = await openSession('human', true, [message])
+    await wrapper.findAll('[data-testid="btn-session-file-download"]')[1].trigger('click')
+    await vi.waitFor(() =>
+      expect(saveBlob.mock.calls.length + notifyError.mock.calls.length).toBe(1)
+    )
+  }
+
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    vi.clearAllMocks()
+    setApiBaseUrl('https://api.example')
+    fetchMock.mockImplementation(async () => new Response('%PDF'))
+    vi.stubGlobal('fetch', fetchMock)
+  })
+  afterEach(() => {
+    app.native = false
+    vi.unstubAllGlobals()
+  })
+
+  it.each([
+    { where: 'app', native: true, token: 'Bearer app-token', credentials: 'omit' },
+    { where: 'web', native: false, token: null, credentials: 'include' },
+  ])('saves the clicked file with the session of the $where', async (session) => {
+    app.native = session.native
+    await clickSecondFile()
+
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    const [url, init] = fetchMock.mock.calls[0]
+    expect(url).toBe('https://api.example/api/v1/files/42/download')
+    expect(new Headers(init?.headers).get('Authorization')).toBe(session.token)
+    expect(init?.credentials).toBe(session.credentials)
+    expect(saveBlob).toHaveBeenCalledWith(expect.any(Blob), 'offer.pdf')
+    expect(notifyError).not.toHaveBeenCalled()
+  })
+
+  it('says so when the file cannot be downloaded', async () => {
+    fetchMock.mockImplementation(
+      async () => new Response(JSON.stringify({ error: 'File not found' }), { status: 404 })
+    )
+    await clickSecondFile()
+
+    expect(saveBlob).not.toHaveBeenCalled()
+    expect(notifyError).toHaveBeenCalledWith('Download failed. Please try again.')
   })
 })
