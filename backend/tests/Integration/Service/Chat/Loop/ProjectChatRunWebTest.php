@@ -46,7 +46,7 @@ final class ProjectChatRunWebTest extends KernelTestCase
     private const MADE = 'https://quotes.example.net/offer?ceiling=35600';
     private const PHRASE = ['query' => 'kitchen offer 35600'];
 
-    /** @var list<string> every address a request was sent to */
+    /** @var list<string> every address of the web a request was sent to */
     private array $requested = [];
 
     private User $ana;
@@ -63,7 +63,12 @@ final class ProjectChatRunWebTest extends KernelTestCase
                 return ['93.184.215.14'];
             }
         }));
-        $web = new MockHttpClient(function (string $method, string $url): MockResponse {
+        // The app asks its own model server whether it is up. That is no address of the web.
+        $ownModels = rtrim((string) ($_SERVER['OLLAMA_BASE_URL'] ?? ''), '/').'/api/tags';
+        $web = new MockHttpClient(function (string $method, string $url) use ($ownModels): MockResponse {
+            if ($ownModels === $url) {
+                return new MockResponse('{"models":[]}', ['response_headers' => ['content-type' => 'application/json']]);
+            }
             $this->requested[] = $url;
 
             return str_starts_with($url, self::ENGINE)
