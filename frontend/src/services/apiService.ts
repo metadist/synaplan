@@ -26,7 +26,6 @@ export interface DefaultModelConfig {
 // Base configuration
 const API_TIMEOUT = import.meta.env.VITE_API_TIMEOUT || 30000
 const API_UPLOAD_TIMEOUT = import.meta.env.VITE_API_UPLOAD_TIMEOUT || 120000
-const CSRF_HEADER = import.meta.env.VITE_CSRF_HEADER_NAME || 'X-CSRF-Token'
 
 // Resolved per call (not captured once): the native shell sets the real backend
 // origin during bootstrap, which may run after this module is first imported.
@@ -159,7 +158,6 @@ async function httpClient<T = unknown, S extends z.Schema | undefined = undefine
   options: ApiHttpClientOptions<S> = {}
 ): Promise<T | z.infer<NonNullable<S>>> {
   const { schema, ...requestOptions } = options
-  const csrfToken = sessionStorage.getItem('csrf_token')
 
   const headers: Record<string, string> = {}
 
@@ -172,11 +170,6 @@ async function httpClient<T = unknown, S extends z.Schema | undefined = undefine
   // Add existing headers
   if (options.headers) {
     Object.assign(headers, options.headers)
-  }
-
-  // Add CSRF token for state-changing operations
-  if (csrfToken && ['POST', 'PUT', 'PATCH', 'DELETE'].includes(options.method || 'GET')) {
-    headers[CSRF_HEADER] = csrfToken
   }
 
   // Native shell: attach the Bearer access token (cookies are unavailable).
@@ -279,12 +272,6 @@ async function httpClient<T = unknown, S extends z.Schema | undefined = undefine
       }
       console.error(`API Error [${options.method || 'GET'} ${endpoint}]:`, errorMessage)
       throw new Error(errorMessage)
-    }
-
-    // Store new CSRF token if provided
-    const newCsrfToken = response.headers.get(CSRF_HEADER)
-    if (newCsrfToken) {
-      sessionStorage.setItem('csrf_token', newCsrfToken)
     }
 
     const data = await response.json()
