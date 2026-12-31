@@ -4,6 +4,7 @@ namespace App\Service\RAG;
 
 use App\AI\Service\AiFacade;
 use App\Entity\File;
+use App\Entity\Project;
 use App\Entity\User;
 use App\Plug\Rerank\RerankStage;
 use App\Repository\UserRepository;
@@ -520,16 +521,20 @@ final readonly class VectorSearchService
      * The matched passage for one source chip. Null when the chunk is missing
      * or the caller cannot read it.
      *
+     * @param int|null $viewerId who gets to see it when that is not this account, such as the
+     *                           reader of its shared chat; 0 for anybody with a link
+     *
      * @return array{chunkId: string, fileId: int, fileName: string|null, groupKey: string, text: string, startLine: int, endLine: int}|null
      */
-    public function passage(int $userId, string $chunkId): ?array
+    public function passage(int $userId, string $chunkId, ?int $viewerId = null): ?array
     {
         $chunkId = trim($chunkId);
         if ('' === $chunkId) {
             return null;
         }
         $result = $this->vectorStorage->findChunk($userId, $chunkId);
-        if (null === $result || '' === trim($result->text) || !$this->mayReadChunk($userId, $result)) {
+        if (null === $result || '' === trim($result->text) || !$this->mayReadChunk($userId, $result)
+            || (null !== $viewerId && !$this->mayBeShown($viewerId, $userId, $result))) {
             return null;
         }
 
@@ -554,6 +559,19 @@ final readonly class VectorSearchService
 
         return $ownerId === $userId
             || ($ownerId > 0 && $this->ragScopeResolver->reaches($userId, $ownerId, $chunk->groupKey, $chunk->fileId));
+    }
+
+    /**
+     * A chat may be passed on by its author. The file somebody else keeps in a
+     * project is for the people of that project, wherever it was cited.
+     */
+    private function mayBeShown(int $viewerId, int $authorId, VectorStorage\DTO\SearchResult $chunk): bool
+    {
+        $ownerId = $chunk->ownerId ?? 0;
+
+        return $ownerId === $authorId
+            || !Project::isGroupKey((string) $chunk->groupKey)
+            || ($viewerId > 0 && $this->mayReadChunk($viewerId, $chunk));
     }
 
     /**

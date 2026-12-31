@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Controller;
 
+use App\Entity\Chat;
 use App\Entity\File;
 use App\Entity\Project;
 use App\Entity\ProjectFile;
@@ -82,6 +83,30 @@ final class SharedProjectKnowledgeTest extends WebTestCase
         $this->switchSharing(false);
         self::assertFalse($this->opens($this->ana, $shown), 'Without sharing the files of members are hidden.');
         self::assertTrue($this->opens($this->ben, $shown));
+    }
+
+    /** Ben passes his chat on. That shows his own files, and not what Cem put into the project. */
+    public function testAPassageOfSomebodyElseStaysInTheProjectWhenTheChatIsPassedOn(): void
+    {
+        $bens = $this->indexed($this->newProjectFile($this->project, 'paint.txt', text: 'Two coats', by: $this->ben));
+        $cems = $this->indexed($this->newProjectFile($this->project, 'tiles.txt', text: 'Grey tiles', by: $this->cem));
+        $chat = (new Chat())->setUserId((int) $this->ben->getId())->setTitle('Paint')->setProjectId((int) $this->project->getId())->shareWithProject(true);
+        $chat->setIsPublic(true);
+        $chat->generateShareToken();
+        $token = (string) $chat->getShareToken();
+        $this->em->persist($chat);
+        $this->em->flush();
+        $chunks = array_map(static fn (string $indexed): string => explode('/', $indexed)[1], [$bens, $cems]);
+        $this->said($chat, 'Both', $this->ben)->setMeta('rag_sources', (string) json_encode(array_map(static fn (string $chunk): array => ['chunkId' => $chunk], $chunks)));
+        $this->em->flush();
+        $this->shareChat($chat, $this->dora);
+
+        foreach ([[$this->ana, [200, 200]], [$this->ben, [200, 200]], [$this->dora, [200, 404]]] as [$reader, $expected]) {
+            $this->as($reader);
+            self::assertSame($expected, $this->statuses('/api/v1/chats/'.$chat->getId().'/rag/chunks/', $chunks), $reader->getMail());
+        }
+        $this->client->restart();
+        self::assertSame([200, 404], $this->statuses("/api/v1/chats/shared/$token/rag/chunks/", $chunks));
     }
 
     public function testASearchInTheFolderCoversTheFilesOfEverybodyAndNoPrivateOne(): void
@@ -212,6 +237,20 @@ final class SharedProjectKnowledgeTest extends WebTestCase
         self::assertSame($passage, !$this->get(ResearchFilePage::class)->open((int) $reader->getId(), (int) $fileId)->blocked);
 
         return $passage;
+    }
+
+    /**
+     * @param list<string> $chunks
+     *
+     * @return list<int>
+     */
+    private function statuses(string $path, array $chunks): array
+    {
+        return array_map(function (string $chunk) use ($path): int {
+            $this->client->request('GET', $path.$chunk);
+
+            return $this->client->getResponse()->getStatusCode();
+        }, $chunks);
     }
 
     private function folderOf(File $file): ?string
