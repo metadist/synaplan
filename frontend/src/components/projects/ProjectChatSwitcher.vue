@@ -32,7 +32,15 @@
           :class="{ invisible: chat.id !== activeId }"
           aria-hidden="true"
         />
-        <span class="min-w-0 flex-1 break-words text-left">{{ titleOf(chat) }}</span>
+        <span class="min-w-0 flex-1 break-words text-left">
+          {{ titleOf(chat) }}
+          <span
+            v-if="seenBy(chat)"
+            class="block text-xs txt-secondary"
+            data-testid="text-project-chat-audience"
+            >{{ seenBy(chat) }}</span
+          >
+        </span>
       </button>
       <div class="my-1 border-t border-light-border/30 dark:border-dark-border/20" role="none" />
       <button
@@ -56,6 +64,7 @@ import { CheckIcon, ChevronDownIcon, PlusIcon } from '@heroicons/vue/24/outline'
 import ProjectPopMenu from './ProjectPopMenu.vue'
 import { isDefaultChatTitle } from '@/stores/chats'
 import { useProjectChatsStore } from '@/stores/projectChats'
+import { useProjectChatAudience } from '@/composables/useProjectChatAudience'
 import { displaySessionTitle } from '@/utils/displaySessionTitle'
 
 /**
@@ -68,6 +77,7 @@ const emit = defineEmits<{ pick: [chatId: number]; new: [] }>()
 const { t } = useI18n()
 const store = useProjectChatsStore()
 
+const seenBy = useProjectChatAudience(() => props.projectId)
 const chats = computed(() => store.chatsOf(props.projectId))
 const activeTitle = computed(() => {
   const active = chats.value.find((chat) => chat.id === props.activeId)

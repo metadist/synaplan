@@ -18,6 +18,14 @@ describe('what the Overview shows of a board', () => {
     expect(overviewOf(dropped, NOW).empty).toBe(true)
   })
 
+  it('says neither gone nor pasted of a file the reader cannot see', () => {
+    const groups = proposalSources([
+      boardItem({ id: 'a', state: 'proposed', sourceKind: 'file', sourceFileHidden: true }),
+      boardItem({ id: 'b', proposedChange: { title: 'x' }, proposedChangeFileHidden: true }),
+    ])
+    expect(groups.map((group) => [group.from, group.items.length])).toEqual([['hiddenFile', 2]])
+  })
+
   it('sorts what waits by file, by files that are gone, by pasted text and by the chats', () => {
     const offer = { id: 7, name: 'Offer.pdf' }
     const read = { state: 'proposed', sourceKind: 'file' } as const

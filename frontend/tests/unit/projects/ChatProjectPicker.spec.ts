@@ -48,6 +48,19 @@ describe('ChatProjectPicker', () => {
     expect(join).toHaveBeenCalledExactlyOnceWith(GARDEN, 9)
   })
 
+  it('names whose project it is where it is not the own one', async () => {
+    vi.spyOn(projectsApi, 'list').mockResolvedValue({
+      projects: [
+        project(KITCHEN, 'Kitchen'),
+        { ...project(GARDEN, 'Kitchen'), role: 'member', owner: { id: 7, name: 'Ana' } },
+      ],
+    } as never)
+    const wrapper = await mountPicker()
+    await wrapper.get('[data-testid="btn-chat-project"]').trigger('click')
+    expect(wrapper.get(`[data-testid="btn-chat-project-${KITCHEN}"]`).text()).toBe('Kitchen')
+    expect(wrapper.get(`[data-testid="btn-chat-project-${GARDEN}"]`).text()).toContain('from Ana')
+  })
+
   it('takes no pick while New Chat replaces the chat on screen', async () => {
     const wrapper = await mountPicker()
     const chip = wrapper.get('[data-testid="btn-chat-project"]')

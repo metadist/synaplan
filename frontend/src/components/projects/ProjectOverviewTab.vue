@@ -119,14 +119,18 @@
     </template>
 
     <!-- Under whatever the tab shows: the currency can be set before the first cost is there or confirmed. -->
-    <label
+    <component
+      :is="owns ? 'label' : 'p'"
       v-if="project.currency && !board.loading.value && !board.failed.value"
       class="mt-6 flex flex-wrap items-center justify-end gap-x-3 gap-y-1 text-sm txt-secondary"
       data-testid="line-project-currency"
     >
       {{ $t('projects.overview.currency') }}
-      <ProjectCurrencySelect :project-id="project.id" :currency="project.currency" />
-    </label>
+      <ProjectCurrencySelect v-if="owns" :project-id="project.id" :currency="project.currency" />
+      <span v-else class="txt-primary" data-testid="text-project-currency">{{
+        project.currency
+      }}</span>
+    </component>
   </section>
 </template>
 
@@ -148,6 +152,7 @@ import type { ProjectItems } from '@/composables/useProjectItems'
 import type { ProjectStatus } from '@/composables/useProjectStatus'
 import type { BoardFiles, BoardItem } from '@/services/api/projectBoardApi'
 import type { ProjectItem } from '@/services/api/projectsApi'
+import { ownsProject } from '@/utils/projectAccess'
 import { overviewOf } from '@/utils/projectOverview'
 import { statusAsOfText } from '@/utils/projectStatusText'
 
@@ -161,7 +166,7 @@ import { statusAsOfText } from '@/utils/projectStatusText'
 const props = defineProps<{
   board: ProjectItems
   /** The project, for the currency of its costs. */
-  project: Pick<ProjectItem, 'id' | 'currency'>
+  project: Pick<ProjectItem, 'id' | 'currency' | 'role'>
   /** The written status of the board, once there is one. */
   status?: ProjectStatus
   /** The files the board has not read yet, once the server said so. */
@@ -191,6 +196,7 @@ const LINK =
   '-my-1 rounded px-1 py-1 text-sm font-medium hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)]'
 
 const { t, locale } = useI18n()
+const owns = computed(() => ownsProject(props.project))
 
 /** Read with the list, so "overdue" and "next" hold for what is shown. */
 const now = useBoardNow()

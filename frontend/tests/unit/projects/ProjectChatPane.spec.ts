@@ -431,4 +431,52 @@ describe('New chat on a project page', () => {
     expect(wrapper.find('[data-testid="text-project-chat-failed"]').exists()).toBe(true)
     expect(newChatOpening.value).toBe(false)
   })
+
+  it('goes to another chat of this project when the one on screen is closed to the person', async () => {
+    await openPage()
+    list.mockImplementation(async () => [row(OTHER, '2026-12-10T08:00:00Z')])
+
+    useChatsStore().activeChatId = null
+    useProjectChatsStore().drop(BEFORE)
+    await flushPromises()
+
+    expect(chatOnScreen()).toEqual({ chat: OTHER, messages: 1, address: String(OTHER) })
+    expect(waiting()).toEqual(READY)
+  })
+
+  it('takes what was typed along to it, and to no other chat', async () => {
+    await openPage()
+    list.mockImplementation(async () => [row(OTHER, '2026-12-10T08:00:00Z')])
+    await field().setValue('half a sentence')
+    useChatsStore().activeChatId = null
+    useProjectChatsStore().drop(BEFORE)
+    await flushPromises()
+
+    expect(field().element.value).toBe('half a sentence')
+    expect(draftOf(BEFORE)).toBeNull()
+    expect(useInputPersistence('chat').loadInput(null)).toBeNull()
+  })
+
+  it('leaves that chat its own draft, and the text where it was', async () => {
+    useInputPersistence('chat').saveInput('of its own', OTHER)
+    await openPage()
+    list.mockImplementation(async () => [row(OTHER, '2026-12-10T08:00:00Z')])
+    await field().setValue('half a sentence')
+    useChatsStore().activeChatId = null
+    useProjectChatsStore().drop(BEFORE)
+    await flushPromises()
+
+    expect(field().element.value).toBe('of its own')
+    expect(draftOf(BEFORE)).toBe('half a sentence')
+  })
+
+  it('stays with the chat on screen when another one is closed to the person', async () => {
+    await openPage()
+    const before = chatOnScreen()
+
+    useProjectChatsStore().drop(OTHER)
+    await flushPromises()
+
+    expect(chatOnScreen()).toEqual(before)
+  })
 })

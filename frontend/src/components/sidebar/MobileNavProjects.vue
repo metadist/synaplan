@@ -37,7 +37,10 @@ watch(
     // The menu opens the same way every time: the first projects, then the chats.
     showAll.value = false
     // A list that could not be read (no signal) is asked for again with the next look at the menu.
-    if (isPhoneChrome.value && authStore.isAuthenticated) void projectsStore.loadOnce()
+    if (isPhoneChrome.value && authStore.isAuthenticated) {
+      if (projectsStore.loaded) void projectsStore.lookForNews()
+      else void projectsStore.loadOnce()
+    }
   }
 )
 </script>

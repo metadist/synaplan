@@ -101,6 +101,7 @@
             @open-file="showFile"
           />
           <ProjectFilesTab v-if="tab === 'files'" :project="project" :files="files" />
+          <ProjectPeopleTab v-if="tab === 'people'" :project="project" />
           <!-- Stays mounted so an unsaved draft survives a tab switch. -->
           <ProjectAiTab
             v-show="tab === 'ai'"
@@ -133,6 +134,7 @@ import ProjectDropOverlay from './ProjectDropOverlay.vue'
 import ProjectFilePreview from './ProjectFilePreview.vue'
 import ProjectFilesTab from './ProjectFilesTab.vue'
 import ProjectOverviewTab from './ProjectOverviewTab.vue'
+import ProjectPeopleTab from './ProjectPeopleTab.vue'
 import ProjectPaneDivider from './ProjectPaneDivider.vue'
 import ProjectWorkspaceHead from './ProjectWorkspaceHead.vue'
 import { usePageDrop, type PageDrop } from '@/composables/usePageDrop'
@@ -154,6 +156,7 @@ import {
   useProjectLayout,
 } from '@/composables/useProjectLayout'
 import type { ProjectItem } from '@/services/api/projectsApi'
+import { hasPeopleTab, ownsProject } from '@/utils/projectAccess'
 
 /**
  * A project page in two panes: the chat on the left, the project's tabs on
@@ -189,9 +192,18 @@ const showFile = sourceFile.open
 const root = ref<HTMLElement | null>(null)
 const chatPane = ref<InstanceType<typeof ProjectChatPane> | null>(null)
 const wide = ref(true)
+const owns = computed(() => ownsProject(props.project))
+const people = computed(() => hasPeopleTab(props.project))
 const pageWidth = ref(0)
-const { tab, pick, reading, fitted } = useProjectWorkspaceTab(projectId, board, wide)
-const calendarFiles = useProjectCalendarFiles(projectId, props.files, board, tab, boardFiles)
+const { tab, pick, reading, fitted } = useProjectWorkspaceTab(projectId, board, wide, people)
+/** Files, calendar files among them, are added by the owner. */
+const calendarFiles = useProjectCalendarFiles(
+  projectId,
+  props.files,
+  { ...board, savesDates: computed(() => owns.value && board.savesDates.value) },
+  tab,
+  boardFiles
+)
 const { openFrom, openItem } = useProjectOpening(root, board, pick)
 
 /** The narrowest chat, as a share of this page: its smallest share, or its smallest width. */
@@ -244,14 +256,20 @@ const tabs = computed<TabNavItem[]>(() => [
     badge: props.files.count.value,
   },
   { id: 'ai', label: t('projects.tabs.ai'), testid: 'tab-project-ai' },
+  ...(people.value
+    ? [{ id: 'people', label: t('projects.tabs.people'), testid: 'tab-project-people' }]
+    : []),
 ])
 
 /** Whatever is dropped on the project's side goes to its files; the chat keeps its own drop. */
-const { dragging, handlers } = usePageDrop((dropped) => {
-  if (calendarFiles.take(dropped)) return
-  pick('files')
-  emit('dropped', dropped)
-})
+const { dragging, handlers } = usePageDrop(
+  (dropped) => {
+    if (calendarFiles.take(dropped)) return
+    pick('files')
+    emit('dropped', dropped)
+  },
+  () => owns.value
+)
 
 /** A chat, or one message of it: on screen, also where the chat side was hidden. */
 async function showChat(chatId: number, messageId?: number): Promise<void> {

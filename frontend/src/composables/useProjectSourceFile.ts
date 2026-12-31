@@ -2,6 +2,7 @@ import { computed, ref, watch, type ComputedRef, type Ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { ProjectFiles } from '@/composables/useProjectFiles'
 import { useNotification } from '@/composables/useNotification'
+import { useProjectsStore } from '@/stores/projects'
 import type { ProjectSourceItem } from '@/services/api/projectsApi'
 
 export interface ProjectSourceFile {
@@ -21,6 +22,7 @@ export function useProjectSourceFile(
 ): ProjectSourceFile {
   const { t } = useI18n()
   const notify = useNotification()
+  const projects = useProjectsStore()
   const openId = ref<number | null>(null)
 
   const file = computed(() => files.files.value.find((f) => f.id === openId.value) ?? null)
@@ -34,7 +36,7 @@ export function useProjectSourceFile(
     await files.load()
     if (project !== projectId.value) return
     if (files.files.value.some((f) => f.id === fileId)) openId.value = fileId
-    else {
+    else if (await projects.stillThere(project)) {
       notify.error(t('projects.items.fileGone'))
       onGone()
     }

@@ -34,10 +34,10 @@
           @click="open(chat.id)"
         >
           <span class="block truncate text-sm font-medium txt-primary">{{ titleOf(chat) }}</span>
-          <span class="block text-xs txt-secondary">{{ formatDate(chat.updatedAt) }}</span>
+          <span class="block text-xs txt-secondary">{{ lineOf(chat) }}</span>
         </button>
         <button
-          v-if="shareAllowed"
+          v-if="shareAllowed && !chat.owner"
           type="button"
           class="icon-ghost inline-flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg"
           :aria-label="$t('common.share')"
@@ -48,6 +48,7 @@
           <ShareIcon class="h-4 w-4" aria-hidden="true" />
         </button>
         <button
+          v-if="!chat.owner"
           type="button"
           class="icon-ghost inline-flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg"
           :aria-label="$t('projects.chats.leave')"
@@ -73,6 +74,8 @@ import { useNotification } from '@/composables/useNotification'
 import { useDialog } from '@/composables/useDialog'
 import { openChatShare } from '@/composables/useChatHistory'
 import { canShareChats } from '@/composables/useChatWelcome'
+import { useProjectChatAudience } from '@/composables/useProjectChatAudience'
+import type { ProjectChatItem } from '@/services/api/projectsApi'
 import { displaySessionTitle } from '@/utils/displaySessionTitle'
 
 const props = defineProps<{ projectId: string }>()
@@ -86,6 +89,7 @@ const { confirm } = useDialog()
 const creating = ref(false)
 const shareAllowed = computed(() => canShareChats())
 const chats = computed(() => store.chatsOf(props.projectId))
+const seenBy = useProjectChatAudience(() => props.projectId)
 
 // The sidebar index is read once per session; the page shows the current titles.
 watch(
@@ -102,6 +106,11 @@ function titleOf(chat: { title: string }): string {
 function formatDate(iso: string): string {
   const time = Date.parse(iso)
   return Number.isNaN(time) ? '' : new Date(time).toLocaleString(locale.value)
+}
+
+/** When it was used last and, among other people, whose it is and who sees it. */
+function lineOf(chat: ProjectChatItem): string {
+  return [formatDate(chat.updatedAt), seenBy(chat)].filter(Boolean).join(' · ')
 }
 
 /** The chat view reads `?chat=` after it has loaded the list, so the new chat is found. */

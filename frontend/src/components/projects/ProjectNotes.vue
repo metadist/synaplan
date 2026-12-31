@@ -94,6 +94,7 @@
           <ProjectNoteRow
             :item="note"
             :busy="board.busy.value.has(note.id)"
+            :keeps="!owns && note.mine === false && note.state !== 'proposed'"
             :save="(fields) => edit(note, fields)"
             @answer="(yes) => keepingFocus(note, () => board.answer(note, yes))"
             @remove="keepingFocus(note, () => board.remove(note))"
@@ -119,6 +120,8 @@ import { useBoardRowFocus } from '@/composables/useBoardRowFocus'
 import { useBoardSpot } from '@/composables/useBoardSpot'
 import type { ProjectItems } from '@/composables/useProjectItems'
 import { useProjectNotes } from '@/composables/useProjectNotes'
+import { useProjectsStore } from '@/stores/projects'
+import { ownsProject } from '@/utils/projectAccess'
 import { NOTE_TITLE_MAX, type BoardItem, type NoteFields } from '@/services/api/projectBoardApi'
 
 /**
@@ -133,6 +136,12 @@ const { t } = useI18n()
 const root = ref<HTMLElement | null>(null)
 const field = ref<HTMLInputElement | null>(null)
 const problemId = useId()
+const projects = useProjectsStore()
+/** A note goes only by whoever wrote it, or by the owner of the project. */
+const owns = computed(() => {
+  const project = projects.projectById(props.projectId)
+  return project === undefined || ownsProject(project)
+})
 
 const { line, proposed, kept, add, forget } = useProjectNotes(
   toRef(() => props.projectId),

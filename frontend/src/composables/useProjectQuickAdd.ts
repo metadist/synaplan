@@ -1,6 +1,7 @@
 import { computed, ref, watch, type ComputedRef, type Ref } from 'vue'
 import { ApiError } from '@/services/api/httpClient'
 import { projectBoardApi, type BoardItem } from '@/services/api/projectBoardApi'
+import { useProjectsStore } from '@/stores/projects'
 import { browserTimezone } from '@/utils/zonedDay'
 
 export type QuickAddKind = 'task' | 'date'
@@ -42,6 +43,7 @@ export function useProjectQuickAdd(
   projectId: Ref<string>,
   onAdded: (items: BoardItem[]) => void
 ): ProjectQuickAdd {
+  const projects = useProjectsStore()
   const byProject = ref<Record<string, Record<QuickAddKind, QuickAddLine>>>({})
   watch(
     projectId,
@@ -69,6 +71,7 @@ export function useProjectQuickAdd(
       if (project === projectId.value) onAdded(items)
       return items
     } catch (error) {
+      if (!(await projects.stillThere(project))) return []
       line.problem = (error instanceof ApiError && PROBLEMS[error.code ?? '']) || 'failed'
       return []
     } finally {

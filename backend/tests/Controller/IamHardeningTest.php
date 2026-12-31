@@ -68,6 +68,16 @@ final class IamHardeningTest extends WebTestCase
         $this->client->request('GET', '/api/v1/iam/subjects?q=hardening-target');
         self::assertContains((int) $target->getId(), $this->userIds(), 'email stays searchable');
 
+        foreach (['hanna', 'PROBE', 'Hanna Probe', 'probe  hanna', 'hanna hardening-target'] as $typed) {
+            $this->client->request('GET', '/api/v1/iam/subjects?q='.urlencode($typed));
+            self::assertContains((int) $target->getId(), $this->userIds(), sprintf('"%s" finds the person', $typed));
+        }
+
+        foreach (['Hanna Other', '%a', 'Hann_', 'H P'] as $typed) {
+            $this->client->request('GET', '/api/v1/iam/subjects?q='.urlencode($typed));
+            self::assertNotContains((int) $target->getId(), $this->userIds(), sprintf('"%s" does not match', $typed));
+        }
+
         foreach (['ZQ7XK', '49170', 'zq7xk-secret', '"code"'] as $probe) {
             $this->client->request('GET', '/api/v1/iam/subjects?q='.urlencode($probe));
             self::assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode());

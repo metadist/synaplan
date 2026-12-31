@@ -51,6 +51,8 @@ final readonly class ProjectItemPresenter
                 // Without a number it was read out of a text or a file inside a chat. One the person does not see is not gone.
                 'sourceFileGone' => ProjectItem::SOURCE_FILE === $item->getSourceKind() && 0 !== $source && !\array_key_exists($source, $files),
                 'proposedChangeFileGone' => 0 !== $changedBy && !\array_key_exists($changedBy, $files),
+                'sourceFileHidden' => ProjectItem::SOURCE_FILE === $item->getSourceKind() && self::isHidden($files, $source),
+                'proposedChangeFileHidden' => self::isHidden($files, $changedBy),
             ];
         }, $items);
     }
@@ -104,6 +106,14 @@ final readonly class ProjectItemPresenter
             'createdAt' => $item->getCreated()->format(\DateTimeInterface::ATOM),
             'updatedAt' => $item->getUpdated()->format(\DateTimeInterface::ATOM),
         ];
+    }
+
+    /**
+     * @param array<int, array{id: int, name: string}|null> $files null for one the reader does not see
+     */
+    private static function isHidden(array $files, int $fileId): bool
+    {
+        return \array_key_exists($fileId, $files) && null === $files[$fileId];
     }
 
     private function time(?\DateTimeImmutable $at, bool $allDay): ?string

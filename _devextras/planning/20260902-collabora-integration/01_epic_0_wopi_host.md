@@ -1,6 +1,6 @@
 # Epic 0 — Synaplan WOPI host and "Open in editor"
 
-Status: planned
+Status: 0.1 done on `main` (#2944, #3175). 0.2 planned — next code step.
 Depends on: office-docs A0 (`collabora/code` sidecar, `OFFICE_CONVERT_URL`)
 Prerequisite from ops: a public HTTPS hostname per cluster for the editor
 (e.g. `office.<domain>`) terminated at the existing edge and proxied to the
@@ -12,7 +12,9 @@ host. Reference implementation: Nextcloud `richdocuments`.
 
 ## Step 0.1 — WOPI endpoints (backend)
 
-Branch: `feat/wopi-host` — in review.
+On `main` as [#2944](https://github.com/metadist/synaplan/pull/2944), with
+the bearer-header follow-up [#3175](https://github.com/metadist/synaplan/pull/3175).
+`CheckFileInfo` does not yet send `UserPrivateInfo`; Epic 1.2 adds it.
 
 - `Controller/WopiController.php`, routes under `/api/v1/wopi/files/{id}`
   (thin; logic in `Service/Office/Wopi/*`):
@@ -43,6 +45,10 @@ Branch: `feat/wopi-host` — in review.
   `PutFile` conflict, discovery parsing from a fixture XML.
 
 ## Step 0.2 — Editor view (frontend)
+
+Status: planned. The backend already answers `GET /api/v1/files/{id}/edit-session`.
+The frontend has no route, no iframe, and no "Open in editor" entry.
+`docs/FEATURES.md` already mentions browser editing; the UI does not.
 
 Branch: `feat/office-editor-view`
 

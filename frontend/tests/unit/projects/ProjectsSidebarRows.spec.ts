@@ -3,6 +3,7 @@ import { mount } from '@vue/test-utils'
 import { reactive } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
 import ProjectsSidebarRows from '@/components/projects/ProjectsSidebarRows.vue'
+import { useProjectNewsStore } from '@/stores/projectNews'
 import { useProjectsStore } from '@/stores/projects'
 import { englishI18n, projectItem } from './fixtures'
 
@@ -112,5 +113,27 @@ describe('ProjectsSidebarRows', () => {
 
     await wrapper.get('[data-testid="link-sidebar-project-alpha"]').trigger('click')
     expect(wrapper.emitted('open')).toHaveLength(1)
+  })
+
+  it('says whose a project of somebody else is, with a dot until it was opened', () => {
+    mountRows(['Alpha'])
+    useProjectsStore().projects = [
+      projectItem({ id: 'alpha', name: 'Alpha' }),
+      projectItem({ id: 'anas', name: 'Kitchen', role: 'member', owner: { id: 7, name: 'Ana' } }),
+    ]
+    useProjectNewsStore().unopened = new Set(['anas'])
+    const wrapper = mount(ProjectsSidebarRows, {
+      global: {
+        plugins: [englishI18n()],
+        stubs: { ProjectRowMenu: true, Icon: true, RouterLink: { template: '<a><slot /></a>' } },
+      },
+    })
+    const own = wrapper.get('[data-testid="link-sidebar-project-alpha"]')
+    const theirs = wrapper.get('[data-testid="link-sidebar-project-anas"]')
+
+    expect(own.text()).toBe('Alpha')
+    expect(own.find('[data-testid="indicator-sidebar-project-new"]').exists()).toBe(false)
+    expect(theirs.text()).toContain('from Ana')
+    expect(theirs.find('[data-testid="indicator-sidebar-project-new"]').exists()).toBe(true)
   })
 })

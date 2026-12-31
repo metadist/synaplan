@@ -1,43 +1,49 @@
 # Epic 3 — Collabora's MCP endpoint driven by Synaplan tasks and agents
 
 Status: planned, scoped after a short verification spike
-Depends on: Synaplan MCP connector layer (`20260821-mcp-oauth-connectors`),
-Epic 0 for file access; independent of Epics 1–2
+Depends on: Synaplan MCP connector layer, Epic 0 for file access;
+independent of Epics 1–2
 
-Collabora Online 26.04 exposes a **Model Context Protocol** endpoint so an
-external AI client can invoke editor functions **without an open editing
-session**. For Synaplan that is the server-side counterpart of Epic 2: saved
-tasks, multitask plans and agents can open a document on Collabora, apply
-changes with LibreOffice fidelity, and save — no browser involved.
+CODE 26.04.7.1 (released 2026-12-28) ships a **Model Context Protocol**
+endpoint at `/cool/mcp`. It is off unless `ai.mcp.enable` is on and
+`ai.mcp.api_key` is set. Clients POST JSON-RPC with the key as a bearer
+token. The tools named in the release notes convert, extract structure,
+transform and build documents. That is document processing without an open
+editor session. It is not a remote control of Writer, Calc and Impress.
+
+For Synaplan this may still be the server-side path for saved tasks and
+agents, if a document can be opened, changed and saved with LibreOffice
+fidelity. The spike decides that. Do not assume the September tool list
+(text insert, cell fill, slide outline).
 
 ## Step 3.1 — Verification spike (time-boxed)
 
 Record in `STATUS.md`:
 
-- Where the endpoint lives on CODE 26.04 (path, transport — HTTP/SSE or
-  streamable HTTP), how it authenticates, and how a document is addressed
-  (WOPI `WOPISrc` + access token, or a server-local path).
-- The tool list it exposes per document type (text insert/replace, cells,
-  slides, export) and whether it can open a WOPI document from **our** host
-  (Epic 0 tokens) and save it back.
-- Concurrency: does an MCP session share the DocumentBroker with a live
-  editing session (i.e. edits appear to a user who has the file open)?
+- Confirm path `/cool/mcp`, POST-only JSON-RPC, bearer key, and how a
+  document is addressed (inline base64, `file_id` after upload, or a WOPI
+  source).
+- The tool list the pinned image actually exposes, per document type, and
+  whether a WOPI document from **our** host (Epic 0 tokens) can be opened,
+  changed and saved back.
+- Concurrency: does an MCP call share state with a live editing session?
 
 Go/no-go: proceed only if a document can be opened, changed and saved
-through MCP with a token our WOPI host mints.
+through MCP. If the tools only convert and transform structure, record a
+narrower Epic 3 (PDF export, content-control fill, slide extract) or a
+no-go, and leave live editing to Epic 1 and the office-docs tools.
 
 ## Step 3.2 — Connector
 
 - Register Collabora as an MCP connector in Synaplan's connector layer
   (system-level, admin-configured; URL is the node-local `collabora:9980`
-  MCP path, never public). Auth is whatever the spike found; per-request
-  document access uses an Epic 0 short-lived WOPI token for the target file,
-  so the connector can never touch a file the user cannot.
+  `/cool/mcp`, never public). Auth is the MCP bearer key; per-request
+  document access uses whatever the spike found, scoped so the connector
+  can never touch a file the user cannot.
 - Expose a small, curated capability set to the planner rather than the raw
-  tool list: `office.applyInstructions(fileId, instructions)`,
-  `office.insertSection(fileId, afterHeading, markdown)`,
-  `office.fillRange(fileId, sheet, range, rows)`, `office.addSlides(fileId,
-  outline)`, `office.exportPdf(fileId)`. Each maps to one MCP tool sequence.
+  tool list. The September names (`office.applyInstructions`,
+  `office.insertSection`, `office.fillRange`, `office.addSlides`,
+  `office.exportPdf`) stay candidates. Keep only those the spike proved.
 
 ## Step 3.3 — Tasks and multitask
 
@@ -54,6 +60,8 @@ through MCP with a token our WOPI host mints.
 
 ## Acceptance
 
-A saved task edits a formatted uploaded `.xlsx` (styles, merged cells,
-charts intact) through Collabora MCP, the file's thumbnail updates, and a
-user who has the file open in the editor sees the change arrive.
+Only after the spike is a go: a saved task changes a formatted uploaded
+`.xlsx` (styles, merged cells, charts intact) through Collabora MCP, the
+file's thumbnail updates, and a user who has the file open in the editor
+sees the change arrive. If the spike is a no-go or a narrower go, replace
+this acceptance with the tools the spike actually proved.

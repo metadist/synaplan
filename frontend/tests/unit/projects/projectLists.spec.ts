@@ -39,6 +39,7 @@ describe('the lists of a project, asked for in parts', () => {
     httpClient.mockResolvedValue({ success: true, projects: [], board: true })
     expect(await projectsApi.list()).toEqual({
       projects: [],
+      canCreate: true,
       board: true,
       calendarFiles: false,
       export: false,

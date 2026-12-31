@@ -1,6 +1,7 @@
 <template>
   <div class="project-row-menu absolute inset-y-0 right-0 flex items-stretch">
     <button
+      v-if="owns"
       type="button"
       class="project-row-menu-btn icon-ghost inline-flex h-full items-center justify-center px-1.5"
       :aria-label="project.pinned ? $t('projects.unpin') : $t('projects.pin')"
@@ -47,6 +48,7 @@
           {{ $t('projects.chats.new') }}
         </button>
         <button
+          v-if="owns"
           type="button"
           role="menuitem"
           class="dropdown-item"
@@ -57,7 +59,7 @@
           {{ $t('common.rename') }}
         </button>
         <button
-          v-if="exports.on"
+          v-if="exports.onIn(project)"
           type="button"
           role="menuitem"
           class="dropdown-item"
@@ -68,6 +70,7 @@
           {{ $t('projects.export.action') }}
         </button>
         <button
+          v-if="owns"
           type="button"
           role="menuitem"
           class="dropdown-item dropdown-item--danger"
@@ -77,17 +80,29 @@
           <TrashIcon class="h-4 w-4" aria-hidden="true" />
           {{ $t('common.delete') }}
         </button>
+        <button
+          v-else
+          type="button"
+          role="menuitem"
+          class="dropdown-item"
+          data-testid="btn-sidebar-project-leave"
+          @click="run(actions.leaveProject)"
+        >
+          <ArrowRightStartOnRectangleIcon class="h-4 w-4" aria-hidden="true" />
+          {{ $t('projects.people.leave') }}
+        </button>
       </div>
     </div>
   </Teleport>
 </template>
 
 <script setup lang="ts">
-import { nextTick, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { Icon } from '@iconify/vue'
 import {
   ArrowDownTrayIcon,
+  ArrowRightStartOnRectangleIcon,
   ChatBubbleLeftIcon,
   EllipsisHorizontalIcon,
   PencilSquareIcon,
@@ -97,6 +112,7 @@ import type { ProjectItem } from '@/services/api/projectsApi'
 import { useProjectActions } from '@/composables/useProjectActions'
 import { useProjectExportStore } from '@/stores/projectExport'
 import { anchorMoved } from '@/utils/anchorMoved'
+import { ownsProject } from '@/utils/projectAccess'
 
 const SIDE_GAP = 6
 const EDGE_GAP = 8
@@ -106,6 +122,8 @@ const route = useRoute()
 
 const actions = useProjectActions()
 const exports = useProjectExportStore()
+/** A member has the entries that are theirs: no pin, no new name, no delete. */
+const owns = computed(() => ownsProject(props.project))
 const open = ref(false)
 const panel = ref<HTMLElement | null>(null)
 const style = ref<Record<string, string>>({})

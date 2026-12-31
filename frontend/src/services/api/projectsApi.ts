@@ -3,27 +3,32 @@ import { httpClient } from './httpClient'
 import {
   DeleteApiProjectsChatsLeaveResponseSchema,
   DeleteApiProjectsDeleteResponseSchema,
+  DeleteApiProjectsSharingLeaveResponseSchema,
   DeleteApiProjectsSourcesRemoveResponseSchema,
   GetApiProjectsChatsListResponseSchema,
   GetApiProjectsGetResponseSchema,
   GetApiProjectsListResponseSchema,
+  GetApiProjectsSharingMembersResponseSchema,
   GetApiProjectsSourcesListResponseSchema,
   PatchApiProjectsSourcesMoveResponseSchema,
   PatchApiProjectsUpdateResponseSchema,
   PostApiProjectsChatsCreateResponseSchema,
   PostApiProjectsCreateResponseSchema,
   PostApiProjectsGroupsRenameResponseSchema,
+  PostApiProjectsSharingChatsResponseSchema,
   PostApiProjectsSourcesAddResponseSchema,
   PostApiProjectsSourcesReadResponseSchema,
   PostApiProjectsSourcesRefreshResponseSchema,
   Project,
   ProjectChat,
+  ProjectMember,
   ProjectSource,
   PutApiProjectsChatsJoinResponseSchema,
 } from '@/generated/api-schemas'
 
 export type ProjectItem = z.infer<typeof Project>
 export type ProjectChatItem = z.infer<typeof ProjectChat>
+export type ProjectMemberItem = z.infer<typeof ProjectMember>
 export type ProjectSourceItem = z.infer<typeof ProjectSource>
 export type ProjectSourceState = ProjectSourceItem['state']
 export type ProjectSourceKind = ProjectSourceItem['kind']
@@ -78,9 +83,14 @@ function addedOf(data: z.infer<typeof PostApiProjectsSourcesAddResponseSchema>):
 }
 
 export const projectsApi = {
-  /** The account's projects, and whether the project board, its calendar files and the export are on for it. */
+  /**
+   * The projects the account works in, its own and those of others, whether
+   * it can make one, and whether the project board, its calendar files and
+   * the export are on for its own.
+   */
   async list(): Promise<{
     projects: ProjectItem[]
+    canCreate: boolean
     board: boolean
     calendarFiles: boolean
     export: boolean
@@ -89,6 +99,8 @@ export const projectsApi = {
     // A server from before calendar files or the export does not say; there they are off.
     return {
       projects: data.projects,
+      // A server from before sharing lists projects only for who can make one.
+      canCreate: data.canCreate ?? true,
       board: data.board,
       calendarFiles: data.calendarFiles ?? false,
       export: data.export ?? false,
@@ -231,5 +243,30 @@ export const projectsApi = {
       method: 'DELETE',
       schema: DeleteApiProjectsChatsLeaveResponseSchema,
     })
+  },
+
+  /** Who is in the project, its owner first. */
+  async members(projectId: string): Promise<ProjectMemberItem[]> {
+    const data = await httpClient(path(projectId, '/members'), {
+      schema: GetApiProjectsSharingMembersResponseSchema,
+    })
+    return data.members
+  },
+
+  /** Leaves somebody else's project. Refused with 409 for a person a group brings in. */
+  async leave(projectId: string): Promise<void> {
+    await httpClient(path(projectId, '/members/me'), {
+      method: 'DELETE',
+      schema: DeleteApiProjectsSharingLeaveResponseSchema,
+    })
+  },
+
+  /** Shares every chat the person has in the project with everybody in it. Answers how many. */
+  async shareMyChats(projectId: string): Promise<number> {
+    const data = await httpClient(path(projectId, '/chats/share'), {
+      method: 'POST',
+      schema: PostApiProjectsSharingChatsResponseSchema,
+    })
+    return data.shared
   },
 }

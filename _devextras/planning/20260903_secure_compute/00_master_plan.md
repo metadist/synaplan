@@ -1,17 +1,17 @@
 # Secure Compute — a sandboxed workspace for the AI — master plan
 
-**Status:** Decisions ticked 2026-09-03 (log in [`STATUS.md`](./STATUS.md)).
+**Status:** A0–B4 code is on `main` (log in [`STATUS.md`](./STATUS.md)).
+Plan text refreshed 2026-12-31. Remaining work is operations: CP29 image
+signing in CI, T2 evidence, the staging rehearsal, and the platform runbook.
 Track 5 of [`../20260903_roadmap.md`](../2026-archive/20260903_roadmap/20260903_roadmap.md).
-The sidecar (Phase A) can start as a spike at any time; the Synaplan
-integration (Phase B) depends on track 4's approval policy and track 2's tool
-allow-list.
+The sidecar (Phase A) and the Synaplan integration (Phase B) shipped.
 Sprint files: [`01_phase_a0_spike_and_threat_model.md`](./01_phase_a0_spike_and_threat_model.md) …
 [`08_phase_b4_hardening_and_ga.md`](./08_phase_b4_hardening_and_ga.md).
 **Owner surface:** none new for users — results appear as ordinary files and
 a run card in the chat. Operate → Feature status shows compute health;
 Operate → System config holds limits.
-**Flag:** `COMPUTE.ENABLED` — default off in code and seeder. Env
-`COMPUTE_URL` (unset = feature absent).
+**Flag:** `COMPUTE.ENABLED` — default off in code. Local compose turns file
+work on. Env `COMPUTE_URL` (unset = feature absent).
 **Related:**
 
 - [`../20260829-desktop-agent-client/00_master_plan.md`](../2026-archive/20260829-desktop-agent-client/00_master_plan.md)
@@ -66,9 +66,11 @@ Operate → System config holds limits.
 
 ## 2. Why this exists
 
-`PlatformCapabilityInventory` lists `code_execution` as unavailable, and the
-honest answer to "make me a chart from this CSV" today is a text description
-or a desktop skill on the user's own machine. The partner review asked for a
+When this plan was written, `PlatformCapabilityInventory` listed
+`code_execution` as unavailable, and the honest answer to "make me a chart
+from this CSV" was a text description or a desktop skill. That gap is
+closed on `main` wherever the sidecar is reachable and `COMPUTE.ENABLED` is
+on. The partner review asked for a
 "secure workspace to process files, run code, test outputs, and create new
 artifacts", sandboxed per user or per task, with previewable, auditable
 outputs. Document generation (`DocumentGeneratorService`) already produces
@@ -85,10 +87,11 @@ possible without new PHP for every case.
 | Go service precedent (`synaplan-opencloud/backend`) | Shipped | Repo layout, CI, image build |
 | Desktop job contract (`protocol: 1`, closed enum, fixtures) | Shipped | Contract discipline copied; **not** the same API |
 | `MediaJob` (Redis-backed async media) + Messenger workers | Shipped | Async run tracking pattern; long runs are worker jobs, not request-bound |
+| Compute sidecar, `code_run`, run card, workspaces, egress proxy | Shipped | Do not rebuild; remaining work is ops (`STATUS.md`) |
 | `TaskRunner` / `Capability` / `SkillCatalog` | Shipped | `code_run` capability + `CodeRunRunner` |
 | `GatewayToolLoop` / `OpenAiGatewayToolLoop` | Shipped | `code_execution` tool for the gateways (opt-in per key scope) |
 | `GeneratedDocumentStore` → `BFILES` (`source=generated`) | Shipped | Artefacts land the same way with `source=compute` |
-| Files UI preview / download / office editor | Shipped | Artefact preview for free |
+| Files UI preview / download | Shipped | Artefact preview. The Collabora editor view is a separate plan and is not shipped. |
 | `SsrfGuard` | Shipped | Applies to egress allow-lists resolution on the PHP side |
 | Rate-limit lanes (`RATELIMITS_*` in `BCONFIG`) | Shipped | Compute quotas are new keys in the same lanes |
 | `PlatformCapabilityInventory` | Shipped | Flips `code_execution` to available when `COMPUTE_URL` + flag are set |
@@ -219,6 +222,10 @@ trabajo / Espace de travail / Çalışma alanı. Never "sandbox", "container",
 ---
 
 ## 7. Phases and sprints
+
+Phase A and Phase B code shipped. The tables below are the original sprint
+plan. Current state is in [`STATUS.md`](./STATUS.md). Do not restart a
+sprint that STATUS marks done.
 
 **Phase A — the sidecar (repo `synaplan-compute`)**
 

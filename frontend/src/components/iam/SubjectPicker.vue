@@ -1,5 +1,11 @@
 <template>
-  <div ref="root" class="relative min-w-0" data-testid="iam-subject-picker">
+  <div
+    ref="root"
+    class="relative min-w-0"
+    data-testid="iam-subject-picker"
+    @focusout="onFocusOut"
+    @keydown.tab.exact="onTab"
+  >
     <input
       id="iam-subject-search"
       ref="input"
@@ -77,14 +83,19 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { iamApi, type IamSubject } from '@/services/api/iamApi'
 
-const props = defineProps<{
-  modelValue: IamSubject | null
-  active?: boolean
-}>()
+const props = withDefaults(
+  defineProps<{
+    modelValue: IamSubject | null
+    active?: boolean
+    /** Whether "everyone" is among the suggestions. */
+    everyone?: boolean
+  }>(),
+  { everyone: true }
+)
 
 const emit = defineEmits<{
   'update:modelValue': [value: IamSubject | null]
@@ -106,10 +117,13 @@ const panelOpen = computed(() => focused.value && (props.active === undefined ||
 
 watch(panelOpen, (open) => emit('open', open))
 
+const hasFocus = () => root.value?.contains(document.activeElement) === true
+
 const load = async () => {
+  let hadFocus = false
   try {
-    const result = await iamApi.searchSubjects(query.value)
-    subjects.value = result.subjects
+    const result = await iamApi.searchSubjects(query.value).finally(() => (hadFocus = hasFocus()))
+    subjects.value = result.subjects.filter((one) => props.everyone || one.type !== 'everyone')
     personScope.value = result.personScope
     searchError.value = false
   } catch {
@@ -118,6 +132,9 @@ const load = async () => {
   } finally {
     loaded.value = true
   }
+  // The suggestion the keyboard was on may be gone with the new list.
+  await nextTick()
+  if (hadFocus && !hasFocus()) input.value?.focus()
 }
 
 watch(
@@ -147,6 +164,26 @@ watch(
     }
   }
 )
+
+/** The keyboard went on to something else: the list no longer covers it. */
+const onFocusOut = (event: FocusEvent) => {
+  const next = event.relatedTarget as Node | null
+  if (next && !root.value?.contains(next)) focused.value = false
+}
+
+/**
+ * Tab past the last suggestion. The list closes first and the focus goes back
+ * to the field, so the browser moves on to what follows it: closed after the
+ * move, the list would take the place the browser counts from with it, and
+ * what it covers would be skipped.
+ */
+const onTab = () => {
+  if (!panelOpen.value) return
+  const stops = root.value?.querySelectorAll<HTMLElement>('input, button')
+  if (!stops || document.activeElement !== stops[stops.length - 1]) return
+  input.value?.focus()
+  focused.value = false
+}
 
 const onDocumentClick = (event: MouseEvent) => {
   if (root.value && !root.value.contains(event.target as Node)) {

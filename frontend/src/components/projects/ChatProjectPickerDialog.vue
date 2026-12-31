@@ -31,6 +31,9 @@
               @click="move(project.id)"
             >
               <span class="block truncate font-medium">{{ project.name }}</span>
+              <span v-if="projectOwnerName(project)" class="block truncate text-xs txt-secondary">{{
+                $t('projects.from', { name: projectOwnerName(project) })
+              }}</span>
               <span v-if="project.id === currentProjectId" class="text-xs txt-secondary">
                 {{ $t('projects.move.current') }}
               </span>
@@ -71,6 +74,7 @@ import { useEscapeKey } from '@/composables/useEscapeKey'
 import { useNotification } from '@/composables/useNotification'
 import { useProjectsStore } from '@/stores/projects'
 import { useProjectChatsStore } from '@/stores/projectChats'
+import { projectOwnerName } from '@/utils/projectAccess'
 
 const props = defineProps<{ open: boolean; chatId: number | null }>()
 const emit = defineEmits<{ close: [] }>()

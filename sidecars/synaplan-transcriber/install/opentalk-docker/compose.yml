@@ -10,7 +10,7 @@
 # docs/OPENTALK_MEETING_NOTES.md in github.com/metadist/synaplan
 services:
   synaplan-transcriber:
-    image: ${SYNAPLAN_TRANSCRIBER_IMAGE:-ghcr.io/metadist/synaplan-transcriber:6@sha256:18898dcdc327c516ceae3f858b16e2412313507fc8606e5937273ba96a394efa}
+    image: ${SYNAPLAN_TRANSCRIBER_IMAGE:-ghcr.io/metadist/synaplan-transcriber:6@sha256:e18f962d8265a91d8f7b229c44334e4390f0eadbb3d3bfed27c00012a18bb326}
     restart: ${RESTART_POLICY:-unless-stopped}
     # LiveKit sends the audio over UDP. On the host network this service
     # reaches LiveKit the way OpenTalk's own services do.

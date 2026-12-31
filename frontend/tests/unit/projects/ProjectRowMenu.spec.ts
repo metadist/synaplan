@@ -11,6 +11,7 @@ const actions = {
   newProjectChat: vi.fn(async () => {}),
   renameProject: vi.fn(async () => {}),
   deleteProject: vi.fn(async () => {}),
+  leaveProject: vi.fn(async () => {}),
 }
 
 vi.mock('vue-router', () => ({ useRoute: () => route }))
@@ -117,5 +118,19 @@ describe('the menu of a project row', () => {
     const panel = menu() as HTMLElement
     expect(panel.className).toContain('max-h-[calc(100dvh-16px)]')
     expect(panel.className).toContain('overflow-y-auto')
+  })
+
+  it('gives a member what is theirs: no pin, no new name, no delete, but the way out', async () => {
+    const project = projectItem({ role: 'member', owner: { id: 7, name: 'Ana' } })
+    mountMenu(project)
+    expect(wrapper.find(PIN).exists()).toBe(false)
+    await openMenu()
+    const entry = (name: string) =>
+      document.querySelector<HTMLElement>(`[data-testid="btn-sidebar-project-${name}"]`)
+
+    expect(entry('rename')).toBeNull()
+    expect(entry('delete')).toBeNull()
+    entry('leave')?.click()
+    expect(actions.leaveProject).toHaveBeenCalledExactlyOnceWith(project)
   })
 })

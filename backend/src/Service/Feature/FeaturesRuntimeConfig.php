@@ -10,6 +10,7 @@ use App\Service\Config\Runtime\RuntimeConfigContributorInterface;
 use App\Service\Desktop\DesktopAgentConfig;
 use App\Service\Iam\IamConfig;
 use App\Service\PlatformLink\PlatformLinksConfig;
+use App\Service\Project\ProjectsConfig;
 use App\Service\SavedTask\SavedTaskConfig;
 
 /**
@@ -23,6 +24,7 @@ final readonly class FeaturesRuntimeConfig implements RuntimeConfigContributorIn
         private DesktopAgentConfig $desktopAgentConfig,
         private AgentConfig $agentConfig,
         private PlatformLinksConfig $platformLinksConfig,
+        private ProjectsConfig $projectsConfig,
     ) {
     }
 
@@ -40,6 +42,8 @@ final readonly class FeaturesRuntimeConfig implements RuntimeConfigContributorIn
                 'iamSharing' => $this->iamConfig->isSharingEnabled($userId),
                 'iamImpersonationDisabled' => $this->iamConfig->isImpersonationDisabled($userId),
                 'iamPolicies' => $this->iamConfig->isGroupPoliciesEnabled($userId),
+                // For everybody, not only who can invite: anybody can be invited.
+                'projectSharing' => $this->projectsConfig->isSharingEnabled(),
             ],
         ];
     }
