@@ -26,7 +26,6 @@
     "src/router/index.ts": 1151,
     "src/services/api/chatApi.ts": 975,
     "src/services/api/httpClient.ts": 844,
-    "src/services/api/widgetsApi.ts": 825,
     "src/services/filesService.ts": 1276,
     "src/stores/chats.ts": 1513,
     "src/stores/history.ts": 1041,
