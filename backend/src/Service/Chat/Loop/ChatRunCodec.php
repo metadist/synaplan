@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Service\Chat\Loop;
 
 use App\Service\Chat\Incognito\IncognitoSecret;
+use App\Service\Prompt\ChatPromptBlocks;
 use App\Service\Run\RunIds;
 use App\Service\Run\RunState;
 use App\Service\Run\RunStateCodec;
@@ -19,6 +20,12 @@ final readonly class ChatRunCodec implements RunStateCodec
     /** Files of one run the state keeps track of; a run that makes more forgets the later ones. */
     private const MAX_FILES = 200;
     private const VERSION = 1;
+    /**
+     * The reads that worked. An earlier release kept failed and declined ones
+     * as well, under "reads": a run it stored brings none along, so such a call
+     * runs again instead of coming back as one that worked.
+     */
+    private const READS = 'workedReads';
 
     public static function encode(ChatRunState $state, int $expectedSeq, int $checkpointSeq, int $now, ?int $expiresAt): string
     {
@@ -39,7 +46,7 @@ final readonly class ChatRunCodec implements RunStateCodec
             'began' => $state->began,
             'lastApproval' => $state->lastApproval,
             'plan' => $state->plan,
-            'reads' => (object) $state->reads,
+            self::READS => (object) $state->reads,
             'opened' => $state->opened,
             'analyzed' => $state->analyzed,
             'made' => $state->made,
@@ -73,6 +80,7 @@ final readonly class ChatRunCodec implements RunStateCodec
             'savedContext' => $state->savedContext,
             'typed' => $state->typed,
             'shared' => $state->shared,
+            'filesFirst' => $state->filesFirst,
             'dearestMicro' => $state->dearestMicro,
             'lastCallMicro' => $state->lastCallMicro,
             'lastCallChars' => $state->lastCallChars,
@@ -157,6 +165,11 @@ final readonly class ChatRunCodec implements RunStateCodec
         $state->savedContext = null !== $state->incognito && true === ($data['savedContext'] ?? false);
         $state->typed = array_values(array_filter(\is_array($data['typed'] ?? null) ? $data['typed'] : [], is_string(...)));
         $state->shared = true === ($data['shared'] ?? false);
+        // An earlier release stores a run without this, also one that this release started. The prompt of a project chat
+        // says that it is one. A run without that counts as a plain chat's, although its chat may have been in a project
+        // for a while: an old node leaves no trace of it, and holding back every such run would take the web from each
+        // plain chat that is answered while an update is rolled out.
+        $state->filesFirst = true === ($data['filesFirst'] ?? str_contains($data['basePrompt'], ChatPromptBlocks::IN_PROJECT));
         $state->dearestMicro = max(0, (int) ($data['dearestMicro'] ?? 0));
         $state->lastCallMicro = max(0, (int) ($data['lastCallMicro'] ?? 0));
         $state->lastCallChars = max(0, (int) ($data['lastCallChars'] ?? 0));
@@ -170,7 +183,7 @@ final readonly class ChatRunCodec implements RunStateCodec
         // A run stored before this was kept may have asked already: no approval of it counts as new.
         $state->lastApproval = max(0, (int) ($data['lastApproval'] ?? \PHP_INT_MAX));
         $state->plan = self::plan($data['plan'] ?? []);
-        $state->reads = self::reads($data['reads'] ?? []);
+        $state->reads = self::reads($data[self::READS] ?? []);
         $state->opened = self::opened($data['opened'] ?? []);
         $state->analyzed = self::analyzed($data['analyzed'] ?? []);
         $state->made = self::fileIds($data['made'] ?? []);

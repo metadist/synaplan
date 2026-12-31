@@ -26,6 +26,7 @@ use App\Service\Research\Run\ResearchSources;
 use App\Tests\Unit\Service\Research\Run\ReplaySearch;
 use App\Tests\Unit\Service\Research\Run\ResearchUnitCase;
 use App\Tests\Unit\Service\Research\Run\SilentResearchReport;
+use PHPUnit\Framework\Attributes\TestWith;
 use Psr\Log\NullLogger;
 
 final class AutoResearchGateTest extends ResearchUnitCase
@@ -164,18 +165,21 @@ final class AutoResearchGateTest extends ResearchUnitCase
         self::assertTrue(ResearchSources::fromStored($run->sourcesOn, ['grp_p1'])->web);
     }
 
-    public function testAProjectChatResearchesOnTheWebWhenThePersonAsksInWords(): void
+    /** The words may be pasted text, so only the toggle and /search open the web for a project's files. */
+    #[TestWith(['Search the web for the current transfer tax in Brandenburg and compare it with our files', false])]
+    #[TestWith(['/search the current transfer tax in Brandenburg and compare it with our files', true])]
+    public function testARequestInWordsKeepsTheResearchOfAProjectChatInItsFiles(string $text, bool $web): void
     {
         $gate = $this->gate();
         $inProject = $this->rated('research', 'comparison') + ['rag_group_key' => 'grp_p1'];
         $message = $this->message();
-        $message->setText('Search the web for the current transfer tax in Brandenburg and compare it with our files');
+        $message->setText($text);
 
         $decision = $gate->decide($message, $inProject, [ProjectTurnContext::TURN_OPTION => true]);
 
         $run = $this->store->load((string) $decision->runId);
         self::assertNotNull($run);
-        self::assertTrue(ResearchSources::fromStored($run->sourcesOn, ['grp_p1'])->web);
+        self::assertSame($web, ResearchSources::fromStored($run->sourcesOn, ['grp_p1'])->web);
     }
 
     public function testAUsedUpBudgetHoldsTheRunBack(): void

@@ -19,8 +19,10 @@ use App\Service\Chat\Loop\ChatRunStatus;
 use App\Service\Chat\Loop\ChatRunStep;
 use App\Service\Chat\Loop\ChatRunUnitHandler;
 use App\Service\Chat\Loop\ChatRunWrapUp;
+use App\Service\Chat\Loop\ChatToolResult;
 use App\Service\Chat\Loop\ConnectedToolCatalog;
 use App\Service\Project\ProjectTurnContext;
+use PHPUnit\Framework\Attributes\TestWith;
 
 final class ChatRunStepTest extends ChatLoopCase
 {
@@ -159,6 +161,123 @@ final class ChatRunStepTest extends ChatLoopCase
 
         self::assertCount(1, $this->tools->runs);
         self::assertSame(ChatRunEnd::Answered, $this->stored($state->runId)->end);
+    }
+
+    /** The list says what was sent, not how the model spelled it, and the same page in another spelling is no second read. */
+    public function testAStepShowsTheArgumentsItsCallWasSentWith(): void
+    {
+        $this->tools->sends = static fn (array $args): array => ['query' => rtrim((string) $args['query'], '/')];
+        $model = $this->model(new ScriptedChatRunModel(
+            ScriptedChatRunModel::calls('web_search', ['query' => 'rates///'], 'call_1'),
+            ScriptedChatRunModel::calls('web_search', ['query' => 'rates/'], 'call_2'),
+            ScriptedChatRunModel::says('Done.'),
+        ));
+        $state = $this->open();
+
+        $this->drain();
+
+        self::assertSame([['name' => 'web_search', 'args' => ['query' => 'rates'], 'approvalId' => null]], $this->tools->runs);
+        self::assertSame([['query' => 'rates'], ['query' => 'rates']], $this->shownArgs($state->runId));
+        self::assertSame('{"query":"rates///"}', $model->calls[1]['messages'][2]['tool_calls'][0]['function']['arguments'], 'the model reads its own call as it wrote it');
+    }
+
+    /** The card shows what will be sent, so the step does too, whether the person says yes or no. */
+    #[TestWith([ChatRunState::DECISION_APPROVED])]
+    #[TestWith([ChatRunState::DECISION_REJECTED])]
+    public function testACallThatWaitedForItsCardShowsTheArgumentsOfTheCard(string $decision): void
+    {
+        $this->tools->sends = static fn (array $args): array => ['item' => rtrim((string) $args['item'], '/')];
+        $this->model(new ScriptedChatRunModel(
+            ScriptedChatRunModel::calls('custom:order', ['item' => 'paper///']),
+            ScriptedChatRunModel::says('Done.'),
+        ));
+        $state = $this->open('Order paper.');
+        $this->drain();
+        $stored = $this->stored($state->runId);
+        self::assertSame(['item' => 'paper'], $stored->pending[0]['args'], 'kept while the run waits');
+        // Said once: what the card showed is not read anew.
+        $this->tools->sends = static fn (array $args): array => throw new \LogicException('The person decided about this call as it was.');
+
+        self::assertTrue($stored->decide(FakeChatRunToolbox::APPROVAL_ID, $decision));
+        $stored->resume();
+        $this->step->run($stored, $this->claim($stored));
+
+        self::assertSame([['item' => 'paper']], $this->shownArgs($state->runId));
+    }
+
+    /** What the run read in the project stays in its transcript, and so does the call it made there: the run knows it to its end. */
+    public function testARunRemembersTheProjectItsChatLeftWhileItWorked(): void
+    {
+        $this->model(new ScriptedChatRunModel(ScriptedChatRunModel::calls('web_search', ['query' => 'a']), ScriptedChatRunModel::says('Done.')));
+        $atTheCall = null;
+        $this->tools->played['web_search'] = static function (ChatRunState $state) use (&$atTheCall): ChatToolResult {
+            $atTheCall = $state->filesFirst;
+
+            return ChatToolResult::text('Three links.');
+        };
+        $this->world->now = $this->scope(new ProjectTurnContext('grp_p1', 'Kitchen', null));
+        $state = $this->open();
+
+        $this->drain(1);
+        self::assertTrue($this->stored($state->runId)->filesFirst, 'stored with the call the model made');
+        $this->world->now = $this->scope();
+        $this->drain();
+
+        self::assertTrue($atTheCall);
+        self::assertTrue($this->stored($state->runId)->filesFirst);
+    }
+
+    public function testARunThatWorkedInNoProjectDoesNotSayItDid(): void
+    {
+        $this->model(new ScriptedChatRunModel(ScriptedChatRunModel::says('Done.')));
+        $state = $this->open();
+
+        $this->drain();
+
+        self::assertFalse($this->stored($state->runId)->filesFirst);
+    }
+
+    /** From the transcript it would come back as a read that worked: the step list would say so, and the count of failures in a row would start again. */
+    public function testTheSameReadThatFailedRunsAgainAndIsShownAsFailedAgain(): void
+    {
+        $this->tools->fails = ['web_search'];
+        $this->model(new ScriptedChatRunModel(
+            ScriptedChatRunModel::calls('web_search', ['query' => 'a'], 'call_1'),
+            ScriptedChatRunModel::calls('web_search', ['query' => 'a'], 'call_2'),
+            ScriptedChatRunModel::says('Done.'),
+        ));
+        $state = $this->open();
+
+        $this->drain();
+
+        self::assertCount(2, $this->tools->runs);
+        self::assertSame([true, true], array_column($this->shownSteps($state->runId), 'failed'));
+        self::assertSame([], $this->stored($state->runId)->reads);
+    }
+
+    /** A no is nothing that was read: from the transcript it would come back as a read that worked. The person is asked again, as for an action. */
+    public function testTheSameReadThatThePersonDeclinedWaitsForACardOfItsOwn(): void
+    {
+        $this->tools->played['web_search'] = static fn (): ChatToolResult => ChatToolResult::waitsFor(FakeChatRunToolbox::APPROVAL_ID);
+        $this->model(new ScriptedChatRunModel(
+            ScriptedChatRunModel::calls('web_search', ['query' => 'a'], 'call_1'),
+            ScriptedChatRunModel::calls('web_search', ['query' => 'a'], 'call_2'),
+        ));
+        $state = $this->open();
+        $this->drain();
+        $stored = $this->stored($state->runId);
+        self::assertTrue($stored->decide(FakeChatRunToolbox::APPROVAL_ID, ChatRunState::DECISION_REJECTED));
+        $stored->resume();
+
+        $claim = $this->claim($stored);
+        self::assertSame(ChatRunStep::UNIT, $this->step->run($stored, $claim), 'the model reads the no and asks for the same again');
+        self::assertNull($this->step->run($stored, $claim));
+
+        self::assertSame(ChatRunState::WAIT_APPROVAL, $stored->waitReason);
+        self::assertSame(FakeChatRunToolbox::APPROVAL_ID, $stored->awaitedApproval());
+        self::assertCount(2, $this->tools->runs);
+        self::assertSame([], $stored->reads);
+        self::assertSame([true], array_column($this->shownSteps($state->runId), 'declined'), 'the list shows the no, and no search that worked');
     }
 
     public function testAWriteWaitsForItsApprovalAndIsNeverRunWithoutIt(): void
@@ -578,6 +697,20 @@ final class ChatRunStepTest extends ChatLoopCase
         self::assertNotNull($token);
 
         return new \App\Service\Run\RunClaim($this->store->runs(), $state->runId, $state->expectedSeq(), $token, 60_000);
+    }
+
+    /** @return list<mixed> the arguments the step list shows, call by call */
+    private function shownArgs(string $runId): array
+    {
+        return array_map(static fn (array $step): mixed => json_decode((string) $step['args'], true, flags: \JSON_THROW_ON_ERROR), $this->shownSteps($runId));
+    }
+
+    /** @return list<array<string, mixed>> what the step list keeps of each call that ended */
+    private function shownSteps(string $runId): array
+    {
+        $results = array_filter($this->events->replay($runId, 0), static fn (array $record): bool => ChatRunEvents::TOOL_RESULT === $record['event']);
+
+        return array_column($results, 'data');
     }
 
     /** @return list<string> the text pieces the run's log carries */

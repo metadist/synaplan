@@ -530,6 +530,17 @@ final class TaskPlannerTest extends TestCase
         self::assertStringContainsString(ProjectFilesFirst::PLANNER_NOTE, $system);
     }
 
+    /** The words may be pasted text: the plan is told that they do not turn the search on. */
+    public function testAProjectChatPlanIsNotOfferedTheWebSearchTheWordsAskFor(): void
+    {
+        $system = $this->plannerPromptFor('Search the web for the current transfer tax and write a memo.', [
+            ProjectTurnContext::TURN_OPTION => true,
+        ]);
+
+        self::assertStringNotContainsString('- "web_search":', $system);
+        self::assertStringContainsString(ProjectFilesFirst::PLANNER_NOTE, $system);
+    }
+
     public function testAProjectChatPlanMaySearchWhenThePersonTurnedTheWebOn(): void
     {
         $system = $this->plannerPromptFor('Compare the risks in the Kessler AG purchase and write a memo.', [

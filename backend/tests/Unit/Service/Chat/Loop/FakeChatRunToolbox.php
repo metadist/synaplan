@@ -44,6 +44,9 @@ final class FakeChatRunToolbox implements ChatRunToolbox
     /** The approval a lost worker had asked for before it died. */
     public ?int $asked = null;
 
+    /** @var (\Closure(array<string, mixed>): array<string, mixed>)|null how a call is sent, when not as the model wrote it */
+    public ?\Closure $sends = null;
+
     public function declarations(ChatRunScope $scope, array $opened = []): array
     {
         $this->openedSeen[] = $opened;
@@ -53,6 +56,11 @@ final class FakeChatRunToolbox implements ChatRunToolbox
         }
 
         return array_map(static fn (string $name): array => ['type' => 'function', 'function' => ['name' => $name, 'description' => $name, 'parameters' => ['type' => 'object']]], $names);
+    }
+
+    public function sentArgs(ChatRunScope $scope, ChatRunState $state, array $call): array
+    {
+        return null === $this->sends ? $call['args'] : ($this->sends)($call['args']);
     }
 
     public function run(ChatRunScope $scope, ChatRunState $state, array $call, ?int $approvalId = null): ChatToolResult

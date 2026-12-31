@@ -7,6 +7,7 @@ namespace App\Service\Chat\Stream;
 use App\Entity\Chat;
 use App\Entity\File;
 use App\Entity\Message;
+use App\Entity\MessageMeta;
 use App\Service\Chat\Loop\ChatLoopGate;
 use App\Service\Chat\Loop\ChatLoopTurn;
 use App\Service\Chat\Loop\ChatRunMessageAnswer;
@@ -430,6 +431,15 @@ final readonly class StreamTurnPreparer
             if (null !== $state->quotedMessageId) {
                 $incoming->setMeta('quoted_message_id', (string) $state->quotedMessageId);
             }
+            if (!$turn->incognito) {
+                $this->em->flush();
+            }
+        }
+
+        // Stored before the model runs, so a question whose answer failed or
+        // was stopped is asked again with the web search it was asked with.
+        if ($turn->options->webSearch) {
+            $incoming->setMeta(MessageMeta::KEY_WEB_SEARCH, 'true');
             if (!$turn->incognito) {
                 $this->em->flush();
             }

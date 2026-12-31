@@ -375,8 +375,8 @@ final readonly class TaskPlanner
             $text = $this->officePdfRouting->decoratePrompt($text);
         }
 
-        // The template's rules name web_search; in a project chat that did not
-        // ask for the web, the plan is told to leave it out.
+        // The template's rules name web_search; in a project chat with the web
+        // not turned on, the plan is told to leave it out.
         $filesFirst = isset($catalogContext['hiddenCapabilities']) ? "\n\n".ProjectFilesFirst::PLANNER_NOTE : '';
 
         return $text."\n\n".PlannerRequestRule::forSystemPrompt().PlannerTimeRules::forSystemPrompt().TurnContextBlock::systemRule().$this->assistantInstructionBlock($options).$filesFirst;

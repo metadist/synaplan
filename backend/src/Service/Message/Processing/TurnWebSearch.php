@@ -88,15 +88,13 @@ final readonly class TurnWebSearch
         $promptToolInternet = PromptToolFlag::read($promptMetadata, 'tool_internet');
         $classifierVote = $classification['web_search'] ?? null;
         $messageText = $message->getText();
-        $userRequestedSearch = $this->userRequestedSearch($options, $classification)
-            || WebSearchTopicPolicy::isExplicitSearchRequest($messageText);
+        $userRequestedSearch = ProjectFilesFirst::asked($options, $classification, $messageText);
         $scheduledAssistant = true === ($options['schedule_search'] ?? false);
         $widgetTurn = !empty($options['is_widget_mode']) || !empty($classification['is_widget_mode']);
         $shouldSearch = !$widgetTurn && WebSearchTopicPolicy::shouldSearch($topic, $userRequestedSearch, $promptToolInternet, $classifierVote, $messageText, $scheduledAssistant);
         $triggerReason = $widgetTurn
             ? 'widget_turn'
             : $this->triggerReasonFor($topic, $userRequestedSearch, $promptToolInternet, $classifierVote, $messageText, $shouldSearch, $scheduledAssistant);
-        $needsAttachmentContext = $shouldSearch && $message->hasFiles() && WebSearchTopicPolicy::refersToAttachment($messageText);
 
         $perfTimer?->start('url_read');
         $classification = $this->linkedContent->read($message, $promptMetadata, $classification, $status, $widgetTurn, empty($options[SharedChats::TURN_OPTION]));
@@ -110,6 +108,8 @@ final readonly class TurnWebSearch
             $shouldSearch = false;
             $triggerReason = self::REASON_PROJECT_FILES_FIRST;
         }
+        // Naming what a picture shows is a paid call: only for a search that is still to run.
+        $needsAttachmentContext = $shouldSearch && $message->hasFiles() && WebSearchTopicPolicy::refersToAttachment($messageText);
 
         // One decision line, so "search didn't trigger" reports need no
         // correlation across services.
@@ -470,21 +470,6 @@ final readonly class TurnWebSearch
         }
 
         return 'classifier_vote_no_search';
-    }
-
-    /**
-     * An explicit request for this message: `web_search` from the stream (chat
-     * toggle, `/search`), `force_web_search` from the legacy path or the shared
-     * slash parser on a non-web channel.
-     *
-     * @param array<string, mixed> $options
-     * @param array<string, mixed> $classification
-     */
-    private function userRequestedSearch(array $options, array $classification): bool
-    {
-        return (bool) ($options['web_search'] ?? false)
-            || (bool) ($options['force_web_search'] ?? false)
-            || (bool) ($classification['force_web_search'] ?? false);
     }
 
     /**

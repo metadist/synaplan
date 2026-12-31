@@ -352,7 +352,7 @@ final readonly class MessageApiFormatter
             }
         } elseif ('IN' === $m->getDirection()) {
             // Check if web search was enabled for incoming message
-            $webSearchEnabled = $m->getMeta('web_search_enabled');
+            $webSearchEnabled = $m->getMeta(MessageMeta::KEY_WEB_SEARCH);
             if ('true' === $webSearchEnabled) {
                 $webSearchData = [
                     'enabled' => true,

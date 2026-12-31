@@ -88,6 +88,7 @@ async function startGuestTurn(
         guestSessionId: guest.sessionId,
         message: userMessage,
         chatId: guestChatId,
+        webSearch: options?.webSearch,
         trackId,
         quotedText: options?.quotedText,
         quotedMessageId: options?.quotedMessageId,

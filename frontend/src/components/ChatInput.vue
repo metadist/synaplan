@@ -19,6 +19,7 @@
     ]"
     data-testid="comp-chat-input"
     @paste="handlePaste"
+    @beforeinput="onInsertText"
   >
     <!-- On mobile the padding matches the drawer toggle's offset (left-3 = 12px),
          so the composer aligns with the menu button; md+ keeps the roomier px-4. -->
@@ -599,12 +600,8 @@ import {
 import { resolveBeforeSend } from './chat/resolveBeforeSend'
 import type { StandingChoice } from '@/components/chat/composerHandle'
 import type { QuotedReference } from '@/composables/useMessageQuoting'
-import {
-  createPastedBlockId,
-  shouldBecomeBlock,
-  wrapPastedBlocks,
-  type PastedTextBlock,
-} from '@/utils/pastedContent'
+import { usePastedBlocks } from '@/composables/usePastedBlocks'
+import { asksForTheWeb, withoutSearchCommand } from '@/utils/pastedContent'
 
 interface Props {
   isStreaming?: boolean
@@ -698,8 +695,6 @@ const originalMessage = ref('')
 const enhancedMessage = ref('')
 const uploadedFiles = ref<UploadedFile[]>([])
 useComposerPreviewUrls(uploadedFiles)
-const pastedBlocks = ref<PastedTextBlock[]>([])
-const editingPastedBlockId = ref<string | null>(null)
 const uploading = ref(false)
 const uploadAbortController = ref<AbortController | null>(null)
 const enhanceEnabled = ref(false)
@@ -713,6 +708,19 @@ const mentionPaletteRef = ref<InstanceType<typeof FileMentionPalette> | null>(nu
 const mentionQuery = ref('')
 const { mentionQuery: mentionQueryOf, askingAi } = useMentionTargets()
 const textareaRef = ref<InstanceType<typeof Textarea> | null>(null)
+const {
+  pastedBlocks,
+  editingPastedBlock,
+  openPastedBlock,
+  removePastedBlock,
+  closePastedBlock,
+  savePastedBlock,
+  clearPastedBlocks,
+  onPasteText,
+  onInsertText,
+  draftText,
+  setDraftText,
+} = usePastedBlocks(message, () => textareaRef.value?.focus())
 
 bindComposerTyping(
   () => textareaRef.value,
@@ -1082,10 +1090,6 @@ const { clearDrafts: clearPersistedDrafts } = useComposerDrafts(
   }
 )
 
-const editingPastedBlock = computed(
-  () => pastedBlocks.value.find((block) => block.id === editingPastedBlockId.value) ?? null
-)
-
 const emit = defineEmits<{
   send: [message: string, options?: SendOptions]
   stop: []
@@ -1259,7 +1263,7 @@ const sendMessage = async () => {
   // ChatView/backend contract stays identical to the old slash-command flow.
   // The textarea only holds the query; ChatView strips the prefix for display
   // and uses the webSearch flag for /search (see useChatSend).
-  const query = wrapPastedBlocks(message.value, pastedBlocks.value)
+  const query = draftText()
   let messageToSend = query
   if (activeTool.value === 'pic' || activeTool.value === 'vid') {
     messageToSend = `/${activeTool.value} ${query}`.trim()
@@ -1287,8 +1291,7 @@ const sendMessage = async () => {
   disarmSummarize()
   message.value = ''
   uploadedFiles.value = []
-  pastedBlocks.value = []
-  editingPastedBlockId.value = null
+  clearPastedBlocks()
   plusMenuOpen.value = false
   paletteVisible.value = false
   mentionPaletteVisible.value = false
@@ -1483,61 +1486,6 @@ const handleFileSelect = async (event: Event) => {
   target.value = ''
 }
 
-const isComposerTextarea = (target: EventTarget | null): boolean => {
-  if (!(target instanceof HTMLElement)) {
-    return false
-  }
-  if (target instanceof HTMLTextAreaElement && target.closest('[data-testid="comp-chat-input"]')) {
-    return true
-  }
-  return Boolean(
-    target.closest('[data-testid="input-chat-message"], [data-testid="input-textarea"]')
-  )
-}
-
-const addPastedBlock = (content: string) => {
-  pastedBlocks.value.push({
-    id: createPastedBlockId(),
-    content,
-  })
-  triggerHapticImpact('light')
-}
-
-const removePastedBlock = (id: string) => {
-  pastedBlocks.value = pastedBlocks.value.filter((block) => block.id !== id)
-  if (editingPastedBlockId.value === id) {
-    editingPastedBlockId.value = null
-  }
-  triggerHapticImpact('light')
-}
-
-const openPastedBlock = (id: string) => {
-  editingPastedBlockId.value = id
-}
-
-const closePastedBlock = () => {
-  editingPastedBlockId.value = null
-  if (typeof window !== 'undefined' && window.matchMedia('(min-width: 640px)').matches) {
-    textareaRef.value?.focus()
-  }
-}
-
-const savePastedBlock = (content: string) => {
-  const id = editingPastedBlockId.value
-  if (!id) {
-    return
-  }
-  if (!content.trim()) {
-    removePastedBlock(id)
-    closePastedBlock()
-    return
-  }
-  pastedBlocks.value = pastedBlocks.value.map((block) =>
-    block.id === id ? { ...block, content } : block
-  )
-  closePastedBlock()
-}
-
 // Clipboard paste handler for images, files, and large text
 const handlePaste = async (event: ClipboardEvent) => {
   const items = event.clipboardData?.items
@@ -1576,17 +1524,7 @@ const handlePaste = async (event: ClipboardEvent) => {
     }
   }
 
-  const pastedText = event.clipboardData?.getData('text/plain') ?? ''
-  if (!pastedText || !shouldBecomeBlock(pastedText)) {
-    return
-  }
-
-  if (!isComposerTextarea(event.target) && !isComposerTextarea(document.activeElement)) {
-    return
-  }
-
-  event.preventDefault()
-  addPastedBlock(pastedText)
+  onPasteText(event)
 }
 
 /** Attaches the files one after another. Answers how many of them are attached now. */
@@ -1921,8 +1859,11 @@ const toggleEnhance = async () => {
       return
     }
     originalMessage.value = currentText
-    enhancedMessage.value = result.enhanced
-    message.value = result.enhanced
+    // The model turns no web search on that the person did not ask for.
+    enhancedMessage.value = asksForTheWeb(currentText)
+      ? result.enhanced
+      : withoutSearchCommand(result.enhanced)
+    message.value = enhancedMessage.value
     enhanceEnabled.value = true
   } catch (err) {
     const errorMsg = err instanceof Error ? err.message : 'Failed to enhance message'
@@ -1937,20 +1878,24 @@ const toggleEnhance = async () => {
   }
 }
 
-// Set input text programmatically (e.g., from False Positive modal)
-const setInputText = (text: string) => {
-  message.value = text
-}
-
 // Prefill + send in one step (e.g., landing example prompts). Resolves false
 // when the composer refused the send; the text then stays in the box.
 const submitText = async (text: string): Promise<boolean> => {
-  message.value = text
+  setDraftText(text)
   await nextTick()
   if (settleBeforeSend()) return false
   const sendable = !isStreaming.value && canSend.value
   sendMessage()
   return sendable
+}
+
+// Sends a text that waits outside the composer. What is being written here
+// stays, and its tool, files and quote are not for that text.
+const sendAlone = (text: string): boolean => {
+  if (isStreaming.value) warning(t('chatInput.waitForStreaming'))
+  if (isStreaming.value || liveCall.value || props.sendLocked || acceptingSend.value) return false
+  emit('send', text, standingChoice())
+  return true
 }
 
 // Expose textarea ref, uploadFiles, setInputText, submitText for parent component
@@ -1960,6 +1905,8 @@ defineExpose<{
   uploadFiles: (files: File[]) => Promise<number>
   attachExistingFile: (file: ExistingAttachment) => void
   setInputText: (text: string) => void
+  draftText: () => string
+  sendAlone: (text: string) => boolean
   submitText: (text: string) => Promise<boolean>
   startDictation: () => Promise<boolean>
   armSummarize: () => void
@@ -1969,7 +1916,9 @@ defineExpose<{
   textareaRef,
   uploadFiles,
   attachExistingFile,
-  setInputText,
+  setInputText: setDraftText,
+  draftText,
+  sendAlone,
   submitText,
   startDictation,
   armSummarize,

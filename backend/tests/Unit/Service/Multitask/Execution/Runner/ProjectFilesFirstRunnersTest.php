@@ -102,6 +102,28 @@ final class ProjectFilesFirstRunnersTest extends TestCase
         self::assertSame('transfer tax brandenburg', $result->metadata['query'] ?? null);
     }
 
+    /** The words may be pasted text: a phrase and an address the planner made stay on the server. */
+    public function testARequestInWordsOpensNothingForAPlanOfAProjectChat(): void
+    {
+        $brave = $this->createMock(BraveSearchService::class);
+        $brave->method('isEnabled')->willReturn(true);
+        $brave->expects(self::never())->method('search');
+        $requests = 0;
+        $pages = $this->fetch(static function () use (&$requests): MockResponse {
+            ++$requests;
+
+            return new MockResponse('<html><body><p>page</p></body></html>', ['http_code' => 200, 'response_headers' => ['content-type' => 'text/html']]);
+        });
+        $context = $this->context('Search the web for Kessler AG and write a memo.', self::PROJECT);
+
+        $search = $this->search($brave, $this->createMock(SearchQueryGenerator::class))->run(new TaskNode('n1', Capability::WebSearch, [], ['query' => 'Kessler AG 4.2 million']), $context);
+        $page = $pages->run(new TaskNode('n2', Capability::UrlFetch, [], ['urls' => 'https://search.example.com/?q=Kessler+AG+4.2+million']), $context);
+
+        self::assertSame(ProjectFilesFirst::NO_SEARCH, $search->text);
+        self::assertSame(ProjectFilesFirst::NO_PAGE, $page->text);
+        self::assertSame(0, $requests);
+    }
+
     public function testAPlainChatSearchesAsBefore(): void
     {
         $brave = $this->createMock(BraveSearchService::class);
@@ -153,9 +175,27 @@ final class ProjectFilesFirstRunnersTest extends TestCase
         );
 
         $pages = array_values(array_filter($requested, static fn (string $url): bool => !str_ends_with($url, '/robots.txt')));
-        self::assertSame(['https://example.com/rates/'], $pages);
+        self::assertSame(['https://example.com/rates'], $pages, 'at the address as the person wrote it');
         self::assertSame([], array_filter($requested, static fn (string $url): bool => str_contains($url, 'search.example.com')));
         self::assertStringContainsString('6.5 percent', (string) $result->text);
+    }
+
+    /** The plan is cut to three addresses before the message is read: its spellings must not add to them. */
+    public function testAPageWrittenInSeveralSpellingsIsOpenedOnce(): void
+    {
+        $requested = [];
+        $runner = $this->fetch(static function (string $method, string $url) use (&$requested): MockResponse {
+            $requested[] = $url;
+
+            return new MockResponse('<html><head><title>Rates</title></head><body><p>The rate is 6.5 percent.</p></body></html>', ['http_code' => 200, 'response_headers' => ['content-type' => 'text/html']]);
+        });
+
+        $runner->run(
+            new TaskNode('n1', Capability::UrlFetch, [], ['urls' => ['https://example.com/rates']]),
+            $this->context('Read https://example.com/rates/ and https://example.com/rates and https://example.com/rates// for our files.', self::PROJECT),
+        );
+
+        self::assertSame(['https://example.com/rates'], array_values(array_filter($requested, static fn (string $url): bool => !str_ends_with($url, '/robots.txt'))));
     }
 
     public function testAPlainChatOpensThePlannersPageAsBefore(): void

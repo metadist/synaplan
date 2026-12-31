@@ -63,7 +63,7 @@ final readonly class WebSearchRunner implements TaskRunner
     {
         // A plan is written from the question and the files. In a project chat
         // its search phrase would carry the files' names out, so the step is
-        // held back unless the person asked for the web, before any other exit:
+        // held back unless the person turned the web on, before any other exit:
         // the steps after it run and answer from the files.
         if (ProjectFilesFirst::holds($context->options, $context->classification, $context->message->getText())) {
             $this->logger->info('WebSearchRunner: held back, project chat answers from its files');

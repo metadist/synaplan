@@ -3,6 +3,7 @@
 namespace App\Service\Message\Classification;
 
 use App\Entity\Message;
+use App\Entity\MessageMeta;
 use App\Service\Message\Capability\TopicIntentRule;
 use App\Service\Message\Routing\RoutingDecision;
 use App\Service\Message\Routing\RoutingLayer;
@@ -130,6 +131,8 @@ final readonly class SlashCommandRoute
 
         if ('search' === $parsed->name) {
             $message->setText($parsed->argument);
+            // The text no longer says it: the mark does, also when the turn fails or is stopped.
+            $message->setMeta(MessageMeta::KEY_WEB_SEARCH, 'true');
             $this->logger->info('MessageClassifier: /search stripped — force web search', [
                 'message_id' => $message->getId(),
                 'query_length' => strlen($parsed->argument),

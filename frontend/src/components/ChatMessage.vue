@@ -1746,7 +1746,7 @@ watch(
 const emit = defineEmits<{
   regenerate: [model: ModelOption]
   again: [backendMessageId: number, modelId?: number]
-  retry: [messageContent: string]
+  retry: []
   /** Bubbled from a failed task card: re-run that step with another model. */
   retryTask: [payload: { prompt: string; modelId: number }]
   cancelTask: [nodeId: string]
@@ -1998,9 +1998,7 @@ const showModelDetails = (modelType?: 'chat' | 'sorting' | 'audio' | 'voice') =>
 // Handle retry for rate-limited messages
 const handleRetry = () => {
   if (props.canRewrite === false) return
-  if (artifactSource.value) {
-    emit('retry', artifactSource.value)
-  }
+  emit('retry')
 }
 
 const handleFalsePositive = () => {

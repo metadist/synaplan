@@ -54,17 +54,16 @@ final readonly class NonStreamingTurn
                 return;
             }
 
-            $this->deliver($sse, $turn, $state, $processingOptions, $result);
+            $this->deliver($sse, $turn, $state, $result);
         } catch (\Exception $e) {
             $this->failures->reportBufferedException($sse, $turn, $state, $e);
         }
     }
 
     /**
-     * @param array<string, mixed> $processingOptions
      * @param array<string, mixed> $result
      */
-    private function deliver(SseWriter $sse, StreamTurnRequest $turn, StreamTurnState $state, array $processingOptions, array $result): void
+    private function deliver(SseWriter $sse, StreamTurnRequest $turn, StreamTurnState $state, array $result): void
     {
         [$content, $metadata] = $this->unpack($state->incoming(), $result);
         $classification = $result['classification'] ?? [];
@@ -89,7 +88,7 @@ final readonly class NonStreamingTurn
 
         $text = is_scalar($content) ? (string) $content : '';
         $outgoing = $this->storeReply($turn, $state, $classification, $metadata, $text);
-        $searchResults = $this->recordContext($state, $outgoing, $processingOptions, $result, $classification, $metadata);
+        $searchResults = $this->recordContext($state, $outgoing, $result, $classification, $metadata);
         $ragSources = $this->meta->persistRagSources($outgoing, $metadata);
 
         $state->closeRequest($classification);
@@ -194,14 +193,13 @@ final readonly class NonStreamingTurn
      * The same reply context as a streamed answer: routing model, media
      * intent, multi-task plan with its rebound jobs, and the web search.
      *
-     * @param array<string, mixed> $processingOptions
      * @param array<string, mixed> $result
      * @param array<string, mixed> $classification
      * @param array<string, mixed> $metadata
      *
      * @return array<string, mixed>|null the web search behind the answer
      */
-    private function recordContext(StreamTurnState $state, Message $outgoing, array $processingOptions, array $result, array $classification, array $metadata): ?array
+    private function recordContext(StreamTurnState $state, Message $outgoing, array $result, array $classification, array $metadata): ?array
     {
         $this->meta->persistClassificationSortingMeta($outgoing, $classification);
         // Email and webhook callers get the right "Audio Model" badge and
@@ -218,18 +216,13 @@ final readonly class NonStreamingTurn
         $this->meta->persistTaskPlanDefinition($outgoing, $metadata);
         $this->mediaJobs->rebindTaskCards($outgoing, $metadata);
 
-        $incoming = $state->incoming();
-        if (!empty($processingOptions['web_search'])) {
-            $incoming->setMeta('web_search_enabled', 'true');
-        }
-
         // A multi-task turn searched in its own step; its results arrive in
         // the handler metadata.
         $searchResults = $result['search_results'] ?? ($metadata['search_results'] ?? null);
         if (!is_array($searchResults)) {
             return null;
         }
-        $this->meta->persistWebSearch($incoming, $outgoing, $searchResults);
+        $this->meta->persistWebSearch($state->incoming(), $outgoing, $searchResults);
 
         return $searchResults;
     }
