@@ -52,11 +52,11 @@ export function useProjectChatBoot(options: ProjectChatBootOptions) {
   const projects = useProjectsStore()
   const ready = ref(false)
   const failed = ref(false)
-  /** The chat this start made itself, because the project had none. */
+  /** The chat this start made itself, because the project had none to open. */
   let firstChat: number | null = null
 
-  /** @param closed chats that could not be opened: none of them is tried again */
-  async function start(closed: ReadonlySet<number> = new Set()): Promise<void> {
+  /** @param passOver chats of the project that are not opened; asked once the list is there */
+  async function start(passOver: (chatId: number) => boolean = () => false): Promise<void> {
     ready.value = false
     failed.value = false
     firstChat = null
@@ -72,7 +72,7 @@ export function useProjectChatBoot(options: ProjectChatBootOptions) {
         aiConfig.loadDefaults(),
       ])
       if (options.isUnmounted()) return
-      const open = projectChats.chatsOf(projectId).filter((chat) => !closed.has(chat.id))
+      const open = projectChats.chatsOf(projectId).filter((chat) => !passOver(chat.id))
       const existing = projectChatToOpen(open, options.askedChat())
       const chatId = existing ?? (await projectChats.create(projectId)).id
       if (options.isUnmounted()) return

@@ -18,7 +18,7 @@ const error = vi.fn()
 const { confirm, choose } = vi.hoisted(() => ({ confirm: vi.fn(), choose: vi.fn() }))
 const { showSource, board, refreshProject, success, info } = vi.hoisted(() => ({
   showSource: vi.fn(),
-  board: { revision: 0 },
+  board: { revision: 0, on: true },
   refreshProject: vi.fn(),
   success: vi.fn(),
   info: vi.fn(),
@@ -33,8 +33,13 @@ vi.mock('@/composables/useDialog', () => ({
 vi.mock('@/composables/useNotification', () => ({
   useNotification: () => ({ error, success, info }),
 }))
-vi.mock('@/stores/projectBoard', () => ({ useProjectBoardStore: () => board }))
-vi.mock('@/stores/projects', () => ({ useProjectsStore: () => ({ refresh: refreshProject }) }))
+vi.mock('@/stores/projectBoard', () => ({
+  useProjectBoardStore: () => board,
+  useProjectBoardSwitch: () => ({ onIn: () => board.on }),
+}))
+vi.mock('@/stores/projects', () => ({
+  useProjectsStore: () => ({ refresh: refreshProject, projectById: (id: string) => ({ id }) }),
+}))
 vi.mock('@/services/api/projectsApi', () => ({ projectsApi: { showSource } }))
 vi.mock('@/services/filesService', () => ({ downloadFile: vi.fn() }))
 
@@ -211,6 +216,15 @@ describe('useProjectFileActions: show a file to everyone', () => {
     expect(confirm.mock.calls[0][0].message).toContain('its attachments')
     expect(showSource).not.toHaveBeenCalled()
     expect(board.revision).toBe(0)
+  })
+
+  it.each([true, false])('names the board only where there is one (%s)', async (on) => {
+    board.on = on
+    confirm.mockResolvedValue(false)
+    await actions(filesOf()).showToAll(1)
+    await actions(filesOf(2)).showToAll(1)
+    for (const [asked] of confirm.mock.calls) expect(asked.message.includes('board')).toBe(on)
+    board.on = true
   })
 
   it.each([

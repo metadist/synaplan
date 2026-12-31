@@ -207,6 +207,9 @@ function createFileList(projectId: Ref<string>) {
 
 type FileList = ReturnType<typeof createFileList>
 
+/** Somebody took the file out of the project meanwhile. */
+const isGone = (error: unknown): boolean => error instanceof ApiError && error.status === 404
+
 /** A move taken back after its page was left: the page opened since has a list of its own. */
 const undoneLater = ref<{ projectId: string } | null>(null)
 
@@ -239,17 +242,18 @@ function createMoves(projectId: Ref<string>, list: FileList, t: Translate, notif
     const ids = moves.map((m) => m.id)
     list.setBusy(ids, true)
     const moved: ProjectSourceItem[] = []
-    let failed = 0
+    const errors: unknown[] = []
     for (const move of moves) {
       try {
         moved.push(await projectsApi.moveSource(id, move.id, move.group))
-      } catch {
-        failed++
+      } catch (error) {
+        errors.push(error)
       }
     }
     list.setBusy(ids, false)
-    if (failed > 0) {
-      notify.error(t('projects.files.moveFailed'))
+    if (errors.length > 0) {
+      if (errors.every(isGone)) notify.info(t('projects.files.goneMeanwhile', errors.length))
+      else notify.error(t('projects.files.moveFailed'))
       // Somebody else in the project may have moved or removed it.
       void list.load()
     }
@@ -447,29 +451,34 @@ function createUpkeep(
     }
   }
 
-  /** Removes the files one after another. Answers whether all of them went. */
+  /** Removes the files one after another. Answers whether none is left. */
   async function remove(ids: number[]): Promise<boolean> {
     const id = projectId.value
     list.setBusy(ids, true)
     const gone: number[] = []
+    let goneBefore = 0
     const theirs = new Set(list.files.value.filter((f) => f.addedBy).map((f) => f.id))
     for (const fileId of ids) {
       try {
         await projectsApi.removeSource(id, fileId)
         gone.push(fileId)
-      } catch {
-        // The row stays; the page says so once below.
+      } catch (error) {
+        // Any other row stays; the page says so once below.
+        if (!isGone(error)) continue
+        gone.push(fileId)
+        goneBefore++
       }
     }
     list.setBusy(ids, false)
     const kept = ids.filter((fileId) => !gone.includes(fileId))
+    if (goneBefore > 0) notify.info(t('projects.files.goneMeanwhile', goneBefore))
     if (kept.length > 0) {
       const isTheirs = kept.every((fileId) => theirs.has(fileId))
       notify.error(t(isTheirs ? 'projects.files.takeOutFailed' : 'projects.files.removeFailed'))
     }
     if (list.stale(id)) return false
     list.set(list.files.value.filter((f) => !gone.includes(f.id)))
-    if (kept.length > 0) void list.load()
+    if (kept.length + goneBefore > 0) void list.load()
     return gone.length === ids.length
   }
 

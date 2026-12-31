@@ -42,7 +42,7 @@
           v-if="sharing.mayShare(chat)"
           type="button"
           class="btn-secondary flex-shrink-0 px-3 py-1.5 text-xs font-medium"
-          :disabled="sharing.busy.value !== null"
+          :aria-disabled="sharing.busy.value !== null"
           data-testid="btn-project-chat-share-toggle"
           @click="void sharing.toggle(chat)"
         >

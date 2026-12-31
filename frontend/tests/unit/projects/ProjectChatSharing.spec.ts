@@ -7,7 +7,7 @@ import { ApiError } from '@/services/api/httpClient'
 import type { ProjectChatItem, ProjectItem } from '@/services/api/projectsApi'
 import { useChatsStore } from '@/stores/chats'
 import { useHistoryStore, type Message } from '@/stores/history'
-import { useProjectBoardStore } from '@/stores/projectBoard'
+import { useProjectBoardStore, useProjectBoardSwitch } from '@/stores/projectBoard'
 import { useProjectChatsStore } from '@/stores/projectChats'
 import { useProjectsStore } from '@/stores/projects'
 import { englishI18n, projectItem } from './fixtures'
@@ -89,7 +89,7 @@ describe('sharing a chat beside its title', () => {
   })
 
   it('takes it back, and says before that files and board stay visible', async () => {
-    setUp([chat({ shared: true })])
+    setUp([chat({ shared: true })], { board: true })
     api.setChatShared.mockResolvedValue(chat())
     const wrapper = header()
     await press(wrapper)
@@ -142,6 +142,41 @@ describe('sharing a chat beside its title', () => {
     expect(notify[tone]).toHaveBeenCalledExactlyOnceWith(message)
     expect(wrapper.get(BUTTON).text()).toBe('Only you')
     expect(wrapper.get(BUTTON).attributes('disabled')).toBeUndefined()
+  })
+
+  it('goes by what the list says when only the answer was lost', async () => {
+    setUp([chat()])
+    api.setChatShared.mockRejectedValue(new TypeError('Failed to fetch'))
+    api.listChats.mockResolvedValue([chat({ shared: true })])
+    const wrapper = header()
+    await press(wrapper)
+    expect(wrapper.get(BUTTON).text()).toBe('Shared')
+    expect(notify.success).toHaveBeenCalledWith('Everyone in the project sees this chat now.')
+    expect(notify.error).not.toHaveBeenCalled()
+  })
+
+  it('says that the chat was deleted elsewhere, not that it is still shared', async () => {
+    setUp([chat({ shared: true })])
+    api.setChatShared.mockRejectedValue(new ApiError(404, ''))
+    api.listChats.mockResolvedValue([])
+    const wrapper = header()
+    await press(wrapper)
+    expect(notify.info).toHaveBeenCalledExactlyOnceWith('This chat was deleted.')
+    expect(notify.error).not.toHaveBeenCalled()
+    expect(wrapper.find(BUTTON).exists()).toBe(false)
+  })
+
+  it.each([true, false])('names the board only where there is one (%s)', async (on) => {
+    useProjectBoardSwitch().on = on
+    setUp([chat()], { board: on })
+    confirm.mockResolvedValue(false)
+    await press(header())
+    useProjectChatsStore().set(PROJECT, [chat({ shared: true })])
+    await press(header())
+    const [share, takeBack] = confirm.mock.calls.map(([asked]) => asked.message)
+    expect(share).toContain('even from files only you see')
+    expect(share.includes('board')).toBe(on)
+    expect(takeBack.includes('board')).toBe(on)
   })
 })
 

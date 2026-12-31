@@ -1709,6 +1709,7 @@
       "takeOutMailMessage": "Diese Mail, hinzugefügt von {name}, hat einen Anhang im Projekt. Auch entfernen? Was du entfernst, bleibt in den Dateien von {name}. | Diese Mail, hinzugefügt von {name}, hat {n} Anhänge im Projekt. Auch entfernen? Was du entfernst, bleibt in den Dateien von {name}.",
       "takeOutMailOnly": "Nur die Mail entfernen",
       "takeOutMailAll": "Anhänge auch entfernen",
+      "goneMeanwhile": "Die Datei ist nicht mehr im Projekt. | {n} Dateien sind nicht mehr im Projekt.",
       "takeOutFailed": "Die Datei konnte nicht entfernt werden."
     },
     "ai": {
@@ -1734,14 +1735,17 @@
       "private": "Nur du siehst diesen Chat",
       "share": "Mit dem Projekt teilen",
       "shareTitle": "Diesen Chat mit dem Projekt teilen?",
-      "shareMessage": "Alle im Projekt sehen diesen Chat dann von Anfang an, mit seinen Dateien, den zitierten Textstellen und dem, was das Board daraus übernommen hat, und können darin schreiben.",
+      "shareMessage": "Alle im Projekt sehen diesen Chat dann von Anfang an und können darin schreiben. Sie sehen auch seine Dateien, was das Board daraus übernommen hat, und die zitierten Textstellen, selbst aus Dateien, die nur du siehst.",
+      "shareMessageFiles": "Alle im Projekt sehen diesen Chat dann von Anfang an und können darin schreiben. Sie sehen auch seine Dateien und die zitierten Textstellen, selbst aus Dateien, die nur du siehst.",
       "shareDone": "Alle im Projekt sehen diesen Chat jetzt.",
       "shareFailed": "Der Chat konnte nicht geteilt werden. Bitte versuch es noch einmal.",
       "shareBlocked": "Dieser Chat wurde vom Teilen ausgeschlossen und kann nicht geteilt werden.",
       "takeBack": "Nicht mehr teilen",
       "takeBackTitle": "Diesen Chat nicht mehr teilen?",
       "takeBackMessage": "Die anderen sehen diesen Chat dann nicht mehr. Seine Dateien und was schon auf dem Board steht, bleiben für alle sichtbar.",
+      "takeBackMessageFiles": "Die anderen sehen diesen Chat dann nicht mehr. Seine Dateien bleiben für alle sichtbar.",
       "takeBackDone": "Nur du siehst diesen Chat jetzt.",
+      "linkElsewhere": "Den Chat aus diesem Link kannst du nicht öffnen. Das hier ist ein anderer Chat des Projekts.",
       "takeBackFailed": "Der Chat ist noch geteilt. Bitte versuch es noch einmal.",
       "seenByAll": "Geteilt",
       "seenByYou": "Nur du"
@@ -2088,7 +2092,9 @@
       "title": "Für alle sichtbar machen?",
       "item": "Alle im Projekt sehen dann „{name}“. Das lässt sich nicht rückgängig machen.",
       "file": "Alle im Projekt sehen dann „{name}“ und was das Board daraus übernommen hat. Das lässt sich nicht rückgängig machen.",
+      "fileOnly": "Alle im Projekt sehen dann „{name}“. Das lässt sich nicht rückgängig machen.",
       "mail": "Alle im Projekt sehen dann „{name}“, die Anhänge und was das Board daraus übernommen hat. Das lässt sich nicht rückgängig machen.",
+      "mailOnly": "Alle im Projekt sehen dann „{name}“ und die Anhänge. Das lässt sich nicht rückgängig machen.",
       "shown": "Alle im Projekt sehen das jetzt.",
       "failed": "Das konnte nicht für alle sichtbar gemacht werden. Bitte versuch es noch einmal.",
       "nobodyElse": "Außer dir ist niemand mehr in diesem Projekt."

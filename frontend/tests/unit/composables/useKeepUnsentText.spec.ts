@@ -6,6 +6,7 @@ import { computed, defineComponent, ref } from 'vue'
 /** The next chat the list offers, and the empty one New chat would open. */
 let next: number | null = 4
 const EMPTY = 31
+const MADE = 32
 
 vi.mock('@/stores/chats', () => {
   const useChatsStore = defineStore('chats', () => {
@@ -18,7 +19,10 @@ vi.mock('@/stores/chats', () => {
     async function findOrCreateEmptyChat() {
       activeChatId.value = EMPTY
     }
-    return { activeChatId, releaseUnavailableChat, findOrCreateEmptyChat }
+    async function createChat() {
+      activeChatId.value = MADE
+    }
+    return { activeChatId, releaseUnavailableChat, findOrCreateEmptyChat, createChat }
   })
   return { useChatsStore }
 })
@@ -80,6 +84,16 @@ describe('what stands unsent in a chat that is taken away', () => {
     expect(useChatsStore().activeChatId).toBe(EMPTY)
     expect(field()).toBe('Half a sentence')
     if (other !== null) expect(drafts().loadInput(other)).toBe('Already here')
+  })
+
+  it('goes to one more chat when the empty one holds unsent text as well', async () => {
+    next = EMPTY
+    drafts().saveInput('Already here', EMPTY)
+    await page.get('textarea').setValue('Half a sentence')
+    await takeAway(9)
+    expect(useChatsStore().activeChatId).toBe(MADE)
+    expect(field()).toBe('Half a sentence')
+    expect(drafts().loadInput(EMPTY)).toBe('Already here')
   })
 
   it('opens no new chat when nothing was typed, or another chat went away', async () => {

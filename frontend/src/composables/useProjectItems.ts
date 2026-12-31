@@ -202,6 +202,10 @@ function useOnlyMine(
       busy.value = new Set(busy.value).add(item.id)
       try {
         return await projectBoardApi.showItem(project, item.id)
+      } catch (error) {
+        // The list may be behind the board: an item someone else removed.
+        if (project === projectId.value) void list.load()
+        throw error
       } finally {
         busy.value = new Set([...busy.value].filter((id) => id !== item.id))
       }

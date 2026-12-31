@@ -29,8 +29,13 @@ export function useKeepUnsentText(): void {
     closed = args[0]
     after(async () => {
       if (closed === null || left) return
-      if (hasComposerDraft(closed)) await chats.findOrCreateEmptyChat()
-      closed = null
+      if (!hasComposerDraft(closed)) {
+        closed = null
+        return
+      }
+      await chats.findOrCreateEmptyChat()
+      // The empty chat it found holds unsent text as well: one more is made.
+      if (closed !== null && !left) await chats.createChat()
     })
   })
 

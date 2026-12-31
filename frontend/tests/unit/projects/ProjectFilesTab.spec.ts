@@ -513,8 +513,16 @@ describe('ProjectFilesTab', () => {
       const wrapper = open(fakeFiles([hidden, theirs]), MEMBER)
       expect(inRow(wrapper, 1, 'text-project-only-you').exists()).toBe(true)
       expect(inRow(wrapper, 2, 'text-project-only-you').exists()).toBe(false)
-      await inRow(wrapper, 1, 'btn-project-show-to-all').trigger('click')
+      const show = inRow(wrapper, 1, 'btn-project-show-to-all')
+      ;(show.element as HTMLElement).focus()
+      showToAll.mockImplementationOnce(() =>
+        wrapper.setProps({ files: fakeFiles([{ ...hidden, visibility: 'project' }, theirs]) })
+      )
+      await show.trigger('click')
       expect(showToAll).toHaveBeenCalledWith(1)
+      await flushPromises()
+      // Its button is gone: the keyboard goes on in the same row.
+      expect(document.activeElement).toBe(inRow(wrapper, 1, 'btn-project-file-open').element)
       wrapper.unmount()
 
       const alone = open(fakeFiles([hidden]), { role: 'owner', shared: false })

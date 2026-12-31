@@ -8,20 +8,22 @@ import ProjectChatSwitcher from '@/components/projects/ProjectChatSwitcher.vue'
 import { useComposerDrafts } from '@/composables/useComposerDrafts'
 import { useInputPersistence } from '@/composables/useInputPersistence'
 import { newChatOpening } from '@/composables/useNewChatOpening'
-import { projectsApi, type ProjectChatItem } from '@/services/api/projectsApi'
+import { projectsApi, type ProjectChatItem, type ProjectItem } from '@/services/api/projectsApi'
 import { useAiConfigStore } from '@/stores/aiConfig'
 import { useAuthStore } from '@/stores/auth'
 import { useChatsStore, type Chat } from '@/stores/chats'
 import { useHistoryStore } from '@/stores/history'
 import { useProjectChatsStore } from '@/stores/projectChats'
+import { useProjectsStore } from '@/stores/projects'
 
 const notifyError = vi.hoisted(() => vi.fn())
+const notifyInfo = vi.hoisted(() => vi.fn())
 vi.mock('@/composables/useNotification', () => ({
   useNotification: () => ({
     error: notifyError,
     warning: vi.fn(),
     success: vi.fn(),
-    info: vi.fn(),
+    info: notifyInfo,
   }),
 }))
 vi.mock('@/composables/useChatBoot', () => ({
@@ -179,6 +181,7 @@ describe('New chat on a project page', () => {
     vi.spyOn(useAiConfigStore(), 'loadModels').mockResolvedValue(undefined as never)
     vi.spyOn(useAiConfigStore(), 'loadDefaults').mockResolvedValue(undefined as never)
     notifyError.mockReset()
+    notifyInfo.mockReset()
     made = later<ProjectChatItem>()
     create.mockReset().mockImplementation(() => made.promise)
     list
@@ -470,17 +473,45 @@ describe('New chat on a project page', () => {
     expect(useInputPersistence('chat').loadInput(null)).toBeNull()
   })
 
-  it('leaves that chat its own draft, and the text where it was', async () => {
+  it.each([
+    ['another chat without unsent text', 5],
+    ['a new chat when each holds unsent text', NEW],
+  ])('leaves a chat its own unsent text and goes to %s', async (_name, goesTo) => {
     useInputPersistence('chat').saveInput('of its own', OTHER)
     await openPage()
-    list.mockImplementation(async () => [row(OTHER, '2026-12-10T08:00:00Z')])
+    const others = [row(OTHER, '2026-12-10T08:00:00Z')]
+    if (goesTo !== NEW) {
+      others.push(row(goesTo, '2026-12-01T08:00:00Z'))
+      useChatsStore().chats.push(listed(goesTo))
+    }
+    list.mockImplementation(async () => others)
+    readMessages.mockImplementation(async (chatId: number) => ({
+      success: true,
+      messages: [{ id: chatId * 100, direction: 'IN', text: `Said in ${chatId}` }],
+    }))
     await field().setValue('half a sentence')
     useChatsStore().activeChatId = null
     useProjectChatsStore().drop(BEFORE)
     await flushPromises()
+    await answer()
 
+    expect(chatOnScreen()).toMatchObject({ chat: goesTo, address: String(goesTo) })
+    expect(field().element.value).toBe('half a sentence')
+    expect(draftOf(BEFORE)).toBeNull()
+    expect(draftOf(OTHER)).toBe('of its own')
+  })
+
+  it('opens the next chat with its own unsent text when nothing was typed', async () => {
+    useInputPersistence('chat').saveInput('of its own', OTHER)
+    await openPage()
+    list.mockImplementation(async () => [row(OTHER, '2026-12-10T08:00:00Z')])
+    useChatsStore().activeChatId = null
+    useProjectChatsStore().drop(BEFORE)
+    await flushPromises()
+
+    expect(chatOnScreen().chat).toBe(OTHER)
     expect(field().element.value).toBe('of its own')
-    expect(draftOf(BEFORE)).toBe('half a sentence')
+    expect(create).not.toHaveBeenCalled()
   })
 
   it('stays with the chat on screen when another one is closed to the person', async () => {
@@ -491,5 +522,22 @@ describe('New chat on a project page', () => {
     await flushPromises()
 
     expect(chatOnScreen()).toEqual(before)
+  })
+
+  it.each([
+    ['a shared project', true, 1, String(OTHER)],
+    ['a project of one person', false, 0, String(BEFORE)],
+  ])('says in %s when a link leads to another chat', async (_name, shared, times, address) => {
+    vi.spyOn(useProjectsStore(), 'projectById').mockReturnValue({
+      id: PROJECT,
+      role: 'owner',
+      shared,
+      sharing: true,
+    } as ProjectItem)
+    list.mockImplementation(async () => [row(OTHER, '2026-12-10T08:00:00Z')])
+    await openPage()
+
+    expect(chatOnScreen()).toMatchObject({ chat: OTHER, address })
+    expect(notifyInfo).toHaveBeenCalledTimes(times)
   })
 })

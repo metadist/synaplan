@@ -1711,6 +1711,7 @@
       "takeOutMailMessage": "This mail, added by {name}, has one attachment in the project. Remove it too? What you remove stays in the files of {name}. | This mail, added by {name}, has {n} attachments in the project. Remove them too? What you remove stays in the files of {name}.",
       "takeOutMailOnly": "Remove the mail only",
       "takeOutMailAll": "Remove attachments too",
+      "goneMeanwhile": "The file is no longer in the project. | {n} files are no longer in the project.",
       "takeOutFailed": "The file could not be removed."
     },
     "ai": {
@@ -1736,14 +1737,17 @@
       "private": "Only you see this chat",
       "share": "Share with the project",
       "shareTitle": "Share this chat with the project?",
-      "shareMessage": "Everyone in the project will see this chat from its beginning, with its files, the passages it quotes and what the board took from it, and can write in it.",
+      "shareMessage": "Everyone in the project will see this chat from its beginning and can write in it. They also see its files, what the board took from it and the passages it quotes, even from files only you see.",
+      "shareMessageFiles": "Everyone in the project will see this chat from its beginning and can write in it. They also see its files and the passages it quotes, even from files only you see.",
       "shareDone": "Everyone in the project sees this chat now.",
       "shareFailed": "The chat could not be shared. Please try again.",
       "shareBlocked": "This chat was removed from sharing and cannot be shared.",
       "takeBack": "Stop sharing",
       "takeBackTitle": "Stop sharing this chat?",
       "takeBackMessage": "The others will no longer see this chat. Its files and what is already on the board stay visible to everyone.",
+      "takeBackMessageFiles": "The others will no longer see this chat. Its files stay visible to everyone.",
       "takeBackDone": "Only you see this chat now.",
+      "linkElsewhere": "You can't open the chat from this link. This is another chat of the project.",
       "takeBackFailed": "The chat is still shared. Please try again.",
       "seenByAll": "Shared",
       "seenByYou": "Only you"
@@ -2090,7 +2094,9 @@
       "title": "Show this to everyone?",
       "item": "Everyone in the project will see “{name}”. This cannot be undone.",
       "file": "Everyone in the project will see “{name}” and what the board took from it. This cannot be undone.",
+      "fileOnly": "Everyone in the project will see “{name}”. This cannot be undone.",
       "mail": "Everyone in the project will see “{name}”, its attachments and what the board took from them. This cannot be undone.",
+      "mailOnly": "Everyone in the project will see “{name}” and its attachments. This cannot be undone.",
       "shown": "Everyone in the project sees this now.",
       "failed": "This could not be shown to everyone. Please try again.",
       "nobodyElse": "Nobody else is in this project any more."

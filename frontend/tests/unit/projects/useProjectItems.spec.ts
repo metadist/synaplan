@@ -122,6 +122,20 @@ describe('the items of a project board', () => {
     expect(items.busy.value.size).toBe(0)
   })
 
+  it('reads the list again when an item could not be shown: it may be gone', async () => {
+    api.showItem.mockRejectedValue(new Error('404'))
+    confirm.mockResolvedValueOnce(true)
+    const items = mountItems(ref(KITCHEN))
+    await flushPromises()
+    vi.spyOn(useProjectsStore(), 'refresh').mockResolvedValue(true)
+    api.items.mockResolvedValue(itemsPart([]))
+    await items.showToAll(items.items.value[0])
+    await flushPromises()
+    expect(items.items.value).toEqual([])
+    expect(items.busy.value.size).toBe(0)
+    expect(toast.error).toHaveBeenCalledOnce()
+  })
+
   it('says so when the list cannot be read', async () => {
     api.items.mockRejectedValue(new Error('offline'))
     const items = mountItems(ref(KITCHEN))

@@ -3,13 +3,13 @@
     <template #trigger="{ open, toggle: toggleMenu }">
       <button
         type="button"
-        class="icon-ghost inline-flex h-9 flex-shrink-0 items-center gap-1.5 rounded-lg px-2 text-xs font-medium"
+        class="icon-ghost inline-flex h-9 min-w-9 flex-shrink-0 items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-medium"
         :aria-expanded="open"
         aria-haspopup="menu"
         :title="line"
-        :disabled="sharing.busy.value !== null"
+        :aria-disabled="busy"
         data-testid="btn-project-chat-audience"
-        @click="toggleMenu"
+        @click="busy || toggleMenu()"
       >
         <component
           :is="shared ? UserGroupIcon : EyeSlashIcon"
@@ -68,6 +68,8 @@ const chat = computed(() => {
   const active = store.chatsOf(props.projectId).find((item) => item.id === props.activeId)
   return active && sharing.mayShare(active) ? active : null
 })
+// Not `disabled`: the button would lose the focus the question gave back to it.
+const busy = computed(() => sharing.busy.value !== null)
 const shared = computed(() => chat.value?.shared === true)
 const line = computed(() => t(shared.value ? 'projects.chats.shared' : 'projects.chats.private'))
 

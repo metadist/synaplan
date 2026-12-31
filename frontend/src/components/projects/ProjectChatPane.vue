@@ -63,21 +63,26 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import ChatArea from '@/components/chat/ChatArea.vue'
 import ProjectChatShare from './ProjectChatShare.vue'
 import ProjectChatSwitcher from './ProjectChatSwitcher.vue'
 import { createChatHistoryLoads } from '@/composables/useChatHistoryLoads'
 import { useChatWindowEvents } from '@/composables/useChatWindowEvents'
-import { moveComposerDraft } from '@/composables/useComposerDrafts'
+import { hasComposerDraft, moveComposerDraft } from '@/composables/useComposerDrafts'
 import { useFirstRunSetup } from '@/composables/useFirstRunSetup'
+import { useNotification } from '@/composables/useNotification'
 import { usePinnedAssistantThread } from '@/composables/usePinnedAssistantThread'
 import { useProjectChatBoot } from '@/composables/useProjectChatBoot'
 import { useProjectNewChat } from '@/composables/useProjectNewChat'
+import { parsePositiveQueryId } from '@/composables/useScrollToMessage'
 import { titlesReadAfterRun } from '@/services/chat/titleAfterRun'
 import { useChatsStore } from '@/stores/chats'
 import { useHistoryStore } from '@/stores/history'
 import { useProjectChatsStore } from '@/stores/projectChats'
+import { useProjectsStore } from '@/stores/projects'
+import { isSharedProject } from '@/utils/projectAccess'
 
 /**
  * The chat side of a project page: the chat's title with the project's
@@ -96,6 +101,9 @@ const router = useRouter()
 const chats = useChatsStore()
 const history = useHistoryStore()
 const projectChats = useProjectChatsStore()
+const projects = useProjectsStore()
+const notify = useNotification()
+const { t } = useI18n()
 const { goToProviderSetup } = useFirstRunSetup()
 
 const pane = ref<HTMLElement | null>(null)
@@ -141,10 +149,36 @@ function show(chatId: number): void {
   nameInAddress(chatId)
 }
 
+/**
+ * A chat that was closed is not tried again. While its unsent text looks for
+ * a place, neither is one that holds unsent text of its own: with no other
+ * chat left, a new one gets it.
+ */
+function passOver(chatId: number): boolean {
+  if (closedChats.has(chatId)) return true
+  return closedChat !== null && hasComposerDraft(closedChat) && hasComposerDraft(chatId)
+}
+
+/**
+ * A link to a chat the person cannot open shows another one. In a shared
+ * project that has to be said: what they write there, the others may read.
+ */
+function sayWhenAnother(): void {
+  const wished = parsePositiveQueryId(route.query.chat)
+  const shown = chats.activeChatId
+  if (wished === null || shown === null || wished === shown) return
+  // The one that went away on this page was announced when it did.
+  const project = projects.projectById(props.projectId)
+  if (closedChats.has(wished) || !project || !isSharedProject(project)) return
+  notify.info(t('projects.chats.linkElsewhere'))
+  nameInAddress(shown)
+}
+
 /** The chat with its history, then the place in it the person asked for. */
 async function startPage(): Promise<void> {
-  await boot.start(closedChats)
+  await boot.start(passOver)
   if (unmounted || !boot.ready.value) return
+  sayWhenAnother()
   await nextTick()
   chatArea.value?.resumeRun()
   if (asked) void openMessage(asked.chatId, asked.messageId)

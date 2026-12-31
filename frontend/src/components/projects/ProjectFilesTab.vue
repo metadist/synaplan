@@ -74,6 +74,7 @@
     </p>
     <div
       v-else
+      ref="rows"
       class="space-y-4"
       data-testid="list-project-files"
       @pointerenter="steady.onPointerEnter"
@@ -105,7 +106,7 @@
           @download="download"
           @move="openMove"
           @remove="remove"
-          @show="(id) => void showToAll(id)"
+          @show="(id) => void show(id)"
         />
       </ProjectFileGroup>
     </div>
@@ -145,7 +146,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { CloudArrowUpIcon, FolderOpenIcon, MagnifyingGlassIcon } from '@heroicons/vue/24/outline'
 import EmptyState from '@/components/common/EmptyState.vue'
@@ -190,6 +191,7 @@ const dialogKind = ref<'link' | 'text' | null>(null)
 const fileInput = ref<HTMLInputElement | null>(null)
 const rowMenu = ref<InstanceType<typeof ProjectMoveMenu> | null>(null)
 const moveId = ref<number | null>(null)
+const rows = ref<HTMLElement | null>(null)
 
 const all = computed(() => props.files.files.value)
 /** The files the person may move, read again and remove. */
@@ -251,6 +253,16 @@ function toggle(fileId: number): void {
   if (next.has(fileId)) next.delete(fileId)
   else next.add(fileId)
   picked.value = next
+}
+
+/** The button goes once everybody sees the file: the focus stays in its row. */
+async function show(fileId: number): Promise<void> {
+  await showToAll(fileId)
+  await nextTick()
+  if (document.activeElement !== document.body) return
+  rows.value
+    ?.querySelector<HTMLElement>(`[data-testid="item-project-file-${fileId}"] button`)
+    ?.focus()
 }
 
 function onAdd(kind: NewFileKind): void {

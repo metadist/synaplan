@@ -1711,6 +1711,7 @@
       "takeOutMailMessage": "Cet e-mail, ajouté par {name}, a une pièce jointe dans le projet. La retirer aussi ? Ce que vous retirez reste dans les fichiers de {name}. | Cet e-mail, ajouté par {name}, a {n} pièces jointes dans le projet. Les retirer aussi ? Ce que vous retirez reste dans les fichiers de {name}.",
       "takeOutMailOnly": "Retirer seulement l'e-mail",
       "takeOutMailAll": "Retirer aussi les pièces jointes",
+      "goneMeanwhile": "Le fichier n'est plus dans le projet. | {n} fichiers ne sont plus dans le projet.",
       "takeOutFailed": "Le fichier n'a pas pu être retiré."
     },
     "ai": {
@@ -1736,14 +1737,17 @@
       "private": "Vous seul voyez cette conversation",
       "share": "Partager avec le projet",
       "shareTitle": "Partager cette conversation avec le projet ?",
-      "shareMessage": "Tout le projet verra cette conversation depuis le début, avec ses fichiers, les passages cités et ce que le tableau en a repris, et pourra y écrire.",
+      "shareMessage": "Tout le projet verra cette conversation depuis le début et pourra y écrire. Il verra aussi ses fichiers, ce que le tableau en a repris et les passages cités, même tirés de fichiers que vous seul voyez.",
+      "shareMessageFiles": "Tout le projet verra cette conversation depuis le début et pourra y écrire. Il verra aussi ses fichiers et les passages cités, même tirés de fichiers que vous seul voyez.",
       "shareDone": "Tout le projet voit maintenant cette conversation.",
       "shareFailed": "La conversation n’a pas pu être partagée. Veuillez réessayer.",
       "shareBlocked": "Cette conversation a été exclue du partage et ne peut pas être partagée.",
       "takeBack": "Ne plus partager",
       "takeBackTitle": "Ne plus partager cette conversation ?",
       "takeBackMessage": "Les autres ne verront plus cette conversation. Ses fichiers et ce qui est déjà sur le tableau restent visibles pour tous.",
+      "takeBackMessageFiles": "Les autres ne verront plus cette conversation. Ses fichiers restent visibles pour tous.",
       "takeBackDone": "Vous seul voyez maintenant cette conversation.",
+      "linkElsewhere": "Vous ne pouvez pas ouvrir la conversation de ce lien. Ceci est une autre conversation du projet.",
       "takeBackFailed": "La conversation est toujours partagée. Veuillez réessayer.",
       "seenByAll": "Partagée",
       "seenByYou": "Vous seul"
@@ -2090,7 +2094,9 @@
       "title": "Rendre visible à tous ?",
       "item": "Tout le projet verra « {name} ». Cette action est irréversible.",
       "file": "Tout le projet verra « {name} » et ce que le tableau en a repris. Cette action est irréversible.",
+      "fileOnly": "Tout le projet verra « {name} ». Cette action est irréversible.",
       "mail": "Tout le projet verra « {name} », ses pièces jointes et ce que le tableau en a repris. Cette action est irréversible.",
+      "mailOnly": "Tout le projet verra « {name} » et ses pièces jointes. Cette action est irréversible.",
       "shown": "Tout le projet le voit maintenant.",
       "failed": "Impossible de le rendre visible à tous. Veuillez réessayer.",
       "nobodyElse": "Il n’y a plus personne d’autre dans ce projet."
