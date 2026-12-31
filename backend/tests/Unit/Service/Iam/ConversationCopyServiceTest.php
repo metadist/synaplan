@@ -141,6 +141,7 @@ final class ConversationCopyServiceTest extends TestCase
 
         $copied = array_values(array_filter($persisted, static fn (object $e): bool => $e instanceof Message));
         self::assertSame(['0', '0', '0', null, null], array_map(static fn (Message $m): ?string => $m->getMeta(MessageMeta::KEY_PROJECT), $copied));
+        self::assertSame(['1', null, '1', null, null], array_map(static fn (Message $m): ?string => $m->getMeta(MessageMeta::KEY_BROUGHT_TEXT), $copied), 'nor do they count as typed by the new owner');
     }
 
     public function testCopyStripsOwnerMemoryReferencesFromMessageText(): void

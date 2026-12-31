@@ -172,7 +172,7 @@ Open **<http://localhost:5173>**. The API is at <http://localhost:8000>, the API
 - **Saved Tasks** — Pin a multi-step plan and run it on demand or on a schedule, with a **Steps** editor and webhook trigger (**Manage → Automations → Saved Tasks**)
 - **Watched pages** — Save a URL, compare it on a schedule, and mail the diff when it changes
 - **Audio** — Whisper transcription (input) + optional [synaplan-tts](https://github.com/metadist/synaplan-tts) (output; five baked voices, UI language selects the voice)
-- **Documents** — PDF, Word, Excel, images with OCR; the AI can also build and revise Office files; optional Collabora CODE sidecar for thumbnails, PDF export, preview and combine ([office documents](https://docs.synaplan.com/office-documents))
+- **Documents** — PDF, Word, Excel, images with OCR; the AI can also build and revise Office files (a picture in a new Word file comes from the chat or from a web address the person typed there, any other address becomes a link); optional Collabora CODE sidecar for thumbnails, PDF export, preview and combine ([office documents](https://docs.synaplan.com/office-documents))
 - **AI Memories** — User profiling with Qdrant vector search
 - **Feedback System** — Feedback capture and analysis powered by Qdrant
 - **Plugins** — Non-invasive plugin system ([plugin guide](https://docs.synaplan.com/plugins))
