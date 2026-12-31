@@ -122,6 +122,8 @@ Always use `<MainLayout>` with a standard container:
 What sits at the top of the screen starts at `var(--app-top-inset)`, not at
 `env(safe-area-inset-top)`. On a phone that variable also keeps clear of the
 "View as user" pill, which would otherwise cover it.
+A dialog starts at `var(--modal-top-inset)`, which keeps clear of the pill on a
+wide screen too.
 
 ## Iconography (house icon map)
 

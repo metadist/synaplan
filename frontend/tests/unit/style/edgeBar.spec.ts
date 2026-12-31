@@ -84,4 +84,13 @@ describe('side system bar', () => {
       )
     }
   })
+
+  it('starts a dialog below the "View as user" pill at every width', () => {
+    const viewing = css.match(/html\.synaplan-viewing-as \{([^}]*)\}/)?.[1] ?? ''
+    const overlay = css.match(/\n {2}\.modal-overlay \{([^}]*)\}/)?.[1] ?? ''
+
+    expect(viewing).toContain('--modal-top-inset')
+    expect(viewing).toContain('var(--viewing-pill-space)')
+    expect(overlay).toContain('var(--modal-top-inset)')
+  })
 })

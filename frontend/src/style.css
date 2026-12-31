@@ -118,17 +118,30 @@
  * sets `synaplan-viewing-as` on <html>. On phone chrome the pill is as wide
  * as the screen, so everything that sits at the top moves below it. Use
  * `--app-top-inset` for that, not `env(safe-area-inset-top)`.
+ *
+ * Dialogs sit in the middle of the window, where the pill is, on a wide screen
+ * too. They start at `--modal-top-inset`, below the pill at every width.
  */
 :root {
   --viewing-pill-space: 0px;
   --app-top-inset: env(safe-area-inset-top, 0px);
+  --modal-top-inset: env(safe-area-inset-top, 0px);
 }
 html.synaplan-viewing-as {
   --viewing-pill-space: 3rem;
+  --modal-top-inset: calc(env(safe-area-inset-top, 0px) + var(--viewing-pill-space) + 0.75rem);
 }
 @media (max-width: 767px), (max-height: 519px) {
   html.synaplan-viewing-as {
     --app-top-inset: calc(env(safe-area-inset-top, 0px) + var(--viewing-pill-space));
+  }
+}
+/* A tablet or an open iPhone Duo: the pill reaches the page title. */
+@media (min-width: 768px) and (max-width: 1023px) and (min-height: 520px) {
+  html.synaplan-viewing-as
+    [data-testid='section-primary-content']
+    > :first-child:not([data-testid='page-chat']) {
+    padding-top: calc(env(safe-area-inset-top, 0px) + var(--viewing-pill-space) + 1rem);
   }
 }
 
@@ -1552,14 +1565,14 @@ html.synaplan-viewing-as {
    * so a dialog with a text field is centered above the keyboard, not under it.
    */
   .modal-overlay {
-    padding-top: max(var(--app-top-inset), 1rem);
+    padding-top: max(var(--modal-top-inset), 1rem);
     padding-bottom: calc(
       max(env(safe-area-inset-bottom, 0px), 1rem) + var(--keyboard-inset-height, 0px)
     );
   }
   .modal-panel {
     max-height: calc(
-      100dvh - max(var(--app-top-inset), 1rem) - max(env(safe-area-inset-bottom, 0px), 1rem) -
+      100dvh - max(var(--modal-top-inset), 1rem) - max(env(safe-area-inset-bottom, 0px), 1rem) -
         var(--keyboard-inset-height, 0px)
     );
   }
