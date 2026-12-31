@@ -78,8 +78,29 @@ final class AcceptedEvidenceTest extends TestCase
 
         $cards = (new AcceptedEvidence(new PassageVerifier()))->accept('s1', ['findings' => [$finding]], $page, [], $ledger)['cards'];
 
-        self::assertSame("Fri 1 January\n[…]\nTue 12 January\n10° / 5°\n70 %", $cards[0]->cited);
+        self::assertSame("Fri 1 January\n[…]\n↑ Tue 12 January\n↑ 10° / 5°\n70 %", $cards[0]->cited);
         self::assertSame(['§6', '§1'], $cards[0]->passages);
+    }
+
+    public function testTheLinesAboveNeverPushACitedPassageOut(): void
+    {
+        $passages = [];
+        for ($i = 0; $i < 9; ++$i) {
+            $passages[] = new Passage('§a'.$i, str_repeat('label ', 25));
+            $passages[] = new Passage('§b'.$i, 'Value '.$i.' '.str_repeat('w', 230));
+        }
+        $ledger = new EvidenceLedger();
+        $ledger->addPoint('Unit price');
+        $ledger->addSource(Source::web('https://maker.example/price', 'Price list'));
+        $finding = ['point' => 'p1', 'fact' => 'x', 'passages' => array_map(static fn (int $i): string => '§b'.$i, range(0, 8)), 'quote' => null, 'confidence' => 'high'];
+
+        $cited = (new AcceptedEvidence(new PassageVerifier()))->accept('s1', ['findings' => [$finding]], new PassageMap($passages), [], $ledger)['cards'][0]->cited;
+
+        foreach (range(0, 8) as $i) {
+            self::assertStringContainsString('Value '.$i.' ', $cited);
+        }
+        self::assertStringContainsString('↑ label', $cited);
+        self::assertLessThanOrEqual(2400, mb_strlen($cited));
     }
 
     public function testATextWithoutSpacesKeepsItsBeginning(): void

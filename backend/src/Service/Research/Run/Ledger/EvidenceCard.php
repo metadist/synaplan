@@ -9,10 +9,13 @@ final readonly class EvidenceCard
     /** Stands between two texts of a page that do not follow each other there. The prompt of the check explains it. */
     public const GAP = "\n[…]\n";
 
+    /** Starts a line that the reader did not cite: it stands right above the cited words and says what they belong to. */
+    public const ABOVE = '↑ ';
+
     /**
      * @param list<string>     $passages
      * @param list<QuoteMatch> $quotes
-     * @param string           $cited    the words of those passages, as the reader saw them; empty for evidence stored before they were kept
+     * @param string           $cited    the words of those passages, with the lines above them marked; empty for evidence stored before they were kept
      */
     public function __construct(
         public string $id,
@@ -24,6 +27,11 @@ final readonly class EvidenceCard
         public string $confidence = 'medium',
         public string $cited = '',
     ) {
+    }
+
+    public static function withoutLinesAbove(string $cited): string
+    {
+        return (string) preg_replace('/^'.preg_quote(self::ABOVE, '/').'.*(?:\n|$)/mu', '', $cited);
     }
 
     /**

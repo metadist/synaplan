@@ -125,6 +125,21 @@ REPORT);
         self::assertStringNotContainsString('12 EUR', (string) $ctx->state->ledger->report());
     }
 
+    #[TestWith([true])]
+    #[TestWith([false])]
+    public function testALineAboveThePassageCountsOnlyWhenTheCheckerReadsTheStatement(bool $answers): void
+    {
+        [$ctx, $caller] = $this->open(false);
+        $this->card($ctx, '', "↑ Basic 5 EUR\nPro 12 EUR", 'Pro costs 5 EUR.');
+        $ctx->state->ledger->setReport('Pro costs 5 EUR. [e1]');
+        $caller->script = $answers ? [$this->verdicts([['c1', 'supported']])] : array_fill(0, 4, $this->noAnswer());
+
+        $this->stage($caller)->run($ctx);
+
+        self::assertStringContainsString("↑ Basic 5 EUR\nPro 12 EUR", $caller->seen[0]['user']);
+        self::assertSame($answers, str_contains((string) $ctx->state->ledger->report(), 'Pro costs 5 EUR'));
+    }
+
     public function testAStatementThePageDoesNotStateStaysOutWhenTheCheckerDoesNotAnswer(): void
     {
         [$ctx, $caller] = $this->open(false);

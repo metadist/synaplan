@@ -79,9 +79,9 @@ final readonly class AcceptedEvidence
      * in the order of the page, each with the short lines above it: a heading,
      * a day or the name of a row says what a figure belongs to, and the reader
      * can take the day from one block and the figures from another. A mark
-     * stands where the page has more between them. A finding that cites half
-     * the page keeps the beginning, up to a whole word where the text has
-     * spaces.
+     * stands where the page has more between them. The cited words come first
+     * when room is short, and a finding that cites half the page keeps the
+     * beginning, up to a whole word where the text has spaces.
      *
      * @param list<string> $passages
      */
@@ -89,18 +89,23 @@ final readonly class AcceptedEvidence
     {
         $shown = [];
         foreach ($map->passages as $index => $passage) {
-            if (!in_array($passage->id, $passages, true)) {
-                continue;
+            if (in_array($passage->id, $passages, true)) {
+                $shown[$index] = $passage->text;
             }
-            $room = self::MAX_ABOVE_CHARS;
+        }
+        $free = self::MAX_CITED_CHARS - mb_strlen(implode(EvidenceCard::GAP, $shown));
+        foreach (array_keys($shown) as $index) {
+            $room = min($free, self::MAX_ABOVE_CHARS);
             for ($above = $index - 1; $above >= 0 && !isset($shown[$above]); --$above) {
-                $room -= mb_strlen($map->passages[$above]->text);
-                if ($room < 0) {
+                $text = EvidenceCard::ABOVE.str_replace("\n", "\n".EvidenceCard::ABOVE, $map->passages[$above]->text);
+                $length = mb_strlen($text.EvidenceCard::GAP);
+                if ($length > $room) {
                     break;
                 }
-                $shown[$above] = $map->passages[$above]->text;
+                $shown[$above] = $text;
+                $room -= $length;
+                $free -= $length;
             }
-            $shown[$index] = $passage->text;
         }
         ksort($shown);
         $words = '';

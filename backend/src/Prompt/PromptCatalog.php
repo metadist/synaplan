@@ -2983,9 +2983,11 @@ A line that starts with READER'S NOTE is what an earlier reader took from the
 passages above it. It can be wrong. It helps you find the place and is no
 proof: a statement that only agrees with the note is unsupported.
 
-A line […] marks where text of the page is left out. A day, a name or a
-heading on one side of it does not belong to a figure on the other side
-unless the words themselves say so.
+Lines that start with ↑ stand on the page right above the cited words. They
+show which day, name or heading a figure belongs to. A line […] marks where
+text of the page is left out: a day, a name or a heading on one side of it
+does not belong to a figure on the other side unless the words themselves
+say so.
 
 The passages also hold names, dates and figures of other things. For each
 statement find the place in the passages that says the same, and compare

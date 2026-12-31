@@ -83,7 +83,7 @@ final readonly class CheckStage implements ResearchStage
             $verdicts[$item['id']] = ['verdict' => 'supported', 'part' => ''];
         }
         if ([] === $verdicts && [] !== $sorted['ask']) {
-            return $this->deliverUnchecked($ctx, $original, $prepared['plan'], $sorted['drop']);
+            return $this->deliverUnchecked($ctx, $original, $prepared['plan']);
         }
 
         CheckVerdictEvents::announce($ctx, $sorted, $verdicts);
@@ -148,22 +148,20 @@ final readonly class CheckStage implements ResearchStage
     }
 
     /**
-     * The checker did not answer. A sentence the draft check already rejected
-     * leaves, and so does one that only a whole passage covers: nobody read
-     * whether the figure belongs to it. The rest stay, and they are not
-     * counted as backed.
+     * The checker did not answer. A sentence stays when the cited words cover
+     * it and the quote does too, or the reader's own sentence where there is
+     * no quote: nobody read whether another figure of the passage belongs to
+     * it. The lines above the passage do not count, for the same reason. What
+     * stays is not counted as backed.
      *
-     * @param array<string, true>                                         $plan
-     * @param list<array{sentence: string, text: string, reason: string}> $rejected
+     * @param array<string, true> $plan
      */
-    private function deliverUnchecked(StageContext $ctx, string $original, array $plan, array $rejected): StageResult
+    private function deliverUnchecked(StageContext $ctx, string $original, array $plan): StageResult
     {
-        $known = array_column($rejected, null, 'sentence');
-        $sorted = $this->withoutPlan(
-            $this->sort(CheckReport::withoutNotConfirmed($original), $this->passages($ctx, false), EvidenceWindow::freshIds($ctx->state->ledger)),
-            $plan,
-            $original,
-        );
+        $draft = CheckReport::withoutNotConfirmed($original);
+        $freshIds = EvidenceWindow::freshIds($ctx->state->ledger);
+        $known = array_column($this->sort($draft, $this->passages($ctx, above: false), $freshIds)['drop'], null, 'sentence');
+        $sorted = $this->withoutPlan($this->sort($draft, $this->passages($ctx, cited: false), $freshIds), $plan, $original);
         foreach ($sorted['ask'] as $index => $item) {
             if (isset($known[$item['sentence']])) {
                 $sorted['drop'][] = $known[$item['sentence']];
@@ -503,10 +501,11 @@ final readonly class CheckStage implements ResearchStage
      *
      * @param bool $cited false leaves the passages out: a whole passage holds figures of other
      *                    things too, so it only counts when the checker reads the statement as well
+     * @param bool $above false leaves out the lines above the passages
      *
      * @return array<string, string>
      */
-    private function passages(StageContext $ctx, bool $cited = true): array
+    private function passages(StageContext $ctx, bool $cited = true, bool $above = true): array
     {
         $out = [];
         foreach ($ctx->state->ledger->evidenceForWriter() as $cards) {
@@ -518,7 +517,7 @@ final readonly class CheckStage implements ResearchStage
                     }
                 }
                 if ($cited && is_string($card['cited'] ?? null) && '' !== $card['cited']) {
-                    $parts[] = $card['cited'];
+                    $parts[] = $above ? $card['cited'] : EvidenceCard::withoutLinesAbove($card['cited']);
                 }
                 if ([] === $parts && is_string($card['fact'] ?? null)) {
                     $parts[] = $card['fact'];
