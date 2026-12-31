@@ -78,7 +78,7 @@ final readonly class CheckStage implements ResearchStage
                 $ctx->roles->checker,
                 ResearchPrompts::fill('tools:research_check', []),
                 CheckVerdicts::ask($group),
-                ResearchCheckSchema::build(),
+                ResearchCheckSchema::build(array_column($group, 'id')),
             );
             if ($called->stop instanceof StageResult) {
                 return $called->stop;

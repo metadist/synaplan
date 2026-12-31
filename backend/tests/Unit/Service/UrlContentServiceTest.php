@@ -111,6 +111,43 @@ HTML;
         self::assertStringNotContainsString('Seasonal offer banner', $result->extractedText);
     }
 
+    public function testALandmarkIsReadToItsOwnEndNotToTheEndOfTheFirstBoxInside(): void
+    {
+        $html = <<<'HTML'
+<html><head><title>Weather</title></head><body>
+<nav>Home About Pricing Contact lots of navigation chrome that is not the forecast</nav>
+<div role="main">
+  <div class="crumbs">Home / Europe / Germany / North Rhine-Westphalia / Muenster / Today and tomorrow at a glance</div>
+  <div class="day"><div>Today</div><div>7 °C</div></div>
+  <div class="day"><div>Tomorrow</div><div>5 °C, rain</div></div>
+</div>
+</body></html>
+HTML;
+
+        foreach (['fetch', 'fetchForReading'] as $method) {
+            $result = $this->service([
+                new MockResponse($html, ['http_code' => 200, 'response_headers' => ['content-type' => 'text/html']]),
+            ])->{$method}('https://example.com/weather');
+
+            self::assertTrue($result->success);
+            self::assertStringContainsString('7 °C', $result->extractedText, $method);
+            self::assertStringContainsString('5 °C, rain', $result->extractedText, $method);
+            self::assertStringNotContainsString('navigation chrome', $result->extractedText, $method);
+        }
+    }
+
+    public function testTeaserCardsAreNotMistakenForTheArticle(): void
+    {
+        $card = '<article>A teaser for another story that is long enough to look like a real article on its own, but is not.</article>';
+        $html = '<html><body>'.$card.$card.'<div><p>The story itself: the council approved the budget on Monday.</p></div></body></html>';
+
+        $result = $this->service([
+            new MockResponse($html, ['http_code' => 200, 'response_headers' => ['content-type' => 'text/html']]),
+        ])->fetchForReading('https://example.com/story');
+
+        self::assertStringContainsString('the council approved the budget on Monday', $result->extractedText);
+    }
+
     public function testFallsBackToUnstrippedBodyWhenChromeRemovalLeavesNothing(): void
     {
         $html = <<<'HTML'
