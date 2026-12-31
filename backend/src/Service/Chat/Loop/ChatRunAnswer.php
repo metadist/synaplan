@@ -276,6 +276,7 @@ final readonly class ChatRunAnswer
         $state->streamedTokens = max(0, $reply->tokens);
         // The request streamed it already; the stored answer starts with it.
         $state->said = ChatRunSpeaker::cap(self::visible($reply->content));
+        $state->filesFirst = $reply->inProject;
         $this->toolCalls($state, $reply, false);
     }
 

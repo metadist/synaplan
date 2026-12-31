@@ -341,6 +341,29 @@ final class RegistryChatRunToolboxTest extends TestCase
         self::assertSame(Approval::STATUS_FAILED, $approval->getStatus());
     }
 
+    /** The person approved the address on the card. With a slash more it is another address, so the approval does not carry over to it. */
+    public function testAnApprovedPageOfAProjectChatIsOpenedAsItWasApproved(): void
+    {
+        $this->question = 'Read https://example.com/rates and compare it with our file.';
+        $approval = new Approval(7, 'chat_run:'.self::RUN_ID, WebFetchTool::NAME, 'read', time() + 3600);
+        $approval->setArgs(['url' => 'https://example.com/rates/']);
+        $approval->markApproved(7);
+        $sent = null;
+        $invoker = $this->createMock(ToolInvoker::class);
+        $invoker->expects(self::once())->method('invoke')->willReturnCallback(static function (ToolDescriptor $descriptor, ToolInvocation $invocation) use (&$sent): ToolOutcome {
+            $sent = $invocation->arguments;
+
+            return new ToolOutcome(ToolOutcomeKind::Done, 'page');
+        });
+        $toolbox = $this->toolbox(registry: true, invoker: $invoker, approvals: $this->holding($approval), extra: [self::descriptor(WebFetchTool::NAME, ToolSource::Builtin)]);
+
+        $result = $toolbox->run($this->scope(new ProjectTurnContext('project-key', 'Launch', null)), $this->state(), ['id' => 'c1', 'name' => WebFetchTool::NAME, 'args' => ['url' => 'https://example.com/rates']], 77);
+
+        self::assertSame('page', $result->text);
+        self::assertSame(['url' => 'https://example.com/rates/'], $sent);
+        self::assertSame(Approval::STATUS_EXECUTED, $approval->getStatus());
+    }
+
     /** "Fetch web pages" off: a run searches the web but reads no page by its address. */
     public function testAPageIsReadByItsAddressOnlyWhileFetchingWebPagesIsOn(): void
     {

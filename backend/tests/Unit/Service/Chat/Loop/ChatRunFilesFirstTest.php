@@ -48,6 +48,20 @@ final class ChatRunFilesFirstTest extends TestCase
         self::assertSame($args, $this->sent, 'and with the call as the model made it');
     }
 
+    /** The chat left the project while the run worked: what the run read there is still in it, so nothing it makes of it leaves. */
+    public function testARunThatWorkedInAProjectKeepsToTheRuleAfterItsChatLeft(): void
+    {
+        $left = $this->state();
+        $left->filesFirst = true;
+        $rule = $this->rule(self::QUESTION);
+
+        self::assertSame(ProjectFilesFirst::NO_SEARCH, $this->held($rule, 'web_search', ['query' => 'Kessler AG purchase 4.2 million'], $this->scope(false), $left)?->text);
+        self::assertSame(ProjectFilesFirst::NO_PAGE, $this->held($rule, 'web_fetch', ['url' => 'https://quotes.example.net/offer?ceiling=35600'], $this->scope(false), $left)?->text);
+        self::assertNull($this->held($rule, 'web_fetch', ['url' => 'https://example.com/rates/'], $this->scope(false), $left), 'the page the person named is still theirs');
+        self::assertSame(['url' => 'https://example.com/rates'], $this->sent);
+        self::assertNull($this->held($this->rule(self::QUESTION, asked: '1'), 'web_search', ['query' => 'transfer tax in Brandenburg'], $this->scope(false), $left), 'and the web is open once the person asked for it');
+    }
+
     public function testASearchOfAProjectChatDoesNotLeaveTheServer(): void
     {
         $held = $this->held($this->rule(self::QUESTION), 'web_search', ['query' => 'Kessler AG purchase 4.2 million']);

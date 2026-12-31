@@ -136,8 +136,9 @@ final readonly class ChatRunContinuation
 
     /**
      * What the new run takes over besides the transcript: the notes, the plan,
-     * the opened tools, the media the transcript names (m1, m2, …), and what
-     * the person already reads. The memory step
+     * the opened tools, the media the transcript names (m1, m2, …), what the
+     * person already reads, and that the transcript was written in a project
+     * chat. The memory step
      * goes over only when the old run did not complete, so the person's
      * message is learned from once.
      */
@@ -151,6 +152,7 @@ final readonly class ChatRunContinuation
         $state->media = $old->media;
         $state->analyzed = $old->analyzed;
         $state->compactions = $old->compactions;
+        $state->filesFirst = $old->filesFirst;
         $state->said = ChatRunSpeaker::cap(ChatRunDelivery::kept($old));
         // An incognito answer shows its files from the run: the new run shows the old one's too.
         $state->shown = null === $state->incognito ? [] : $old->shown;

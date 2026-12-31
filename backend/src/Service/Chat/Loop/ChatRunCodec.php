@@ -72,6 +72,7 @@ final readonly class ChatRunCodec implements RunStateCodec
             'incognito' => $state->incognito,
             'savedContext' => $state->savedContext,
             'shared' => $state->shared,
+            'filesFirst' => $state->filesFirst,
             'dearestMicro' => $state->dearestMicro,
             'lastCallMicro' => $state->lastCallMicro,
             'lastCallChars' => $state->lastCallChars,
@@ -155,6 +156,7 @@ final readonly class ChatRunCodec implements RunStateCodec
         // A run stored before the switch was carried reads nothing saved, as it did.
         $state->savedContext = null !== $state->incognito && true === ($data['savedContext'] ?? false);
         $state->shared = true === ($data['shared'] ?? false);
+        $state->filesFirst = true === ($data['filesFirst'] ?? false);
         $state->dearestMicro = max(0, (int) ($data['dearestMicro'] ?? 0));
         $state->lastCallMicro = max(0, (int) ($data['lastCallMicro'] ?? 0));
         $state->lastCallChars = max(0, (int) ($data['lastCallChars'] ?? 0));

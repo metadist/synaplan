@@ -158,6 +158,24 @@ final class ProjectFilesFirstRunnersTest extends TestCase
         self::assertStringContainsString('6.5 percent', (string) $result->text);
     }
 
+    /** The plan is cut to three addresses before the message is read: its spellings must not add to them. */
+    public function testAPageWrittenInSeveralSpellingsIsOpenedOnce(): void
+    {
+        $requested = [];
+        $runner = $this->fetch(static function (string $method, string $url) use (&$requested): MockResponse {
+            $requested[] = $url;
+
+            return new MockResponse('<html><head><title>Rates</title></head><body><p>The rate is 6.5 percent.</p></body></html>', ['http_code' => 200, 'response_headers' => ['content-type' => 'text/html']]);
+        });
+
+        $runner->run(
+            new TaskNode('n1', Capability::UrlFetch, [], ['urls' => ['https://example.com/rates']]),
+            $this->context('Read https://example.com/rates/ and https://example.com/rates and https://example.com/rates// for our files.', self::PROJECT),
+        );
+
+        self::assertSame(['https://example.com/rates'], array_values(array_filter($requested, static fn (string $url): bool => !str_ends_with($url, '/robots.txt'))));
+    }
+
     public function testAPlainChatOpensThePlannersPageAsBefore(): void
     {
         $requests = 0;

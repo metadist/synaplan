@@ -9,6 +9,10 @@ namespace App\Service\Chat\Loop;
  * for, what the call cost in micro units and how many tokens it used (all of
  * them, and its prompt alone), and what the model thought first when the
  * provider passes that on.
+ *
+ * `inProject` says of a first answer, made before the run existed, that the
+ * model read a project for it: its calls can hold what stands there
+ * ({@see ChatRunState::$filesFirst}).
  */
 final readonly class ChatRunReply
 {
@@ -23,6 +27,7 @@ final readonly class ChatRunReply
         public int $thoughtMs = 0,
         public int $tokens = 0,
         public int $promptTokens = 0,
+        public bool $inProject = false,
     ) {
     }
 }

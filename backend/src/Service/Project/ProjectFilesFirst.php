@@ -62,9 +62,10 @@ final class ProjectFilesFirst
     }
 
     /**
-     * The addresses the person wrote that a plan or a model asks for, each
-     * as the person wrote it: what is opened is the person's address, so
-     * nothing of another spelling of it reaches the server.
+     * The person's own address for each address a plan or a model asks for:
+     * what is opened is written as the person wrote it, so nothing of
+     * another spelling of it reaches the server. An address the person did
+     * not write is left out, so there are never more than were asked for.
      *
      * Slashes at the end do not make another page. Everything else must be
      * the same: a parameter, a fragment or another case is another address.
@@ -76,12 +77,17 @@ final class ProjectFilesFirst
      */
     public static function named(array $asked, array $written): array
     {
-        $bare = array_map(static fn (string $url): string => rtrim($url, '/'), $asked);
+        $named = [];
+        foreach ($asked as $url) {
+            $page = \in_array($url, $written, true)
+                ? $url
+                : array_find($written, static fn (string $own): bool => rtrim($own, '/') === rtrim($url, '/'));
+            if (null !== $page) {
+                $named[] = $page;
+            }
+        }
 
-        return array_values(array_unique(array_filter(
-            $written,
-            static fn (string $url): bool => \in_array(rtrim($url, '/'), $bare, true),
-        )));
+        return array_values(array_unique($named));
     }
 
     /**

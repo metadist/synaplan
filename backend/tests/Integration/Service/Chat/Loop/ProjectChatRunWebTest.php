@@ -115,6 +115,23 @@ final class ProjectChatRunWebTest extends KernelTestCase
         self::assertStringContainsString('35600', $this->requested[0]);
     }
 
+    /**
+     * The model asks while the chat is in the project, and the person moves
+     * the chat out before the call is carried out: what the model read there
+     * is still in the call.
+     *
+     * @param array<string, mixed> $args
+     */
+    #[TestWith([WebFetchTool::NAME, ['url' => self::MADE], ProjectFilesFirst::NO_PAGE])]
+    #[TestWith([WebSearchTool::NAME, self::PHRASE, ProjectFilesFirst::NO_SEARCH])]
+    public function testAChatThatLeavesItsProjectWhileTheRunWorksTakesNothingOfItToTheWeb(string $tool, array $args, string $expected): void
+    {
+        $told = $this->turn('Does the supplier\'s offer fit our ceiling?', $tool, $args, leaves: true);
+
+        self::assertSame([], $this->requested);
+        self::assertSame($expected, $told);
+    }
+
     /** Whatever the model puts around it: what is requested is what the person wrote. */
     #[TestWith(['https://quotes.example.net/offer'])]
     #[TestWith(['https://quotes.example.net/offer///'])]
@@ -144,11 +161,12 @@ final class ProjectChatRunWebTest extends KernelTestCase
      * and the step that carries the call out.
      *
      * @param array<string, mixed> $args
-     * @param bool                 $asked whether the person asked for the web, as the turn notes it on the answer
+     * @param bool                 $asked  whether the person asked for the web, as the turn notes it on the answer
+     * @param bool                 $leaves whether the chat leaves its project between the two steps
      *
      * @return string what the model reads as the result of its call
      */
-    private function turn(string $question, string $tool, array $args, bool $inProject = true, bool $asked = false): string
+    private function turn(string $question, string $tool, array $args, bool $inProject = true, bool $asked = false, bool $leaves = false): string
     {
         $model = new ScriptedChatRunModel(ScriptedChatRunModel::calls($tool, $args), ScriptedChatRunModel::says('It does not fit.'));
         static::getContainer()->set(FacadeChatRunModel::class, $model);
@@ -171,6 +189,10 @@ final class ProjectChatRunWebTest extends KernelTestCase
             self::assertNotNull($token);
             $step->run($state, new RunClaim($runs, $state->runId, $seq, $token, 60_000));
             self::assertTrue($runs->checkpoint($state, $token));
+            if ($leaves) {
+                $chat->setProjectId(null);
+                $this->entityManager()->flush();
+            }
         }
 
         self::assertContains($tool, $model->offered(0), 'the run had the tool');

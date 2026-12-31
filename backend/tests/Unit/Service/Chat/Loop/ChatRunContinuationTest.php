@@ -32,10 +32,12 @@ use App\Service\Chat\Loop\ChatToolResult;
 use App\Service\Chat\Loop\MessengerChatRunUnitBus;
 use App\Service\Chat\Shared\ChatWriters;
 use App\Service\Chat\Shared\SharedChatTurns;
+use App\Service\Project\ProjectTurnContext;
 use App\Service\Run\RunCheckpointStore;
 use App\Service\Run\RunIds;
 use App\Service\Run\RunNotFound;
 use App\Tests\Support\ChatOfOnePerson;
+use PHPUnit\Framework\Attributes\TestWith;
 use Psr\Log\NullLogger;
 use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\MessageBusInterface;
@@ -146,6 +148,21 @@ final class ChatRunContinuationTest extends ChatLoopCase
 
         self::assertTrue($new->shared);
         self::assertSame([[self::USER_ID, true]], $this->asked);
+    }
+
+    /** It starts from the transcript the old run wrote in the project, and the chat may have left since. */
+    #[TestWith([true])]
+    #[TestWith([false])]
+    public function testWhatGoesOnKnowsWhetherItBeganInAProject(bool $inProject): void
+    {
+        $this->model(new ScriptedChatRunModel(new ChatRunModelFailed('down'), new ChatRunModelFailed('down')));
+        $this->world->now = $this->scope($inProject ? new ProjectTurnContext('grp_p1', 'Kitchen', null) : null);
+        $old = $this->ended();
+        $this->world->now = $this->scope();
+
+        $new = $this->stored($this->continuation()->open($old->runId, self::USER_ID));
+
+        self::assertSame($inProject, $new->filesFirst);
     }
 
     public function testAnotherAccountFindsNoRunAndStartsNothing(): void

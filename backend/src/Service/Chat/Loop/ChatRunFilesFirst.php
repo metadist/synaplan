@@ -20,7 +20,9 @@ use Psr\Log\LoggerInterface;
  *
  * A search phrase or an address the model writes can hold what the run read
  * in the files. So the rule is applied at the call, in code. What a prompt
- * asks of the model does not hold it.
+ * asks of the model does not hold it. For the same reason a run that worked
+ * in a project keeps to the rule until it ends, also when its chat leaves the
+ * project meanwhile ({@see ChatRunState::$filesFirst}).
  *
  * Whether the person asked stands on the answer's message, written before
  * the run starts ({@see WEB_ASKED}). The addresses are read from the
@@ -57,7 +59,7 @@ final readonly class ChatRunFilesFirst
      */
     public function heldBack(ChatRunScope $scope, ChatRunState $state, string $tool, array &$args): ?ChatToolResult
     {
-        if (null === $scope->project) {
+        if (null === $scope->project && !$state->filesFirst) {
             return null;
         }
         $question = $this->row($state, $state->incomingMessageId, 'IN');

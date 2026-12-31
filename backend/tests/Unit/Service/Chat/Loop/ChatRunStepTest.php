@@ -19,6 +19,7 @@ use App\Service\Chat\Loop\ChatRunStatus;
 use App\Service\Chat\Loop\ChatRunStep;
 use App\Service\Chat\Loop\ChatRunUnitHandler;
 use App\Service\Chat\Loop\ChatRunWrapUp;
+use App\Service\Chat\Loop\ChatToolResult;
 use App\Service\Chat\Loop\ConnectedToolCatalog;
 use App\Service\Project\ProjectTurnContext;
 
@@ -159,6 +160,38 @@ final class ChatRunStepTest extends ChatLoopCase
 
         self::assertCount(1, $this->tools->runs);
         self::assertSame(ChatRunEnd::Answered, $this->stored($state->runId)->end);
+    }
+
+    /** What the run read in the project stays in its transcript, and so does the call it made there: the run knows it to its end. */
+    public function testARunRemembersTheProjectItsChatLeftWhileItWorked(): void
+    {
+        $this->model(new ScriptedChatRunModel(ScriptedChatRunModel::calls('web_search', ['query' => 'a']), ScriptedChatRunModel::says('Done.')));
+        $atTheCall = null;
+        $this->tools->played['web_search'] = static function (ChatRunState $state) use (&$atTheCall): ChatToolResult {
+            $atTheCall = $state->filesFirst;
+
+            return ChatToolResult::text('Three links.');
+        };
+        $this->world->now = $this->scope(new ProjectTurnContext('grp_p1', 'Kitchen', null));
+        $state = $this->open();
+
+        $this->drain(1);
+        self::assertTrue($this->stored($state->runId)->filesFirst, 'stored with the call the model made');
+        $this->world->now = $this->scope();
+        $this->drain();
+
+        self::assertTrue($atTheCall);
+        self::assertTrue($this->stored($state->runId)->filesFirst);
+    }
+
+    public function testARunThatWorkedInNoProjectDoesNotSayItDid(): void
+    {
+        $this->model(new ScriptedChatRunModel(ScriptedChatRunModel::says('Done.')));
+        $state = $this->open();
+
+        $this->drain();
+
+        self::assertFalse($this->stored($state->runId)->filesFirst);
     }
 
     /** From the transcript it would come back as a read that worked: the step list would say so, and the count of failures in a row would start again. */

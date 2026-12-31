@@ -69,8 +69,17 @@ final class ProjectFilesFirstTest extends TestCase
         self::assertSame(['https://example.com/rates'], ProjectFilesFirst::named(['https://example.com/rates/'], $written));
         self::assertSame(['https://example.com/rates'], ProjectFilesFirst::named(['https://example.com/rates///'], $written));
         self::assertSame(['https://example.org/terms/'], ProjectFilesFirst::named(['https://example.org/terms'], $written));
-        self::assertSame($written, ProjectFilesFirst::named(['https://example.org/terms', 'https://search.example.com/?q=Kessler+AG', 'https://example.com/rates'], $written), 'in the order the person wrote them');
+        self::assertSame(['https://example.org/terms/', 'https://example.com/rates'], ProjectFilesFirst::named(['https://example.org/terms', 'https://search.example.com/?q=Kessler+AG', 'https://example.com/rates'], $written), 'in the order they are asked for');
         self::assertSame(['https://example.com/rates'], ProjectFilesFirst::named(['https://example.com/rates', 'https://example.com/rates/'], $written), 'once');
+    }
+
+    /** Whoever asks limits how many pages are opened: a page written in several spellings stays one page. */
+    public function testThereAreNeverMorePagesThanAreAskedFor(): void
+    {
+        $written = ['https://example.com/rates', 'https://example.com/rates/', 'https://example.com/rates//'];
+
+        self::assertSame(['https://example.com/rates/'], ProjectFilesFirst::named(['https://example.com/rates/'], $written), 'the spelling that is asked for, when the person wrote it');
+        self::assertSame(['https://example.com/rates'], ProjectFilesFirst::named(['https://example.com/rates///'], $written), 'else the first one');
     }
 
     #[TestWith(['https://example.com/rates?ceiling=35600'])]

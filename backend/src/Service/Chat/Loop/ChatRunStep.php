@@ -94,6 +94,7 @@ final readonly class ChatRunStep
 
             return null;
         }
+        $state->filesFirst = $state->filesFirst || null !== $scope->project;
         if (!$this->runPending($state, $scope, $claim)) {
             return null;
         }

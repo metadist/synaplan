@@ -128,6 +128,7 @@ final readonly class RegistryChatRunToolbox implements ChatRunToolbox
             return self::afterApproval(ChatToolResult::failed(self::NOT_AVAILABLE), $state, $approvalId);
         }
         $args = $call['args'];
+        $approved = null;
         if (null !== $approvalId) {
             $approved = $this->approvals->approvedArgs($approvalId, $state, $descriptor->name);
             if (null === $approved) {
@@ -149,7 +150,8 @@ final readonly class RegistryChatRunToolbox implements ChatRunToolbox
         $pages = $this->web->forCall($scope, $state, $web);
         $outcome = $this->invoker->invoke($descriptor, new ToolInvocation(
             $descriptor->name,
-            $args,
+            // The approval is for the call as the person read it: it runs like that, in no other spelling.
+            $approved ?? $args,
             new ToolCaller($state->userId, ToolChannel::CHAT, requestId: $requestedBy, approvalId: $approvalId),
             recordUsage: true,
             decision: new GateRequest($scope->user, PolicyContext::Interactive, $requestedBy, assistantKey: ChatRunApprovals::ASSISTANT_KEY, alreadyApproved: null !== $approvalId),
