@@ -603,6 +603,51 @@ class FileControllerTest extends WebTestCase
         $this->assertSame(Response::HTTP_UNAUTHORIZED, $this->client->getResponse()->getStatusCode());
     }
 
+    /**
+     * The native app loads previews from another origin, where an <img> sends
+     * no session cookie. The media token is then its only credential.
+     */
+    public function testThumbAcceptsAMediaTokenWithoutASession(): void
+    {
+        $this->assertInstanceOf(User::class, $this->testUser);
+        $file = $this->persistFileWithThumb();
+        $token = $this->client->getContainer()->get(MediaAccessTokenService::class)
+            ->generate($this->testUser);
+
+        $this->client->getCookieJar()->clear();
+        $this->client->request(
+            'GET',
+            '/api/v1/files/'.$file->getId().'/thumb?'.MediaAccessTokenService::QUERY_PARAM.'='.urlencode($token),
+        );
+
+        $this->assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode());
+    }
+
+    public function testThumbStillRequiresAValidCredential(): void
+    {
+        $file = $this->persistFileWithThumb();
+
+        $this->client->getCookieJar()->clear();
+        $this->client->request('GET', '/api/v1/files/'.$file->getId().'/thumb');
+        $this->assertSame(Response::HTTP_UNAUTHORIZED, $this->client->getResponse()->getStatusCode());
+
+        $this->client->request(
+            'GET',
+            '/api/v1/files/'.$file->getId().'/thumb?'.MediaAccessTokenService::QUERY_PARAM.'=not-a-token',
+        );
+        $this->assertSame(Response::HTTP_UNAUTHORIZED, $this->client->getResponse()->getStatusCode());
+    }
+
+    private function persistFileWithThumb(): File
+    {
+        $file = $this->persistDownloadableFile();
+        // The stored picture doubles as its own preview: only the access rule matters here.
+        $file->setThumbPath($file->getFilePath());
+        $this->em->flush();
+
+        return $file;
+    }
+
     private function persistDownloadableFile(): File
     {
         $this->assertInstanceOf(User::class, $this->testUser);

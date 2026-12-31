@@ -189,6 +189,7 @@ import { Icon } from '@iconify/vue'
 import * as widgetsApi from '@/services/api/widgetsApi'
 import type { MemorySuggestion } from '@/services/api/widgetsApi'
 import WidgetMemorySuggestionsModal from './WidgetMemorySuggestionsModal.vue'
+import { draftsForgotten, WIDGET_SETUP_PREFIX } from '@/services/draftStorage'
 import { useI18n } from 'vue-i18n'
 import { getMarkdownRenderer } from '@/composables/useMarkdown'
 
@@ -256,7 +257,7 @@ const hasEmittedFirstFlow = ref(false)
 const FLOW_START = '<<<FLOW_UPDATE>>>'
 const FLOW_END = '<<<END_FLOW_UPDATE>>>'
 
-const storageKey = computed(() => `synaplan-ai-setup-${props.widgetId}`)
+const storageKey = computed(() => `${WIDGET_SETUP_PREFIX}${props.widgetId}`)
 
 const memorySuggestions = ref<MemorySuggestion[]>([])
 const showMemoryModal = ref(false)
@@ -299,7 +300,11 @@ function applyChip(chip: QuickChip) {
   }
 }
 
+const signOutsBefore = draftsForgotten.value
+
 function saveToSession() {
+  // An answer that arrives after the sign-out stores nothing.
+  if (draftsForgotten.value !== signOutsBefore) return
   try {
     sessionStorage.setItem(
       storageKey.value,

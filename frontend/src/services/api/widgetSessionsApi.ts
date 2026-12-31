@@ -190,18 +190,10 @@ export async function uploadOperatorFile(
   const formData = new FormData()
   formData.append('file', file)
 
-  const response = await fetch(`/api/v1/widgets/${widgetId}/sessions/${sessionId}/upload`, {
-    method: 'POST',
-    body: formData,
-    credentials: 'include',
-  })
-
-  if (!response.ok) {
-    const errorData = await response.json().catch(() => ({ error: 'Upload failed' }))
-    throw new Error(errorData.error || 'Upload failed')
-  }
-
-  return response.json()
+  return await httpClient<{ success: boolean; fileId: number; filename: string }>(
+    `/api/v1/widgets/${widgetId}/sessions/${sessionId}/upload`,
+    { method: 'POST', body: formData }
+  )
 }
 
 /**
@@ -242,18 +234,21 @@ export async function initInternalSession(
 }
 
 /**
- * Save custom field values for a session
+ * Save custom field values for a session. With `keepalive` the request
+ * outlives the page that sends it.
  */
 export async function saveCustomFieldValues(
   widgetId: string,
   sessionId: string,
-  values: Record<string, string | boolean>
+  values: Record<string, string | boolean>,
+  keepalive = false
 ): Promise<{ success: boolean; values: Record<string, string | boolean> }> {
   return await httpClient<{ success: boolean; values: Record<string, string | boolean> }>(
     `/api/v1/widgets/${widgetId}/sessions/${sessionId}/custom-fields`,
     {
       method: 'PUT',
       body: JSON.stringify({ values }),
+      keepalive,
     }
   )
 }

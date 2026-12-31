@@ -74,7 +74,7 @@ watch(
 /**
  * Best-effort persist any pending edits immediately when the panel unmounts
  * (e.g. operator closes the internal-chat overlay before the debounce fires).
- * The request is fired via fetch with `keepalive` so it can survive the
+ * The request is sent with `keepalive` so it can survive the
  * surrounding teardown / page unload, but it remains asynchronous —
  * `navigator.sendBeacon` cannot be used here because it only emits POST
  * requests and the custom fields endpoint is PUT.
@@ -88,20 +88,9 @@ const persistDirtyOnUnload = (): void => {
   if (!props.sessionId) return
   if (!props.widgetId) return
 
-  const url = `/api/v1/widgets/${encodeURIComponent(props.widgetId)}/sessions/${encodeURIComponent(props.sessionId)}/custom-fields`
-  const body = JSON.stringify({ values: values.value })
-
-  fetch(url, {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
-    body,
-    credentials: 'include',
-    keepalive: true,
-  })
-    .then((response) => {
-      if (response.ok) {
-        dirty.value = false
-      }
+  saveCustomFieldValues(props.widgetId, props.sessionId, values.value, true)
+    .then(() => {
+      dirty.value = false
     })
     .catch(() => {
       // Best-effort — nothing actionable after the component is gone.

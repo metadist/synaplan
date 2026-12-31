@@ -650,11 +650,6 @@ const uploadFilesBatch = async (
         xhr.withCredentials = true
       }
 
-      const csrfToken = sessionStorage.getItem('csrf_token')
-      if (csrfToken) {
-        xhr.setRequestHeader('X-CSRF-Token', csrfToken)
-      }
-
       options.onPhase?.('uploading')
       diag('start')
       armTransferWatchdogs()

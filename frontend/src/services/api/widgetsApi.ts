@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { postJsonWithBusyRetry } from './busyRetry'
-import { httpClient, getApiBaseUrl } from './httpClient'
+import { ApiError, httpClient } from './httpClient'
 import { widgetCredentials, widgetFetch } from './widgetTestMode'
 import { visitorPayload, type WidgetVisitorIdentity } from './widgetVisitorApi'
 import { useConfigStore } from '@/stores/config'
@@ -487,16 +487,11 @@ export async function attachWidgetStream(
     ...(options.headers ?? {}),
   }
 
-  const isDashboardMode =
-    options.headers?.['X-Widget-Test-Mode'] === 'true' ||
-    options.headers?.['X-Widget-Internal-Mode'] === 'true'
-
   const params = new URLSearchParams({ runId, from: '0' })
-  const response = await fetch(`${apiUrl}/api/v1/messages/stream/attach?${params.toString()}`, {
-    method: 'GET',
-    headers,
-    credentials: isDashboardMode ? 'include' : 'omit',
-  })
+  const response = await widgetFetch(options.headers)(
+    `${apiUrl}/api/v1/messages/stream/attach?${params.toString()}`,
+    { method: 'GET', headers, credentials: widgetCredentials(options.headers) }
+  )
 
   if (!response.ok) {
     if (response.status === 404 || response.status === 503) {
@@ -627,24 +622,13 @@ export async function uploadWidgetIcon(
   iconUrl: string
   filename: string
 }> {
-  const config = useConfigStore()
-  const apiUrl = config.apiBaseUrl
-
   const formData = new FormData()
   formData.append('icon', file)
 
-  const response = await fetch(`${apiUrl}/api/v1/widgets/${widgetId}/upload-icon`, {
+  return httpClient(`/api/v1/widgets/${widgetId}/upload-icon`, {
     method: 'POST',
-    credentials: 'include', // Use cookies for auth
     body: formData,
   })
-
-  if (!response.ok) {
-    const error = await response.json().catch(() => ({ error: 'Upload failed' }))
-    throw new Error(error.error || `HTTP ${response.status}`)
-  }
-
-  return await response.json()
 }
 
 /**
@@ -794,23 +778,19 @@ export async function testExternalApi(
   if (apiUrl) body.apiUrl = apiUrl
   if (apiToken) body.apiToken = apiToken
 
-  const response = await fetch(`${getApiBaseUrl()}/api/v1/widgets/${widgetId}/test-api`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    credentials: 'include',
-    body: JSON.stringify(body),
-  })
-
-  const data: TestApiResult = await response.json()
-
-  if (!response.ok) {
+  try {
+    return await httpClient<TestApiResult>(`/api/v1/widgets/${widgetId}/test-api`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    })
+  } catch (err) {
+    if (!(err instanceof ApiError)) throw err
+    const retryAfter = err.details?.retryAfter
     return {
       success: false,
       reachable: false,
-      error: data.error ?? `HTTP ${response.status}`,
-      retryAfter: data.retryAfter,
+      error: err.message,
+      retryAfter: typeof retryAfter === 'number' ? retryAfter : undefined,
     }
   }
-
-  return data
 }

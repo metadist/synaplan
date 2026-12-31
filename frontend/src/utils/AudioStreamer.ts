@@ -7,6 +7,9 @@
  *
  * This avoids MSE complexity and works reliably in all browsers.
  */
+import { authedFetch } from '@/services/api/authedFetch'
+import { getApiBaseUrl } from '@/services/api/httpClient'
+
 export type ReadAloudFailureReason = 'missing_language' | 'provider_error'
 
 export class AudioStreamer {
@@ -87,8 +90,8 @@ export class AudioStreamer {
     const params = new URLSearchParams({ text: item.text, language: item.language })
 
     try {
-      const response = await fetch(`/api/v1/tts/stream?${params.toString()}`, {
-        credentials: 'include', // Cookie-based auth
+      const response = await authedFetch(`${getApiBaseUrl()}/api/v1/tts/stream?${params}`, {
+        headers: { Accept: 'audio/*' },
       })
 
       if (this.stopped || this.failed) return

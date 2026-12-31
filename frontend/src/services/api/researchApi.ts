@@ -6,6 +6,7 @@ import {
   PostApiResearchInputResponseSchema,
   PostApiResearchStartResponseSchema,
 } from '@/generated/api-schemas'
+import { createUuid } from '@/utils/uuid'
 import { httpClient } from './httpClient'
 
 export type ResearchCapabilities = z.infer<typeof GetApiResearchCapabilitiesResponseSchema>
@@ -36,7 +37,7 @@ export async function startResearch(body: {
   return httpClient('/api/v1/research', {
     method: 'POST',
     body: JSON.stringify(body),
-    headers: { 'Idempotency-Key': crypto.randomUUID() },
+    headers: { 'Idempotency-Key': createUuid() },
     schema: PostApiResearchStartResponseSchema,
   })
 }

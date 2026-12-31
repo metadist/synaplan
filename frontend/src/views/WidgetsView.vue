@@ -337,7 +337,7 @@
     <Teleport to="#app">
       <div
         v-if="testWidget"
-        class="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-2 md:p-4"
+        class="modal-overlay test-chat-overlay fixed inset-0 bg-black/50 z-50 flex items-center justify-center px-2 md:px-4"
         data-testid="test-chat-overlay"
         @click.self="closeTestChat"
       >
@@ -400,12 +400,15 @@
             :class="[
               'w-full',
               showCustomFieldsPanel
-                ? 'flex flex-col-reverse overflow-y-auto max-h-[88vh] md:overflow-visible md:flex-row gap-2 md:gap-4 md:w-auto md:h-[600px] md:max-h-[80vh]'
-                : 'h-[600px] max-h-[80vh] md:w-[420px]',
+                ? 'flex flex-col overflow-y-auto max-h-[var(--chat-room)] md:overflow-visible md:flex-row gap-2 md:gap-4 md:w-auto md:h-[600px] md:max-h-[min(80vh,var(--chat-room))]'
+                : 'h-[600px] max-h-[min(80vh,var(--chat-room))] md:w-[420px]',
             ]"
           >
             <!-- Custom Fields Panel (only in internal mode with defined fields) -->
-            <div v-if="showCustomFieldsPanel" class="h-[260px] flex-shrink-0 md:h-full md:w-72">
+            <div
+              v-if="showCustomFieldsPanel"
+              class="order-last md:order-none h-[260px] flex-shrink-0 md:h-full md:w-72"
+            >
               <WidgetCustomFieldsPanel
                 :custom-fields="testWidgetCustomFields"
                 :widget-id="testWidget.widgetId"
@@ -418,7 +421,7 @@
               class="rounded-2xl overflow-hidden shadow-2xl md:w-[420px] md:flex-shrink-0"
               :class="
                 showCustomFieldsPanel
-                  ? 'h-[clamp(400px,70vh,600px)] flex-shrink-0 md:h-full'
+                  ? 'h-[min(600px,var(--chat-beside-fields))] flex-shrink-0 md:h-full'
                   : 'h-full'
               "
             >
@@ -801,6 +804,19 @@ onMounted(() => {
 </script>
 
 <style scoped>
+/* What the safe areas, the app's keyboard, the mode toggle and its hint leave for the chat. */
+.test-chat-overlay {
+  --chat-room: max(
+    16rem,
+    calc(
+      100dvh - max(env(safe-area-inset-top, 0px), 1rem) -
+        max(env(safe-area-inset-bottom, 0px), 1rem) - var(--keyboard-inset-height, 0px) - 8.5rem
+    )
+  );
+  /* The fields below the chat peek out, except while the keyboard needs the room. */
+  --chat-beside-fields: max(min(var(--chat-room), 20rem), calc(var(--chat-room) - 4rem));
+}
+
 .widget-card {
   border: 1px solid transparent;
   transition:

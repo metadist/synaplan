@@ -98,6 +98,13 @@ Questions this step must answer:
 **Leaves alone.** The product. A defect the walk finds is written down
 and gets its own pull request.
 
+**Already walked.** 2026-12-31, Kilo Code CLI 7.8.40 on macOS: findings
+§11, `STATUS.md` table. Still open for Kilo: MCP, pin (Q3), telemetry,
+an image, a cancelled turn, Desktop GUI, the VS Code extension, Linux.
+Claude Code, Grok Build and OpenCode are not walked. Q5 for Kilo: Chat
+Completions needed fewer switches; that is not yet the answer for the
+other two.
+
 **Done when.** `STATUS.md` has a table of four clients by seven points
 with the client versions, Q1–Q9 are answered, and every sentence in
 `01_findings.md` that the walk contradicts is corrected.
