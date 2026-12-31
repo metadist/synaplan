@@ -5,11 +5,14 @@ declare(strict_types=1);
 namespace App\Service\Widget;
 
 use App\Entity\Chat;
+use App\Entity\File;
 use App\Entity\Widget;
 use App\Entity\WidgetSession;
 use App\Repository\ChatRepository;
+use App\Repository\VisitorUploadRepository;
 use App\Repository\WidgetSessionRepository;
 use App\Service\Chat\ChatDeletionService;
+use Psr\Log\LoggerInterface;
 
 /**
  * Deletes single visitor chats of a widget that stays: the chats with their
@@ -23,6 +26,9 @@ final readonly class VisitorChatDeletion
         private ChatRepository $chats,
         private WidgetSessionErasure $erasure,
         private ChatDeletionService $chatDeletion,
+        private VisitorUploadRepository $uploads,
+        private VisitorUploadDeletion $uploadDeletion,
+        private LoggerInterface $logger,
     ) {
     }
 
@@ -56,12 +62,37 @@ final readonly class VisitorChatDeletion
      */
     public function deleteChat(int $ownerId, Chat $chat): void
     {
-        // Read before the chat goes: its deletion empties the sessions.
-        $sessions = $this->sessions->ofChat((int) $chat->getId(), $ownerId);
-        $this->chatDeletion->deleteOwnedChat($ownerId, $chat);
+        // Read before the chat goes, because its deletion empties the sessions.
+        // What the visitor uploads from then on belongs to their next chat.
+        $sessionIds = $uploadIds = [];
+        foreach ($this->sessions->ofChat((int) $chat->getId(), $ownerId) as $session) {
+            $sessionIds[] = (int) $session->getId();
+            foreach ($this->uploads->ofSession((int) $session->getId()) as $upload) {
+                $uploadIds[] = (int) $upload->getId();
+            }
+        }
+        if (!$this->chatDeletion->deleteOwnedChat($ownerId, $chat)) {
+            return;
+        }
 
-        $this->erasure->deleteUploads($sessions, $ownerId);
-        $this->sessions->removeAll($sessions);
+        // The rows first: uploads without one are deleted by the hourly run
+        // ({@see DeletedWidgetCleanup}), should this be interrupted.
+        $this->sessions->deleteWithoutChat($sessionIds);
+        foreach ($uploadIds as $uploadId) {
+            $this->deleteUpload($uploadId, $ownerId);
+        }
+    }
+
+    private function deleteUpload(int $uploadId, int $ownerId): void
+    {
+        try {
+            $upload = $this->uploads->find($uploadId);
+            if ($upload instanceof File) {
+                $this->uploadDeletion->delete($upload, $ownerId);
+            }
+        } catch (\Throwable $e) {
+            $this->logger->error('Upload of a deleted visitor chat is left for the hourly run', ['file_id' => $uploadId, 'exception' => $e]);
+        }
     }
 
     /**

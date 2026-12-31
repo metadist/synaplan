@@ -8,6 +8,7 @@ use App\AI\Service\AiFacade;
 use App\Entity\Chat;
 use App\Entity\Message;
 use App\Entity\User;
+use App\Repository\ChatRepository;
 use App\Service\Auth\AccountActivityRecorder;
 use App\Service\Chat\ConversationSummaryRefreshDispatcher;
 use App\Service\Email\EmailChatService;
@@ -119,6 +120,7 @@ final class EmailWebhookDocReferenceTest extends TestCase
             'attachments' => $this->createStub(InboundEmailAttachmentStore::class),
             'summaries' => $this->createStub(ConversationSummaryRefreshDispatcher::class),
             'generatedFiles' => $this->createStub(GeneratedFileRegistrar::class),
+            'chats' => $this->createStub(ChatRepository::class),
             'errors' => $this->createStub(ChatErrorPresenter::class),
             'references' => $references,
             'whatsApp' => $this->createStub(WhatsAppTurn::class),

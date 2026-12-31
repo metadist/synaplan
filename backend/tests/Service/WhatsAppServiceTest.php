@@ -11,6 +11,7 @@ use App\DTO\WhatsApp\IncomingMessageDto;
 use App\Entity\Chat;
 use App\Entity\Message;
 use App\Entity\User;
+use App\Repository\ChatRepository;
 use App\Service\Auth\AccountActivityRecorder;
 use App\Service\Chat\ConversationSummaryRefreshDispatcher;
 use App\Service\Email\EmailChatService;
@@ -202,7 +203,7 @@ class WhatsAppServiceTest extends TestCase
     {
         return new WhatsAppReplyDelivery(
             $this->service,
-            new WhatsAppAnswerStore($this->em, $this->summaryRefreshDispatcher, $this->createStub(GeneratedFileRegistrar::class)),
+            new WhatsAppAnswerStore($this->em, $this->summaryRefreshDispatcher, $this->createStub(GeneratedFileRegistrar::class), $this->createStub(ChatRepository::class)),
             $this->rateLimitService,
             $this->discord,
             $this->aiFacade,

@@ -90,7 +90,8 @@ final readonly class ApiSessionStates
         $forget = array_map(static fn (int $chatId): string => self::CHAT_PREFIX.$chatId, $chatIds);
         foreach ($this->cache->getItems($forget) as $item) {
             $key = $item->get();
-            if (\is_string($key) && str_starts_with($key, self::PREFIX)) {
+            // A session can have gone on in another chat, which keeps it.
+            if (\is_string($key) && str_starts_with($key, self::PREFIX) && \in_array($this->read($key)['chatId'], $chatIds, true)) {
                 $forget[] = $key;
             }
         }

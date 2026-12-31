@@ -9,6 +9,7 @@ use App\AI\Service\AiFacade;
 use App\Entity\Message;
 use App\Entity\User;
 use App\Model\SpeechTokenUsage;
+use App\Repository\ChatRepository;
 use App\Service\Media\GeneratedFileRegistrar;
 use App\Service\Media\MediaCancellationStore;
 use App\Service\Media\SpokenReply;
@@ -42,6 +43,7 @@ final readonly class VoiceReplyStep
         private StreamUsageRecorder $usage,
         private LoggerInterface $logger,
         private MediaCancellationStore $stops,
+        private ChatRepository $chats,
     ) {
     }
 
@@ -112,14 +114,14 @@ final readonly class VoiceReplyStep
                 'format' => 'mp3',
             ]);
 
-            // Stopped while the audio was made: the provider was paid, so the
-            // usage counts, but the reply stays silent. The audio joins no
-            // message; as an ephemeral file it stays out of the file list and
-            // the reaper deletes it.
+            // Stopped, or the chat deleted, while the audio was made: the
+            // provider was paid, so the usage counts, but the reply stays
+            // silent. The audio joins no message; as an ephemeral file it
+            // stays out of the file list and the reaper deletes it.
             $spoken = SpokenReply::of($ttsResult);
             $audioUrl = $spoken->url();
             $speech = self::speech($audioUrl, $ttsResult, $ttsText);
-            if ($this->stops->isCancelled((int) $user->getId(), $trackId)) {
+            if ($this->stops->isCancelled((int) $user->getId(), $trackId) || (!$incognito && $this->chats->isDeleted((int) $outgoing->getChatId()))) {
                 $spoken->keepForTheReaper($this->generatedFileRegistrar, (int) $user->getId());
                 $this->recordUsage($event, $outgoing, $user, $speech);
 

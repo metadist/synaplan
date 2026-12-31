@@ -453,6 +453,7 @@ final class AiPathHarness
             $this->createStub(ConversationSummaryRefreshDispatcher::class),
             $em,
             $this->createStub(GeneratedFileRegistrar::class),
+            $this->createStub(ChatRepository::class),
         );
         $chat = $this->createStub(Chat::class);
         $chat->method('getId')->willReturn(5);

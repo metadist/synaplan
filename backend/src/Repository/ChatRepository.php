@@ -272,6 +272,18 @@ class ChatRepository extends ServiceEntityRepository
     }
 
     /**
+     * Whether nothing is stored under this id any more. For work that knew the
+     * chat when it began, and wrote for it for a while.
+     */
+    public function isDeleted(int $chatId): bool
+    {
+        $statement = $this->getEntityManager()->getConnection()->prepare('SELECT 1 FROM BCHATS WHERE BID = :id');
+        $statement->bindValue('id', $chatId);
+
+        return false === $statement->executeQuery()->fetchOne();
+    }
+
+    /**
      * The chat a message stands in, as the database knows it now.
      *
      * @return int|null 0 when it stands in none, null when the message is gone

@@ -77,6 +77,17 @@ final class ChatApiSessionInRedisTest extends KernelTestCase
         self::assertCount(1, $this->keysNaming($kept));
     }
 
+    public function testASessionThatWentOnInAnotherChatKeepsItsState(): void
+    {
+        [$gone] = $this->session('session-1');
+        [$next, $word] = $this->session('session-1');
+
+        static::getContainer()->get(ChatDeletionService::class)->deleteOwnedChat((int) $this->owner->getId(), $gone);
+
+        self::assertCount(1, $this->keysWith($word));
+        self::assertCount(1, $this->keysNaming($next));
+    }
+
     /**
      * @return array{Chat, string} the chat of the session, and the word its state holds
      */

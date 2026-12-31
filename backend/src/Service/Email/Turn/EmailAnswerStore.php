@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Service\Email\Turn;
 
 use App\Entity\Message;
+use App\Repository\ChatRepository;
 use App\Service\Chat\ConversationSummaryRefreshDispatcher;
 use App\Service\Media\GeneratedFileMetadataNormalizer;
 use App\Service\Media\GeneratedFileRegistrar;
@@ -32,6 +33,7 @@ final readonly class EmailAnswerStore
         private ConversationSummaryRefreshDispatcher $summaries,
         private EntityManagerInterface $em,
         private GeneratedFileRegistrar $files,
+        private ChatRepository $chats,
     ) {
     }
 
@@ -96,10 +98,11 @@ final readonly class EmailAnswerStore
         $outgoing->setText($answer);
         $outgoing->setDirection('OUT');
         $outgoing->setStatus('complete');
-        if (null === $generatedFile) {
+        // A message names one file, and a generated one is the answer. No
+        // message is stored in a chat that was deleted meanwhile.
+        if (null === $generatedFile && !$this->chats->isDeleted((int) $stored->chat->getId())) {
             $spoken?->attachTo($outgoing);
         } else {
-            // A message names one file, and the generated one is the answer.
             $spoken?->keepForTheReaper($this->files, (int) $email->user->getId());
         }
         $this->em->persist($outgoing);

@@ -308,6 +308,23 @@ class WidgetSessionRepository extends ServiceEntityRepository
     }
 
     /**
+     * Deletes the emptied sessions of a deleted chat. A visitor who wrote
+     * again meanwhile has a new chat in theirs, so that one stays.
+     *
+     * @param list<int> $ids
+     */
+    public function deleteWithoutChat(array $ids): void
+    {
+        foreach (array_chunk($ids, self::WRITTEN_AT_ONCE) as $some) {
+            $this->getEntityManager()->getConnection()->executeStatement(
+                'DELETE FROM BWIDGET_SESSIONS WHERE BID IN (?) AND BCHATID IS NULL',
+                [$some],
+                [ArrayParameterType::INTEGER],
+            );
+        }
+    }
+
+    /**
      * Delete expired sessions.
      */
     public function deleteExpiredSessions(): int

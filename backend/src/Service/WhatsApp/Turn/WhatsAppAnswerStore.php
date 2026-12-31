@@ -6,6 +6,7 @@ use App\DTO\WhatsApp\IncomingMessageDto;
 use App\Entity\Chat;
 use App\Entity\Message;
 use App\Entity\User;
+use App\Repository\ChatRepository;
 use App\Service\Chat\ConversationSummaryRefreshDispatcher;
 use App\Service\Media\GeneratedFileRegistrar;
 use App\Service\Media\SpokenReply;
@@ -25,6 +26,7 @@ final readonly class WhatsAppAnswerStore
         private EntityManagerInterface $em,
         private ConversationSummaryRefreshDispatcher $summaryRefreshDispatcher,
         private GeneratedFileRegistrar $files,
+        private ChatRepository $chats,
     ) {
     }
 
@@ -104,7 +106,12 @@ final readonly class WhatsAppAnswerStore
         $outgoingMessage->setText($text);
         $outgoingMessage->setDirection('OUT');
         $outgoingMessage->setStatus('sent');
-        $spoken?->attachTo($outgoingMessage);
+        if (null !== $chat && $this->chats->isDeleted((int) $chat->getId())) {
+            // Deleted while the answer was sent: no message is stored in it.
+            $spoken?->keepForTheReaper($this->files, (int) $user->getId());
+        } else {
+            $spoken?->attachTo($outgoingMessage);
+        }
 
         $this->em->persist($outgoingMessage);
         $this->em->flush();

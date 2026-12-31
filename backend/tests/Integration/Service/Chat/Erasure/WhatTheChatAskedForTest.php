@@ -6,20 +6,24 @@ namespace App\Tests\Integration\Service\Chat\Erasure;
 
 use App\Entity\Approval;
 use App\Entity\Chat;
+use App\Entity\DesktopDevice;
 use App\Entity\DesktopJob;
 use App\Entity\Message;
 use App\Entity\User;
 use App\Repository\ApprovalRepository;
 use App\Repository\DeletedChatApprovals;
-use App\Repository\DesktopJobRepository;
 use App\Service\Chat\ChatDeletionService;
 use App\Service\Chat\Loop\ChatRunApprovals;
+use App\Service\Desktop\DesktopJobStore;
 use App\Service\Tool\ChatApprovalContinuationService;
+use App\Tests\Support\ApprovalArgsFactory;
+use App\Tests\Trait\InterceptsSqlTrait;
 use App\Tests\Trait\ProjectFixturesTrait;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+use Symfony\Component\Clock\MockClock;
 
 /**
  * What a chat asked others to do: a tool that needs an approval, a job for the
@@ -28,9 +32,8 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
  */
 final class WhatTheChatAskedForTest extends KernelTestCase
 {
+    use InterceptsSqlTrait;
     use ProjectFixturesTrait;
-
-    private const DEVICE = 5;
 
     private EntityManagerInterface $em;
     private Connection $db;
@@ -110,15 +113,46 @@ final class WhatTheChatAskedForTest extends KernelTestCase
         self::assertInstanceOf(Approval::class, $ofRun);
         $this->delete();
 
+        (new ChatRunApprovals($approvals, new MockClock(), ApprovalArgsFactory::create()))->executed((int) $ofRun->getId(), true);
         $inChat->markExecuted('custom:3:200');
         self::assertFalse(static::getContainer()->get(ChatApprovalContinuationService::class)->save($inChat));
-        $ofRun->markExecuted('chat_run');
-        $approvals->saveOutcome($ofRun);
 
         foreach ([[$inChat, 'custom:3:200'], [$ofRun, 'chat_run']] as [$approval, $ref]) {
             $row = $this->row('BAPPROVALS', (int) $approval->getId());
             self::assertSame([Approval::STATUS_EXECUTED, $ref, null, null], [$row['BSTATUS'], $row['BRESULTREF'], $row['BARGS'], $row['BPREVIEW']]);
         }
+    }
+
+    /** A run asks once more between the deletion's own look at its approvals and the end of its checkpoint. */
+    public function testAnApprovalARunAskedForDuringTheDeletionIsEmptiedToo(): void
+    {
+        $requestedBy = ChatRunApprovals::requestedBy($this->newRun());
+        $late = null;
+        $this->beforeSql('/^DELETE FROM BCHATS/', function () use ($requestedBy, &$late): bool {
+            $late = $this->insertApproval($requestedBy);
+
+            return true;
+        });
+
+        $this->delete();
+
+        self::assertNotNull($late);
+        $row = $this->row('BAPPROVALS', $late);
+        self::assertSame([Approval::STATUS_EXPIRED, null, null], [$row['BSTATUS'], $row['BARGS'], $row['BPREVIEW']]);
+    }
+
+    /** An answer that was on its way asks after the chat is gone. Whoever decides on it takes what it asked for off the row. */
+    public function testAnApprovalAskedForAfterTheDeletionIsEmptiedWhenItIsDecided(): void
+    {
+        $requestedBy = 'chat:'.$this->message->getId();
+        $this->delete();
+        $approval = $this->approval($requestedBy, Approval::STATUS_PENDING);
+
+        $approval->markRejected((int) $this->owner->getId());
+        self::assertFalse(static::getContainer()->get(ChatApprovalContinuationService::class)->save($approval));
+
+        $row = $this->row('BAPPROVALS', (int) $approval->getId());
+        self::assertSame([Approval::STATUS_REJECTED, null, null], [$row['BSTATUS'], $row['BARGS'], $row['BPREVIEW']]);
     }
 
     public function testAJobGoesWithItsChatHoweverItNamesIt(): void
@@ -136,16 +170,22 @@ final class WhatTheChatAskedForTest extends KernelTestCase
     /** A job can be queued by an answer that was on its way while the chat was deleted. */
     public function testNoComputerGetsAJobOfADeletedChat(): void
     {
-        $this->job(chatId: 987654321, created: 100);
-        $jobs = static::getContainer()->get(DesktopJobRepository::class);
-        $next = fn (): ?DesktopJob => $this->em->wrapInTransaction(fn (): ?DesktopJob => $jobs->findNextLeasable((int) $this->owner->getId(), self::DEVICE));
-        self::assertNull($next());
-
-        foreach ([null, 0, (int) $this->chat->getId()] as $chatId) {
-            $job = $this->job(chatId: $chatId, created: 200);
-            self::assertSame($job, $next()?->getId());
-            $this->db->delete('BDESKTOPJOBS', ['BID' => $job]);
+        $ofDeleted = $this->job(chatId: 987654321, created: 100);
+        $expected = [];
+        foreach ([null, 0, (int) $this->chat->getId()] as $i => $chatId) {
+            $expected[] = $this->job(chatId: $chatId, created: 200 + $i);
         }
+        $device = (new DesktopDevice())->setOwnerId((int) $this->owner->getId())->setStatus(DesktopDevice::STATUS_ACTIVE);
+        (new \ReflectionProperty(DesktopDevice::class, 'id'))->setValue($device, 5);
+        $jobs = static::getContainer()->get(DesktopJobStore::class);
+
+        $leased = [];
+        for ($i = 0; $i < 4; ++$i) {
+            $leased[] = $jobs->leaseForDevice($device)?->getId();
+        }
+
+        self::assertSame([...$expected, null], $leased);
+        self::assertFalse($this->db->fetchOne('SELECT BID FROM BDESKTOPJOBS WHERE BID = ?', [$ofDeleted]), 'It held what the chat asked for.');
     }
 
     /** A chat that changed hands can have left a row in the search and a digest with somebody who does not write in it any more. */
@@ -218,6 +258,10 @@ final class WhatTheChatAskedForTest extends KernelTestCase
             Approval::STATUS_EXECUTED => $approval->markExecuted('custom:3:200'),
             default => throw new \LogicException($status),
         };
+        if (Approval::STATUS_APPROVED === $status) {
+            // Taken off when the call has run, which changes the arguments of the loaded approval.
+            $approval->sealArgs('sealed');
+        }
         $this->em->persist($approval);
         $this->em->flush();
         if (Approval::STATUS_PENDING !== $status) {
@@ -225,6 +269,14 @@ final class WhatTheChatAskedForTest extends KernelTestCase
         }
 
         return $approval;
+    }
+
+    /** Without the entity manager, for the middle of a deletion. */
+    private function insertApproval(string $requestedBy): int
+    {
+        $this->db->insert('BAPPROVALS', ['BOWNERID' => $this->owner->getId(), 'BREQUESTEDBY' => $requestedBy, 'BTOOL' => 'custom:mail', 'BSIDEEFFECT' => 'write', 'BARGS' => '{"to":"hotel@example.com"}', 'BPREVIEW' => 'Send a mail', 'BSTATUS' => Approval::STATUS_PENDING, 'BEXPIRESAT' => time() + 3600, 'BCREATED' => time()]);
+
+        return (int) $this->db->lastInsertId();
     }
 
     private function job(?int $chatId = null, ?int $messageId = null, int $created = 100): int

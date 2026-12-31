@@ -25,7 +25,7 @@ final class ChatTables
      * @var array<string, string>
      */
     public const KEPT = [
-        'BAUDITLOG' => 'who did what and when, for the operator; of what a chat asked for it names a cloud folder at most',
+        'BAUDITLOG' => 'who did what and when, for the operator; of a chat it names a cloud folder, and the reason a person typed when they rejected what it asked for',
         'BCLOUDDELIVERIES' => 'where a file of the person was put in their cloud, where it still lies; names a task run',
         'BCLOUDPICKUPS' => 'what was read from a cloud of the person, with the folder and the file pattern a chat asked for; the hourly limit is counted from it',
         'BCLOUDWATCHITEMS' => 'which cloud files a watch has seen; names a task run, no text of a chat',

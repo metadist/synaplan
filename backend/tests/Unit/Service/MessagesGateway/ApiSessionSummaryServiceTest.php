@@ -76,7 +76,7 @@ final class ApiSessionSummaryServiceTest extends TestCase
         $this->existingChat->setUserId(self::USER_ID);
         $this->chats = $this->createStub(ChatRepository::class);
         $this->chats->method('find')->willReturnCallback(fn (): ?Chat => $this->chatExists ? $this->existingChat : null);
-        $this->chats->method('findOwnerIdsByChatId')->willReturnCallback(fn (array $ids): array => $this->chatExists ? array_fill_keys($ids, self::USER_ID) : []);
+        $this->chats->method('isDeleted')->willReturnCallback(fn (): bool => !$this->chatExists);
 
         $this->messageRepository = $this->createMock(EntityRepository::class);
 
@@ -365,6 +365,17 @@ final class ApiSessionSummaryServiceTest extends TestCase
         self::assertStringContainsString('New question', $asked);
         self::assertStringNotContainsString('secret plan', $asked.implode(' ', $stored));
         self::assertSame(['Something new.', 999], [$this->readState()['summary'], $this->readState()['chatId']]);
+    }
+
+    /** Another worker made the chat a moment ago, on another node of the database. */
+    public function testAChatThisNodeDoesNotSeeYetIsNotTakenForDeleted(): void
+    {
+        $this->seedState(['countSinceRefresh' => 0, 'lastRefreshAt' => time() - 1] + $this->longState());
+        $this->chatExists = false;
+
+        $this->record('Go on', 'Ok');
+
+        self::assertSame(['The secret plan.', 7, 2], [$this->readState()['summary'], $this->readState()['chatId'], \count($this->readState()['pending'])]);
     }
 
     /** The model had read the chat already, so nothing it wrote is kept. */

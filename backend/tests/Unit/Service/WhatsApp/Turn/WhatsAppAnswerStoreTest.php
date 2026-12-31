@@ -9,6 +9,7 @@ use App\Entity\Chat;
 use App\Entity\Message;
 use App\Entity\MessageMeta;
 use App\Entity\User;
+use App\Repository\ChatRepository;
 use App\Service\Chat\ConversationSummaryRefreshDispatcher;
 use App\Service\Media\GeneratedFileRegistrar;
 use App\Service\Media\SpokenReply;
@@ -53,8 +54,18 @@ final class WhatsAppAnswerStoreTest extends TestCase
         $files = $this->createMock(GeneratedFileRegistrar::class);
         $files->expects(self::once())->method('register')->with(99, '99/tts_1.mp3', 'audio', null, 'piper', true);
 
-        (new WhatsAppAnswerStore($this->createStub(EntityManagerInterface::class), $this->createStub(ConversationSummaryRefreshDispatcher::class), $files))
+        (new WhatsAppAnswerStore($this->createStub(EntityManagerInterface::class), $this->createStub(ConversationSummaryRefreshDispatcher::class), $files, $this->createStub(ChatRepository::class)))
             ->dropSpeech(SpokenReply::of(['relativePath' => '99/tts_1.mp3', 'provider' => 'piper']), 99);
+    }
+
+    public function testSpeechForAChatThatWasDeletedMeanwhileIsLeftToTheReaper(): void
+    {
+        $files = $this->createMock(GeneratedFileRegistrar::class);
+        $files->expects(self::once())->method('register')->with(7, '7/tts_1.mp3', 'audio', null, 'piper', true);
+
+        $message = $this->store(spoken: SpokenReply::of(['relativePath' => '7/tts_1.mp3', 'provider' => 'piper']), files: $files, chatIsDeleted: true);
+
+        self::assertSame(['', null], [$message->getFilePath(), $message->getMeta(MessageMeta::KEY_SPOKEN_BY)]);
     }
 
     public function testTheModelItsSortingAndItsSourcesBecomeMetadata(): void
@@ -82,7 +93,7 @@ final class WhatsAppAnswerStoreTest extends TestCase
     /**
      * @param array{path: string, type: string}|null $file
      */
-    private function store(?array $file = null, ?int $chatId = 31, ?SpokenReply $spoken = null): Message
+    private function store(?array $file = null, ?int $chatId = 31, ?SpokenReply $spoken = null, ?GeneratedFileRegistrar $files = null, bool $chatIsDeleted = false): Message
     {
         $em = $this->createStub(EntityManagerInterface::class);
         $em->method('persist')->willReturnCallback(function (object $entity): void {
@@ -105,7 +116,10 @@ final class WhatsAppAnswerStoreTest extends TestCase
             (new \ReflectionProperty(Chat::class, 'id'))->setValue($chat, $chatId);
         }
 
-        (new WhatsAppAnswerStore($em, $summaries, $this->createStub(GeneratedFileRegistrar::class)))->store(
+        $chats = $this->createStub(ChatRepository::class);
+        $chats->method('isDeleted')->willReturn($chatIsDeleted);
+
+        (new WhatsAppAnswerStore($em, $summaries, $files ?? $this->createStub(GeneratedFileRegistrar::class), $chats))->store(
             $user,
             IncomingMessageDto::fromPayload(
                 ['from' => '491701234567', 'id' => 'wamid.in', 'timestamp' => '1700000000', 'type' => 'text', 'text' => ['body' => 'Hello']],

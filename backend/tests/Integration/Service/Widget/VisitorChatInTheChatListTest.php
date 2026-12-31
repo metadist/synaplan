@@ -12,8 +12,12 @@ use App\Entity\WidgetSession;
 use App\Service\Widget\VisitorChatDeletion;
 use App\Tests\Trait\CreatesTestEntities;
 use App\Tests\Trait\CreatesWidgetTests;
+use App\Tests\Trait\InterceptsSqlTrait;
 use Doctrine\ORM\EntityManagerInterface;
+use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Tester\CommandTester;
 
 /**
  * The owner of a widget deletes the chat of a visitor in the list of all
@@ -23,6 +27,7 @@ final class VisitorChatInTheChatListTest extends KernelTestCase
 {
     use CreatesTestEntities;
     use CreatesWidgetTests;
+    use InterceptsSqlTrait;
 
     private User $owner;
     private Widget $widget;
@@ -129,6 +134,63 @@ final class VisitorChatInTheChatListTest extends KernelTestCase
         self::assertIsArray($left[0]);
         self::assertIsArray($left[1]);
         self::assertSame(['BID', 'BSESSIONID'], array_keys(array_diff_assoc(array_map(json_encode(...), $left[0]), array_map(json_encode(...), $left[1]))));
+    }
+
+    /** The visitor writes again before the deletion has come to their session. */
+    public function testAVisitorWhoStartsTheirNextChatMeanwhileKeepsIt(): void
+    {
+        $chat = $this->chatOf($this->owner);
+        $session = $this->sessionOn($this->widget, 'sess_1', $chat, time());
+        [, $oldUpload] = $this->uploadIn($session);
+        $next = (int) $this->chatOf($this->owner)->getId();
+        $newUpload = null;
+        $this->beforeSql('/^DELETE FROM BWIDGET_SESSIONS/', function () use ($session, $next, &$newUpload): bool {
+            $this->em->getConnection()->executeStatement('UPDATE BWIDGET_SESSIONS SET BCHATID = ? WHERE BID = ?', [$next, $session->getId()]);
+            [, $newUpload] = $this->uploadIn($session);
+
+            return true;
+        });
+
+        $this->delete($chat);
+
+        $this->em->clear();
+        self::assertSame($next, (int) $this->em->find(WidgetSession::class, $session->getId())?->getChatId());
+        self::assertFileDoesNotExist($oldUpload);
+        self::assertNotNull($newUpload);
+        self::assertFileExists($newUpload);
+    }
+
+    public function testAnUploadThatCouldNotBeDeletedGoesWithTheHourlyRun(): void
+    {
+        $chat = $this->chatOf($this->owner);
+        [$upload] = $this->uploadIn($this->sessionOn($this->widget, 'sess_1', $chat, time()));
+        $uploadId = (int) $upload->getId();
+        $this->em->getConnection()->executeStatement('UPDATE BFILES SET BCREATEDAT = ? WHERE BID = ?', [time() - 7200, $uploadId]);
+        $this->refuseSqlOnce('/^DELETE FROM BFILES/');
+
+        $this->delete($chat);
+        self::assertTrue($this->isStored(File::class, $uploadId));
+
+        // The refused statement closed the entity manager. The hourly run is a process of its own.
+        static::getContainer()->get('doctrine')->resetManager();
+        self::assertNotNull(self::$kernel);
+        self::assertSame(Command::SUCCESS, (new CommandTester((new Application(self::$kernel))->find('app:widget:reap-tests')))->execute([]));
+        self::assertFalse($this->isStored(File::class, $uploadId));
+    }
+
+    public function testNothingOfTheVisitorGoesWhenTheChatBelongsToSomebodyElseByNow(): void
+    {
+        $chat = $this->chatOf($this->owner);
+        $session = $this->sessionOn($this->widget, 'sess_1', $chat, time());
+        [, $upload] = $this->uploadIn($session);
+        $other = $this->createUser('widget-list-other');
+        $this->em->getConnection()->executeStatement('UPDATE BCHATS SET BUSERID = ? WHERE BID = ?', [$other->getId(), $chat->getId()]);
+
+        $chatId = $this->delete($chat);
+
+        self::assertTrue($this->isStored(Chat::class, $chatId));
+        self::assertTrue($this->isStored(WidgetSession::class, $session->getId()));
+        self::assertFileExists($upload);
     }
 
     private function delete(Chat $chat): int

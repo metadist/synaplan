@@ -58,6 +58,7 @@ final readonly class ApiSessionSummaryService
     private const SUMMARY_MAX_CHARS = 600;
     private const REFRESH_MIN_INTERVAL_SECONDS = 120;
     private const REFRESH_EVERY_N_REQUESTS = 5;
+    private const REPLICATED_AFTER_SECONDS = 10;
 
     /**
      * Reasoning models (the shipped SORT default) spend budget on thinking
@@ -124,7 +125,9 @@ final readonly class ApiSessionSummaryService
 
         try {
             $state = $this->states->read($stateKey);
-            if (null !== $state['chatId'] && [] === $this->chats->findOwnerIdsByChatId([$state['chatId']])) {
+            // A chat made a moment ago may not have reached this database node yet.
+            $isKnownEverywhere = time() - $state['lastRefreshAt'] > self::REPLICATED_AFTER_SECONDS;
+            if (null !== $state['chatId'] && $isKnownEverywhere && $this->chats->isDeleted($state['chatId'])) {
                 // The session goes on, and knows nothing of the deleted chat.
                 $state = ApiSessionStates::EMPTY;
             }

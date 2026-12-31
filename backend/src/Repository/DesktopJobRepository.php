@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Repository;
 
-use App\Entity\Chat;
 use App\Entity\DesktopJob;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\DBAL\ArrayParameterType;
@@ -25,13 +24,13 @@ class DesktopJobRepository extends ServiceEntityRepository
 
     /**
      * Oldest queued job a device may lease: one targeted at that device, or an
-     * unassigned job (BDEVICEID IS NULL) owned by the same user. A job goes
-     * with its chat; one that was queued while the chat was being deleted is
-     * still there, and no device gets it.
+     * unassigned job (BDEVICEID IS NULL) owned by the same user.
      *
      * MUST be called inside a transaction — the PESSIMISTIC_WRITE lock is what
      * stops two simultaneous check-ins from leasing the same row (a second
-     * check-in blocks, then sees `leased` and moves on).
+     * check-in blocks, then sees `leased` and moves on). It asks no other
+     * table: what a locking query reads without a lock fixes the moment it
+     * sees, and a job that changes after that ends it with error 1020.
      */
     public function findNextLeasable(int $ownerId, int $deviceId): ?DesktopJob
     {
@@ -39,7 +38,6 @@ class DesktopJobRepository extends ServiceEntityRepository
             ->where('j.ownerId = :ownerId')
             ->andWhere('j.status = :queued')
             ->andWhere('j.deviceId = :deviceId OR j.deviceId IS NULL')
-            ->andWhere(sprintf('j.chatId IS NULL OR j.chatId = 0 OR EXISTS (SELECT c.id FROM %s c WHERE c.id = j.chatId)', Chat::class))
             ->setParameter('ownerId', $ownerId)
             ->setParameter('queued', DesktopJob::STATUS_QUEUED)
             ->setParameter('deviceId', $deviceId)
@@ -221,7 +219,8 @@ class DesktopJobRepository extends ServiceEntityRepository
         }
         $connection = $this->getEntityManager()->getConnection();
         $ids = $connection->fetchFirstColumn(
-            'SELECT j.BID FROM BDESKTOPJOBS j LEFT JOIN BMESSAGES m ON m.BID = j.BMESSAGEID WHERE j.BCHATID IN (:chats) OR m.BCHATID IN (:chats)',
+            'SELECT BID FROM BDESKTOPJOBS WHERE BCHATID IN (:chats)'
+            .' UNION SELECT j.BID FROM BDESKTOPJOBS j JOIN BMESSAGES m ON m.BID = j.BMESSAGEID WHERE m.BCHATID IN (:chats)',
             ['chats' => $chatIds],
             ['chats' => ArrayParameterType::INTEGER],
         );

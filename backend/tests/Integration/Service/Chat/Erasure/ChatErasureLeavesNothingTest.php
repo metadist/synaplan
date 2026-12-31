@@ -90,7 +90,7 @@ final class ChatErasureLeavesNothingTest extends KernelTestCase
         yield 'in the chat list' => [static function (self $test): array {
             $chat = $test->chat($test->owner);
 
-            return [$chat, fn () => $test->service(ChatDeletionService::class)->deleteOwnedChat((int) $test->owner->getId(), $chat)];
+            return [$chat, fn () => self::assertTrue($test->service(ChatDeletionService::class)->deleteOwnedChat((int) $test->owner->getId(), $chat))];
         }];
         yield 'in the chat list, a chat of a visitor' => [static function (self $test): array {
             [, $chat] = $test->visitorChat('sess_list');

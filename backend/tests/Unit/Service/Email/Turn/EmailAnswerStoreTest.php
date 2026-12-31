@@ -8,6 +8,7 @@ use App\Entity\Chat;
 use App\Entity\Message;
 use App\Entity\MessageMeta;
 use App\Entity\User;
+use App\Repository\ChatRepository;
 use App\Service\Chat\ConversationSummaryRefreshDispatcher;
 use App\Service\Email\Turn\EmailAnswerStore;
 use App\Service\Email\Turn\EmailThread;
@@ -94,13 +95,26 @@ final class EmailAnswerStoreTest extends TestCase
         self::assertSame(['/api/v1/files/uploads/7/cat.png', null], [$this->answer?->getFilePath(), $this->answer?->getMeta(MessageMeta::KEY_SPOKEN_BY)]);
     }
 
+    /** Then the answer cannot be stored, and nothing would name the audio. */
+    public function testSpeechForAChatThatWasDeletedMeanwhileIsLeftToTheReaper(): void
+    {
+        $files = $this->createMock(GeneratedFileRegistrar::class);
+        $files->expects(self::once())->method('register')->with(4, '4/tts_1.mp3', 'audio', null, 'piper', true);
+
+        $this->store($files, chatIsDeleted: true)->store($this->email(), $this->stored(), 'Hello.', [], new RecordedUsage('0', '0', 0, 0, 0), $this->spoken());
+
+        self::assertSame('', $this->answer?->getFilePath());
+    }
+
     private function spoken(): SpokenReply
     {
         return SpokenReply::of(['relativePath' => '4/tts_1.mp3', 'provider' => 'piper']);
     }
 
-    private function store(?GeneratedFileRegistrar $files = null): EmailAnswerStore
+    private function store(?GeneratedFileRegistrar $files = null, bool $chatIsDeleted = false): EmailAnswerStore
     {
+        $chats = $this->createStub(ChatRepository::class);
+        $chats->method('isDeleted')->willReturn($chatIsDeleted);
         $limits = $this->createStub(RateLimitService::class);
         $limits->method('recordUsage')->willReturnCallback(function (User $user, string $action, array $metadata): RecordedUsage {
             $this->usage[] = [$action, $metadata];
@@ -112,7 +126,7 @@ final class EmailAnswerStoreTest extends TestCase
             $this->answer = $entity instanceof Message ? $entity : $this->answer;
         });
 
-        return new EmailAnswerStore($limits, new GeneratedFileMetadataNormalizer(), $this->createStub(ConversationSummaryRefreshDispatcher::class), $em, $files ?? $this->createStub(GeneratedFileRegistrar::class));
+        return new EmailAnswerStore($limits, new GeneratedFileMetadataNormalizer(), $this->createStub(ConversationSummaryRefreshDispatcher::class), $em, $files ?? $this->createStub(GeneratedFileRegistrar::class), $chats);
     }
 
     private function stored(): StoredInboundEmail

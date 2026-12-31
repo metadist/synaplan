@@ -6,6 +6,7 @@ namespace App\Tests\Support;
 
 use App\AI\Service\AiFacade;
 use App\Controller\WebhookController;
+use App\Repository\ChatRepository;
 use App\Service\Auth\AccountActivityRecorder;
 use App\Service\Chat\ConversationSummaryRefreshDispatcher;
 use App\Service\Email\EmailChatService;
@@ -73,6 +74,7 @@ final class EmailWebhookControllerFactory
      *     attachments: InboundEmailAttachmentStore,
      *     summaries: ConversationSummaryRefreshDispatcher,
      *     generatedFiles: GeneratedFileRegistrar,
+     *     chats: ChatRepository,
      *     errors: ChatErrorPresenter,
      *     references: ExternalReplyReferences,
      *     whatsApp: WhatsAppTurn,
@@ -102,7 +104,7 @@ final class EmailWebhookControllerFactory
                 new EmailReply(
                     $doubles['processor'],
                     new EmailVoiceReply($doubles['ai'], $doubles['models'], $doubles['limits'], $doubles['discord'], $logger),
-                    new EmailAnswerStore($doubles['limits'], new GeneratedFileMetadataNormalizer(), $doubles['summaries'], $doubles['em'], $doubles['generatedFiles']),
+                    new EmailAnswerStore($doubles['limits'], new GeneratedFileMetadataNormalizer(), $doubles['summaries'], $doubles['em'], $doubles['generatedFiles'], $doubles['chats']),
                     $files,
                     $doubles['mailer'],
                     $doubles['references'],

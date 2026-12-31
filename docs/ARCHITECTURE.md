@@ -737,8 +737,10 @@ uploads with it when the owner deletes it, in the inbox or in the chat list
 (`VisitorChatDeletion`).
 
 Work that is on its way finds the chat gone. An approved call does not run,
-no computer gets a waiting job, and the end of a call that ran meanwhile is
-stored without its arguments (`ChatApprovalContinuationService::save()`).
+no computer gets a waiting job, the end of a call that ran meanwhile is
+stored without its arguments (`ChatApprovalContinuationService::save()`),
+and the audio of a reply that was being read aloud is left to
+`app:files:reap-ephemeral`.
 
 A reply that was read aloud carries `MessageMeta::KEY_SPOKEN_BY`, on every
 channel (`SpokenReply`). Only by that mark can its audio be told from audio

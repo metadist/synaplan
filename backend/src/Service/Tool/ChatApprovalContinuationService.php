@@ -105,7 +105,7 @@ final readonly class ChatApprovalContinuationService
         if (!$saved) {
             // Nothing written for the deleted chat may go along with a later flush.
             $this->em->clear();
-            $this->approvals->saveOutcome($approval);
+            $this->approvals->saveOutcome($approval, ofDeletedChat: true);
         }
 
         return $saved;

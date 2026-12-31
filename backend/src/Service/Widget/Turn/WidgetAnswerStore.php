@@ -21,9 +21,8 @@ use Doctrine\ORM\EntityManagerInterface;
  * Keeps a finished widget answer. The visitor's message takes the turn's
  * topic and language; the answer is stored with its knowledge sources and
  * generated media (attached, so the widget's history shows the player after
- * a reload); the session's preview follows it without the scratchpad, the
- * dashboard hears it live, and the chat summary, the session title and the
- * owner's usage are brought up to date.
+ * a reload); the dashboard hears it live, and the chat summary, the session
+ * title and the owner's usage are brought up to date.
  */
 final readonly class WidgetAnswerStore
 {
