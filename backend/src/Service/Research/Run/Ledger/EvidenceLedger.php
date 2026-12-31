@@ -306,6 +306,7 @@ final class EvidenceLedger
             $card->passages,
             $card->quotes,
             $confidence,
+            $card->cited,
         );
 
         return $id;
@@ -390,6 +391,14 @@ final class EvidenceLedger
     }
 
     /**
+     * @return list<array<string, mixed>>
+     */
+    public function evidenceShown(): array
+    {
+        return array_map(static fn (EvidenceCard $card): array => $card->toArray(), array_values($this->evidence));
+    }
+
+    /**
      * Grouped by plan point. Only quotes that were found in their passage.
      *
      * @return array<string, list<array<string, mixed>>>
@@ -411,6 +420,7 @@ final class EvidenceLedger
                 'fact' => $card->fact,
                 'passages' => $card->passages,
                 'quotes' => $quotes,
+                'cited' => $card->cited,
             ];
         }
 
@@ -452,7 +462,7 @@ final class EvidenceLedger
                 'outline' => $this->outline,
             ],
             'sources' => array_map(static fn (Source $source): array => $source->toArray(), array_values($this->sources)),
-            'evidence' => array_map(static fn (EvidenceCard $card): array => $card->toArray(), array_values($this->evidence)),
+            'evidence' => array_map(static fn (EvidenceCard $card): array => $card->toArray() + ['cited' => $card->cited], array_values($this->evidence)),
             'leads' => array_map(static fn (SourceLead $lead): array => $lead->toArray(), $this->leads),
             'queries' => array_map(static fn (SearchQuery $query): array => $query->toArray(), $this->queries),
             'models' => $this->models,
@@ -627,57 +637,11 @@ final class EvidenceLedger
             if (!is_array($row)) {
                 continue;
             }
-            $card = $this->cardFrom($row);
+            $card = EvidenceCard::fromArray($row);
             if (null !== $card) {
                 $this->evidence[$card->id] = $card;
             }
         }
-    }
-
-    /**
-     * @param array<string, mixed> $row
-     */
-    private function cardFrom(array $row): ?EvidenceCard
-    {
-        $id = (string) ($row['id'] ?? '');
-        if ('' === $id) {
-            return null;
-        }
-        $passages = [];
-        foreach (is_array($row['passages'] ?? null) ? $row['passages'] : [] as $passage) {
-            if (is_string($passage)) {
-                $passages[] = $passage;
-            }
-        }
-
-        return new EvidenceCard(
-            $id,
-            (string) ($row['source'] ?? ''),
-            (string) ($row['point'] ?? ''),
-            PlainText::line((string) ($row['fact'] ?? ''), 2000),
-            $passages,
-            $this->quotesFrom($row['quotes'] ?? []),
-            (string) ($row['confidence'] ?? 'medium'),
-        );
-    }
-
-    /**
-     * @return list<QuoteMatch>
-     */
-    private function quotesFrom(mixed $rows): array
-    {
-        if (!is_array($rows)) {
-            return [];
-        }
-        $quotes = [];
-        foreach ($rows as $row) {
-            if (!is_array($row) || !is_string($row['text'] ?? null) || !is_string($row['passage'] ?? null)) {
-                continue;
-            }
-            $quotes[] = new QuoteMatch($row['text'], $row['passage'], true === ($row['verified'] ?? false));
-        }
-
-        return $quotes;
     }
 
     private function restoreLeads(mixed $rows): void

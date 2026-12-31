@@ -75,6 +75,51 @@ REPORT);
         self::assertSame('Done: 5 statements, 1 backed by a source.', $ctx->state->outcome->text());
     }
 
+    public function testAStatementIsComparedWithTheCitedPassageNotWithTheQuoteAlone(): void
+    {
+        [$ctx, $caller] = $this->open(false);
+        $this->card($ctx, 'The unit price is 12.40 EUR.', "Prices from 1 January 2027\nThe unit price is 12.40 EUR. Shipping by Nordic Freight costs 5 EUR.");
+        $ctx->state->ledger->setReport("From 1 January 2027 a unit costs 12.40 EUR, plus 5 EUR for Nordic Freight. [e1]\nShipping costs 7 EUR. [e1]\nBaltic Freight delivers. [e1]\nThe price ends on 2 January 2027. [e1]");
+        $caller->script[] = $this->verdicts([['c1', 'supported']]);
+
+        $this->stage($caller)->run($ctx);
+
+        self::assertStringContainsString('Shipping by Nordic Freight costs 5 EUR.', $caller->seen[0]['user']);
+        self::assertStringNotContainsString('id="c2"', $caller->seen[0]['user']);
+        $report = (string) $ctx->state->ledger->report();
+        self::assertStringContainsString('plus 5 EUR for Nordic Freight', $report);
+        self::assertStringNotContainsString('7 EUR', $report);
+        self::assertStringNotContainsString('Baltic', $report);
+        self::assertStringNotContainsString('2 January', $report);
+        self::assertSame(['statements' => 4, 'supported' => 1, 'removed' => 3], $ctx->state->ledger->check());
+    }
+
+    public function testWithoutASecondModelFamilyOnlyTheQuoteCounts(): void
+    {
+        [$ctx, $caller] = $this->open(true);
+        $this->card($ctx, 'The unit price is 12.40 EUR.', 'The unit price is 12.40 EUR. Shipping costs 5 EUR.');
+        $ctx->state->ledger->setReport("The unit price is 12.40 EUR. [e1]\nShipping costs 5 EUR. [e1]");
+
+        $this->stage($caller)->run($ctx);
+
+        self::assertStringContainsString('12.40 EUR', (string) $ctx->state->ledger->report());
+        self::assertStringNotContainsString('Shipping', (string) $ctx->state->ledger->report());
+    }
+
+    public function testABoldHeadingWithADateStays(): void
+    {
+        [$ctx, $caller] = $this->open(false);
+        $this->card($ctx, 'It is 6 °C.');
+        $ctx->state->ledger->setReport("**Weather today (31.12.2026)**\n\nIt is 6 °C. [e1]\n\n**Tomorrow it is 9 °C**");
+        $caller->script[] = $this->verdicts([['c1', 'supported']]);
+
+        $this->stage($caller)->run($ctx);
+
+        $report = (string) $ctx->state->ledger->report();
+        self::assertStringContainsString("**Weather today (31.12.2026)**\n\nIt is 6 °C.", $report);
+        self::assertStringNotContainsString('9 °C', $report);
+    }
+
     public function testTheCheckerMayOnlyNameTheStatementsItWasAsked(): void
     {
         [$ctx, $caller] = $this->open(false);
@@ -625,7 +670,7 @@ REPORT, 'test:writer', null);
         return [$context, $caller];
     }
 
-    private function card(StageContext $ctx, string $quote): void
+    private function card(StageContext $ctx, string $quote, string $cited = ''): void
     {
         $ledger = $ctx->state->ledger;
         if ([] === $ledger->points()) {
@@ -639,6 +684,7 @@ REPORT, 'test:writer', null);
             $quote,
             ['§1'],
             [new QuoteMatch($quote, '§1', true)],
+            cited: $cited,
         ));
     }
 

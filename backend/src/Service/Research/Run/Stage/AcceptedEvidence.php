@@ -17,6 +17,7 @@ use App\Service\Research\Run\Ledger\QuoteMatch;
  */
 final readonly class AcceptedEvidence
 {
+    private const MAX_CITED_CHARS = 4000;
     private const MAX_LEADS = 5;
 
     public function __construct(private PassageVerifier $verifier)
@@ -68,7 +69,28 @@ final readonly class AcceptedEvidence
             $passages,
             $this->quote($row['quote'] ?? null, $passages, $map),
             (string) ($row['confidence'] ?? 'medium'),
+            $this->words($passages, $map),
         );
+    }
+
+    /**
+     * The cited passages word for word, which the fact-check reads. A finding
+     * that cites half the page keeps its first passages.
+     *
+     * @param list<string> $passages
+     */
+    private function words(array $passages, PassageMap $map): string
+    {
+        $words = '';
+        foreach ($passages as $id) {
+            $text = $map->text($id) ?? '';
+            if (mb_strlen($words) + mb_strlen($text) > self::MAX_CITED_CHARS) {
+                break;
+            }
+            $words .= ('' === $words ? '' : "\n").$text;
+        }
+
+        return $words;
     }
 
     /**

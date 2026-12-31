@@ -98,11 +98,11 @@ A plan point marked "answered" without an attached evidence card stays open. Dep
 
 ### Two-Stage Fact & Citation Check
 
-Every report is verified before delivery, one statement at a time. A statement is a sentence or a whole table row: a full stop inside a cell, after an abbreviation such as `feat.`, or inside an open bracket does not split it, and a citation written after the full stop (`… 90 EUR. [e2] Next …`) belongs to the sentence before it.
+Every report is verified before delivery, one statement at a time. A statement is a sentence or a whole table row: a full stop inside a cell, after an abbreviation such as `feat.`, or inside an open bracket does not split it, and a citation written after the full stop (`… 90 EUR. [e2] Next …`) belongs to the sentence before it. A line written in bold and nothing else is a heading, unless it ends like a sentence, cites evidence or names a figure other than a date.
 
 1. **Stage 1 — Free deterministic check:**
    - Every cited statement must reference an evidence ID that actually exists (`p1` plan-point references are not valid sources).
-   - Numbers, dates, and proper names in the statement must appear in the cited evidence.
+   - Numbers, dates, and proper names in the statement must appear in the passages of the page that the cited evidence rests on, not only in its short quote.
    - Uncited factual statements and statements backed only by web sources outside the brief's time frame are removed.
 2. **Stage 2 — Model verification (the "Choosing a topic" model, `DEFAULTMODEL.SORT`):**
    - A second model reads each remaining cited statement alongside its evidence passages and grades it `supported`, `partial`, `unsupported`, or `contradicted` (in batches of up to 30 statements).

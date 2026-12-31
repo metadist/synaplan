@@ -49,6 +49,22 @@ final class AcceptedEvidenceTest extends TestCase
         self::assertTrue($cards[0]->quotes[0]->verified);
     }
 
+    public function testTheWordsOfTheCitedPassagesStayWithTheFinding(): void
+    {
+        $finding = ['point' => 'p1', 'fact' => 'It costs 12.40 EUR.', 'quote' => null, 'confidence' => 'high'];
+
+        self::assertSame('The unit price is 12.40 EUR per unit.', $this->accept(['passages' => ['§1']] + $finding)[0]->cited);
+
+        $ledger = new EvidenceLedger();
+        $ledger->addPoint('Unit price');
+        $ledger->addSource(Source::web('https://maker.example/price', 'Price list'));
+        $passages = array_map(static fn (int $number): Passage => new Passage('§'.$number, str_repeat((string) $number, 900)), range(1, 9));
+        $cards = (new AcceptedEvidence(new PassageVerifier()))->accept('s1', ['findings' => [['passages' => array_column($passages, 'id')] + $finding]], new PassageMap($passages), [], $ledger)['cards'];
+
+        self::assertCount(9, $cards[0]->passages);
+        self::assertSame([900, 900, 900, 900], array_map('strlen', explode("\n", $cards[0]->cited)));
+    }
+
     public function testATitleThatStartsLikeAnIdNamesItsOwnPoint(): void
     {
         $cards = $this->accept([

@@ -128,10 +128,8 @@ final readonly class ReadStage implements ResearchStage
                 $blocked[] = ['id' => $id, 'reason' => $current->details->reason ?? 'There was no text to read.'];
                 continue;
             }
-            foreach (array_slice($ctx->state->ledger->toArray()['evidence'], $before) as $card) {
-                if (is_array($card)) {
-                    $cards[] = $card;
-                }
+            foreach (array_slice($ctx->state->ledger->evidenceShown(), $before) as $card) {
+                $cards[] = $card;
             }
         }
 

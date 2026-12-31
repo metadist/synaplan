@@ -466,6 +466,10 @@ final readonly class CheckStage implements ResearchStage
     }
 
     /**
+     * What each piece of evidence rests on: the words of the passages it
+     * cites. The reader's own sentence stands in only for evidence stored
+     * before those words were kept and without a quote.
+     *
      * @return array<string, string>
      */
     private function passages(StageContext $ctx): array
@@ -478,6 +482,9 @@ final readonly class CheckStage implements ResearchStage
                     if (is_array($quote) && is_string($quote['text'] ?? null) && '' !== $quote['text']) {
                         $parts[] = $quote['text'];
                     }
+                }
+                if (is_string($card['cited'] ?? null) && '' !== $card['cited']) {
+                    $parts[] = $card['cited'];
                 }
                 if ([] === $parts && is_string($card['fact'] ?? null)) {
                     $parts[] = $card['fact'];

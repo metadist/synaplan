@@ -7,12 +7,12 @@ namespace App\Service\Research\Run\Stage;
 use App\Service\Research\Run\Ledger\PassageText;
 
 /**
- * Splits a draft into the statements the fact-check looks at. Headings,
- * the sources section, table rules and table headers are skipped. A table
- * row is one statement, whatever full stops its cells hold: "feat." or two
- * sentences in a cell do not break the row apart. Which lines are rows is
- * decided in one place, tableRows(). A list marker such as "1." or "-" is not part
- * of a statement, the dot in "12. März", "Mar. 12", "Art. 5", "z. B." or
+ * Splits a draft into the statements the fact-check looks at. Headings
+ * (a line in bold counts as one), the sources section, table rules and
+ * table headers are skipped. A table row is one statement, whatever full
+ * stops its cells hold: "feat." or two sentences in a cell do not break the
+ * row apart. Which lines are rows is decided in one place, tableRows(). A
+ * list marker such as "1." or "-" is not part of a statement, the dot in "12. März", "Mar. 12", "Art. 5", "z. B." or
  * "feat. Rihanna" does not end one, nor does a dot inside a bracket that
  * is still open, as in "(approx. 5 weeks)". A part that starts with a
  * comma or a small letter (after "..." inside a quote) continues the
@@ -41,6 +41,8 @@ final class DraftSentences
     /** How far back an open bracket is looked for, so a bracket nobody closed does not swallow the paragraph. */
     private const BRACKET_REACH = 240;
     private const LIST_MARKER = '/^(?:[-*+•]|\d{1,3}[.)])\s+/u';
+    private const BOLD_LINE = '/^(\*\*|__)(?=\S)(?:(?!\1).)*[^\s.!?]\1:?$/u';
+    private const YEAR = '/(?<!\d)(?:19|20)\d{2}(?!\d)/';
     public const TABLE_RULE = '/^\|?\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)*\|?$/';
 
     /**
@@ -58,7 +60,7 @@ final class DraftSentences
                 $inSources = 1 === preg_match(self::SOURCES, $trimmed);
                 continue;
             }
-            if ($inSources || '' === $trimmed || self::isTableRule($trimmed)) {
+            if ($inSources || '' === $trimmed || self::isTableRule($trimmed) || self::isBoldHeading($trimmed)) {
                 continue;
             }
             // A row stays a row when a dividing line follows it directly.
@@ -237,6 +239,18 @@ final class DraftSentences
         }
 
         return $depth > 0;
+    }
+
+    /**
+     * A line written in bold and nothing else, such as "**Today (31.12.2026)**",
+     * is a heading. One that ends like a sentence, cites a source or names a
+     * figure other than a date or a year states something and is checked.
+     */
+    private static function isBoldHeading(string $line): bool
+    {
+        return 1 === preg_match(self::BOLD_LINE, $line)
+            && 1 !== preg_match(self::MARKER, $line)
+            && [] === PassageText::numbersIn((string) preg_replace(self::YEAR, ' ', PassageText::withoutDates($line)));
     }
 
     private static function isTableRule(string $line): bool

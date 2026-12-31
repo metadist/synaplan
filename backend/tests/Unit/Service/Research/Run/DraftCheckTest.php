@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Service\Research\Run;
 
 use App\Service\Research\Run\Stage\DraftCheck;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -63,6 +64,19 @@ DRAFT;
         $passages = ['e1' => 'In a statement, Google said the index grew.'];
 
         self::assertSame([], (new DraftCheck())->check('Today Google said the index grew. [e1]', $passages));
+    }
+
+    /**
+     * @param list<string> $reasons
+     */
+    #[TestWith(['**Wetter heute in Münster (31.12.2026)**', []])]
+    #[TestWith(['__Preis ab 2027__:', []])]
+    #[TestWith(['**Morgen werden es 9 °C**', ['uncited']])]
+    #[TestWith(['**Seit dem 31.12.2026 ist die Brücke gesperrt.**', ['uncited']])]
+    #[TestWith(['**Heute (31.12.2026)** ist die Brücke gesperrt', ['uncited']])]
+    public function testALineInBoldIsAHeadingUnlessItStatesSomething(string $line, array $reasons): void
+    {
+        self::assertSame($reasons, array_column((new DraftCheck())->check($line, []), 'reason'));
     }
 
     public function testATableHeaderAndRuleAreNotStatements(): void
