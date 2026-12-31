@@ -104,7 +104,7 @@ the cap) can change the core contract.
 what the code does.
 
 **User-flow:** J-NC-1…3 (first walks, roadmap §3.1; defined in
-[`../2026-archive/20260903_more_nextcloud/00_master_plan.md`](../2026-archive/20260903_more_nextcloud/00_master_plan.md)
+[`../2026-archive/20260903_more_nextcloud/00_master_plan.md`](../20260903_more_nextcloud/00_master_plan.md)
 §5) and the compatibility check of the current OpenCloud and ownCloud.online
 releases. **Briefs:** `08` §3 · **Tests:** `09` §1.
 
