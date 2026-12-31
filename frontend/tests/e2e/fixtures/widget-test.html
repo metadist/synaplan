@@ -13,6 +13,7 @@
     const params = new URLSearchParams(window.location.search)
     const widgetId = params.get('widgetId')
     const apiUrl = params.get('apiUrl') || window.location.origin
+    document.documentElement.lang = params.get('hostLang') || 'en'
 
     if (!widgetId) {
       document.body.innerHTML += '<p style="color:red">Missing ?widgetId= parameter</p>'

@@ -4,14 +4,18 @@
  * The real barrel re-exports the app loader (`import.meta.glob` of every
  * locale file). With `inlineDynamicImports` that would ship admin/config
  * strings in widget.js. The embed only needs the singleton + language list.
+ *
+ * `@/i18n/instance` resolves here as well: its own instance would start with
+ * `getInitialLanguage()`, which writes the app's `language` key, and that key
+ * belongs to the host page.
  */
-export { i18n } from '@/i18n/instance'
+export { i18n } from '@/i18n/widget'
+export { getWidgetLanguage as getInitialLanguage } from '@/i18n/widgetLanguage'
 import { isSupportedLanguage } from '@/i18n/shared'
 
 export {
   languageOptions,
   supportedLanguages,
-  getInitialLanguage,
   isSupportedLanguage,
   type SupportedLanguage,
 } from '@/i18n/shared'
