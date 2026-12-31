@@ -15,8 +15,10 @@ use App\Service\Project\ProjectsAccess;
 use App\Service\Project\Sharing\ProjectChatSharing;
 use App\Service\Project\Sharing\ProjectDoor;
 use App\Service\Project\Sharing\ProjectFeature;
+use App\Service\Project\Sharing\ProjectFileSharing;
 use App\Service\Project\Sharing\ProjectItemSharing;
 use App\Service\Project\Sharing\ProjectMembership;
+use App\Service\Project\Sharing\ProjectSourceViews;
 use App\Service\Project\Sharing\ProjectViews;
 use OpenApi\Attributes as OA;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -45,6 +47,8 @@ final class ProjectSharingController extends AbstractController
         private readonly ProjectItemPresenter $items,
         private readonly ProjectViews $views,
         private readonly ChatRepository $chats,
+        private readonly ProjectFileSharing $fileSharing,
+        private readonly ProjectSourceViews $sourceViews,
     ) {
     }
 
@@ -191,6 +195,36 @@ final class ProjectSharingController extends AbstractController
 
         return $this->answer($uuid, $user, fn (Project $project, int $userId): array => [
             'item' => $this->items->item($this->itemSharing->share($project, $itemId, $userId), $userId),
+        ]);
+    }
+
+    #[Route('/sources/{fileId}/share', name: 'source', methods: ['POST'], requirements: ['fileId' => '\d+'])]
+    #[OA\Post(
+        path: '/api/v1/projects/{uuid}/sources/{fileId}/share',
+        summary: 'Show a file from a private chat to everybody in the project',
+        description: 'With the attachments of a mail and what the board read out of the file.',
+        tags: ['Projects'],
+        parameters: [
+            new OA\Parameter(name: 'uuid', in: 'path', required: true, schema: new OA\Schema(type: 'string', format: 'uuid')),
+            new OA\Parameter(name: 'fileId', in: 'path', required: true, schema: new OA\Schema(type: 'integer')),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: 'The file', content: new OA\JsonContent(
+                required: ['success', 'source'],
+                properties: [
+                    new OA\Property(property: 'success', type: 'boolean', example: true),
+                    new OA\Property(property: 'source', ref: '#/components/schemas/ProjectSource'),
+                ]
+            )),
+            new OA\Response(response: 401, description: 'Not authenticated'),
+            new OA\Response(response: 404, description: 'No such project or file, or projects cannot be shared'),
+            new OA\Response(response: 422, description: 'Nobody else is in the project (project_not_shared)'),
+        ]
+    )]
+    public function source(string $uuid, int $fileId, #[CurrentUser] ?User $user): JsonResponse
+    {
+        return $this->answer($uuid, $user, fn (Project $project, int $userId): array => [
+            'source' => $this->sourceViews->file($project, $userId, $this->fileSharing->share($project, $fileId, $userId)),
         ]);
     }
 

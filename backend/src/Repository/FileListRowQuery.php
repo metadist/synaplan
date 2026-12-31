@@ -61,6 +61,15 @@ final readonly class FileListRowQuery
         $statement->executeStatement();
     }
 
+    /** Whether the file is in no folder now, whatever the list read a moment ago. */
+    public function isInNoFolder(int $fileId): bool
+    {
+        $statement = $this->connection->prepare('SELECT 1 FROM BFILES WHERE BID = :id AND BGROUPKEY IS NULL');
+        $statement->bindValue('id', $fileId, ParameterType::INTEGER);
+
+        return false !== $statement->executeQuery()->fetchOne();
+    }
+
     /** The folder of a file from before folders had a column. */
     public function storeMissingGroupKey(int $fileId, string $groupKey): void
     {

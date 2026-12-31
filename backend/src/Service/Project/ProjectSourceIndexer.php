@@ -7,6 +7,7 @@ namespace App\Service\Project;
 use App\Entity\File;
 use App\Entity\Project;
 use App\Entity\User;
+use App\Repository\UserRepository;
 use App\Service\File\FileFailure;
 use App\Service\File\FileHelper;
 use App\Service\File\FileStorageService;
@@ -34,7 +35,14 @@ final readonly class ProjectSourceIndexer
         private StorageQuotaService $quota,
         private RateLimitService $rates,
         private EntityManagerInterface $em,
+        private UserRepository $users,
     ) {
+    }
+
+    /** In whose account the file lies: their storage takes what is read into it. */
+    public function personOf(File $file): ?User
+    {
+        return $this->users->find($file->getUserId());
     }
 
     /**
@@ -55,6 +63,7 @@ final readonly class ProjectSourceIndexer
         FileReadingAdmission::budget($this->rates, $user);
     }
 
+    /** @param User $user in whose account the file lies */
     public function assertStorage(User $user, int $bytes): void
     {
         try {
@@ -71,7 +80,7 @@ final readonly class ProjectSourceIndexer
      */
     public function index(File $file, User $user, Project $project, string $text, string $title): void
     {
-        $stored = $this->storage->storeRawContent($text, $project->getUserId(), $title.'.txt', 'text/plain');
+        $stored = $this->storage->storeRawContent($text, $file->getUserId(), $title.'.txt', 'text/plain');
         if (!$stored['success']) {
             $this->fail($file, (string) ($stored['error'] ?? 'The text could not be stored'), FileFailure::NOT_SAVED);
 
@@ -101,10 +110,10 @@ final readonly class ProjectSourceIndexer
 
     private function indexText(File $file, User $user, Project $project): bool
     {
-        $this->vectorStorage->deleteByFile($project->getUserId(), (int) $file->getId());
+        $this->vectorStorage->deleteByFile($file->getUserId(), (int) $file->getId());
         $indexed = $this->indexer->index($file, new IndexRequest(
             $file->getFileText(),
-            $project->getUserId(),
+            $file->getUserId(),
             $project->getGroupKey(),
             FileHelper::getFileTypeCode('txt'),
             usageSource: 'PROJECT',

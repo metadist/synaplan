@@ -5,10 +5,13 @@ declare(strict_types=1);
 namespace App\Service\Tool\Execution;
 
 use App\Entity\File;
+use App\Entity\Project;
 use App\Entity\User;
 use App\Service\File\FileHelper;
 use App\Service\File\FileStorageService;
 use App\Service\File\VectorizationService;
+use App\Service\Project\File\ProjectTextIntake;
+use App\Service\Project\ProjectException;
 use App\Service\RateLimitService;
 use App\Service\Tool\ToolDescriptor;
 use App\Service\Tool\ToolSource;
@@ -27,6 +30,7 @@ final readonly class FileIngestExecutor implements ToolExecutorInterface
         private VectorizationService $vectors,
         private EntityManagerInterface $em,
         private RateLimitService $rates,
+        private ?ProjectTextIntake $projects = null,
     ) {
     }
 
@@ -60,6 +64,17 @@ final readonly class FileIngestExecutor implements ToolExecutorInterface
         $name = is_string($invocation->arguments['name'] ?? null) ? $invocation->arguments['name'] : '';
         $title = '' !== trim($name) ? trim($name) : 'mcp-document';
         $groupKey = is_string($invocation->arguments['group_key'] ?? null) ? $invocation->arguments['group_key'] : null;
+        $project = null;
+        if (null !== $groupKey && Project::isGroupKey($groupKey)) {
+            try {
+                $project = $this->projects?->open($user, $groupKey);
+            } catch (ProjectException $e) {
+                return $this->fail($e->getMessage());
+            }
+            if (null === $project) {
+                return $this->fail('This folder belongs to a project.');
+            }
+        }
         $stored = $this->storage->storeRawContent($content, $userId, $title.'.txt', 'text/plain');
         if (!$stored['success']) {
             return $this->fail($stored['error'] ?? 'Failed to store content.');
@@ -99,6 +114,15 @@ final readonly class FileIngestExecutor implements ToolExecutorInterface
             'source' => 'MCP',
             'filename' => $title,
         ]);
+
+        if (null !== $project) {
+            try {
+                $this->projects->add($project, $file);
+            } catch (ProjectException) {
+                // They left the project a moment ago: the text is in their library, in no folder.
+                $groupKey = null;
+            }
+        }
 
         return new ToolExecution('File added to the knowledge base.', false, 'plugin', 'write', details: [
             'payload' => [

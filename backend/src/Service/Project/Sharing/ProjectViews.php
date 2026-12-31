@@ -84,6 +84,7 @@ final readonly class ProjectViews
             'pinned' => $isOwner && $project->isPinned(),
             'role' => $isOwner ? self::OWNER : self::MEMBER,
             'shared' => !$isOwner || $isShared,
+            'canAddSources' => true,
             ...$byOwner,
         ];
     }

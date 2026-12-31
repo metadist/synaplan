@@ -68,7 +68,6 @@ final class MessageAccountReadersTest extends TestCase
             'Service/Chat/Shared/ChatWriters.php' => 1,
         ],
         'a project lies in the account of its chats' => [
-            'Service/Project/File/ProjectFileIntake.php' => 1,
             'Service/RAG/ChatKnowledgeContextLoader.php' => 2,
         ],
         'only the account itself writes there: mail, Telegram, saved tasks, voice' => [

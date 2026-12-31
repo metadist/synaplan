@@ -932,6 +932,7 @@ regenerated in the same PR.
 | `POST /projects/{uuid}/undo` | PJ31 | `{messageId}`, `{runId}` or `{itemUuid}`; restores from `BPROJECTITEMLOG` |
 | `POST /projects/{uuid}/items/quick` | PJ32 | `{kind: "task" \| "date", text, timezone?}` → `{items[], asTyped}`; the person's model reads the line (day, time, repetition, person), several things become several items, all `open`, source `manual`, or none. 422 with `code` `day_missing`, `not_read` or, where an operator set a limit, `project_full` |
 | `POST /projects/{uuid}/items/{itemUuid}/share` | PJ20 | a private item becomes `project` (§0 #99) |
+| `POST /projects/{uuid}/sources/{fileId}/share` | PJ20 | a private file of the caller becomes `project`, with the attachments of a mail → `{source}`. 422 `project_not_shared` while nobody else is in the project |
 | `GET` · `PUT /projects/{uuid}/layout` | PJ32 | `{chatWidthPercent, hidden: "none" \| "board" \| "chat"}`, per person |
 | `POST /projects/{uuid}/mails` | PJ38 | `{itemUuid, purpose}` → a draft with variants |
 | `PATCH /projects/{uuid}/mails/{mailUuid}` · `POST …/send` · `POST …/copied` · `POST …/cancel` | PJ38 | `send` is idempotent |
@@ -1685,6 +1686,30 @@ Adds to §6, §7 and §13, for §0 #55 and #99.
   `SharedProjectPrivacyTest`): each `GET` route under `/projects` is found
   in the router, so a new one fails until the test can read it; the files,
   the smart search and the context of an answer are read beside them.
+
+### 23.1 The files of members (§0 #162, #239–#243)
+
+- **Whose a file is:** the account it lies in (`BFILES.BUSERID`), which is
+  always `BPROJECTFILES.BADDEDBY`. Storage counts there from the start, and
+  its index entries carry that account.
+- **What is in the project:** a file in the project's folder whose account is
+  the owner's or that of somebody who is in the project **now**
+  (`ProjectFileViewer.accounts`, `ProjectFolderFiles::holds()`). It is asked
+  anew each time, so files of somebody who left are gone at once, also when
+  the clean-up after them failed, and files of members are hidden while
+  sharing is off.
+- **Who may do what:** everybody reads what is `project`, only the person
+  what is `private`. Move, remove, "Read now": the person and the owner. 403
+  for a file one sees and does not manage, 404 for one one does not see.
+- **Who pays:** whoever clicks pays for the reading (`BMETA.readFor`), over
+  their own limit and budget. The plan and the switches of the project's
+  owner say what the project can do (board, calendar).
+- **Fields of a source:** `addedBy {id, name} | null` (null: the reader),
+  `canManage`, `visibility`. A project says `canAddSources`.
+- **Leaving:** `ProjectFileRelease` takes files out within the transaction
+  that ends the membership or the project: no row, no folder, nothing
+  deleted. The index entries follow after the commit. A file stored in the
+  moment its person leaves is taken out when its row would be written.
 
 ## 24. The AI in a project chat (R3)
 

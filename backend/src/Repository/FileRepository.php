@@ -178,22 +178,23 @@ class FileRepository extends ServiceEntityRepository
     }
 
     /**
-     * Find the user's files matching the given ids (for bulk triage / accept).
+     * The files with these ids that lie in the person's account, or in one of several.
      *
-     * @param array<int> $ids
+     * @param int|list<int> $userId
+     * @param array<int>    $ids
      *
      * @return File[]
      */
-    public function findByUserAndIds(int $userId, array $ids): array
+    public function findByUserAndIds(int|array $userId, array $ids): array
     {
         if (empty($ids)) {
             return [];
         }
 
         return $this->createQueryBuilder('f')
-            ->where('f.userId = :userId')
+            ->where('f.userId IN (:userId)')
             ->andWhere('f.id IN (:ids)')
-            ->setParameter('userId', $userId)
+            ->setParameter('userId', (array) $userId)
             ->setParameter('ids', $ids)
             ->getQuery()
             ->getResult();

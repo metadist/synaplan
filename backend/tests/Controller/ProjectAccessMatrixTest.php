@@ -62,9 +62,9 @@ final class ProjectAccessMatrixTest extends WebTestCase implements RouteAccessPr
         'api_projects_update' => ['PATCH', '/{uuid}', ['name' => 'Kitchen 2'], 200, 404, 403],
         'api_projects_delete' => ['DELETE', '/{uuid}?chats=keep', null, 200, 404, 403],
         'api_projects_sources_list' => ['GET', '/{uuid}/sources', null, 200, 404, 200],
-        'api_projects_sources_add' => ['POST', '/{uuid}/sources', ['type' => 'text', 'title' => 'Note', 'text' => 'The niche is 560 mm'], 201, 404, 403],
+        'api_projects_sources_add' => ['POST', '/{uuid}/sources', ['type' => 'text', 'title' => 'Note', 'text' => 'The niche is 560 mm'], 201, 404, 201],
         'api_projects_sources_refresh' => ['POST', '/{uuid}/sources/{linkId}/refresh', null, 200, 404, 403],
-        'api_projects_sources_read' => ['POST', '/{uuid}/sources/read', null, 202, 404, 403],
+        'api_projects_sources_read' => ['POST', '/{uuid}/sources/read', null, 202, 404, 202],
         'api_projects_sources_remove' => ['DELETE', '/{uuid}/sources/{fileId}', null, 200, 404, 403],
         'api_projects_sources_move' => ['PATCH', '/{uuid}/sources/{fileId}', ['group' => 'Plans'], 200, 404, 403],
         'api_projects_groups_rename' => ['POST', '/{uuid}/groups/rename', ['from' => 'Offers', 'to' => 'Quotes'], 200, 404, 403],
@@ -97,6 +97,7 @@ final class ProjectAccessMatrixTest extends WebTestCase implements RouteAccessPr
         'api_projects_sharing_chat' => ['PATCH', '/{uuid}/chats/{chatId}', ['sharedWithProject' => true], 200, 404, 404],
         'api_projects_sharing_chats' => ['POST', '/{uuid}/chats/share', null, 200, 404, 200],
         'api_projects_sharing_item' => ['POST', '/{uuid}/items/{itemId}/share', null, 200, 404, 200],
+        'api_projects_sharing_source' => ['POST', '/{uuid}/sources/{fileId}/share', null, 200, 404, 200],
         'api_projects_board_undo' => ['POST', '/{uuid}/undo', ['messageId' => 1], 200, 404, 200],
     ];
 

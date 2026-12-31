@@ -20,8 +20,10 @@ use App\Service\Project\File\ProjectFileReader;
 use App\Service\Project\File\ProjectFileRows;
 use App\Service\Project\File\ProjectFileSorter;
 use App\Service\Project\File\ProjectFileUnit;
+use App\Service\Project\File\ProjectFolderFiles;
 use App\Service\Project\File\ProjectSortReply;
-use App\Service\Project\Sharing\ProjectPrivacy;
+use App\Service\Project\Sharing\ProjectFileSight;
+use App\Service\Project\Sharing\ProjectMembers;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
@@ -211,15 +213,23 @@ final class ProjectFileUnitTest extends TestCase
 
         return new ProjectFileUnit(
             $projects,
-            $files,
+            new ProjectFolderFiles($files, $rows, $this->ownerAlone()),
             $rows,
             $recorder,
             $users,
             $reader ?? $this->createStub(ProjectFileReader::class),
-            new ProjectFilePlacer($sorter, $this->createStub(ProjectDropSorter::class), $rows, $files, new LockFactory(new InMemoryStore()), $this->createStub(EntityManagerInterface::class), $this->createStub(ProjectPrivacy::class)),
+            new ProjectFilePlacer($sorter, $this->createStub(ProjectDropSorter::class), $rows, $files, new LockFactory(new InMemoryStore()), $this->createStub(EntityManagerInterface::class), $this->createStub(ProjectFileSight::class)),
             $queue ?? $this->createStub(ProjectFileQueue::class),
             $this->createStub(EntityManagerInterface::class),
             new NullLogger(),
         );
+    }
+
+    private function ownerAlone(): ProjectMembers
+    {
+        $members = $this->createStub(ProjectMembers::class);
+        $members->method('has')->willReturnCallback(static fn (Project $project, int $userId): bool => $userId === $project->getUserId());
+
+        return $members;
     }
 }

@@ -198,8 +198,9 @@ each one starts)
    answer along (§0 #234); see `STATUS.md`, "PJ13, part 1" and "PJ13, the
    app". PJ20, sharing a project, is three pull requests (§0 #238). The
    first (`feat/share-a-project`) has the server: roles, inviting, leaving,
-   and private things that stay private. Next are the files of members, then
-   the People tab. See `STATUS.md`, "PJ20, part 1".
+   and private things that stay private. The second has the files of members
+   (`03` §23.1). Next is the People tab. See `STATUS.md`, "PJ20, part 1" and
+   "PJ20, part 2".
 
 **Owner decisions of 2026-12-24** (in force)
 

@@ -20,7 +20,8 @@ use App\Service\RAG\VectorSearchService;
  * A passage a chat cites, for whoever may read that chat: its owner, or an
  * account the chat is shared with. The passage is read from the chat
  * owner's knowledge, and only when a message of the chat cites the chunk,
- * so a share opens what the answer showed and nothing else. A copy made
+ * so a share opens what the answer showed and nothing else. A file that
+ * somebody else keeps in a project opens for the people of that project only. A copy made
  * with "continue as copy" reads its passages through the chat it came from.
  */
 final readonly class ChatPassageReader
@@ -59,7 +60,7 @@ final readonly class ChatPassageReader
             return null;
         }
 
-        $passage = $this->vectorSearchService->passage($chat->getUserId(), $chunkId);
+        $passage = $this->vectorSearchService->passage($chat->getUserId(), $chunkId, (int) $viewer->getId());
         if (null !== $passage || $hops >= self::MAX_COPY_HOPS) {
             return $passage;
         }

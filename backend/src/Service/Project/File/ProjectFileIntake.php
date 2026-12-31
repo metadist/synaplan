@@ -12,7 +12,7 @@ use App\Entity\ProjectFile;
 use App\Model\FileIndexingRow;
 use App\Repository\ChatRepository;
 use App\Repository\MessageRepository;
-use App\Service\Project\ProjectChatScope;
+use App\Service\Project\Sharing\ProjectChatReaders;
 use App\Service\RAG\VectorStorage\VectorStorageFacade;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
@@ -38,7 +38,7 @@ final readonly class ProjectFileIntake
     private const LOCK_SECONDS = 30;
 
     public function __construct(
-        private ProjectChatScope $scope,
+        private ProjectChatReaders $readers,
         private ChatRepository $chats,
         private MessageRepository $messages,
         private ProjectFileRows $rows,
@@ -84,7 +84,7 @@ final readonly class ProjectFileIntake
 
             return false;
         }
-        if (!$message instanceof Message || $message->getUserId() !== $file->getUserId()) {
+        if (!$message instanceof Message || Message::personOf($message) !== $file->getUserId()) {
             return false;
         }
 
@@ -109,7 +109,7 @@ final readonly class ProjectFileIntake
         }
         try {
             $chatId = $this->messages->find((int) $messageId)?->getChatId();
-            $project = $this->scope->projectOf(null === $chatId ? null : $this->chats->find($chatId));
+            $project = $this->readers->projectOf(null === $chatId ? null : $this->chats->find($chatId));
             $row = $project instanceof Project ? $this->rows->record($project, $file, $file->getUserId(), ProjectFile::ORIGIN_MADE, $chatId) : null;
             if ($project instanceof Project && ProjectSourcePresenter::isFromChat($row)) {
                 $file->setVectorState(File::VECTOR_STATE_NONE);
@@ -139,10 +139,11 @@ final readonly class ProjectFileIntake
 
     private function take(File $file, ?Chat $chat, ?Message $message, string $origin): bool
     {
-        $project = $this->scope->projectOf($chat);
+        // Somebody who only writes in this chat is not in its project, and a file of somebody else is not theirs to add.
+        $project = $this->readers->projectFor($chat, $file->getUserId());
         if (!$chat instanceof Chat || !$project instanceof Project
             || null === $file->getId() || $file->isEphemeral()
-            || $file->getUserId() !== $project->getUserId()
+            || $file->getUserId() !== (null === $message ? $chat->getUserId() : Message::personOf($message))
         ) {
             return false;
         }
@@ -178,7 +179,7 @@ final readonly class ProjectFileIntake
 
         // Also a file that is in the folder without its row yet: it gets the
         // row and the hand-over it missed.
-        $row = $this->rows->record($project, $file, $chat->getUserId(), $origin, $chat->getId());
+        $row = $this->rows->record($project, $file, $file->getUserId(), $origin, $chat->getId());
         $this->em->flush();
         if (File::VECTOR_STATE_VECTORIZED === $file->getVectorState()) {
             $this->vectors->updateGroupKey($file->getUserId(), (int) $file->getId(), $project->getGroupKey());

@@ -15,7 +15,6 @@ use App\Entity\File;
 use App\Prompt\PromptCatalog;
 use App\Repository\FileRepository;
 use App\Service\RAG\RagScopeResolver;
-use App\Service\RAG\VectorStorage\DTO\RagScope;
 use App\Service\Research\Run\Ledger\EvidenceCard;
 use App\Service\Research\Run\Ledger\PassageSplitter;
 use App\Service\Research\Run\Ledger\PassageVerifier;
@@ -764,7 +763,7 @@ final class ResearchStagesTest extends TestCase
         $repo = $this->createMock(FileRepository::class);
         $repo->method('find')->willReturn($file);
         $scopes = $this->createMock(RagScopeResolver::class);
-        $scopes->method('resolve')->willReturn([new RagScope(7, null), new RagScope(99, 'shared')]);
+        $scopes->expects($this->once())->method('reaches')->with(7, 99, 'private')->willReturn(false);
 
         $page = (new ResearchFilePage($repo, $scopes))->open(7, 5);
 

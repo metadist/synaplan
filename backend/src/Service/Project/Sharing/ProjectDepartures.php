@@ -8,9 +8,7 @@ use App\Doctrine\ReadCommitted;
 use App\Entity\Project;
 use App\Repository\ChatRepository;
 use App\Repository\ProjectLeaverRepository;
-use App\Repository\ProjectMemberFeedRepository;
 use App\Repository\ProjectRepository;
-use App\Repository\ProjectVisibilityRepository;
 use App\Service\Iam\ConversationFeedbackCleanup;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
@@ -29,8 +27,7 @@ final readonly class ProjectDepartures
         private ProjectRepository $projects,
         private ProjectChatHandOver $chats,
         private ChatRepository $shared,
-        private ProjectMemberFeedRepository $feeds,
-        private ProjectVisibilityRepository $visibility,
+        private ProjectBelongings $belongings,
         private ConversationFeedbackCleanup $feedback,
         private EntityManagerInterface $em,
         private LoggerInterface $logger,
@@ -115,10 +112,10 @@ final readonly class ProjectDepartures
             if (null === $held || (!$isErased && \in_array($userId, $this->members->invitedTo($project), true))) {
                 return [];
             }
-            $this->feeds->remove($projectId, $userId);
-            $this->visibility->dropPrivateItemsOf($projectId, $userId);
+            // The index of an erased account goes with it.
+            $files = $this->belongings->takeOut($held, $userId);
 
-            return $this->chats->settle($projectId, $userId, $ownerId);
+            return [...$this->chats->settle($projectId, $userId, $ownerId), ...($isErased ? [] : [$files])];
         }));
         $after = static function () use ($steps): void {
             foreach ($steps as $step) {

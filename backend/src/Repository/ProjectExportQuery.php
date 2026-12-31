@@ -8,6 +8,7 @@ use App\Entity\Message;
 use App\Entity\MessageMeta;
 use App\Entity\ProjectFile;
 use App\Entity\ProjectItem;
+use App\Model\ProjectFileViewer;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\ParameterType;
@@ -29,12 +30,12 @@ final readonly class ProjectExportQuery
     /** How many characters of messages are read at once; a longer one is read alone. */
     private const MESSAGES_LENGTH = 1000000;
 
-    /** A file without a project row reached the folder another way; nothing says who may see it, so the owner alone does. */
-    private const FILES = ' FROM BFILES f LEFT JOIN BPROJECTFILES pf ON pf.BFILEID = f.BID'
-        .' WHERE f.BUSERID = :owner AND f.BGROUPKEY = :folder'
+    /** A file without a project row reached the folder another way; nothing says who may see it, so only the owner sees it, and only one of their own. */
+    private const FILES = ' FROM BFILES f LEFT JOIN BPROJECTFILES pf ON pf.BFILEID = f.BID AND pf.BPROJECTID = :project'
+        .' WHERE f.BUSERID IN (:accounts) AND f.BGROUPKEY = :folder'
         // Deleted at its place in a cloud: gone everywhere else in Synaplan too.
         .' AND f.BSOURCEDELETEDAT IS NULL'
-        .' AND ((pf.BFILEID IS NULL AND :viewer = :owner) OR pf.BVISIBILITY = :shared OR pf.BADDEDBY = :viewer)';
+        .' AND ((pf.BFILEID IS NULL AND f.BUSERID = :withoutRow) OR pf.BVISIBILITY = :shared OR pf.BADDEDBY = :viewer)';
 
     /** Compared byte by byte: "Offers" and "offers" are two groups. */
     private const FILE_GROUP = "COALESCE(pf.BGROUP, '') COLLATE utf8mb4_bin";
@@ -51,11 +52,12 @@ final readonly class ProjectExportQuery
      *
      * @return list<array{group: string, files: int, bytes: int}>
      */
-    public function groups(int $ownerId, string $folder, int $viewerId): array
+    public function groups(string $folder, ProjectFileViewer $viewer): array
     {
         $rows = $this->connection->executeQuery(
             'SELECT '.self::FILE_GROUP.' AS grp, COUNT(*) AS files, COALESCE(SUM(f.BFILESIZE), 0) AS bytes'.self::FILES.' GROUP BY grp ORDER BY grp',
-            $this->fileParams($ownerId, $folder, $viewerId),
+            self::fileParams($folder, $viewer),
+            ['accounts' => ArrayParameterType::INTEGER],
         )->fetchAllAssociative();
 
         return array_map(static fn (array $row): array => [
@@ -72,7 +74,7 @@ final readonly class ProjectExportQuery
      *
      * @return \Generator<int, array<string, mixed>>
      */
-    public function files(int $ownerId, string $folder, int $viewerId, ?string $group): \Generator
+    public function files(string $folder, ProjectFileViewer $viewer, ?string $group): \Generator
     {
         $last = 0;
         do {
@@ -81,7 +83,8 @@ final readonly class ProjectExportQuery
                         pf.BGROUP, pf.BSUMMARY, pf.BORIGIN'.self::FILES
                 .' AND f.BID > :last'.(null === $group ? '' : ' AND '.self::FILE_GROUP.' = :group')
                 .' ORDER BY f.BID LIMIT '.self::PART,
-                [...$this->fileParams($ownerId, $folder, $viewerId), 'last' => $last, ...(null === $group ? [] : ['group' => $group])],
+                [...self::fileParams($folder, $viewer), 'last' => $last, ...(null === $group ? [] : ['group' => $group])],
+                ['accounts' => ArrayParameterType::INTEGER],
             )->fetchAllAssociative();
             foreach ($rows as $row) {
                 $last = (int) $row['BID'];
@@ -95,15 +98,15 @@ final readonly class ProjectExportQuery
      *
      * @return array<int, true> which of these files the person sees
      */
-    public function seenFiles(int $ownerId, string $folder, int $viewerId, array $ids): array
+    public function seenFiles(string $folder, ProjectFileViewer $viewer, array $ids): array
     {
         if ([] === $ids) {
             return [];
         }
         $seen = $this->connection->executeQuery(
             'SELECT f.BID'.self::FILES.' AND f.BID IN (:ids)',
-            [...$this->fileParams($ownerId, $folder, $viewerId), 'ids' => $ids],
-            ['ids' => ArrayParameterType::INTEGER],
+            [...self::fileParams($folder, $viewer), 'ids' => $ids],
+            ['accounts' => ArrayParameterType::INTEGER, 'ids' => ArrayParameterType::INTEGER],
         )->fetchFirstColumn();
 
         return array_fill_keys(array_map(\intval(...), $seen), true);
@@ -302,10 +305,17 @@ final readonly class ProjectExportQuery
     }
 
     /**
-     * @return array<string, int|string>
+     * @return array<string, int|string|list<int>>
      */
-    private function fileParams(int $ownerId, string $folder, int $viewerId): array
+    private static function fileParams(string $folder, ProjectFileViewer $viewer): array
     {
-        return ['owner' => $ownerId, 'folder' => $folder, 'viewer' => $viewerId, 'shared' => ProjectFile::VISIBILITY_PROJECT];
+        return [
+            'project' => $viewer->projectId,
+            'accounts' => $viewer->accounts,
+            'folder' => $folder,
+            'viewer' => $viewer->userId,
+            'withoutRow' => $viewer->seesWithoutRow(),
+            'shared' => ProjectFile::VISIBILITY_PROJECT,
+        ];
     }
 }

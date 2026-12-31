@@ -6,20 +6,20 @@ namespace App\Service\Project\Sharing;
 
 use App\Entity\File;
 use App\Entity\Project;
-use App\Entity\ProjectFile;
 use App\Entity\User;
-use App\Repository\ProjectFileRepository;
 use App\Repository\ProjectRepository;
+use App\Service\Project\File\ProjectFolderFiles;
 
 /**
  * Whether a person reads a file because they are in the project whose folder
- * it lies in. The folder itself opens for nobody: each file says who sees it.
+ * it lies in, as its owner or a member. The folder itself opens for nobody:
+ * each file says who sees it.
  */
 final readonly class ProjectFileAccess
 {
     public function __construct(
         private ProjectRepository $projects,
-        private ProjectFileRepository $rows,
+        private ProjectFolderFiles $folder,
         private ProjectMembers $members,
     ) {
     }
@@ -34,8 +34,7 @@ final readonly class ProjectFileAccess
 
         return null !== $project
             && $project->getGroupKey() === $key
-            && $file->getUserId() === $project->getUserId()
-            && $this->members->isMember($project, (int) $user->getId())
-            && ProjectFile::VISIBILITY_PROJECT === $this->rows->visibilityOf((int) $project->getId(), (int) $file->getId());
+            && $this->members->has($project, (int) $user->getId())
+            && $this->folder->isForEverybody($project, $file);
     }
 }

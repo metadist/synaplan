@@ -32,22 +32,23 @@ final readonly class ProjectTableCounts
     }
 
     /**
+     * @param non-empty-list<int>              $accounts in which the folder was searched
      * @param array<int, array<string, mixed>> $passages the search's result rows
      *
      * @return string the block for the chat's context, or '' when no table was found
      */
-    public function block(int $userId, ?string $groupKey, array $passages): string
+    public function block(array $accounts, ?string $groupKey, array $passages): string
     {
         if (null === $groupKey || !Project::isGroupKey($groupKey)) {
             return '';
         }
-        $best = ProjectPassage::bestByFile($passages, $userId, $groupKey);
+        $best = ProjectPassage::bestByFile($passages, $accounts, $groupKey);
         if ([] === $best) {
             return '';
         }
         $found = [];
-        foreach ($this->files->findByUserAndIds($userId, array_keys($best)) as $file) {
-            if ($file->getUserId() === $userId && $file->getGroupKey() === $groupKey) {
+        foreach ($this->files->findByUserAndIds($accounts, array_keys($best)) as $file) {
+            if (\in_array($file->getUserId(), $accounts, true) && $file->getGroupKey() === $groupKey) {
                 $found[(int) $file->getId()] = $file;
             }
         }

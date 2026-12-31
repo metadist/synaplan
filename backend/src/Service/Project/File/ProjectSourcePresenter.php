@@ -45,7 +45,7 @@ final readonly class ProjectSourcePresenter
      * One part of the list, the newest files first.
      *
      * @param int|null               $before what {@see before()} read; null for the first part
-     * @param ProjectFileViewer|null $viewer who reads the list; null for the owner, who sees all of it
+     * @param ProjectFileViewer|null $viewer who reads the list; null when nobody else is in the project
      *
      * @return list<ProjectSource>
      */
@@ -85,9 +85,9 @@ final readonly class ProjectSourcePresenter
      * One file as the list shows it, with the number of its attachments in
      * the project, so a moved mail does not answer with none.
      */
-    public function presentInProject(Project $project, File $file, ?ProjectFile $row = null): ProjectSource
+    public function presentInProject(Project $project, File $file, ?ProjectFile $row = null, ?ProjectFileViewer $viewer = null): ProjectSource
     {
-        return $this->presentAll($project, [[$file, $row]])[0];
+        return $this->presentAll($project, [[$file, $row]], $viewer)[0];
     }
 
     /**
@@ -98,7 +98,7 @@ final readonly class ProjectSourcePresenter
      *
      * @return non-empty-list<ProjectSource>
      */
-    public function presentAll(Project $project, array $changed): array
+    public function presentAll(Project $project, array $changed, ?ProjectFileViewer $viewer = null): array
     {
         $known = [];
         foreach ($changed as [$file, $row]) {
@@ -107,7 +107,7 @@ final readonly class ProjectSourcePresenter
             }
         }
 
-        return $this->sources($project, array_map(static fn (array $pair): FolderFile => self::ofFolder($pair[0]), $changed), $known);
+        return $this->sources($project, array_map(static fn (array $pair): FolderFile => self::ofFolder($pair[0]), $changed), $known, $viewer);
     }
 
     /**

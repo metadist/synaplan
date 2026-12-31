@@ -10,19 +10,20 @@ namespace App\Service\Project;
 final class ProjectPassage
 {
     /**
-     * The file of a row that is the person's own and lies in this project's
-     * folder, or null. A shared row and a row of another folder are left
+     * The file of a row that lies in this project's folder, in one of the
+     * accounts the folder was searched in, or null. Any other row is left
      * alone: the project only speaks for its own files.
      *
+     * @param non-empty-list<int>  $accounts
      * @param array<string, mixed> $passage
      */
-    public static function fileOf(array $passage, int $userId, string $groupKey): ?int
+    public static function fileOf(array $passage, array $accounts, string $groupKey): ?int
     {
         $fileId = $passage['file_id'] ?? null;
-        if (!is_numeric($fileId) || (int) $fileId < 1 || !empty($passage['shared'])) {
+        if (!is_numeric($fileId) || (int) $fileId < 1) {
             return null;
         }
-        if (($passage['group_key'] ?? null) !== $groupKey || (int) ($passage['owner_id'] ?? $userId) !== $userId) {
+        if (($passage['group_key'] ?? null) !== $groupKey || !\in_array((int) ($passage['owner_id'] ?? $accounts[0]), $accounts, true)) {
             return null;
         }
 
@@ -38,17 +39,18 @@ final class ProjectPassage
     }
 
     /**
-     * The best score of each of the person's files in this folder, the best file first.
+     * The best score of each file of this folder, the best file first.
      *
+     * @param non-empty-list<int>              $accounts
      * @param array<int, array<string, mixed>> $passages
      *
      * @return array<int, float>
      */
-    public static function bestByFile(array $passages, int $userId, string $groupKey): array
+    public static function bestByFile(array $passages, array $accounts, string $groupKey): array
     {
         $best = [];
         foreach ($passages as $passage) {
-            $fileId = self::fileOf($passage, $userId, $groupKey);
+            $fileId = self::fileOf($passage, $accounts, $groupKey);
             if (null !== $fileId) {
                 $best[$fileId] = max($best[$fileId] ?? 0.0, self::score($passage));
             }
