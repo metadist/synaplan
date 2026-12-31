@@ -1206,6 +1206,11 @@
     .tab-nav-fit {
       container-type: inline-size;
     }
+    /* A size container keeps its margins to itself: without this, the space
+       below the row would add up with that of the content. */
+    .tab-nav-fit .tab-nav {
+      margin-bottom: 0.5rem;
+    }
   }
   @container (max-width: 48rem) {
     .tab-nav-fit .tab-nav {
@@ -1221,6 +1226,8 @@
       gap: 0;
     }
     .tab-nav-fit .tab-nav-item {
+      flex-grow: 1;
+      justify-content: center;
       padding: 0.5rem 0.3125rem;
     }
   }
