@@ -17,18 +17,18 @@ final class EvidenceWindow
 {
     /** @var array<string, int> */
     private const MONTHS = [
-        'january' => 1, 'jan' => 1, 'januar' => 1, 'janvier' => 1, 'enero' => 1, 'ocak' => 1,
-        'february' => 2, 'feb' => 2, 'februar' => 2, 'février' => 2, 'fevrier' => 2, 'febrero' => 2, 'şubat' => 2, 'subat' => 2,
-        'march' => 3, 'mar' => 3, 'märz' => 3, 'marz' => 3, 'maerz' => 3, 'mars' => 3, 'marzo' => 3, 'mart' => 3,
-        'april' => 4, 'apr' => 4, 'avril' => 4, 'abril' => 4, 'nisan' => 4,
+        'january' => 1, 'jan' => 1, 'januar' => 1, 'jänner' => 1, 'jän' => 1, 'janvier' => 1, 'janv' => 1, 'enero' => 1, 'ene' => 1, 'ocak' => 1, 'oca' => 1,
+        'february' => 2, 'feb' => 2, 'februar' => 2, 'février' => 2, 'fevrier' => 2, 'févr' => 2, 'febrero' => 2, 'şubat' => 2, 'subat' => 2, 'şub' => 2,
+        'march' => 3, 'mar' => 3, 'märz' => 3, 'mär' => 3, 'mrz' => 3, 'marz' => 3, 'maerz' => 3, 'mars' => 3, 'marzo' => 3, 'mart' => 3,
+        'april' => 4, 'apr' => 4, 'avril' => 4, 'avr' => 4, 'abril' => 4, 'abr' => 4, 'nisan' => 4, 'nis' => 4,
         'may' => 5, 'mai' => 5, 'mayo' => 5, 'mayıs' => 5, 'mayis' => 5,
-        'june' => 6, 'jun' => 6, 'juni' => 6, 'juin' => 6, 'junio' => 6, 'haziran' => 6,
-        'july' => 7, 'jul' => 7, 'juli' => 7, 'juillet' => 7, 'julio' => 7, 'temmuz' => 7,
-        'august' => 8, 'aug' => 8, 'augusti' => 8, 'août' => 8, 'aout' => 8, 'agosto' => 8, 'ağustos' => 8, 'agustos' => 8,
-        'september' => 9, 'sep' => 9, 'sept' => 9, 'septembre' => 9, 'septiembre' => 9, 'eylül' => 9, 'eylul' => 9,
-        'october' => 10, 'oct' => 10, 'oktober' => 10, 'octobre' => 10, 'octubre' => 10, 'ekim' => 10,
-        'november' => 11, 'nov' => 11, 'novembre' => 11, 'noviembre' => 11, 'kasım' => 11, 'kasim' => 11,
-        'december' => 12, 'dec' => 12, 'dezember' => 12, 'dez' => 12, 'décembre' => 12, 'decembre' => 12, 'diciembre' => 12, 'aralık' => 12, 'aralik' => 12,
+        'june' => 6, 'jun' => 6, 'juni' => 6, 'juin' => 6, 'junio' => 6, 'haziran' => 6, 'haz' => 6,
+        'july' => 7, 'jul' => 7, 'juli' => 7, 'juillet' => 7, 'juil' => 7, 'julio' => 7, 'temmuz' => 7, 'tem' => 7,
+        'august' => 8, 'aug' => 8, 'augusti' => 8, 'août' => 8, 'aout' => 8, 'agosto' => 8, 'ago' => 8, 'ağustos' => 8, 'agustos' => 8, 'ağu' => 8,
+        'september' => 9, 'sep' => 9, 'sept' => 9, 'septembre' => 9, 'septiembre' => 9, 'eylül' => 9, 'eylul' => 9, 'eyl' => 9,
+        'october' => 10, 'oct' => 10, 'oktober' => 10, 'okt' => 10, 'octobre' => 10, 'octubre' => 10, 'ekim' => 10, 'eki' => 10,
+        'november' => 11, 'nov' => 11, 'novembre' => 11, 'noviembre' => 11, 'kasım' => 11, 'kasim' => 11, 'kas' => 11,
+        'december' => 12, 'dec' => 12, 'dezember' => 12, 'dez' => 12, 'décembre' => 12, 'decembre' => 12, 'déc' => 12, 'diciembre' => 12, 'dic' => 12, 'aralık' => 12, 'aralik' => 12, 'ara' => 12,
     ];
 
     /**
@@ -78,7 +78,8 @@ final class EvidenceWindow
 
     /**
      * The published date's whole span sits inside the window. A year or a
-     * month is inside only when that whole period is.
+     * month is inside only when that whole period is. A date such as 31.12.2026
+     * or 31-12-2026 is day, month, year.
      *
      * @param array{from: ?string, to: ?string}|null $frame
      */
@@ -147,6 +148,11 @@ final class EvidenceWindow
 
             return [$day, $day];
         }
+        if (1 === preg_match('/(?<!\d)(\d{1,2})(?|\.\s?(\d{1,2})\.\s?|-(\d{1,2})-)((?:19|20)\d{2})(?!\d)/', $text, $match) && checkdate((int) $match[2], (int) $match[1], (int) $match[3])) {
+            $day = sprintf('%04d-%02d-%02d', (int) $match[3], (int) $match[2], (int) $match[1]);
+
+            return [$day, $day];
+        }
         $named = self::named($text);
         if (null !== $named) {
             return $named;
@@ -169,13 +175,13 @@ final class EvidenceWindow
      */
     private static function named(string $text): ?array
     {
-        if (1 === preg_match('/(\d{1,2})(?:st|nd|rd|th)?\s+([a-zà-ÿşğıöüç]+)\s+(\d{4})/u', $text, $match)) {
+        if (1 === preg_match('/(\d{1,2})(?:st|nd|rd|th|\.)?\s+(?:de\s+)?([a-zà-ÿşğıöüç]+)\.?\s+(?:de\s+)?(\d{4})/u', $text, $match)) {
             return self::namedDay((int) $match[3], $match[2], (int) $match[1]);
         }
-        if (1 === preg_match('/([a-zà-ÿşğıöüç]+)\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})/u', $text, $match)) {
+        if (1 === preg_match('/([a-zà-ÿşğıöüç]+)\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})/u', $text, $match)) {
             return self::namedDay((int) $match[3], $match[1], (int) $match[2]);
         }
-        if (1 === preg_match('/([a-zà-ÿşğıöüç]+)\s+(\d{4})/u', $text, $match)) {
+        if (1 === preg_match('/([a-zà-ÿşğıöüç]+)\.?\s+(\d{4})/u', $text, $match)) {
             $month = self::month($match[1]);
             if (null !== $month) {
                 return self::monthSpan((int) $match[2], $month);

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Service\File;
 
 use App\Entity\Message;
+use App\Service\File\AddressedPictures;
 use App\Service\File\DocumentGeneratorService;
 use App\Service\File\DocumentImageReferenceResolver;
 use App\Service\File\GeneratedDocumentStore;
@@ -342,6 +343,7 @@ final class GeneratedDocumentStoreTest extends TestCase
         $resolver->method('resolve')->willReturnCallback(static fn (string $content): array => [
             'content' => $content,
             'images' => [],
+            'pictures' => AddressedPictures::none(),
         ]);
 
         $paths = $this->createMock(UserUploadPathBuilder::class);

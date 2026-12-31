@@ -7,6 +7,7 @@ namespace App\Tests\Unit\Service\Widget\Turn;
 use App\Entity\Chat;
 use App\Entity\File;
 use App\Entity\Message;
+use App\Entity\MessageMeta;
 use App\Entity\User;
 use App\Entity\Widget;
 use App\Entity\WidgetSession;
@@ -121,6 +122,13 @@ final class WidgetConversationTest extends TestCase
         $row = array_search(['persist', 'IN', 'Hi'], $this->steps, true);
         self::assertIsInt($row);
         self::assertSame([['count', 'IN', 'Hi'], ['attach_chat', false], ['flush']], array_slice($this->steps, $row + 1, 3));
+    }
+
+    public function testAnAddressInTheVisitorsMessageIsTypedByThem(): void
+    {
+        $stored = $this->conversation()->store($this->turn(text: 'Our logo: https://example.com/a.png'));
+
+        self::assertSame('1', $stored->message->getMeta(MessageMeta::KEY_TYPED_ADDRESSES));
     }
 
     public function testAMessageForAPersonWaitsAndReachesEveryOperator(): void

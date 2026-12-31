@@ -197,7 +197,9 @@ requests get a pool of their own. A request that waits longer than
 `FRANKENPHP_MAX_WAIT_TIME` (15 seconds) is a 503. FrankenPHP writes that
 503 itself, so the public listener proxies PHP to `127.0.0.1:9080` in
 worker mode and replaces only that status with a `server_busy` body and
-`Retry-After: 5`. The entrypoint trusts that localhost hop, which keeps the
+`Retry-After: 5`, readable from another origin. A CORS preflight for a long
+route goes to the `api` pool, so a full `streams` pool cannot refuse it. The
+entrypoint trusts that localhost hop, which keeps the
 client address Caddy accepted. Dev and the ordinary test stack stay on
 `php_server` directly and do not proxy.
 
@@ -741,6 +743,12 @@ no computer gets a waiting job, the end of a call that ran meanwhile is
 stored without its arguments (`ChatApprovalContinuationService::save()`),
 and the audio of a reply that was being read aloud is left to
 `app:files:reap-ephemeral`.
+
+What earlier releases left, and what was written in the moment its chat was
+deleted, goes at night (`ChatLeftovers`, `app:runs:prune`): runs, approvals,
+desktop jobs, summaries, widget sessions and digests, the way they go with a
+chat. It deletes only what is surely left over; when that is, stands in
+[Leftovers of deleted chats](UPGRADE_PATH.md#leftovers-of-deleted-chats).
 
 A reply that was read aloud carries `MessageMeta::KEY_SPOKEN_BY`, on every
 channel (`SpokenReply`). Only by that mark can its audio be told from audio

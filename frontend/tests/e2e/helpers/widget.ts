@@ -4,6 +4,8 @@ import { TIMEOUTS, INTERVALS, getApiUrl } from '../config/config'
 import { WIDGET_DEFAULTS, WIDGET_TEST_URLS } from '../config/test-data'
 import { getAuthHeaders } from './auth'
 import { selectors } from './selectors'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import path from 'path'
 import { readFileSync } from 'fs'
 import { fileURLToPath } from 'url'
@@ -100,6 +102,34 @@ export async function gotoWidgetTestPage(
   }
 }
 
+/**
+ * Serves the widget test page from a server of its own, as a customer's site
+ * does. Open it in a context without `page.route`: with a route installed,
+ * Playwright answers every CORS preflight itself.
+ */
+export async function startCustomerSite(): Promise<{
+  host: string
+  widgetPageUrl: (widgetId: string, apiUrl: string) => string
+  close: () => Promise<void>
+}> {
+  const server = createServer((_req, res) => {
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' })
+    res.end(widgetTestHtml)
+  })
+  await new Promise<void>((listening) => server.listen(0, '127.0.0.1', listening))
+  const host = `127.0.0.1:${(server.address() as AddressInfo).port}`
+  return {
+    host,
+    widgetPageUrl: (widgetId, apiUrl) =>
+      `http://${host}/?${new URLSearchParams({ widgetId, apiUrl }).toString()}`,
+    close: () =>
+      new Promise<void>((closed) => {
+        server.close(() => closed())
+        server.closeAllConnections()
+      }),
+  }
+}
+
 /** Open widget on test page: goto, click button, wait for chat window (Shadow DOM). */
 export async function openWidgetOnTestPage(
   page: Page,
@@ -108,7 +138,11 @@ export async function openWidgetOnTestPage(
   extra: Record<string, string> = {}
 ): Promise<void> {
   await gotoWidgetTestPage(page, widgetId, apiUrl, extra)
+  await openWidgetChat(page)
+}
 
+/** On a page that embeds the widget: click its button and wait for the chat window. */
+export async function openWidgetChat(page: Page): Promise<void> {
   const widgetButton = page.locator(selectors.widget.button)
   try {
     await widgetButton.waitFor({ state: 'visible', timeout: TIMEOUTS.LONG })

@@ -18,13 +18,15 @@ final class ResearchCheckSchema
     }
 
     /**
+     * @param list<string> $statementIds ids of the statements asked about; a verdict names one of them and nothing else
+     *
      * @return array<string, mixed>
      */
-    public static function schema(): array
+    public static function schema(array $statementIds = []): array
     {
         return ResearchJsonSchema::object([
             'verdicts' => ResearchJsonSchema::listOf(ResearchJsonSchema::object([
-                'statement' => ResearchJsonSchema::string(),
+                'statement' => [] === $statementIds ? ResearchJsonSchema::string() : ResearchJsonSchema::enum($statementIds),
                 'verdict' => ResearchJsonSchema::enum(['supported', 'partial', 'unsupported', 'contradicted']),
                 'unsupported_part' => ResearchJsonSchema::nullableString(),
                 'note' => ResearchJsonSchema::string(),
@@ -47,8 +49,11 @@ final class ResearchCheckSchema
         ];
     }
 
-    public static function build(): StructuredOutputSchema
+    /**
+     * @param list<string> $statementIds
+     */
+    public static function build(array $statementIds = []): StructuredOutputSchema
     {
-        return new StructuredOutputSchema(self::name(), self::schema(), true);
+        return new StructuredOutputSchema(self::name(), self::schema($statementIds), true);
     }
 }

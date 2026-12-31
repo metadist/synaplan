@@ -13,11 +13,12 @@ import { englishI18n, filesPart, projectFile, RESET_AT } from './fixtures'
 
 const push = vi.fn()
 const error = vi.fn()
+const info = vi.fn()
 /** How long a sentence about the limit stays. */
 const LIMIT_TOAST_MS = 10000
 
 vi.mock('@/composables/useNotification', () => ({
-  useNotification: () => ({ push, error }),
+  useNotification: () => ({ push, error, info }),
 }))
 
 vi.mock('@/services/api/projectsApi', () => ({
@@ -428,7 +429,7 @@ describe('useProjectFiles', () => {
     project.value = 'p2'
     await flushPromises()
 
-    api.moveSource.mockRejectedValue(new ApiError(404, ''))
+    api.moveSource.mockRejectedValue(new ApiError(500, ''))
     push.mock.calls[0][0].action.onClick()
     await flushPromises()
 
@@ -473,25 +474,13 @@ describe('useProjectFiles', () => {
 
   it('leaves a file where it was when the move fails, and says so', async () => {
     api.listSources.mockResolvedValue(filesPart([projectFile({ id: 1, group: 'Tax' })]))
-    api.moveSource.mockRejectedValue(new ApiError(404, ''))
+    api.moveSource.mockRejectedValue(new ApiError(500, ''))
     const files = await start()
     await files.move([1], null)
 
     expect(files.files.value[0].group).toBe('Tax')
     expect(error).toHaveBeenCalledWith('Could not be moved. The file stays where it was.')
     expect(push).not.toHaveBeenCalled()
-  })
-
-  it('counts the files that are not read yet', async () => {
-    api.listSources.mockResolvedValue(
-      filesPart([
-        projectFile({ id: 1, state: 'unread' }),
-        projectFile({ id: 2, state: 'unread' }),
-        projectFile({ id: 3 }),
-      ])
-    )
-    const files = await start()
-    expect(files.unreadCount.value).toBe(2)
   })
 
   it('reads a long list part by part and shows it when it is whole', async () => {
@@ -673,5 +662,38 @@ describe('useProjectFiles', () => {
     expect(await files.remove([1, 2])).toBe(false)
     expect(files.files.value.map((f) => f.id)).toEqual([2])
     expect(error).toHaveBeenCalledWith('The file could not be deleted.')
+  })
+
+  it('says of a file somebody else added that it could not be removed, and reads the list again', async () => {
+    const addedBy = { id: 2, name: 'Ben Maler' }
+    api.listSources.mockResolvedValue(filesPart([projectFile({ id: 1, addedBy })]))
+    api.removeSource.mockRejectedValueOnce(new ApiError(500, ''))
+    const files = await start()
+    const reads = api.listSources.mock.calls.length
+
+    expect(await files.remove([1])).toBe(false)
+    expect(error).toHaveBeenCalledWith('The file could not be removed.')
+    expect(api.listSources).toHaveBeenCalledTimes(reads + 1)
+  })
+
+  it('says that a file is no longer in the project when somebody took it out meanwhile', async () => {
+    api.listSources.mockResolvedValue(filesPart([projectFile({ id: 1 }), projectFile({ id: 2 })]))
+    api.moveSource.mockRejectedValue(new ApiError(404, ''))
+    api.removeSource.mockRejectedValue(new ApiError(404, ''))
+    const files = await start()
+    api.listSources.mockResolvedValue(filesPart([]))
+
+    await files.move([1], 'Tax')
+    expect(info).toHaveBeenLastCalledWith('The file is no longer in the project.')
+    await flushPromises()
+    expect(files.files.value).toEqual([])
+
+    api.listSources.mockResolvedValue(filesPart([projectFile({ id: 1 }), projectFile({ id: 2 })]))
+    await files.load()
+    api.listSources.mockResolvedValue(filesPart([]))
+    expect(await files.remove([1, 2])).toBe(true)
+    expect(info).toHaveBeenLastCalledWith('2 files are no longer in the project.')
+    expect(files.files.value).toEqual([])
+    expect(error).not.toHaveBeenCalled()
   })
 })

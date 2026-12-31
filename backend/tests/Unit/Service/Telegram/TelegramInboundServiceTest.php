@@ -8,6 +8,7 @@ use App\AI\Exception\ChatFailureReason;
 use App\Entity\Chat;
 use App\Entity\File;
 use App\Entity\Message;
+use App\Entity\MessageMeta;
 use App\Entity\Model;
 use App\Entity\TelegramBot;
 use App\Entity\User;
@@ -314,6 +315,16 @@ final class TelegramInboundServiceTest extends TestCase
         $this->assertSame('1', $out->getMeta(TelegramMessageStore::META_TEXT_ONLY));
         $buttons = array_column($this->sent[0]['markup']['inline_keyboard'][0] ?? [], 'callback_data');
         $this->assertSame(['a:'.$out->getId(), 'm:'.$out->getId(), 'f:'.$out->getId()], $buttons);
+    }
+
+    public function testOnlyTheOwnersOwnMessageVouchesForAnAddress(): void
+    {
+        $this->service(reply: 'See https://example.com/b')->handle(5, 31, $this->update(['text' => 'Our logo: https://example.com/a.png', 'message_id' => 15]));
+
+        $this->assertSame(['1', null], array_map(static fn (Message $m): ?string => $m->getMeta(MessageMeta::KEY_TYPED_ADDRESSES), $this->messages));
+
+        (new TelegramMessageStore($this->createStub(EntityManagerInterface::class), $this->createStub(TelegramConnectionService::class)))->recordEdit($this->messages[0], 'Never mind');
+        $this->assertNull($this->messages[0]->getMeta(MessageMeta::KEY_TYPED_ADDRESSES));
     }
 
     public function testTheMenuCommandKeepsItsArgument(): void

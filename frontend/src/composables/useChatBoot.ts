@@ -1,4 +1,4 @@
-import { nextTick } from 'vue'
+import { nextTick, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAiConfigStore } from '@/stores/aiConfig'
 import { useApprovalsStore } from '@/stores/approvals'
@@ -17,6 +17,7 @@ import {
   parsePositiveQueryId,
   type OpenMessageTarget,
 } from '@/composables/useScrollToMessage'
+import { newChatOpening } from '@/composables/useNewChatOpening'
 import { requestComposerFocus } from '@/composables/useComposerTyping'
 import { prefetchSseToken } from '@/services/api/chatApi'
 import { mapApiMessageRow } from '@/utils/messageMapper'
@@ -116,7 +117,8 @@ export function loadBadgesInBackground(): void {
  * message. Both leave the address so a reload does not jump again.
  */
 async function openDeepLink(
-  ctx: BootContext
+  ctx: BootContext,
+  newChatAsked: boolean
 ): Promise<{ target: OpenMessageTarget | null; opened: boolean }> {
   const { options, route, router, chats } = ctx
   const target = parseOpenMessageQuery(route.query)
@@ -125,6 +127,8 @@ async function openDeepLink(
   void router.replace({
     query: { ...route.query, chat: undefined, ...(target ? { message: undefined } : {}) },
   })
+  // New chat was pressed while the lists loaded: that is what the person wants to see.
+  if (newChatAsked) return { target: null, opened: true }
   if (target) await options.focusMessage(target)
   else chats.setActiveChat(chatId)
   return { target, opened: true }
@@ -149,20 +153,28 @@ async function openStartChat(ctx: BootContext): Promise<void> {
   }
 }
 
+/** Whether New chat is pressed from now until `stop`, or while the chat is still opening. */
+function noteNewChat(): { asked: () => boolean; stop: () => void } {
+  let asked = newChatOpening.value
+  const stop = watch(newChatOpening, (opening) => (asked ||= opening), { flush: 'sync' })
+  return { asked: () => asked || newChatOpening.value, stop }
+}
+
 async function startSignedIn(ctx: BootContext): Promise<void> {
   const { options, chats, history } = ctx
   // The chat list needs nothing from the model catalog: both go out together.
   const aiConfig = useAiConfigStore()
+  const newChat = noteNewChat()
   const chatsLoaded = chats.loadChats()
   const modelsLoaded = Promise.all([aiConfig.loadModels(), aiConfig.loadDefaults()])
   loadBadgesInBackground()
-  await Promise.all([chatsLoaded, modelsLoaded])
+  await Promise.all([chatsLoaded, modelsLoaded]).finally(newChat.stop)
   // The user may have left already; route.query would be another page then.
   if (options.isUnmounted()) return
   await options.restoreIncognitoTab()
   if (options.isUnmounted()) return
 
-  const link = await openDeepLink(ctx)
+  const link = await openDeepLink(ctx, newChat.asked())
   if (options.isUnmounted()) return
   // A message deep link loaded its chat's history already.
   if (!link.target) await openStartChat(ctx)

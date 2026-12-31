@@ -14,6 +14,8 @@
       data-testid="input-project-file-select"
       @change="emit('toggle', file.id)"
     />
+    <!-- Beside files that can be picked, the names stay in one line. -->
+    <span v-else-if="indented" class="w-5 flex-shrink-0 max-sm:hidden" aria-hidden="true" />
 
     <img
       v-if="thumbSrc"
@@ -42,9 +44,14 @@
       >
         {{ title }}
       </button>
-      <p class="truncate text-xs txt-secondary" data-testid="text-project-file-meta">
+      <p
+        class="text-xs txt-secondary"
+        :class="file.addedBy ? '[overflow-wrap:anywhere]' : 'truncate'"
+        data-testid="text-project-file-meta"
+      >
         {{ metaLine }}
       </p>
+      <ProjectOnlyYou v-if="onlyMine" :name="title" :busy="busy" @show="emit('show', file.id)" />
       <p v-if="linkHref" class="truncate text-xs txt-secondary">
         <a
           :href="linkHref"
@@ -141,12 +148,14 @@ import {
   PaperClipIcon,
   PhotoIcon,
 } from '@heroicons/vue/24/outline'
+import ProjectOnlyYou from './ProjectOnlyYou.vue'
 import FileRowActions, { type FileRowAction } from '@/components/files/FileRowActions.vue'
 import { useFileRefusal } from '@/composables/useFileRefusal'
+import { useProjectFileMeta } from '@/composables/useProjectFileMeta'
 import type { ProjectSourceItem } from '@/services/api/projectsApi'
 import { getApiBaseUrl } from '@/services/api/httpClient'
 import { useMediaSrc } from '@/services/api/mediaAuth'
-import { missingLineOf, mailSender, mailSentAt, previewKindOf } from '@/utils/projectFiles'
+import { missingLineOf, previewKindOf } from '@/utils/projectFiles'
 
 const props = defineProps<{
   file: ProjectSourceItem
@@ -156,8 +165,12 @@ const props = defineProps<{
   mailDate?: string | null
   selected?: boolean
   busy?: boolean
-  /** The person reads it and changes nothing. */
+  /** The person reads it and changes nothing: somebody else added it. */
   fixed?: boolean
+  /** Other rows of the list have a box to pick them. */
+  indented?: boolean
+  /** The others in the project do not see it. */
+  onlyMine?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -167,11 +180,13 @@ const emit = defineEmits<{
   download: [fileId: number]
   move: [fileId: number, button: HTMLElement | null]
   remove: [fileId: number]
+  show: [fileId: number]
 }>()
 
-const { t, locale } = useI18n()
+const { t } = useI18n()
 const refusal = useFileRefusal()
 const { mediaSrc } = useMediaSrc()
+const { title, metaLine } = useProjectFileMeta(props)
 
 const kind = computed(() => previewKindOf(props.file))
 
@@ -188,47 +203,6 @@ const kindIcon = computed(() => {
 
 const thumbSrc = computed(() =>
   props.file.thumbUrl ? mediaSrc(`${getApiBaseUrl()}${props.file.thumbUrl}`) : null
-)
-
-/** A mail is named by its sender and subject; every other file by its name. */
-const title = computed(() => {
-  const mail = props.file.mail
-  if (!mail?.subject) return props.file.name
-  const sender = mailSender(mail.from)
-  return sender ? `${sender}: ${mail.subject}` : mail.subject
-})
-
-/** A mail and its attachments carry the day the mail was sent, not the day it arrived here. */
-const dateLabel = computed(() => {
-  const sent = mailSentAt(props.file.mail?.date ?? props.mailDate)
-  const date = sent ?? new Date(props.file.createdAt * 1000)
-  const sameYear = date.getFullYear() === new Date().getFullYear()
-  return date.toLocaleDateString(locale.value, {
-    day: 'numeric',
-    month: 'short',
-    ...(sameYear ? {} : { year: 'numeric' }),
-  })
-})
-
-/** Where the file came from, in the page's words; an upload needs none. */
-const originLabel = computed(() => {
-  if (props.file.origin === 'made') return t('projects.files.madeInChat')
-  if (props.file.origin === 'chat') return t('projects.files.fromChat')
-  if (props.file.origin === 'mail') {
-    const sender = mailSender(props.mailFrom)
-    return sender ? t('projects.files.fromMailOf', { name: sender }) : t('projects.files.fromMail')
-  }
-  return ''
-})
-
-const metaLine = computed(() =>
-  [
-    dateLabel.value,
-    originLabel.value,
-    props.file.attachments > 0 ? t('projects.files.attachments', props.file.attachments) : '',
-  ]
-    .filter((part) => part !== '')
-    .join(' · ')
 )
 
 /** Only a web address is made clickable; anything else stays plain text. */
@@ -288,7 +262,7 @@ const actions = computed<FileRowAction[]>(() => {
     },
     {
       id: 'delete',
-      title: t('projects.files.remove'),
+      title: t(props.file.addedBy ? 'projects.files.takeOut' : 'projects.files.remove'),
       testid: 'btn-project-file-remove',
       disabled: props.busy,
       onSelect: () => emit('remove', id),

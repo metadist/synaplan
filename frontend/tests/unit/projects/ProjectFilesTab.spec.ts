@@ -7,12 +7,14 @@ import type { ProjectItem, ProjectSourceItem } from '@/services/api/projectsApi'
 import { englishI18n, projectFile } from './fixtures'
 
 const removeMany = vi.hoisted(() => vi.fn())
+const showToAll = vi.hoisted(() => vi.fn())
 
 vi.mock('@/composables/useProjectFileActions', () => ({
   useProjectFileActions: () => ({
     download: vi.fn(),
     remove: vi.fn(),
     removeMany,
+    showToAll,
     createWithAi: vi.fn(),
   }),
 }))
@@ -46,7 +48,6 @@ function fakeFiles(list: ProjectSourceItem[], loaded = true): ProjectFiles {
       dropWithoutFile.value = false
     },
     count: computed(() => files.value.length),
-    unreadCount: computed(() => files.value.filter((f) => f.state === 'unread').length),
     load: vi.fn(),
     add: vi.fn(),
     upload: vi.fn().mockResolvedValue(undefined),
@@ -424,7 +425,120 @@ describe('ProjectFilesTab', () => {
     wrapper.unmount()
   })
 
-  it('is there to read for a member: nothing adds, picks, moves or removes a file', () => {
+  describe('in a shared project', () => {
+    const MEMBER = { role: 'member', shared: true, canAddSources: true } as const
+    const ben = { id: 2, name: 'Ben Maler' }
+    const mine = projectFile({ id: 1, group: 'Tax', canManage: true, addedBy: null })
+    const theirs = projectFile({ id: 2, group: 'Tax', canManage: false, addedBy: ben })
+
+    function open(files: ProjectFiles, as: Partial<ProjectItem>) {
+      return mount(ProjectFilesTab, {
+        props: { project: { ...project, ...as }, files },
+        attachTo: document.body,
+        global: {
+          plugins: [englishI18n()],
+          stubs: { Icon: true, teleport: true, ProjectFilePreview: true, ProjectNewMenu: true },
+        },
+      })
+    }
+    const inRow = (wrapper: ReturnType<typeof open>, id: number, name: string) =>
+      wrapper.find(`[data-testid="item-project-file-${id}"] [data-testid="${name}"]`)
+    const MANAGED = [
+      'input-project-file-select',
+      'btn-project-file-move',
+      'btn-project-file-remove',
+    ]
+
+    it('lets a member add files, and move, pick and remove only their own', () => {
+      const wrapper = open(fakeFiles([mine, theirs]), MEMBER)
+      expect(wrapper.find('project-new-menu-stub').exists()).toBe(true)
+      expect(find(wrapper, 'text-project-files-shared').exists()).toBe(true)
+      expect(find(wrapper, 'text-project-files-read-only').exists()).toBe(false)
+      for (const name of MANAGED) {
+        expect(inRow(wrapper, 1, name).exists(), name).toBe(true)
+        expect(inRow(wrapper, 2, name).exists(), name).toBe(false)
+      }
+      expect(inRow(wrapper, 2, 'text-project-file-meta').text()).toContain('added by Ben Maler')
+      wrapper.unmount()
+    })
+
+    it('renames a group only when every file in it is the person’s own', async () => {
+      const files = fakeFiles([
+        mine,
+        theirs,
+        projectFile({ id: 3, group: 'Bank', canManage: true }),
+      ])
+      const wrapper = open(files, MEMBER)
+      const renames = () => wrapper.findAll('[data-testid="btn-project-file-group-rename"]').length
+      expect(renames()).toBe(1)
+
+      // A search that hides the file of somebody else changes nothing about that.
+      files.files.value = [mine, { ...theirs, name: 'hidden.pdf' }]
+      await flushPromises()
+      expect(renames()).toBe(0)
+      wrapper.unmount()
+    })
+
+    it('counts as unread only what the person may have read', () => {
+      const unread = [
+        { ...mine, state: 'unread' as const },
+        { ...theirs, state: 'unread' as const },
+      ]
+      const wrapper = open(fakeFiles(unread), MEMBER)
+      expect(find(wrapper, 'btn-project-files-read-all').exists()).toBe(false)
+      expect(inRow(wrapper, 2, 'btn-project-file-read').exists()).toBe(false)
+      wrapper.unmount()
+    })
+
+    it('lets the owner manage every file, and says that one of them only leaves the project', async () => {
+      const wrapper = open(fakeFiles([mine, { ...theirs, canManage: true }]), {
+        role: 'owner',
+        shared: true,
+        canAddSources: true,
+      })
+      expect(inRow(wrapper, 1, 'btn-project-file-remove').attributes('title')).toBe('Delete')
+      expect(inRow(wrapper, 2, 'btn-project-file-remove').attributes('title')).toBe(
+        'Remove from project'
+      )
+      await inRow(wrapper, 1, 'input-project-file-select').setValue(true)
+      const button = () => find(wrapper, 'btn-project-files-remove-selected').text()
+      expect(button()).toBe('Delete')
+      await inRow(wrapper, 2, 'input-project-file-select').setValue(true)
+      expect(button()).toBe('Remove from project')
+      wrapper.unmount()
+    })
+
+    it('says which file only the person sees, and shows it to everyone', async () => {
+      const hidden = { ...mine, visibility: 'private' as const }
+      const wrapper = open(fakeFiles([hidden, theirs]), MEMBER)
+      expect(inRow(wrapper, 1, 'text-project-only-you').exists()).toBe(true)
+      expect(inRow(wrapper, 2, 'text-project-only-you').exists()).toBe(false)
+      const show = inRow(wrapper, 1, 'btn-project-show-to-all')
+      ;(show.element as HTMLElement).focus()
+      showToAll.mockImplementationOnce(() =>
+        wrapper.setProps({ files: fakeFiles([{ ...hidden, visibility: 'project' }, theirs]) })
+      )
+      await show.trigger('click')
+      expect(showToAll).toHaveBeenCalledWith(1)
+      await flushPromises()
+      // Its button is gone: the keyboard goes on in the same row.
+      expect(document.activeElement).toBe(inRow(wrapper, 1, 'btn-project-file-open').element)
+      wrapper.unmount()
+
+      const alone = open(fakeFiles([hidden]), { role: 'owner', shared: false })
+      expect(find(alone, 'text-project-only-you').exists()).toBe(false)
+      expect(find(alone, 'text-project-files-shared').exists()).toBe(false)
+      alone.unmount()
+
+      // Sharing was switched off for the whole installation after people were invited.
+      const off = open(fakeFiles([hidden]), { role: 'owner', shared: true, sharing: false })
+      expect(find(off, 'text-project-only-you').exists()).toBe(false)
+      expect(find(off, 'text-project-files-shared').exists()).toBe(false)
+      off.unmount()
+    })
+  })
+
+  it('is there to read for a member of a server that lets members add nothing', () => {
     const wrapper = mount(ProjectFilesTab, {
       props: { project: { ...project, role: 'member' }, files: fakeFiles([projectFile()]) },
       global: { plugins: [englishI18n()], stubs: { Icon: true, teleport: true } },
@@ -434,7 +548,7 @@ describe('ProjectFilesTab', () => {
       'btn-project-files-new',
       'input-project-file-select',
       'btn-project-file-move',
-      'btn-project-file-delete',
+      'btn-project-file-remove',
     ]) {
       expect(find(wrapper, name).exists()).toBe(false)
     }

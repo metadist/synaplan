@@ -25,6 +25,27 @@ final readonly class DeletedChatApprovals
 
     private const AT_ONCE = 500;
 
+    private const ITS_MESSAGE = 'CAST(SUBSTRING(a.BREQUESTEDBY, 6) AS SIGNED)';
+
+    private const NO_MESSAGE = ' AND NOT EXISTS (SELECT 1 FROM BMESSAGES m WHERE m.BID = '.self::ITS_MESSAGE.')'
+        .' AND NOT EXISTS (SELECT 1 FROM BMESSAGEMETA n WHERE n.BMESSAGEID = '.self::ITS_MESSAGE.')';
+
+    /** The two tables are not sorted alike everywhere, and MariaDB refuses to compare them then. */
+    private const ITS_RUN = 'CONVERT(SUBSTRING(a.BREQUESTEDBY, 10) USING utf8mb4) COLLATE utf8mb4_unicode_ci';
+
+    /** Has something to empty or to close. */
+    private const HOLDS_SOMETHING = '(a.BARGS IS NOT NULL OR a.BPREVIEW IS NOT NULL OR a.BSTATUS IN (:pending, :approved))';
+
+    private const LEFTOVER = 'a.BCREATED < :createdBefore AND '.self::HOLDS_SOMETHING
+        ." AND ((a.BREQUESTEDBY REGEXP '^chat:[1-9][0-9]{0,17}$'"
+        .' AND '.self::ITS_MESSAGE.' < (SELECT MAX(h.BID) FROM BMESSAGES h)'
+        .self::NO_MESSAGE.')'
+        ." OR (a.BREQUESTEDBY REGEXP '^chat_run:[0-9A-Z]{26}$'"
+        .' AND '.self::ITS_RUN.' < (SELECT MAX(h.BUUID) FROM BRUNS h)'
+        .' AND NOT EXISTS (SELECT 1 FROM BRUNS r WHERE r.BUUID = '.self::ITS_RUN.')'
+        // LEFT(), because MariaDB asks a long text once per approval and a short one once for all.
+        .' AND '.self::ITS_RUN.' NOT IN (SELECT LEFT(k.BMETAVALUE, 26) FROM BMESSAGEMETA k WHERE k.BMETAKEY = :namesItsRun)))';
+
     public function __construct(
         private Connection $connection,
     ) {
@@ -68,6 +89,79 @@ final readonly class DeletedChatApprovals
         }
 
         return $ids;
+    }
+
+    /**
+     * Approvals that still hold what was asked for although the message or the
+     * run that asked is gone; both go only with their chat. `chat:0` asked
+     * without a message and is none. As with {@see LeftoverChatRows}, what is
+     * not below the highest message or run is missing, not deleted. So is a
+     * message that still has meta rows, and a run that a message still names.
+     *
+     * @param string $namesItsRun the key under which a message names its run
+     *
+     * @return list<int>
+     */
+    public function leftovers(string $namesItsRun, int $createdBefore, int $limit): array
+    {
+        return array_map(intval(...), $this->connection->executeQuery(
+            'SELECT a.BID FROM BAPPROVALS a WHERE '.self::LEFTOVER.' ORDER BY a.BID LIMIT '.max(1, $limit),
+            $this->leftoverParameters($namesItsRun, $createdBefore),
+            ['createdBefore' => ParameterType::INTEGER],
+        )->fetchFirstColumn());
+    }
+
+    /**
+     * Asked right before they are emptied, and by key only: finding them took
+     * a while, and a message or a run can be back by now.
+     *
+     * @param list<int> $ids what {@see self::leftovers()} found
+     *
+     * @return list<int>
+     */
+    public function stillLeft(array $ids): array
+    {
+        return array_map(intval(...), $this->connection->executeQuery(
+            'SELECT a.BID FROM BAPPROVALS a WHERE a.BID IN (:ids)'
+            .self::NO_MESSAGE.' AND NOT EXISTS (SELECT 1 FROM BRUNS r WHERE r.BUUID = '.self::ITS_RUN.')',
+            ['ids' => $ids],
+            ['ids' => ArrayParameterType::INTEGER],
+        )->fetchFirstColumn());
+    }
+
+    /**
+     * @param list<string> $requesters
+     */
+    public function countToForget(array $requesters): int
+    {
+        return (int) $this->connection->executeQuery(
+            'SELECT COUNT(*) FROM BAPPROVALS a WHERE a.BREQUESTEDBY IN (:requesters) AND '.self::HOLDS_SOMETHING,
+            ['requesters' => $requesters, 'pending' => Approval::STATUS_PENDING, 'approved' => Approval::STATUS_APPROVED],
+            ['requesters' => ArrayParameterType::STRING],
+        )->fetchOne();
+    }
+
+    /** How many {@see self::leftovers()} would find without a limit. */
+    public function countLeftovers(string $namesItsRun, int $createdBefore): int
+    {
+        return (int) $this->connection->executeQuery(
+            'SELECT COUNT(*) FROM BAPPROVALS a WHERE '.self::LEFTOVER,
+            $this->leftoverParameters($namesItsRun, $createdBefore),
+            ['createdBefore' => ParameterType::INTEGER],
+        )->fetchOne();
+    }
+
+    /**
+     * @return array<string, int|string>
+     */
+    private function leftoverParameters(string $namesItsRun, int $createdBefore): array
+    {
+        return [
+            'createdBefore' => $createdBefore,
+            'pending' => Approval::STATUS_PENDING,
+            'approved' => Approval::STATUS_APPROVED,
+            'namesItsRun' => $namesItsRun,
+        ];
     }
 
     /**

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service\File;
 
+use App\Service\File\Office\DocxMarkdown;
 use App\Service\File\Office\DocxStyleSheet;
 use App\Service\File\Presentation\PptxRenderer;
 use App\Service\File\Presentation\SlideMarkdownParser;
@@ -14,7 +15,6 @@ use PhpOffice\PhpSpreadsheet\Writer\Xlsx as XlsxWriter;
 use PhpOffice\PhpWord\IOFactory as WordIOFactory;
 use PhpOffice\PhpWord\PhpWord;
 use PhpOffice\PhpWord\Settings as WordSettings;
-use PhpOffice\PhpWord\Shared\Html as WordHtml;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -65,15 +65,16 @@ final readonly class DocumentGeneratorService
      * Office formats are rendered as valid OOXML; all other formats are
      * written as UTF-8 text.
      *
-     * @param array<string, string> $images image marker reference => absolute path
+     * @param array<string, string>  $images   image marker reference => absolute path
+     * @param AddressedPictures|null $pictures the pictures a Word document may load from an address in its text
      *
      * @throws \RuntimeException when the file cannot be written
      */
-    public function write(string $content, string $extension, string $absolutePath, array $images = []): void
+    public function write(string $content, string $extension, string $absolutePath, array $images = [], ?AddressedPictures $pictures = null): void
     {
         switch (strtolower($extension)) {
             case 'docx':
-                $this->writeDocx($this->stripPresentationDirective($content), $absolutePath, $images);
+                $this->writeDocx($this->stripPresentationDirective($content), $absolutePath, $images, new DocxMarkdown($pictures ?? AddressedPictures::none()));
                 break;
             case 'xlsx':
                 $this->writeXlsx($this->stripMarkers($content), $absolutePath);
@@ -101,7 +102,7 @@ final readonly class DocumentGeneratorService
      *
      * @param array<string, string> $images
      */
-    private function writeDocx(string $content, string $absolutePath, array $images): void
+    private function writeDocx(string $content, string $absolutePath, array $images, DocxMarkdown $text): void
     {
         if ('' === trim($content)) {
             throw new \RuntimeException('Cannot generate DOCX from empty content');
@@ -130,13 +131,14 @@ final readonly class DocumentGeneratorService
                 DocxStyleSheet::apply($phpWord);
                 $section = $phpWord->addSection(DocxStyleSheet::sectionSettings());
                 DocxStyleSheet::decorateSection($section);
-                $this->addDocxContent($section, $content, $images, $withToc);
+                $this->addDocxContent($section, $content, $images, $text, $withToc);
             } catch (\Throwable $e) {
                 $this->logger->warning('DocumentGeneratorService: DOCX HTML parsing failed, using plain text fallback', [
                     'error' => $e->getMessage(),
                 ]);
 
                 $phpWord = $this->buildPlainTextDocx($content, $images);
+                $text->gaveUp($content);
                 $usedFallback = true;
             }
 
@@ -152,8 +154,10 @@ final readonly class DocumentGeneratorService
                 ]);
 
                 WordIOFactory::createWriter($this->buildPlainTextDocx($content, $images), 'Word2007')->save($absolutePath);
+                $text->gaveUp($content);
             }
         } finally {
+            $text->cleanUp();
             foreach ($temporaryImages as $temporaryImage) {
                 @unlink($temporaryImage);
             }
@@ -161,8 +165,7 @@ final readonly class DocumentGeneratorService
     }
 
     /**
-     * Replace WebP images with PNG copies, because neither Word nor PowerPoint
-     * renders WebP reliably. An image that cannot be converted is dropped from
+     * Replace WebP images with PNG copies ({@see WebpPicture}). An image that cannot be converted is dropped from
      * the list so the document is produced without it.
      *
      * The caller owns the returned temporary files and must unlink them.
@@ -181,7 +184,7 @@ final readonly class DocumentGeneratorService
             }
 
             try {
-                $convertedPath = $this->convertWebpToPng($imagePath);
+                $convertedPath = WebpPicture::toPng($imagePath);
             } catch (\RuntimeException $e) {
                 $this->logger->warning('DocumentGeneratorService: skipping WebP image that could not be converted', [
                     'reference' => $reference,
@@ -199,49 +202,6 @@ final readonly class DocumentGeneratorService
         return ['images' => $images, 'temporary' => $temporary];
     }
 
-    private function convertWebpToPng(string $sourcePath): string
-    {
-        // The name says WebP; Imagick would decode whatever the content says.
-        if (ImageSignature::WEBP !== ImageSignature::ofFile($sourcePath)) {
-            throw new \RuntimeException('The document image is named .webp but is not a WebP file');
-        }
-
-        $temporaryPath = tempnam(sys_get_temp_dir(), 'ooxml_image_');
-        if (false === $temporaryPath) {
-            throw new \RuntimeException('Failed to create a temporary file for a WebP document image');
-        }
-
-        try {
-            if (class_exists(\Imagick::class)) {
-                $image = new \Imagick('webp:'.$sourcePath);
-                $image->setImageFormat('png');
-                $image->writeImage($temporaryPath);
-                $image->clear();
-                $image->destroy();
-
-                return $temporaryPath;
-            }
-
-            if (function_exists('imagecreatefromwebp')) {
-                $image = imagecreatefromwebp($sourcePath);
-                if (false !== $image && imagepng($image, $temporaryPath)) {
-                    imagedestroy($image);
-
-                    return $temporaryPath;
-                }
-                if (false !== $image) {
-                    imagedestroy($image);
-                }
-            }
-        } catch (\Throwable $e) {
-            @unlink($temporaryPath);
-            throw new \RuntimeException('Failed to convert a WebP document image: '.$sourcePath, 0, $e);
-        }
-
-        @unlink($temporaryPath);
-        throw new \RuntimeException('WebP document images require Imagick or GD WebP support');
-    }
-
     /**
      * Add markdown and image markers to a Word section in source order.
      *
@@ -251,7 +211,7 @@ final readonly class DocumentGeneratorService
      *
      * @param array<string, string> $images
      */
-    private function addDocxContent(\PhpOffice\PhpWord\Element\Section $section, string $content, array $images, bool $withToc = false): void
+    private function addDocxContent(\PhpOffice\PhpWord\Element\Section $section, string $content, array $images, DocxMarkdown $text, bool $withToc = false): void
     {
         $tocPending = $withToc;
 
@@ -271,21 +231,12 @@ final readonly class DocumentGeneratorService
             }
 
             if ($withToc) {
-                $this->addMarkdownWithTitles($section, $part['value'], $tocPending);
+                $this->addMarkdownWithTitles($section, $part['value'], $text, $tocPending);
                 continue;
             }
 
-            $this->addMarkdownAsHtml($section, $part['value']);
+            $text->addTo($section, $part['value']);
         }
-    }
-
-    private function addMarkdownAsHtml(\PhpOffice\PhpWord\Element\Section $section, string $markdown): void
-    {
-        $html = (new \Parsedown())->text($markdown);
-
-        // PhpWord parses HTML as XHTML. Self-close void tags that models
-        // commonly leave open so table and paragraph content survives.
-        WordHtml::addHtml($section, $this->normalizeVoidTags($html), false, false);
     }
 
     /**
@@ -293,7 +244,7 @@ final readonly class DocumentGeneratorService
      * marker becomes the TOC field (first occurrence only), everything in
      * between keeps the normal markdown→HTML path.
      */
-    private function addMarkdownWithTitles(\PhpOffice\PhpWord\Element\Section $section, string $markdown, bool &$tocPending): void
+    private function addMarkdownWithTitles(\PhpOffice\PhpWord\Element\Section $section, string $markdown, DocxMarkdown $text, bool &$tocPending): void
     {
         $segments = preg_split(
             '/^([ \t]*\{\{TOC}}[ \t]*|#{1,6}[ \t]+.+)$/mi',
@@ -302,7 +253,7 @@ final readonly class DocumentGeneratorService
             PREG_SPLIT_DELIM_CAPTURE | PREG_SPLIT_NO_EMPTY,
         );
         if (false === $segments) {
-            $this->addMarkdownAsHtml($section, $this->stripTocMarker($markdown));
+            $text->addTo($section, $this->stripTocMarker($markdown));
 
             return;
         }
@@ -326,7 +277,7 @@ final readonly class DocumentGeneratorService
                 continue;
             }
 
-            $this->addMarkdownAsHtml($section, $segment);
+            $text->addTo($section, $segment);
         }
     }
 
@@ -458,22 +409,6 @@ final readonly class DocumentGeneratorService
             $parts,
             array_keys($parts),
         );
-    }
-
-    /**
-     * Self-close HTML void tags that PhpWord's XML parser would otherwise
-     * reject (`<br>` → `<br/>`, `<hr>` → `<hr/>`, `<img ...>` → `<img .../>`).
-     * Tags that are already self-closed are left untouched.
-     */
-    private function normalizeVoidTags(string $html): string
-    {
-        // <br> and <hr> with optional attributes, not already self-closed.
-        $html = preg_replace('/<(br|hr)(\s[^>]*?)?\s*(?<!\/)>/i', '<$1$2/>', $html) ?? $html;
-
-        // <img ...> not already self-closed.
-        $html = preg_replace('/<img(\s[^>]*?)?\s*(?<!\/)>/i', '<img$1/>', $html) ?? $html;
-
-        return $html;
     }
 
     /**

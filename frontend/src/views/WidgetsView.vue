@@ -815,8 +815,8 @@ onMounted(() => {
   --chat-room: max(
     16rem,
     calc(
-      100dvh - max(env(safe-area-inset-top, 0px), 1rem) -
-        max(env(safe-area-inset-bottom, 0px), 1rem) - var(--keyboard-inset-height, 0px) - 8.5rem
+      100dvh - max(var(--app-top-inset), 1rem) - max(env(safe-area-inset-bottom, 0px), 1rem) -
+        var(--keyboard-inset-height, 0px) - 8.5rem
     )
   );
   /* The fields below the chat peek out, except while the keyboard needs the room. */

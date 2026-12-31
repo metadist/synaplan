@@ -6,7 +6,7 @@
       @click.self="emit('close')"
     >
       <div
-        class="flex h-full w-full flex-col surface-card shadow-2xl md:max-w-3xl"
+        class="flex h-full w-full flex-col surface-card pt-[var(--app-top-inset)] shadow-2xl md:max-w-3xl"
         :class="fullscreen ? 'max-w-none' : ''"
         role="dialog"
         aria-modal="true"

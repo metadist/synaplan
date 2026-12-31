@@ -53,7 +53,7 @@ final class ProviderDiagnosticsAccessTest extends TestCase
     {
         $this->security->method('getUser')->willReturn($this->user(7, admin: false));
         $impersonation = $this->createMock(ImpersonationService::class);
-        $impersonation->expects(self::never())->method('resolveStashedAdmin');
+        $impersonation->expects(self::never())->method('resolveSessionAdmin');
         $access = new ProviderDiagnosticsAccess($this->security, $impersonation, $this->requests);
 
         self::assertFalse($access->viewerMaySee());
@@ -64,7 +64,7 @@ final class ProviderDiagnosticsAccessTest extends TestCase
         $target = $this->user(7, admin: false);
         $this->security->method('getUser')->willReturn($target);
         $this->pushImpersonation(targetId: 7, adminId: 1);
-        $this->impersonation->method('resolveStashedAdmin')->willReturn($this->user(1, admin: true));
+        $this->impersonation->method('resolveSessionAdmin')->willReturn($this->user(1, admin: true));
 
         self::assertTrue($this->access->viewerMaySee());
     }
@@ -73,7 +73,7 @@ final class ProviderDiagnosticsAccessTest extends TestCase
     {
         $this->security->method('getUser')->willReturn($this->user(7, admin: false));
         $this->pushImpersonation(targetId: 7, adminId: 1);
-        $this->impersonation->method('resolveStashedAdmin')->willReturn($this->user(2, admin: true));
+        $this->impersonation->method('resolveSessionAdmin')->willReturn($this->user(2, admin: true));
 
         self::assertFalse($this->access->viewerMaySee());
     }
@@ -82,7 +82,7 @@ final class ProviderDiagnosticsAccessTest extends TestCase
     {
         $this->security->method('getUser')->willReturn($this->user(7, admin: false));
         $this->pushImpersonation(targetId: 7, adminId: 1);
-        $this->impersonation->method('resolveStashedAdmin')->willReturn(null);
+        $this->impersonation->method('resolveSessionAdmin')->willReturn(null);
 
         self::assertFalse($this->access->viewerMaySee());
     }
@@ -92,7 +92,7 @@ final class ProviderDiagnosticsAccessTest extends TestCase
         $this->security->method('getUser')->willReturn($this->user(7, admin: false));
         $this->pushImpersonation(targetId: 8, adminId: 1);
         $impersonation = $this->createMock(ImpersonationService::class);
-        $impersonation->expects(self::never())->method('resolveStashedAdmin');
+        $impersonation->expects(self::never())->method('resolveSessionAdmin');
         $access = new ProviderDiagnosticsAccess($this->security, $impersonation, $this->requests);
 
         self::assertFalse($access->viewerMaySee());
@@ -106,7 +106,7 @@ final class ProviderDiagnosticsAccessTest extends TestCase
         $request->attributes->set(TokenService::IMPERSONATOR_ATTRIBUTE, '1');
         $this->requests->push($request);
         $impersonation = $this->createMock(ImpersonationService::class);
-        $impersonation->expects(self::never())->method('resolveStashedAdmin');
+        $impersonation->expects(self::never())->method('resolveSessionAdmin');
         $access = new ProviderDiagnosticsAccess($this->security, $impersonation, $this->requests);
 
         self::assertFalse($access->viewerMaySee());

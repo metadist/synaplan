@@ -1641,7 +1641,19 @@
         "subject": "Asunto"
       },
       "readOnly": "Solo el propietario puede añadir, mover o quitar archivos aquí.",
-      "emptyMember": "Aún no hay archivos en este proyecto"
+      "emptyMember": "Aún no hay archivos en este proyecto",
+      "sharedHint": "Todos en el proyecto ven los archivos que añades aquí.",
+      "addedBy": "añadido por {name}",
+      "takeOut": "Quitar del proyecto",
+      "takeOutTitle": "¿Quitar el archivo del proyecto?",
+      "takeOutMessage": "«{file}» sale del proyecto y se queda en los archivos de {name}. Los chats de este proyecto ya no podrán usarlo.",
+      "takeOutManyTitle": "¿Quitar un archivo del proyecto? | ¿Quitar {n} archivos del proyecto?",
+      "takeOutManyMessage": "Un archivo lo añadió otra persona. Sale del proyecto y se queda en los archivos de esa persona. | {n} archivos los añadieron otras personas. Salen del proyecto y se quedan en los archivos de esas personas.",
+      "takeOutMailMessage": "Este correo, añadido por {name}, tiene un adjunto en el proyecto. ¿Quitarlo también? Lo que quites se queda en los archivos de {name}. | Este correo, añadido por {name}, tiene {n} adjuntos en el proyecto. ¿Quitarlos también? Lo que quites se queda en los archivos de {name}.",
+      "takeOutMailOnly": "Quitar solo el correo",
+      "takeOutMailAll": "Quitar también los adjuntos",
+      "goneMeanwhile": "El archivo ya no está en el proyecto. | {n} archivos ya no están en el proyecto.",
+      "takeOutFailed": "No se pudo quitar el archivo."
     },
     "ai": {
       "memoryRule": "Este proyecto solo usa lo que hay en él. Tus recuerdos personales se quedan fuera.",
@@ -1663,7 +1675,23 @@
       "left": "Chat quitado del proyecto.",
       "leaveFailed": "No se pudo quitar el chat.",
       "shared": "Todos en el proyecto ven este chat",
-      "private": "Solo tú ves este chat"
+      "private": "Solo tú ves este chat",
+      "share": "Compartir con el proyecto",
+      "shareTitle": "¿Compartir este chat con el proyecto?",
+      "shareMessage": "Todos en el proyecto verán este chat desde el principio y podrán escribir en él. También verán sus archivos, lo que el tablero tomó de él y los pasajes que cita, incluso de archivos que solo tú ves.",
+      "shareMessageFiles": "Todos en el proyecto verán este chat desde el principio y podrán escribir en él. También verán sus archivos y los pasajes que cita, incluso de archivos que solo tú ves.",
+      "shareDone": "Ahora todos en el proyecto ven este chat.",
+      "shareFailed": "No se pudo compartir el chat. Inténtalo de nuevo.",
+      "shareBlocked": "Este chat se excluyó del uso compartido y no se puede compartir.",
+      "takeBack": "Dejar de compartir",
+      "takeBackTitle": "¿Dejar de compartir este chat?",
+      "takeBackMessage": "Los demás ya no verán este chat. Sus archivos y lo que ya está en el tablero siguen visibles para todos.",
+      "takeBackMessageFiles": "Los demás ya no verán este chat. Sus archivos siguen visibles para todos.",
+      "takeBackDone": "Ahora solo tú ves este chat.",
+      "linkElsewhere": "No puedes abrir el chat de este enlace. Este es otro chat del proyecto.",
+      "takeBackFailed": "El chat sigue compartido. Inténtalo de nuevo.",
+      "seenByAll": "Compartido",
+      "seenByYou": "Solo tú"
     },
     "instructions": {
       "intro": "Indica a los chats de este proyecto cómo trabajar, por ejemplo el tono o el formato de las respuestas.",
@@ -1887,7 +1915,8 @@
         "tooLong": "Una nota tiene como máximo {max} caracteres. Acórtala; en los detalles cabe más cuando la corriges.",
         "projectFull": "Este proyecto está lleno. Quita algo primero.",
         "failed": "No se pudo añadir. Inténtalo de nuevo."
-      }
+      },
+      "by": "{name} · {day}"
     },
     "search": {
       "label": "Buscar en el proyecto",
@@ -1998,7 +2027,21 @@
       "copied": "Texto copiado.",
       "toChats": "Ir a mis chats"
     },
-    "deleteShared": "Todos los que están en él pierden el acceso y conservan sus propios chats."
+    "deleteShared": "Todos los que están en él pierden el acceso y conservan sus propios chats.",
+    "privacy": {
+      "onlyYou": "Solo tú ves esto",
+      "show": "Mostrar a todos",
+      "showOf": "Mostrar a todos: {name}",
+      "title": "¿Mostrar esto a todos?",
+      "item": "Todos en el proyecto verán «{name}». Esto no se puede deshacer.",
+      "file": "Todos en el proyecto verán «{name}» y lo que el tablero tomó de él. Esto no se puede deshacer.",
+      "fileOnly": "Todos en el proyecto verán «{name}». Esto no se puede deshacer.",
+      "mail": "Todos en el proyecto verán «{name}», sus adjuntos y lo que el tablero tomó de ellos. Esto no se puede deshacer.",
+      "mailOnly": "Todos en el proyecto verán «{name}» y sus adjuntos. Esto no se puede deshacer.",
+      "shown": "Ahora todos en el proyecto ven esto.",
+      "failed": "No se pudo mostrar a todos. Inténtalo de nuevo.",
+      "nobodyElse": "Ya no hay nadie más en este proyecto."
+    }
   },
   "promoTips": {
     "upgradePro": {

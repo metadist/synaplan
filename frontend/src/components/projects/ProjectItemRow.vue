@@ -80,6 +80,7 @@
             {{ $t('projects.items.fromFile', { name: item.sourceFile.name }) }}
           </button>
         </p>
+        <ProjectOnlyYou v-if="onlyMine" :name="item.title" :busy="busy" @show="emit('show')" />
         <p
           v-if="proposal"
           class="mt-1 text-sm txt-secondary"
@@ -162,6 +163,7 @@ import {
   XMarkIcon,
 } from '@heroicons/vue/24/outline'
 import ProjectDateMenu from './ProjectDateMenu.vue'
+import ProjectOnlyYou from './ProjectOnlyYou.vue'
 import { useBoardNow } from '@/composables/useBoardNow'
 import type { BoardItem } from '@/services/api/projectBoardApi'
 import { boardClockText, boardDayText } from '@/utils/projectBoardDay'
@@ -170,10 +172,9 @@ import { boardAmountText, proposedChangeText } from '@/utils/projectBoardText'
 
 /**
  * One item of a project's board. A task is ticked; a date shows its day; a
- * cost shows its amount; a decision the day it was made; a note
- * says that it is one. An item the AI
- * proposed waits here for "Add", and a change it proposed to an item for a
- * yes or no.
+ * cost shows its amount; a decision the day it was made; a note says that it
+ * is one. An item the AI proposed waits here for "Add", and a change it
+ * proposed to an item for a yes or no.
  */
 const props = defineProps<{
   item: BoardItem
@@ -189,6 +190,8 @@ const props = defineProps<{
   toConfirm?: boolean
   /** A date can be saved as a calendar file. */
   downloadable?: boolean
+  /** The others in the project do not see it. */
+  onlyMine?: boolean
 }>()
 const emit = defineEmits<{
   done: [done: boolean]
@@ -197,6 +200,8 @@ const emit = defineEmits<{
   /** Show the file this item was read from. */
   openFile: [fileId: number]
   download: []
+  /** Show it to everybody in the project. */
+  show: []
 }>()
 
 const LINK =

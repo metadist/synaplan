@@ -119,6 +119,10 @@ Always use `<MainLayout>` with a standard container:
 </template>
 ```
 
+What sits at the top of the screen starts at `var(--app-top-inset)`, not at
+`env(safe-area-inset-top)`. On a phone that variable also keeps clear of the
+"View as user" pill, which would otherwise cover it.
+
 ## Iconography (house icon map)
 
 One action ⇒ one glyph, on every surface (U9/U12). The canonical set is
@@ -144,6 +148,8 @@ and the live-conversation waveform.
 | Look deeper (start the research the chat skipped) | `MagnifyingGlassPlusIcon` |
 | Close | `XMarkIcon` |
 | Share (also a file's public link) | `ShareIcon` |
+| Only you see it (a chat, an item or a file in a shared project) | `EyeSlashIcon` |
+| Seen by everyone in the project | `UserGroupIcon` |
 | Folder / new folder | `FolderIcon` / `FolderPlusIcon` |
 | Move to a group | `FolderArrowDownIcon` |
 | Live conversation | `mdi:waveform` (Heroicons has no waveform; `MicrophoneIcon` stays dictation, `SpeakerWaveIcon` stays spoken replies) |

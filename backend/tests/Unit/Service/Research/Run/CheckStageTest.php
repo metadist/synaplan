@@ -75,6 +75,21 @@ REPORT);
         self::assertSame('Done: 5 statements, 1 backed by a source.', $ctx->state->outcome->text());
     }
 
+    public function testTheCheckerMayOnlyNameTheStatementsItWasAsked(): void
+    {
+        [$ctx, $caller] = $this->open(false);
+        $this->card($ctx, 'The unit price is 12.40 EUR.');
+        $this->card($ctx, 'The shop is in Berlin.');
+        $ctx->state->ledger->setReport("The price is 12.40 EUR. [e1]\nThe shop is in Berlin. [e2]");
+        $caller->script[] = $this->verdicts([['c1', 'supported'], ['c2', 'supported']]);
+
+        $this->stage($caller)->run($ctx);
+
+        $schema = $caller->seen[0]['schema']?->schema;
+        self::assertIsArray($schema);
+        self::assertSame(['c1', 'c2'], $schema['properties']['verdicts']['items']['properties']['statement']['enum'] ?? null);
+    }
+
     public function testASupportedTableRowWithAFullStopInACellStaysWhole(): void
     {
         [$ctx, $caller] = $this->open(false);

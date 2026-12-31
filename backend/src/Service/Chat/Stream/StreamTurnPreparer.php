@@ -14,6 +14,7 @@ use App\Service\Chat\Loop\ChatRunQuestions;
 use App\Service\Chat\Shared\SharedChatTurns;
 use App\Service\Message\MessageForwardingService;
 use App\Service\Message\Processing\TurnHistoryLoader;
+use App\Service\Message\TypedAddresses;
 use App\Service\Project\File\ProjectChatFullNotice;
 use App\Service\Project\File\ProjectFileIntake;
 use App\Service\Project\Item\ProjectZone;
@@ -187,6 +188,7 @@ final readonly class StreamTurnPreparer
             $this->createIncoming($turn, $state, 'complete');
         } else {
             $state->incoming = $reworded->setText($state->messageText);
+            TypedAddresses::vouch($reworded);
             $this->em->flush();
         }
         if ($this->attachFiles($sse, $turn, $state)) {
@@ -407,6 +409,10 @@ final readonly class StreamTurnPreparer
         $incoming->setText($state->messageText);
         $incoming->setDirection('IN');
         $incoming->setStatus($continued ? Message::STATUS_HIDDEN : $status);
+        // Asked again, the question before still stands for its addresses, when it was typed.
+        if (!$continued && null === $turn->options->again) {
+            TypedAddresses::vouch($incoming);
+        }
         $state->incoming = $incoming;
 
         // Incognito keeps the message transient: no id, and every setMeta()

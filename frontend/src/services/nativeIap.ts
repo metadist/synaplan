@@ -15,6 +15,7 @@ import { subscriptionApi } from '@/services/api/subscriptionApi'
 import { ApiError } from '@/services/api/httpClient'
 import { getNativePlatform, isNativeApp } from '@/services/api/nativeRuntime'
 import { hasNativeTokens } from '@/services/api/nativeAuth'
+import { authService } from '@/services/authService'
 
 // ---------------------------------------------------------------------------
 // Minimal structural types for the CdvPurchase global (not an API response,
@@ -93,6 +94,8 @@ export type IapPurchaseOutcome =
         | 'verification_failed'
         | 'ownership_conflict'
         | 'store_error'
+        /** An administrator is viewing the app as another user. */
+        | 'impersonating'
       message?: string
     }
 
@@ -235,6 +238,16 @@ export function getStorePrice(productId: string | null | undefined): string | nu
 // Purchase & restore
 // ---------------------------------------------------------------------------
 
+/**
+ * An administrator viewing the app as another user holds the phone, and the
+ * store account on it is theirs. A purchase would charge the administrator and
+ * a restore would hand their subscription to the other user. The server
+ * refuses such a receipt too; this stops before the store sheet opens.
+ */
+function isImpersonating(): boolean {
+  return null !== authService.getImpersonator().value
+}
+
 function resolvePending(outcome: IapPurchaseOutcome): void {
   const resolve = pendingResolve
   pendingResolve = null
@@ -259,6 +272,15 @@ async function handleApproved(transaction: CdvTransaction): Promise<IapPurchaseO
 
   if (!receipt) {
     const outcome: IapPurchaseOutcome = { status: 'error', code: 'verification_failed' }
+    resolvePending(outcome)
+    return outcome
+  }
+
+  // A renewal can arrive at any time. It stays unfinished, so the store
+  // delivers it again at the next start of the app, and the server refuses it
+  // for as long as another account is viewed then.
+  if (isImpersonating()) {
+    const outcome: IapPurchaseOutcome = { status: 'error', code: 'impersonating' }
     resolvePending(outcome)
     return outcome
   }
@@ -323,6 +345,9 @@ export async function purchaseProduct(productId: string): Promise<IapPurchaseOut
   if (!cdv || !initPromise) {
     return { status: 'error', code: 'not_available' }
   }
+  if (isImpersonating()) {
+    return { status: 'error', code: 'impersonating' }
+  }
   await initPromise
 
   let offer = cdv.store.get(productId, storePlatform(cdv))?.getOffer()
@@ -367,7 +392,7 @@ export async function purchaseProduct(productId: string): Promise<IapPurchaseOut
  */
 export async function restoreNativePurchases(): Promise<boolean> {
   const cdv = getCdvPurchase()
-  if (!cdv || !initPromise) {
+  if (!cdv || !initPromise || isImpersonating()) {
     return false
   }
   await initPromise

@@ -125,8 +125,9 @@ final readonly class AcceptedEvidence
     }
 
     /**
-     * gpt-oss and other strict models cite "1" or "p1" for passage §1 and
-     * point p1. A citation that names a real passage or point is kept.
+     * Models name a point by its id, by the number alone, by its title, or by
+     * "p1 Unit price" the way the prompt lists the points. An answer that names
+     * a real point is kept.
      */
     private function pointId(EvidenceLedger $ledger, string $point): string
     {
@@ -134,13 +135,13 @@ final readonly class AcceptedEvidence
         if ($this->pointExists($ledger, $point)) {
             return $point;
         }
-        if (1 === preg_match('/^p?\s*(\d+)$/i', $point, $match) && $this->pointExists($ledger, 'p'.$match[1])) {
-            return 'p'.$match[1];
-        }
         foreach ($ledger->points() as $known) {
             if ('' !== $point && 0 === strcasecmp($known->title, $point)) {
                 return $known->id;
             }
+        }
+        if (1 === preg_match('/^(?|p\s*(\d+)\b.*|(\d+))$/is', $point, $match) && $this->pointExists($ledger, 'p'.$match[1])) {
+            return 'p'.$match[1];
         }
 
         return '';

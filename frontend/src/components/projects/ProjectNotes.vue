@@ -95,9 +95,12 @@
             :item="note"
             :busy="board.busy.value.has(note.id)"
             :keeps="!owns && note.mine === false && note.state !== 'proposed'"
+            :only-mine="board.onlyMine(note)"
+            :nameless="nameless"
             :save="(fields) => edit(note, fields)"
             @answer="(yes) => keepingFocus(note, () => board.answer(note, yes))"
             @remove="keepingFocus(note, () => board.remove(note))"
+            @show="keepingFocus(note, () => board.showToAll(note))"
             @open-chat="(chatId) => emit('openChat', chatId)"
             @open-file="(fileId) => emit('openFile', fileId)"
           />
@@ -137,11 +140,11 @@ const root = ref<HTMLElement | null>(null)
 const field = ref<HTMLInputElement | null>(null)
 const problemId = useId()
 const projects = useProjectsStore()
+const project = computed(() => projects.projectById(props.projectId))
+/** While sharing is switched off, the page says nothing about others. */
+const nameless = computed(() => project.value?.sharing === false)
 /** A note goes only by whoever wrote it, or by the owner of the project. */
-const owns = computed(() => {
-  const project = projects.projectById(props.projectId)
-  return project === undefined || ownsProject(project)
-})
+const owns = computed(() => project.value === undefined || ownsProject(project.value))
 
 const { line, proposed, kept, add, forget } = useProjectNotes(
   toRef(() => props.projectId),

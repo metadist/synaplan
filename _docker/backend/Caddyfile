@@ -215,6 +215,21 @@
 		file_server
 	}
 
+	# A page on another origin (the mobile app, an embedded widget) asks with
+	# a preflight before it posts to a long route. On the long path that
+	# question would wait for a stream worker, and a full pool would refuse it:
+	# the browser then never sends the request and never sees the busy answer.
+	# Under another path the `api` pool answers it with the application's own
+	# CORS rules. The paths are the streams pool's `match` line
+	# (synaplan-php-workers.Caddyfile).
+	@long_route_preflight {
+		method OPTIONS
+		header Origin *
+		header Access-Control-Request-Method *
+		path /api/v1/messages/stream* /api/v1/widget/*/message /v1/chat/completions /v1/messages /v1/audio/transcriptions/sessions/*/stream /api/v1/tts/stream /api/v1/projects/*/export /mcp
+	}
+	rewrite @long_route_preflight /api/preflight{path}
+
 	# When SYNAPLAN_RELAY=1 the watchdog holds the long AI streams. The
 	# matcher is false otherwise, so the routes stay on PHP.
 	@watchdog_relay expression `{env.SYNAPLAN_RELAY} == "1" && (path('/api/v1/messages/stream') || path('/api/v1/messages/stream/*') || path('/api/v1/widget/*/message') || path('/v1/chat/completions') || path('/v1/messages') || path('/v1/messages/*'))`
@@ -265,6 +280,14 @@
 					header Content-Type text/plain*
 				}
 				handle_response @busy {
+					# This answer never reached PHP, so it carries no CORS
+					# headers of its own. Without them the browser hides it
+					# from a page on another origin. Credentials stay off, as
+					# in nelmio_cors.yaml.
+					header {
+						Access-Control-Allow-Origin "*"
+						Access-Control-Expose-Headers "Retry-After"
+					}
 					@busy_api path /api/v1/messages/stream* /api/v1/widget/*/message /api/v1/tts/stream
 					handle @busy_api {
 						header Retry-After "5"

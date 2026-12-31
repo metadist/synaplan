@@ -394,7 +394,7 @@ onBeforeUnmount(() => {
 .v2-status-bar-band {
   position: absolute;
   inset: 0 0 auto 0;
-  height: env(safe-area-inset-top, 0px);
+  height: var(--app-top-inset);
   /* Same token the content layer paints itself with, so there is no seam in
      either theme or in the V2 design, which redefines the token. */
   background: var(--bg-app);
@@ -409,7 +409,7 @@ onBeforeUnmount(() => {
 .v2-login-cta,
 .v2-incognito-toggle {
   /* Sit inside the iOS safe area / notch, within the reserved top band. */
-  top: calc(env(safe-area-inset-top, 0px) + 10px);
+  top: calc(var(--app-top-inset) + 10px);
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
 }

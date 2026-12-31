@@ -120,8 +120,8 @@ final readonly class ResearchOutcome
                 $this->whole('points'),
             ),
             self::STOPPED_WAITING => 'Stopped because the plan was not confirmed within a day. Start it again when you are ready.',
-            self::FAILED_NO_SOURCES => 'There was nothing to research: turn on the web or add files to this project.',
-            self::FAILED_NOTHING_FOUND => 'The sources that were searched held nothing that answers this question. Try rewording it or add files to this project.',
+            self::FAILED_NO_SOURCES => 'There was nothing to research: turn on the web.',
+            self::FAILED_NOTHING_FOUND => 'The sources that were searched held nothing that answers this question. Try rewording it.',
             self::FAILED_ROLE_UNAVAILABLE => sprintf(
                 'The %s model of this project is not available, and no other model in this project can stand in. Nothing was charged.',
                 $this->role(),

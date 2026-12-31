@@ -113,7 +113,7 @@ const raised = computed(() => media.value.length > 0 || props.chat === true)
   }
 
   .live-voice-stage--raised {
-    --live-orb-raised-top: calc(env(safe-area-inset-top, 0px) + 6.5rem);
+    --live-orb-raised-top: calc(var(--app-top-inset) + 6.5rem);
   }
 
   /* With the chat under it, the stage is only the strip the circle and its

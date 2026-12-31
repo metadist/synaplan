@@ -223,7 +223,7 @@ Jobs run in five lanes, so a slow job never holds up the others:
 | Every minute | each tick | unconfirmed copy clean-up, media reaper, stuck chats, desktop jobs, file-work runs, inbound mail handlers, automated budget reloads (`app:reloads:sweep`, which does nothing while `CONFIG_BILLING_AUTO_RELOAD` is off) |
 | Saved Tasks | each tick | `app:saved-tasks:tick` |
 | Hourly | once an hour | expired temporary files, expired approvals, new-model discovery, Synaplan Demo maintenance, unpaid sign-ups older than 7 days |
-| Daily | once a day at `SYNAPLAN_SCHEDULER_DAILY_AT` (UTC, default `03:30`) | update check, model availability, message digest, documentation sync, approval digest, idle file-work workspaces, chat runs whose chat was deleted (`app:runs:prune`, see [Leftover runs](UPGRADE_PATH.md#leftover-runs-of-deleted-chats)) |
+| Daily | once a day at `SYNAPLAN_SCHEDULER_DAILY_AT` (UTC, default `03:30`) | update check, model availability, message digest, documentation sync, approval digest, idle file-work workspaces, what is left of deleted chats (`app:runs:prune`, see [Leftovers of deleted chats](UPGRADE_PATH.md#leftovers-of-deleted-chats)) |
 | Model health | every 15 minutes | `app:model:health-check` |
 
 Every job has a time limit except Saved Tasks, whose runs must not be cut off
@@ -1060,6 +1060,16 @@ another user's chats, files or agents unless those items are shared with
 them. **Admin → Users** has **View as user** for audited
 impersonation (`IAM.ADMIN_IMPERSONATION` = `audited`). Set it to `disabled`
 to hide that action.
+
+It works in the browser and in the mobile app. In both, the administrator's
+own session stays stored and comes back with **Exit**; no refresh token is
+ever made for the viewed account. In-app purchases and restores are refused
+meanwhile, because the store account on the phone is the administrator's.
+
+A running view ends at once when the administrator is demoted, suspended or
+banned. Setting `IAM.ADMIN_IMPERSONATION` to `disabled` ends it within five
+minutes, when its access token would be renewed. In both cases the person has
+to sign in again.
 
 ### Group policies and locked defaults
 

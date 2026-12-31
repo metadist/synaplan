@@ -960,7 +960,7 @@ final readonly class UrlContentService
 
     private function extractTextWithLimit(string $html, bool $fullMode): string
     {
-        $targeted = $this->selectTargetedHtml($html);
+        $targeted = HtmlLandmark::inner($html);
         $body = $this->selectBodyHtml($html);
 
         $candidates = [];
@@ -987,29 +987,6 @@ final readonly class UrlContentService
         }
 
         return $best;
-    }
-
-    /**
-     * Prefer semantic landmarks. Avoid substring matches like Kubio's
-     * `h-column__content`, which previously ate the whole extract.
-     */
-    private function selectTargetedHtml(string $html): string
-    {
-        $patterns = [
-            '/<main[^>]*>(.*?)<\/main>/is',
-            '/<article[^>]*>(.*?)<\/article>/is',
-            '/<(?:div|section)[^>]+role=["\']main["\'][^>]*>(.*?)<\/(?:div|section)>/is',
-            '/<(?:div|section)[^>]+id=["\'](?:content|main|primary)["\'][^>]*>(.*?)<\/(?:div|section)>/is',
-            '/<(?:div|section)[^>]+class=["\'](?:[^"\']*\s)?(?:entry-content|post-content|page-content|site-content|main-content|article-content|wp-block-post-content)(?:\s[^"\']*)?["\'][^>]*>(.*?)<\/(?:div|section)>/is',
-        ];
-
-        foreach ($patterns as $pattern) {
-            if (preg_match($pattern, $html, $matches)) {
-                return $matches[1];
-            }
-        }
-
-        return '';
     }
 
     private function selectBodyHtml(string $html): string

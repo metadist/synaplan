@@ -468,14 +468,15 @@ export function stepDuration(ms: number): StepDuration {
 /**
  * The answer without the sentences the run wrote between its steps: the list
  * above the answer shows those. A text that does not start with them is left
- * as it is.
+ * as it is. A sentence that is not there is passed over: a first reply that
+ * owed a web search stands in the list only.
  */
 export function answerWithoutSaid(answer: string, steps: RunStep[]): string {
   let rest = answer
   for (const step of steps) {
     if (step.kind !== 'said') continue
     const start = rest.trimStart()
-    if (!start.startsWith(step.text)) break
+    if (!start.startsWith(step.text)) continue
     rest = start.slice(step.text.length)
   }
   return rest === answer ? answer : rest.trimStart()

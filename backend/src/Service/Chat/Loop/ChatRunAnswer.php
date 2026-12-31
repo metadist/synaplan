@@ -22,6 +22,17 @@ final readonly class ChatRunAnswer
 
     public const EMPTY_REPLY = 'Your last reply was empty. Go on with the task: call the next tool, or write the answer.';
 
+    /**
+     * Said to a run whose first reply called no tool although the message
+     * needs the web. Most such replies only announce the search. One that is
+     * an answer came from memory: it stands in the step list alone, so the
+     * model writes the whole answer.
+     */
+    public const NOT_SEARCHED = 'Your last reply called no tool, so nothing was looked up, but the person\'s message needs current information from the web. '
+        .'The person sees that reply as a step of your work, not as the answer. Call web_search now, then write the complete answer from what you find. '
+        .'When the search needs something only the person can say, such as a place, ask them with ask_user first. '
+        .'Only when this conversation already holds the current information, write the complete answer from it without a search.';
+
     /** Replies in a row whose tool call could not be read, before the run answers with what it has. */
     public const MAX_REJECTED = 2;
 
@@ -100,7 +111,7 @@ final readonly class ChatRunAnswer
     }
 
     /** A reply without a thinking block stays exactly as written. */
-    private static function visible(string $content): string
+    public static function visible(string $content): string
     {
         return VisibleAnswer::containsReasoning($content) ? VisibleAnswer::withoutReasoning($content) : $content;
     }
@@ -266,7 +277,8 @@ final readonly class ChatRunAnswer
 
     /**
      * The first answer, made in the request before the run existed: queue its
-     * calls. The run has no event log yet, so nothing is announced here.
+     * calls, or, when it has none, ask for the search it owes. The run has no
+     * event log yet, so nothing is announced here.
      */
     public function seed(ChatRunState $state, ChatRunReply $reply): void
     {
@@ -274,6 +286,13 @@ final readonly class ChatRunAnswer
         $this->spent($state, $reply);
         $state->streamedMicro = max(0, $reply->costMicro);
         $state->streamedTokens = max(0, $reply->tokens);
+        if ([] === $reply->toolCalls) {
+            // It is no part of the answer, so it is not added to what was said: only the step list keeps it.
+            $state->messages[] = ['role' => 'assistant', 'content' => $reply->content];
+            $state->messages[] = ['role' => 'user', 'content' => self::NOT_SEARCHED];
+
+            return;
+        }
         // The request streamed it already; the stored answer starts with it.
         $state->said = ChatRunSpeaker::cap(self::visible($reply->content));
         $this->toolCalls($state, $reply, false);

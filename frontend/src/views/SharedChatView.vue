@@ -3,7 +3,7 @@
     <div class="edge-safe min-h-screen bg-chat" data-testid="page-shared-chat">
       <!-- Header -->
       <header
-        class="sticky top-0 z-10 pt-[env(safe-area-inset-top,0px)] backdrop-blur-lg bg-[var(--bg-chat)]/80 border-b border-light-border dark:border-dark-border"
+        class="sticky top-0 z-10 pt-[var(--app-top-inset)] backdrop-blur-lg bg-[var(--bg-chat)]/80 border-b border-light-border dark:border-dark-border"
         data-testid="section-header"
       >
         <div class="max-w-[70rem] mx-auto px-3 sm:px-4 py-3 sm:py-4">

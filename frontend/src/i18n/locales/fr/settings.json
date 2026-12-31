@@ -185,6 +185,7 @@
     "native": {
       "purchaseTitle": "Achat intégré",
       "purchaseUnavailable": "Les achats intégrés ne sont pas encore disponibles sur ce serveur. Veuillez réessayer plus tard.",
+      "purchaseImpersonating": "Vous consultez un autre compte. Quittez-le d’abord : un achat appartient au compte boutique de ce téléphone.",
       "purchaseSuccess": "Votre abonnement est maintenant actif. Merci !",
       "purchasePending": "Votre achat attend une approbation (p. ex. Demander à acheter). Votre abonnement s’activera automatiquement une fois approuvé.",
       "purchaseConflict": "Cet achat est déjà lié à un autre compte ou à un abonnement existant. Vérifiez votre compte boutique ou contactez le support.",

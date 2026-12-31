@@ -10,7 +10,8 @@ import { withNewProject } from '../helpers/projects'
 /**
  * J-PJ-20: the owner invites people to a project, with the chats so far. A
  * member finds it in the list with a dot, sees only what they may use,
- * writes in a shared chat and stays in it, and leaves. A group is removed as
+ * writes in a shared chat and stays in it, shares a chat of their own and takes
+ * it back, adds a file, which the owner can only take out, and leaves. A group is removed as
  * a whole, and a page that is open then says so and keeps what was typed.
  */
 
@@ -117,8 +118,10 @@ test.describe('@ci A project with several people', () => {
 
         await test.step('Assert: what only the owner may do is not there', async () => {
           await member.locator(PROJECTS.tabFiles).click()
-          await expect(member.locator(PROJECTS.filesReadOnly)).toBeVisible()
-          await expect(member.locator(PROJECTS.filesNew)).toHaveCount(0)
+          await expect(member.locator(PROJECTS.filesShared)).toBeVisible()
+          await expect(member.locator(PROJECTS.fileRemove)).toHaveCount(0)
+          // The chat is the owner's: whether others see it is not the member's to say.
+          await expect(member.locator(PROJECTS.chatAudience)).toHaveCount(0)
           await member.locator(PROJECTS.tabPeople).click()
           await expect(member.locator(PROJECTS.people)).toContainText(anaName)
           await expect(member.locator(PROJECTS.invite)).toHaveCount(0)
@@ -138,6 +141,78 @@ test.describe('@ci A project with several people', () => {
           await expect(member.getByText(`The grey ones ${stamp}`).first()).toBeVisible({
             timeout: TIMEOUTS.VERY_LONG,
           })
+        })
+
+        await test.step('Act and assert: a member shares a chat of their own and takes it back', async () => {
+          const asBen = await getAuthHeaders(request, ben)
+          const made = await request.post(`${getApiUrl()}/api/v1/projects/${projectId}/chats`, {
+            headers: asBen,
+            data: { title: `Paint ${stamp}` },
+          })
+          expect(made.ok(), await made.text()).toBeTruthy()
+          const own = ((await made.json()) as { chat: { id: number } }).chat.id
+          const listed = owner.locator(PROJECTS.chatMenu).getByText(`Paint ${stamp}`)
+          await owner.goto(`${page}?chat=${chatId}`)
+          await owner.locator(PROJECTS.chatSwitch).click()
+          await expect(owner.locator(PROJECTS.chatMenu)).toBeVisible()
+          await expect(listed).toHaveCount(0)
+          await owner.keyboard.press('Escape')
+
+          const setShared = async (now: string) => {
+            await member.locator(PROJECTS.chatAudience).click()
+            await member.locator(PROJECTS.chatShareToggle).click()
+            await member.locator(selectors.dialog.confirmBtn).click()
+            await expect(member.locator(PROJECTS.chatAudience)).toHaveText(now, {
+              timeout: TIMEOUTS.STANDARD,
+            })
+          }
+          await member.goto(`${page}?chat=${own}`)
+          await expect(member.locator(PROJECTS.chatAudience)).toHaveText('Only you', {
+            timeout: TIMEOUTS.VERY_LONG,
+          })
+          await setShared('Shared')
+          // The list is read again each time it opens.
+          await owner.locator(PROJECTS.chatSwitch).click()
+          await expect(listed).toBeVisible({ timeout: TIMEOUTS.STANDARD })
+          await listed.click()
+          await expect(owner).toHaveURL(new RegExp(`chat=${own}`))
+          await expect(owner.locator(PROJECTS.chatAudience)).toHaveCount(0)
+          await owner.locator(selectors.chat.textInput).fill(`Half a sentence ${stamp}`)
+
+          await setShared('Only you')
+          // It is closed to the owner, who goes on in another chat with the text.
+          await expect(owner).not.toHaveURL(new RegExp(`chat=${own}`), {
+            timeout: TIMEOUTS.VERY_LONG,
+          })
+          await expect(owner.locator(selectors.chat.textInput)).toHaveValue(
+            `Half a sentence ${stamp}`,
+            { timeout: TIMEOUTS.STANDARD }
+          )
+          await owner.locator(selectors.chat.textInput).fill('')
+        })
+
+        await test.step('Act and assert: the owner takes a file of the member out, and it is not deleted', async () => {
+          const asBen = await getAuthHeaders(request, ben)
+          const added = await request.post(`${getApiUrl()}/api/v1/projects/${projectId}/sources`, {
+            headers: asBen,
+            data: { type: 'text', title: `Colours ${stamp}`, text: 'Grey and white.' },
+          })
+          expect(added.ok(), await added.text()).toBeTruthy()
+          await member.goto(`${page}?tab=files`)
+          await expect(member.locator(PROJECTS.fileRemove)).toHaveCount(1, {
+            timeout: TIMEOUTS.VERY_LONG,
+          })
+          await owner.goto(`${page}?tab=files`)
+          const row = owner.locator(PROJECTS.fileRow, { hasText: `Colours ${stamp}` })
+          await expect(row.locator(PROJECTS.fileMeta)).toContainText(`added by ${benName}`, {
+            timeout: TIMEOUTS.VERY_LONG,
+          })
+          await row.locator(PROJECTS.fileRemove).click()
+          await expect(owner.getByText(`stays in the files of ${benName}`)).toBeVisible()
+          await owner.locator(selectors.dialog.confirmBtn).click()
+          await expect(row).toHaveCount(0, { timeout: TIMEOUTS.STANDARD })
+          const kept = await request.get(`${getApiUrl()}/api/v1/files`, { headers: asBen })
+          expect(await kept.text()).toContain(`Colours ${stamp}`)
         })
 
         await test.step('Act and assert: the member leaves', async () => {
