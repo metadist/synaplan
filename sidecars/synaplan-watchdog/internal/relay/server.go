@@ -1,6 +1,7 @@
 package relay
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -47,11 +48,11 @@ func ConfigFrom(getenv func(string) string, prefix string) Config {
 	return Config{
 		Listen: "127.0.0.1:8097",
 		// 9080 is loopback PHP. Port 80 is Caddy, which sends these routes back here.
-		Upstream: first(getenv("SYNAPLAN_PHP_UPSTREAM"), "http://127.0.0.1:9080"),
+		Upstream: cmp.Or(getenv("SYNAPLAN_PHP_UPSTREAM"), "http://127.0.0.1:9080"),
 		Secret:   getenv("SYNAPLAN_RELAY_SECRET"),
 		Attach:   getenv("SYNAPLAN_ATTACH_SECRET"),
 		Prefix:   prefix,
-		RedisURL: first(getenv("REDIS_URL"), getenv("REDIS_DSN")),
+		RedisURL: cmp.Or(getenv("REDIS_URL"), getenv("REDIS_DSN")),
 		Slots:    slots,
 	}
 }
@@ -335,11 +336,4 @@ func valueString(value interface{}) string {
 	default:
 		return ""
 	}
-}
-
-func first(value, fallback string) string {
-	if value == "" {
-		return fallback
-	}
-	return value
 }
