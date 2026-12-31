@@ -31,7 +31,8 @@ final readonly class WidgetDomainGuard
 
     /**
      * @throws WidgetRequestRefused when the requesting host may not use the
-     *                              widget, or a test is asked for without the right to
+     *                              widget, a test is asked for without the right to,
+     *                              or the internal chat without a sign-in
      */
     public function check(Widget $widget, Request $request): void
     {
@@ -61,13 +62,19 @@ final readonly class WidgetDomainGuard
         }
     }
 
+    /**
+     * @throws WidgetRequestRefused when nobody is signed in
+     */
     private function isOwnersInternalChat(Request $request, Widget $widget): bool
     {
-        if ('true' !== $request->headers->get('X-Widget-Internal-Mode')) {
+        if (!WidgetInternalChat::isRequested($request)) {
             return false;
         }
         $user = $this->security->getUser();
+        if (!$user instanceof User) {
+            throw WidgetInternalChat::signInRequired();
+        }
 
-        return $user instanceof User && $user->getId() === $widget->getOwnerId();
+        return $user->getId() === $widget->getOwnerId();
     }
 }
