@@ -52,16 +52,20 @@ final readonly class PictureByAddress
         $this->fetch = new GuardedHttpFetch($http, $ssrfGuard);
     }
 
-    /** The pictures the document of this turn may load. */
-    public function forTurnOf(Message $message): AddressedPictures
+    /**
+     * The pictures the document of this turn may load.
+     *
+     * @param list<string> $typedBesides what the person typed for this turn that no message of the chat holds
+     */
+    public function forTurnOf(Message $message, array $typedBesides = []): AddressedPictures
     {
         $typed = null;
         $deadline = null;
         $loaded = [];
 
-        return new AddressedPictures(function (string $address) use ($message, &$typed, &$deadline, &$loaded): ?string {
+        return new AddressedPictures(function (string $address) use ($message, $typedBesides, &$typed, &$deadline, &$loaded): ?string {
             $meant = $this->pages->extractUrls($address);
-            $typed ??= $this->typedBy($message);
+            $typed ??= $this->addressesIn([...$typedBesides, ...$this->typedBy($message)]);
             $key = 1 === \count($meant) ? self::key($meant[0]) : '';
             if (!isset($typed[$key])) {
                 return null;
@@ -77,11 +81,11 @@ final readonly class PictureByAddress
     }
 
     /**
-     * The addresses the person of this turn typed in its chat. Which chat is
+     * What the person of this turn typed in its chat. Which chat is
      * read from the stored message: a step of a planned turn works on a copy
      * of it that knows no chat and holds a text the planner wrote.
      *
-     * @return array<string, string> the address as it was typed, by its {@see key()}
+     * @return list<string>
      */
     private function typedBy(Message $message): array
     {
@@ -91,8 +95,19 @@ final readonly class PictureByAddress
         if (!$stored instanceof Message || Message::personOf($stored) !== $person || (int) $stored->getChatId() <= 0) {
             return [];
         }
+
+        return $this->typed->latest($person, (int) $stored->getChatId(), self::MESSAGES);
+    }
+
+    /**
+     * @param list<string> $texts
+     *
+     * @return array<string, string> the address as it was typed, by its {@see key()}
+     */
+    private function addressesIn(array $texts): array
+    {
         $typed = [];
-        foreach ($this->typed->latest($person, (int) $stored->getChatId(), self::MESSAGES) as $text) {
+        foreach ($texts as $text) {
             $addresses = $this->pages->extractUrls($text);
             foreach (\count($addresses) > self::MAX_PICTURES ? [] : $addresses as $address) {
                 $typed[self::key($address)] ??= $address;

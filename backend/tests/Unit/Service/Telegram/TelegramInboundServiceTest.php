@@ -322,6 +322,9 @@ final class TelegramInboundServiceTest extends TestCase
         $this->service(reply: 'See https://example.com/b')->handle(5, 31, $this->update(['text' => 'Our logo: https://example.com/a.png', 'message_id' => 15]));
 
         $this->assertSame(['1', null], array_map(static fn (Message $m): ?string => $m->getMeta(MessageMeta::KEY_TYPED_ADDRESSES), $this->messages));
+
+        (new TelegramMessageStore($this->createStub(EntityManagerInterface::class), $this->createStub(TelegramConnectionService::class)))->recordEdit($this->messages[0], 'Never mind');
+        $this->assertNull($this->messages[0]->getMeta(MessageMeta::KEY_TYPED_ADDRESSES));
     }
 
     public function testTheMenuCommandKeepsItsArgument(): void

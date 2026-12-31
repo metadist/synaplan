@@ -71,6 +71,7 @@ final readonly class ChatRunCodec implements RunStateCodec
             'remembers' => $state->remembers,
             'incognito' => $state->incognito,
             'savedContext' => $state->savedContext,
+            'typed' => $state->typed,
             'shared' => $state->shared,
             'dearestMicro' => $state->dearestMicro,
             'lastCallMicro' => $state->lastCallMicro,
@@ -154,6 +155,7 @@ final readonly class ChatRunCodec implements RunStateCodec
         $state->incognito = IncognitoSecret::isHash($data['incognito'] ?? null) ? $data['incognito'] : null;
         // A run stored before the switch was carried reads nothing saved, as it did.
         $state->savedContext = null !== $state->incognito && true === ($data['savedContext'] ?? false);
+        $state->typed = array_values(array_filter(\is_array($data['typed'] ?? null) ? $data['typed'] : [], is_string(...)));
         $state->shared = true === ($data['shared'] ?? false);
         $state->dearestMicro = max(0, (int) ($data['dearestMicro'] ?? 0));
         $state->lastCallMicro = max(0, (int) ($data['lastCallMicro'] ?? 0));

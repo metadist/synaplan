@@ -138,7 +138,7 @@ final readonly class DocumentGeneratorService
                 ]);
 
                 $phpWord = $this->buildPlainTextDocx($content, $images);
-                $text->gaveUp();
+                $text->gaveUp($content);
                 $usedFallback = true;
             }
 
@@ -154,7 +154,7 @@ final readonly class DocumentGeneratorService
                 ]);
 
                 WordIOFactory::createWriter($this->buildPlainTextDocx($content, $images), 'Word2007')->save($absolutePath);
-                $text->gaveUp();
+                $text->gaveUp($content);
             }
         } finally {
             $text->cleanUp();

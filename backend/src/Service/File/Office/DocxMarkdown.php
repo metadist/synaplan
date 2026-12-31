@@ -31,7 +31,10 @@ final class DocxMarkdown
     private const KEPT_ENTITIES = ['&lt;' => '_lt_', '&gt;' => '_gt_', '&amp;' => '_amp_', '&quot;' => '_quot_'];
 
     /** Control characters: one of them, copied along from a PDF, makes the whole text unreadable. */
-    private const NOT_IN_XML = '/[\x00-\x08\x0B\x0C\x0E-\x1F]/';
+    private const NOT_IN_XML = '/[\x00-\x08\x0B\x0C\x0E-\x1F]|\xEF\xBF[\xBE\xBF]/';
+
+    /** A picture as Markdown and as a tag, its address first. */
+    private const PICTURE = '/(?|!\[[^\]]*\]\(\s*<?([^\s)>]+)|<img\b[^>]*?\bsrc\s*=\s*["\']([^"\']+))/i';
 
     /** @var list<string> */
     private array $temporary = [];
@@ -55,10 +58,13 @@ final class DocxMarkdown
         WordHtml::addHtml($section, $this->settled($dom), false, false);
     }
 
-    /** The document holds the bare text after all, without the pictures it names. */
-    public function gaveUp(): void
+    /** The document holds the bare text after all, without any picture it names. */
+    public function gaveUp(string $markdown): void
     {
-        $this->pictures->leaveOutAll();
+        preg_match_all(self::PICTURE, $markdown, $named);
+        foreach ($named[1] as $address) {
+            $this->pictures->leaveOut(html_entity_decode($address));
+        }
     }
 
     /** Call once the document is saved: until then it reads the pictures from disk. */

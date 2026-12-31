@@ -44,7 +44,7 @@ final class ChatRunDocumentsTest extends TestCase
         $reply->expects(self::once())->method('addFile')->with($file);
         $store = $this->createMock(GeneratedDocumentStore::class);
         $store->expects(self::once())->method('store')->with(
-            ['filename' => 'Kurzkonzept für Partner.docx', 'content' => '# Kurzkonzept', 'extension' => 'docx', 'export' => 'none'],
+            ['filename' => 'Kurzkonzept für Partner.docx', 'content' => '# Kurzkonzept', 'extension' => 'docx', 'export' => 'none', 'typed' => []],
             self::callback(static fn (Message $m): bool => self::IN === $m->getId()),
         )->willReturn(new GeneratedDocumentBundle($file));
         $em = $this->createMock(EntityManagerInterface::class);
@@ -272,6 +272,18 @@ final class ChatRunDocumentsTest extends TestCase
         $result = $this->tool($store, [$this->message(self::IN, 'IN')], pictures: [31])->run($this->scope(), $this->state(), ['filename' => 'a', 'format' => 'docx', 'content' => $content]);
 
         self::assertFalse($result->failed);
+    }
+
+    public function testTheFileMayShowWhatThePersonTypedOnACard(): void
+    {
+        $state = $this->state();
+        $state->typed = ['https://example.com/a.png'];
+        $store = $this->createMock(GeneratedDocumentStore::class);
+        $store->expects(self::once())->method('store')
+            ->with(self::callback(static fn (array $file): bool => $state->typed === $file['typed']))
+            ->willReturn(new GeneratedDocumentBundle($this->file(55, 'a.docx')));
+
+        $this->tool($store, [$this->message(self::IN, 'IN')])->run($this->scope(), $state, ['filename' => 'a', 'format' => 'docx', 'content' => 'x']);
     }
 
     /** The file is there, and the answer must not claim a picture that is not. */

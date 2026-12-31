@@ -143,6 +143,12 @@ final class PictureByAddressTest extends TestCase
         self::assertSame([], $this->requested);
     }
 
+    public function testWhatThePersonTypedOutsideAMessageCountsToo(): void
+    {
+        self::assertNotNull($this->pictures(['Mach mir ein Word.'], besides: ['Hier: '.self::LOGO])->bytes(self::LOGO));
+        self::assertNotNull($this->pictures([''], (new Message())->setUserId(self::PERSON), besides: [self::LOGO])->bytes(self::LOGO), 'an incognito message has no row');
+    }
+
     public function testAnAddressInsideTheNetworkIsNotRequested(): void
     {
         self::assertNull($this->pictures(['http://intern.example/logo.png'])->bytes('http://intern.example/logo.png'));
@@ -190,8 +196,9 @@ final class PictureByAddressTest extends TestCase
     /**
      * @param list<string>                    $written what the person wrote in the chat, newest first
      * @param (\Closure(): MockResponse)|null $answer
+     * @param list<string>                    $besides
      */
-    private function pictures(array $written, ?Message $turn = null, ?\Closure $answer = null): AddressedPictures
+    private function pictures(array $written, ?Message $turn = null, ?\Closure $answer = null, array $besides = []): AddressedPictures
     {
         $messages = $this->createStub(MessageRepository::class);
         $messages->method('find')->willReturnCallback(fn (int $id): ?Message => self::QUESTION === $id ? $this->message(self::PERSON, $written[0]) : null);
@@ -210,7 +217,7 @@ final class PictureByAddressTest extends TestCase
         });
 
         return (new PictureByAddress($messages, $typed, new UrlContentService($http, $guard, new NullLogger()), $http, $guard, $this->clock, new NullLogger()))
-            ->forTurnOf($turn ?? $this->message(self::PERSON, $written[0]));
+            ->forTurnOf($turn ?? $this->message(self::PERSON, $written[0]), $besides);
     }
 
     private function message(int $person, string $text): Message

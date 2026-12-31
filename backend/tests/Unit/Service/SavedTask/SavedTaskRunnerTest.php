@@ -122,7 +122,7 @@ final class SavedTaskRunnerTest extends TestCase
         $prompt = $this->createMock(Prompt::class);
         $prompt->method('isEnabled')->willReturn(true);
         $prompt->method('getTopic')->willReturn('saved-1');
-        $prompt->method('getPrompt')->willReturn('Erstelle ein realistisches Bild einer Katze');
+        $prompt->method('getPrompt')->willReturn('Erstelle ein realistisches Bild einer Katze wie https://example.com/a.png');
 
         $chat = $this->createMock(Chat::class);
         $chat->method('getUserId')->willReturn(9);
@@ -239,7 +239,8 @@ final class SavedTaskRunnerTest extends TestCase
 
         $this->assertSame('completed', $result['run']->getStatus(), 'run error: '.(string) $result['run']->getError());
         $this->assertInstanceOf(Message::class, $captured);
-        $this->assertSame('Erstelle ein realistisches Bild einer Katze', $captured->getText());
+        $this->assertSame('Erstelle ein realistisches Bild einer Katze wie https://example.com/a.png', $captured->getText());
+        $this->assertSame('1', $captured->getMeta(MessageMeta::KEY_TYPED_ADDRESSES), 'the owner wrote the instruction');
         // The classification source must mark this as a Saved Task run so
         // TaskPlanExecutor still plans multi-step instructions.
         $this->assertTrue($capturedOptions['saved_task'] ?? false);

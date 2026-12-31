@@ -20,11 +20,22 @@ final class TypedAddresses
 {
     public static function vouch(Message $message): void
     {
-        if (str_contains($message->getText(), '://')) {
+        if (self::in($message->getText())) {
             $message->setMeta(MessageMeta::KEY_TYPED_ADDRESSES, '1');
 
             return;
         }
         $message->removeMeta(MessageMeta::KEY_TYPED_ADDRESSES);
+    }
+
+    public static function vouchedFor(Message $message): bool
+    {
+        return null !== $message->getMeta(MessageMeta::KEY_TYPED_ADDRESSES);
+    }
+
+    /** Whether a text a person typed holds a web address at all. */
+    public static function in(string $text): bool
+    {
+        return str_contains($text, '://');
     }
 }

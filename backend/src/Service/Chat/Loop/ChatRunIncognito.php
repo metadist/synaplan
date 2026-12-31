@@ -11,9 +11,13 @@ namespace App\Service\Chat\Loop;
  */
 final readonly class ChatRunIncognito
 {
+    /**
+     * @param list<string> $typed the message of the turn, when the person typed a web address in it
+     */
     public function __construct(
         public string $session,
         public bool $savedContext = false,
+        public array $typed = [],
     ) {
     }
 }

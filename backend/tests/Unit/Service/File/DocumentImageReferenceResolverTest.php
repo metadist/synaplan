@@ -124,13 +124,25 @@ class DocumentImageReferenceResolverTest extends TestCase
         $this->assertSame([], $result);
     }
 
-    private function resolver(FileRepository $repository): DocumentImageReferenceResolver
+    public function testWhatThePersonTypedOutsideAMessageGoesAlong(): void
+    {
+        $message = (new Message())->setUserId(7);
+        $pictures = AddressedPictures::none();
+        $byAddress = $this->createMock(PictureByAddress::class);
+        $byAddress->expects(self::once())->method('forTurnOf')->with($message, ['https://example.com/a.png'])->willReturn($pictures);
+
+        self::assertSame($pictures, $this->resolver($this->createStub(FileRepository::class), $byAddress)->resolve('x', $message, ['https://example.com/a.png'])['pictures']);
+    }
+
+    private function resolver(FileRepository $repository, ?PictureByAddress $byAddress = null): DocumentImageReferenceResolver
     {
         $catalog = new ConversationFileCatalog($repository, $this->uploadDir);
         $users = $this->createStub(UserRepository::class);
         $users->method('find')->willReturnCallback(static fn (int $id): User => (new User())->setMail('person'.$id.'@example.com'));
-        $byAddress = $this->createStub(PictureByAddress::class);
-        $byAddress->method('forTurnOf')->willReturn(AddressedPictures::none());
+        if (null === $byAddress) {
+            $byAddress = $this->createStub(PictureByAddress::class);
+            $byAddress->method('forTurnOf')->willReturn(AddressedPictures::none());
+        }
 
         return new DocumentImageReferenceResolver(
             $repository,

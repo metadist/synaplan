@@ -131,6 +131,7 @@ final readonly class ChatRunDocuments
             'extension' => $format,
             // Always set: without it the store guesses from the chat's text.
             'export' => $wantsPdf ? 'pdf' : 'none',
+            'typed' => $state->typed,
         ], $incoming, null !== $state->incognito);
         if (null === $bundle) {
             return ChatToolResult::failed(self::NOT_STORED);

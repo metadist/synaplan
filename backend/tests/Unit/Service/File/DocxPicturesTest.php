@@ -136,7 +136,7 @@ final class DocxPicturesTest extends TestCase
     public function testAControlCharacterLeavesTheRestAsItIs(): void
     {
         $pictures = new AddressedPictures(static fn (): string => self::png());
-        [$document, , $media] = $this->word("**Seite**\x0c zwei &#12; drei\n\n![Logo](".self::ADDRESS.')', $pictures);
+        [$document, , $media] = $this->word("**Seite**\x0c zwei &#12; drei \u{FFFF}\n\n![Logo](".self::ADDRESS.')', $pictures);
 
         self::assertStringNotContainsString('**', $document);
         self::assertCount(1, $media);
@@ -146,10 +146,10 @@ final class DocxPicturesTest extends TestCase
     public function testADocumentThatFallsBackToBareTextSaysThatItsPicturesAreMissing(): void
     {
         $pictures = new AddressedPictures(static fn (): string => self::png());
-        [, , $media] = $this->word('<table><tr><img src="'.self::ADDRESS.'"/></tr></table>', $pictures);
+        [, , $media] = $this->word('{{TOC}}'."\n\n# Eins\n\n".'<table><tr><img src="'.self::ADDRESS.'"/></tr></table>'."\n\n# Zwei\n\n![Logo](https://example.com/b.png)", $pictures);
 
         self::assertSame([], $media);
-        self::assertSame([self::ADDRESS], $pictures->leftOut());
+        self::assertSame([self::ADDRESS, 'https://example.com/b.png'], $pictures->leftOut());
     }
 
     public function testAPictureThatStandsInTheTextItselfIsKept(): void

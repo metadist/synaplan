@@ -63,7 +63,7 @@ final readonly class GeneratedDocumentStore
     public const CONVERTER_LABEL = 'Collabora CODE';
 
     /**
-     * @param array{filename: string, content: string, extension: string, export?: string} $fileData
+     * @param array{filename: string, content: string, extension: string, export?: string, typed?: list<string>} $fileData typed: what the person typed besides the messages of the chat
      */
     public function store(array $fileData, Message $message, bool $ephemeral = false): ?GeneratedDocumentBundle
     {
@@ -105,7 +105,7 @@ final readonly class GeneratedDocumentStore
                 $content = PptxRequestDirectiveResolver::apply($content, (string) $message->getText());
             }
 
-            $resolvedDocument = $this->documentImageReferenceResolver->resolve($content, $message);
+            $resolvedDocument = $this->documentImageReferenceResolver->resolve($content, $message, $fileData['typed'] ?? []);
             $content = $resolvedDocument['content'];
 
             $source = $this->persistBinary(

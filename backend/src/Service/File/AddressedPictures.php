@@ -60,12 +60,6 @@ final class AddressedPictures
         $this->found[$address] = null;
     }
 
-    /** The document shows none of them after all. */
-    public function leaveOutAll(): void
-    {
-        $this->found = array_fill_keys(array_keys($this->found), null);
-    }
-
     /**
      * The addresses the document asked for and did not get, as its text spells them.
      *
