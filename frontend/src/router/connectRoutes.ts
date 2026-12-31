@@ -49,6 +49,19 @@ export const connectRoutes: RouteRecordRaw[] = [
     },
   },
   {
+    // The address `kilo auth login` prints ends here: the person allows the
+    // terminal to use the account. The code in ?code= names the login.
+    path: '/connect/coding',
+    name: 'coding-connect',
+    component: () => import('@/views/CodingConnectView.vue'),
+    meta: {
+      requiresAuth: false,
+      public: true,
+      titleKey: 'pageTitles.codingConnect',
+      i18n: ['tools'],
+    },
+  },
+  {
     // Kept so Synamail's buildDialogUrl stays unchanged. Every query
     // param survives; client=outlook is forced last so a forged client
     // on this legacy path cannot switch delivery mode.
