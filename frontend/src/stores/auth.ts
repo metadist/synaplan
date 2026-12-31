@@ -1,7 +1,7 @@
 // synaplan-ui/src/stores/auth.ts
 // Cookie-based authentication store
 import { defineStore } from 'pinia'
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
 import {
   authService,
   type AuthUser,
@@ -20,6 +20,12 @@ import {
 import { redeemPendingIapPurchaseAfterAuth } from '@/services/iapPostAuthRedemption'
 import { syncAccountLanguage } from '@/services/accountLanguage'
 import { forgetGuestChatToKeep, keepGuestChatAfterSignIn } from '@/services/guestChatHandover'
+import {
+  announcePrincipal,
+  onPrincipalAnnounced,
+  type AuthPrincipal,
+} from '@/services/authPrincipal'
+import { forgetDrafts, setDraftAccount } from '@/services/draftStorage'
 
 export type User = AuthUser
 export type { ImpersonatorInfo } from '@/services/authService'
@@ -31,13 +37,6 @@ let authReadyResolve: (() => void) | null = null
 export const authReady = new Promise<void>((resolve) => {
   authReadyResolve = resolve
 })
-
-/** Cross-tab principal marker (#623). HttpOnly cookies are shared; this key
- * lets other tabs notice when login/logout changed the session owner. */
-const AUTH_PRINCIPAL_KEY = 'synaplan_auth_principal'
-const AUTH_PRINCIPAL_CHANNEL = 'synaplan_auth_principal'
-
-type AuthPrincipalPayload = { userId: number | null; ts: number }
 
 type RegistrationState = {
   loading: { value: boolean }
@@ -83,31 +82,24 @@ export const useAuthStore = defineStore('auth', () => {
   const initialized = ref(false)
 
   let applyingRemotePrincipal = false
-  let principalChannel: BroadcastChannel | null = null
 
   function currentPrincipalId(): number | null {
     return user.value?.id ?? null
   }
 
-  function publishPrincipal(userId: number | null = currentPrincipalId()) {
-    if (typeof window === 'undefined' || applyingRemotePrincipal) return
-    const payload: AuthPrincipalPayload = { userId, ts: Date.now() }
-    try {
-      localStorage.setItem(AUTH_PRINCIPAL_KEY, JSON.stringify(payload))
-    } catch {
-      /* ignore quota / private mode */
-    }
-    try {
-      principalChannel?.postMessage(payload)
-    } catch {
-      /* ignore */
-    }
+  // What somebody typed and did not send belongs to their account.
+  watch(currentPrincipalId, setDraftAccount, { immediate: true, flush: 'sync' })
+
+  function publishPrincipal(signedOut = false) {
+    if (applyingRemotePrincipal) return
+    announcePrincipal({ userId: currentPrincipalId(), signedOut })
   }
 
-  async function applyRemotePrincipal(nextUserId: number | null) {
+  async function applyRemotePrincipal({ userId: nextUserId, signedOut }: AuthPrincipal) {
     if (user.value === null) await authReady
     if (applyingRemotePrincipal || nextUserId === currentPrincipalId()) return
     applyingRemotePrincipal = true
+    if (signedOut) forgetDrafts()
     try {
       await resetUserScopedClientState()
       const currentUser = await authService.getCurrentUser()
@@ -127,31 +119,7 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
-  function setupCrossTabAuthSync() {
-    if (typeof window === 'undefined') return
-    if (typeof BroadcastChannel !== 'undefined') {
-      try {
-        principalChannel = new BroadcastChannel(AUTH_PRINCIPAL_CHANNEL)
-        principalChannel.onmessage = (event: MessageEvent<AuthPrincipalPayload>) => {
-          const nextId = event.data?.userId ?? null
-          void applyRemotePrincipal(nextId)
-        }
-      } catch {
-        principalChannel = null
-      }
-    }
-    window.addEventListener('storage', (event: StorageEvent) => {
-      if (event.key !== AUTH_PRINCIPAL_KEY || event.newValue == null) return
-      try {
-        const payload = JSON.parse(event.newValue) as AuthPrincipalPayload
-        void applyRemotePrincipal(payload.userId ?? null)
-      } catch {
-        /* ignore malformed */
-      }
-    })
-  }
-
-  setupCrossTabAuthSync()
+  onPrincipalAnnounced((principal) => void applyRemotePrincipal(principal))
 
   // Computed
   const isAuthenticated = computed(() => !!user.value)
@@ -377,10 +345,13 @@ export const useAuthStore = defineStore('auth', () => {
     // on its own or keep talking to protected endpoints. See sessionTeardown.
     beginSessionTeardown()
 
+    // A session that has ended keeps what the person typed until they are back.
+    if (!silent) forgetDrafts()
+
     // Clear user immediately to prevent any auth checks during logout
     user.value = null
     impersonator.value = null
-    publishPrincipal(null)
+    publishPrincipal(!silent)
     loading.value = true
     // Drop any in-flight deep-link intent so a stale entry can't hijack the next login.
     clearPendingRedirect()
@@ -507,6 +478,7 @@ export const useAuthStore = defineStore('auth', () => {
     try {
       const result = await authService.revokeAllSessions()
       if (result.success) {
+        forgetDrafts()
         try {
           await resetUserScopedClientState()
         } catch (cleanupErr) {
@@ -514,6 +486,7 @@ export const useAuthStore = defineStore('auth', () => {
         }
         user.value = null
         impersonator.value = null
+        publishPrincipal(true)
       }
       return result
     } finally {

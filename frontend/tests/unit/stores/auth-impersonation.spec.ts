@@ -200,6 +200,20 @@ describe('useAuthStore — impersonation', () => {
     expect(keepGuestChatMock).not.toHaveBeenCalled()
   })
 
+  it.each([
+    ['a sign-out removes unsent text', false, false],
+    ['a session that ended keeps unsent text for the same person', true, true],
+  ])('%s', async (_what, silent, left) => {
+    const key = 'synaplan_input_u2_chat_7'
+    localStorage.setItem(key, JSON.stringify({ message: 'Half', timestamp: Date.now() }))
+
+    await useAuthStore().logout(silent)
+
+    expect(localStorage.getItem(key) !== null).toBe(left)
+    const told = JSON.parse(localStorage.getItem('synaplan_auth_principal') ?? '{}')
+    expect(told).toMatchObject({ userId: null, signedOut: !silent })
+  })
+
   it('logout gives a guest chat still waiting to be kept to nobody', async () => {
     await useAuthStore().logout(true)
 

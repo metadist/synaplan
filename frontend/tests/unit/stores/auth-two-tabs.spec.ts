@@ -4,6 +4,7 @@ import { createPinia, setActivePinia } from 'pinia'
 
 import { useAuthStore } from '@/stores/auth'
 import { useChatModelPickStore } from '@/stores/chatModelPick'
+import { setDraftAccount } from '@/services/draftStorage'
 
 const session = vi.hoisted(() => ({ check: vi.fn(), user: { value: null as unknown } }))
 
@@ -74,5 +75,38 @@ describe('useAuthStore — two tabs', () => {
 
     expect(resetChats).toHaveBeenCalled()
     expect(localStorage.getItem('synaplan_chat_model_picks')).toBeNull()
+  })
+
+  /** This tab has Ana (2) signed in and holds an unsent text. */
+  async function signedInWithDraft(): Promise<void> {
+    setDraftAccount(null)
+    session.user.value = ACCOUNT
+    session.check.mockResolvedValue(ACCOUNT)
+    useAuthStore().adoptCurrentSession()
+    await flushPromises()
+    localStorage.setItem(
+      'synaplan_input_u2_chat_7',
+      JSON.stringify({ message: 'Half a question', timestamp: Date.now() })
+    )
+    session.user.value = null
+    session.check.mockResolvedValue(null)
+  }
+
+  it.each([
+    ['removes the unsent text when the person signs out in another tab', true, null],
+    ['keeps the unsent text when the session only ended in another tab', false, 'Half a question'],
+  ])('%s', async (_what, signedOut, left) => {
+    await signedInWithDraft()
+
+    window.dispatchEvent(
+      new StorageEvent('storage', {
+        key: 'synaplan_auth_principal',
+        newValue: JSON.stringify({ userId: null, signedOut, ts: 2 }),
+      })
+    )
+    await vi.waitFor(() => expect(useAuthStore().user).toBeNull())
+
+    const draft = localStorage.getItem('synaplan_input_u2_chat_7')
+    expect(draft && JSON.parse(draft).message).toBe(left)
   })
 })

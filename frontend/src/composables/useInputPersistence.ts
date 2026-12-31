@@ -4,6 +4,12 @@
  */
 
 import { watch, onBeforeUnmount, type Ref } from 'vue'
+import {
+  DRAFT_MAX_AGE_MS as MAX_AGE_MS,
+  draftAccount,
+  draftSlot,
+  draftsForgotten,
+} from '@/services/draftStorage'
 
 interface PersistedInput {
   message?: string
@@ -20,8 +26,6 @@ interface PersistedFiles {
   timestamp: number
 }
 
-const STORAGE_KEY_PREFIX = 'synaplan_input_'
-const MAX_AGE_MS = 30 * 60 * 1000 // 30 minutes
 /** A draft's text, attached files and pasted blocks each have a slot. */
 const DRAFT_KINDS = ['', 'attach_', 'pasted_']
 
@@ -51,7 +55,9 @@ function chatSlotKey(
 export function hasPersistedDraft(baseKey: string, chatId: number): boolean {
   return DRAFT_KINDS.some((kind) => {
     try {
-      const stored = localStorage.getItem(`${STORAGE_KEY_PREFIX}${kind}${baseKey}_${chatId}`)
+      const stored = localStorage.getItem(
+        draftSlot(draftAccount.value, `${kind}${baseKey}_${chatId}`)
+      )
       if (!stored) return false
       const { timestamp } = JSON.parse(stored) as { timestamp?: unknown }
       return typeof timestamp === 'number' && Date.now() - timestamp <= MAX_AGE_MS
@@ -65,7 +71,7 @@ export function hasPersistedDraft(baseKey: string, chatId: number): boolean {
 export function movePersistedDraft(baseKey: string, from: number, to: number): void {
   if (from === to || hasPersistedDraft(baseKey, to)) return
   for (const kind of DRAFT_KINDS) {
-    const slot = `${STORAGE_KEY_PREFIX}${kind}${baseKey}`
+    const slot = draftSlot(draftAccount.value, `${kind}${baseKey}`)
     try {
       const stored = localStorage.getItem(`${slot}_${from}`)
       if (stored) localStorage.setItem(`${slot}_${to}`, stored)
@@ -103,36 +109,69 @@ interface DraftHandover {
  * being left, and the composer empties for the chat being opened. When `held`
  * turns false, what was typed meanwhile becomes the draft of the chat now on
  * screen; an empty composer gets that chat's own draft instead.
+ *
+ * @returns the account the composer's content belongs to
  */
 function onDraftHandover(
   held: Ref<boolean> | undefined,
   isDisabled: () => boolean,
   handover: DraftHandover
-): void {
-  if (!held) return
-  watch(held, (now, before) => {
-    if (now === before || isDisabled()) return
-    if (now) handover.leave()
-    else if (handover.filled()) handover.keep()
-    else handover.restore()
-  })
+): () => number | null {
+  if (held) {
+    watch(held, (now, before) => {
+      if (now === before || isDisabled()) return
+      if (now) handover.leave()
+      else if (handover.filled()) handover.keep()
+      else handover.restore()
+    })
+  }
+  return ownerOfContent(isDisabled, handover)
+}
+
+/**
+ * The content stays with the account it was typed in: also when the session
+ * has ended, and when another account signs in while the composer is on
+ * screen. What a guest typed goes with them into their account.
+ */
+function ownerOfContent(isDisabled: () => boolean, handover: DraftHandover): () => number | null {
+  let owner = draftAccount.value
+  watch(
+    draftAccount,
+    (now) => {
+      if (now === null || now === owner) return
+      const isGuests = owner === null
+      if (!isGuests && !isDisabled()) handover.leave()
+      owner = now
+      if (!isGuests && !isDisabled()) handover.restore()
+    },
+    { flush: 'sync' }
+  )
+  watch(
+    draftsForgotten,
+    () => {
+      handover.leave()
+      owner = null
+    },
+    { flush: 'sync' }
+  )
+  return () => owner
 }
 
 /**
  * Persist chat input message
  * Uses chat-specific storage key to prevent drafts appearing in wrong chats
  */
-export function useInputPersistence(baseKey: string, chatId?: Ref<number | null>) {
+export function useInputPersistence(
+  baseKey: string,
+  chatId?: Ref<number | null>,
+  owner: () => number | null = () => draftAccount.value
+) {
   /**
    * Get storage key for a given chat id (falls back to the reactive chatId, then to the
    * bare base key for the no-chat-yet case).
    */
   function getStorageKey(idOverride?: number | null): string {
-    const id = idOverride !== undefined ? idOverride : chatId?.value
-    if (id !== undefined && id !== null) {
-      return `${STORAGE_KEY_PREFIX}${baseKey}_${id}`
-    }
-    return `${STORAGE_KEY_PREFIX}${baseKey}`
+    return chatSlotKey(draftSlot(owner(), baseKey), chatId, idOverride)
   }
 
   /**
@@ -206,7 +245,7 @@ export function useInputPersistence(baseKey: string, chatId?: Ref<number | null>
  * User will need to re-select files after reload
  */
 export function useFilePersistence(storageKey: string) {
-  const fullKey = STORAGE_KEY_PREFIX + 'files_' + storageKey
+  const slot = () => draftSlot(draftAccount.value, `files_${storageKey}`)
 
   /**
    * Save file metadata (not the actual files!)
@@ -228,7 +267,7 @@ export function useFilePersistence(storageKey: string) {
     }
 
     try {
-      localStorage.setItem(fullKey, JSON.stringify(data))
+      localStorage.setItem(slot(), JSON.stringify(data))
     } catch (error) {
       console.error('Failed to save file metadata to localStorage:', error)
     }
@@ -239,7 +278,7 @@ export function useFilePersistence(storageKey: string) {
    */
   function loadFileMetadata(): PersistedFiles['files'] | null {
     try {
-      const stored = localStorage.getItem(fullKey)
+      const stored = localStorage.getItem(slot())
       if (!stored) return null
 
       const data: PersistedFiles = JSON.parse(stored)
@@ -262,7 +301,7 @@ export function useFilePersistence(storageKey: string) {
    */
   function clearFiles() {
     try {
-      localStorage.removeItem(fullKey)
+      localStorage.removeItem(slot())
     } catch (error) {
       console.error('Failed to clear file metadata from localStorage:', error)
     }
@@ -295,11 +334,21 @@ export function useAutoPersist(
   disabled?: Ref<boolean>,
   held?: Ref<boolean>
 ) {
-  const { saveInput, loadInput, clearInput } = useInputPersistence(baseKey, chatId)
-
   const isDisabled = () => disabled?.value === true
   const isHeld = () => held?.value === true
   const contentChat = chatOfContent(chatId)
+  const owner = onDraftHandover(held, isDisabled, {
+    filled: () => inputRef.value.trim() !== '',
+    leave: () => {
+      saveInput(inputRef.value)
+      inputRef.value = ''
+    },
+    keep: () => saveInput(inputRef.value),
+    restore: () => {
+      inputRef.value = loadInput() || ''
+    },
+  })
+  const { saveInput, loadInput, clearInput } = useInputPersistence(baseKey, chatId, owner)
 
   // Load persisted input on mount
   const persisted = loadInput()
@@ -350,18 +399,6 @@ export function useAutoPersist(
     },
     { immediate: false }
   )
-
-  onDraftHandover(held, isDisabled, {
-    filled: () => inputRef.value.trim() !== '',
-    leave: () => {
-      saveInput(inputRef.value)
-      inputRef.value = ''
-    },
-    keep: () => saveInput(inputRef.value),
-    restore: () => {
-      inputRef.value = loadInput() || ''
-    },
-  })
 
   // Flush on leave. The debounced save has not run yet when someone types
   // in a new chat and opens Library immediately; cancelling the timer
@@ -425,12 +462,23 @@ export function useAttachmentPersist<T extends PersistedChatAttachment>(
   disabled?: Ref<boolean>,
   held?: Ref<boolean>
 ) {
-  const ATTACH_PREFIX = `${STORAGE_KEY_PREFIX}attach_${baseKey}`
-  const storageKey = (id?: number | null) => chatSlotKey(ATTACH_PREFIX, chatId, id)
+  const storageKey = (id?: number | null) =>
+    chatSlotKey(draftSlot(owner(), `attach_${baseKey}`), chatId, id)
 
   const isDisabled = () => disabled?.value === true
   const isHeld = () => held?.value === true
   const contentChat = chatOfContent(chatId)
+  const owner = onDraftHandover(held, isDisabled, {
+    filled: () => filesRef.value.length > 0,
+    leave: () => {
+      save(toPersisted(filesRef.value))
+      filesRef.value = []
+    },
+    keep: () => save(toPersisted(filesRef.value)),
+    restore: () => {
+      filesRef.value = fromPersisted<T>(load())
+    },
+  })
 
   function save(files: PersistedChatAttachment[], idOverride?: number | null) {
     const key = storageKey(idOverride)
@@ -508,18 +556,6 @@ export function useAttachmentPersist<T extends PersistedChatAttachment>(
     { deep: true }
   )
 
-  onDraftHandover(held, isDisabled, {
-    filled: () => filesRef.value.length > 0,
-    leave: () => {
-      save(toPersisted(filesRef.value))
-      filesRef.value = []
-    },
-    keep: () => save(toPersisted(filesRef.value)),
-    restore: () => {
-      filesRef.value = fromPersisted<T>(load())
-    },
-  })
-
   onBeforeUnmount(() => {
     if (isDisabled() || isHeld()) return
     save(toPersisted(filesRef.value), contentChat())
@@ -559,12 +595,23 @@ export function usePastedBlocksPersist(
   disabled?: Ref<boolean>,
   held?: Ref<boolean>
 ) {
-  const PASTED_PREFIX = `${STORAGE_KEY_PREFIX}pasted_${baseKey}`
-  const storageKey = (id?: number | null) => chatSlotKey(PASTED_PREFIX, chatId, id)
+  const storageKey = (id?: number | null) =>
+    chatSlotKey(draftSlot(owner(), `pasted_${baseKey}`), chatId, id)
 
   const isDisabled = () => disabled?.value === true
   const isHeld = () => held?.value === true
   const contentChat = chatOfContent(chatId)
+  const owner = onDraftHandover(held, isDisabled, {
+    filled: () => blocksRef.value.length > 0,
+    leave: () => {
+      save(blocksRef.value)
+      blocksRef.value = []
+    },
+    keep: () => save(blocksRef.value),
+    restore: () => {
+      blocksRef.value = load()
+    },
+  })
 
   function save(blocks: Array<{ id: string; content: string }>, idOverride?: number | null) {
     const key = storageKey(idOverride)
@@ -642,18 +689,6 @@ export function usePastedBlocksPersist(
     },
     { deep: true }
   )
-
-  onDraftHandover(held, isDisabled, {
-    filled: () => blocksRef.value.length > 0,
-    leave: () => {
-      save(blocksRef.value)
-      blocksRef.value = []
-    },
-    keep: () => save(blocksRef.value),
-    restore: () => {
-      blocksRef.value = load()
-    },
-  })
 
   onBeforeUnmount(() => {
     if (isDisabled() || isHeld()) return
