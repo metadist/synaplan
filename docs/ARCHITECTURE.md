@@ -742,6 +742,12 @@ stored without its arguments (`ChatApprovalContinuationService::save()`),
 and the audio of a reply that was being read aloud is left to
 `app:files:reap-ephemeral`.
 
+What earlier releases left, and what was written in the moment its chat was
+deleted, goes at night (`ChatLeftovers`, `app:runs:prune`): runs, approvals,
+desktop jobs, digests, summaries and widget sessions, through the same
+erasers. It deletes only what is surely left over; when that is, stands in
+[Leftovers of deleted chats](UPGRADE_PATH.md#leftovers-of-deleted-chats).
+
 A reply that was read aloud carries `MessageMeta::KEY_SPOKEN_BY`, on every
 channel (`SpokenReply`). Only by that mark can its audio be told from audio
 somebody ordered, which stays as every file does. Spoken replies from before

@@ -6,6 +6,7 @@ namespace App\Service\Chat\Loop;
 
 use App\Doctrine\ReadCommitted;
 use App\Repository\ChatRepository;
+use App\Repository\DeletedChatApprovals;
 use App\Repository\RunRepository;
 use App\Repository\RunStepRepository;
 use App\Service\Chat\Erasure\ChatRunEraser;
@@ -44,6 +45,7 @@ final readonly class LeftoverChatRuns
         private RunRepository $runs,
         private RunStepRepository $steps,
         private ChatRunTraces $traces,
+        private DeletedChatApprovals $approvals,
         private int $settledAfterSeconds = self::SETTLED_AFTER_SECONDS,
     ) {
     }
@@ -60,23 +62,24 @@ final readonly class LeftoverChatRuns
     }
 
     /**
-     * @return array{runs: int, steps: int} what was deleted
+     * @return array{runs: int, steps: int, approvals: int} what was deleted; the approvals are emptied
      */
     public function delete(int $atMost): array
     {
         $createdBefore = time() - self::MIN_AGE_SECONDS;
-        $deleted = ['runs' => 0, 'steps' => 0];
+        $deleted = ['runs' => 0, 'steps' => 0, 'approvals' => 0];
         $afterId = 0;
         do {
             $limit = min(self::PAGE_SIZE, $atMost - $deleted['runs']);
             // Runs at work write their steps meanwhile; that must not refuse the deletion of others.
-            [$found, $gone, $steps] = ReadCommitted::during(
+            [$found, $gone, $steps, $approvals] = ReadCommitted::during(
                 $this->db,
                 fn (): array => $this->db->transactional(fn (): array => $this->deletePage($afterId, $createdBefore, $limit)),
             );
             $this->traces->erase($gone);
             $deleted['runs'] += \count($gone);
             $deleted['steps'] += $steps;
+            $deleted['approvals'] += $approvals;
             $afterId = array_key_last($found) ?? $afterId;
         } while ($limit === \count($found) && $deleted['runs'] < $atMost);
 
@@ -84,17 +87,20 @@ final readonly class LeftoverChatRuns
     }
 
     /**
-     * @return array{array<int, string>, list<string>, int} the runs found, those deleted, and how many steps went with them
+     * @return array{array<int, string>, list<string>, int, int} the runs found, those deleted, how many steps went with them, and how many approvals were emptied
      */
     private function deletePage(int $afterId, int $createdBefore, int $limit): array
     {
         $highestChat = $this->chats->highestId();
         $found = $this->runs->leftovers($highestChat, $createdBefore, $afterId, $limit);
         if (!$this->mayDelete()) {
-            return [[], [], 0];
+            return [[], [], 0, 0];
         }
         $gone = $this->runs->deleteLeftovers(array_keys($found), $highestChat, $createdBefore);
 
-        return [$found, $gone, $this->steps->deleteForRuns($gone)];
+        $approvals = $this->approvals->askedBy(array_map(ChatRunApprovals::requestedBy(...), $gone));
+        $this->approvals->forget($approvals, time());
+
+        return [$found, $gone, $this->steps->deleteForRuns($gone), \count($approvals)];
     }
 }
