@@ -15,7 +15,7 @@
       <Transition name="help-fade">
         <div
           v-if="open"
-          class="fixed inset-0 z-[10000] flex items-center justify-center p-4"
+          class="edge-safe fixed inset-0 z-[10000] flex items-center justify-center p-4"
           data-testid="provider-help-overlay"
           @click.self="close"
         >

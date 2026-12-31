@@ -576,7 +576,7 @@ watch(
   <div
     ref="rootRef"
     class="relative w-full h-full"
-    :class="isPseudoFullscreen ? 'fixed inset-0 z-[9998] w-screen h-screen bg-chat' : ''"
+    :class="isPseudoFullscreen ? 'edge-safe fixed inset-0 z-[9998] w-screen h-screen bg-chat' : ''"
     style="min-height: 500px"
   >
     <!-- Canvas Container -->

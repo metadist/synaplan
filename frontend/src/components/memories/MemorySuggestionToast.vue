@@ -71,7 +71,10 @@ function handleClose() {
       leave-from-class="opacity-100 translate-y-0"
       leave-to-class="opacity-0 translate-y-4"
     >
-      <div v-if="isVisible" class="fixed bottom-8 right-8 z-50 w-full max-w-md">
+      <div
+        v-if="isVisible"
+        class="edge-offset-right fixed bottom-8 right-8 z-50 w-full max-w-[min(28rem,calc(100vw-4rem-var(--edge-bar-left)-var(--edge-bar-right)))]"
+      >
         <div class="surface-elevated p-4 shadow-2xl">
           <!-- Header -->
           <div class="flex items-start justify-between gap-3 mb-3">

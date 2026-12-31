@@ -63,6 +63,19 @@ describe('useComposerQueryHandoff', () => {
     expect(route.query).toEqual({ keep: 'x' })
   })
 
+  it.each([
+    ['/search our prices', 'our prices'],
+    ['/search ', '/search '],
+    ['<pasted-content>x</pasted-content>/search our prices', 'x/search our prices'],
+    ['/docs \0/search our prices', 'our prices'],
+    ['Is /search a command?', 'Is /search a command?'],
+  ])('takes no web search from the words of a link: %j', async (prefill, draft) => {
+    route.query = { prefill }
+    const input = composerStub()
+    await withComposer(input)
+    expect(input.setInputText).toHaveBeenCalledWith(draft)
+  })
+
   it('waits for the composer before using the prefill', async () => {
     route.query = { prefill: 'hello' }
     const composer = ref<HandoffComposer | null>(null)

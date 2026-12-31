@@ -94,6 +94,7 @@ final readonly class ChatRunStep
 
             return null;
         }
+        $state->filesFirst = $state->filesFirst || null !== $scope->project;
         if (!$this->runPending($state, $scope, $claim)) {
             return null;
         }
@@ -317,6 +318,10 @@ final readonly class ChatRunStep
             if (null === $decision && isset($call['approval'])) {
                 return $this->awaitApproval($state, $call['name']);
             }
+            if (null === $decision) {
+                // Kept with the call: it may wait for its card, and the step list says what was sent.
+                $call['args'] = $state->pending[0]['args'] = $this->tools->sentArgs($scope, $state, $call);
+            }
             $lost = $state->began === $call['id'];
             $acts = !$lost && ChatRunState::DECISION_REJECTED !== $decision && $this->tools->acts($scope, $call['name']);
             if (!$lost && ChatRunState::DECISION_APPROVED === $decision) {
@@ -435,7 +440,8 @@ final readonly class ChatRunStep
         $state->messages[] = ChatRunMedia::ownWait($call)
             ? ['role' => 'user', 'content' => self::MEDIA_ENDED."\n".ToolLimits::clamp($text)]
             : ['role' => 'tool', 'tool_call_id' => $call['id'], 'name' => $call['name'], 'content' => ToolLimits::clampTo($text, $result->room)];
-        if ($this->tools->isRead($call['name'])) {
+        // A read that did not work or was declined is not kept: repeated, it would come back from here as one that worked.
+        if ($this->tools->isRead($call['name']) && !$result->failed && !$result->declined) {
             $state->reads[self::hash($call)] = \count($state->messages) - 1;
         }
     }

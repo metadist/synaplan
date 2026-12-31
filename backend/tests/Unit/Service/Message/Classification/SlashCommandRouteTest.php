@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Service\Message\Classification;
 
 use App\Entity\Message;
+use App\Entity\MessageMeta;
 use App\Service\Message\Capability\SystemCapabilityRegistry;
 use App\Service\Message\Capability\TopicIntentRule;
 use App\Service\Message\Classification\SlashCommandRoute;
@@ -49,6 +50,19 @@ final class SlashCommandRouteTest extends TestCase
             ['topic' => 'support-desk', 'intent' => 'rag_query', 'slash_docs' => true],
             $this->route()->withOverlays(['topic' => 'support-desk'], new SlashOutcome(null, false, true)),
         );
+    }
+
+    /** The stored question shows only the words: what its command asked for stands beside them. */
+    public function testAQuestionKeepsWhatItsSearchCommandAskedFor(): void
+    {
+        $marks = [];
+        foreach (['/search php release', '/search', '/docs vacation policy', '/pic a cat', 'php release'] as $text) {
+            $message = $this->message($text);
+            $this->route()->resolve($message);
+            $marks[$text] = $message->getMeta(MessageMeta::KEY_WEB_SEARCH);
+        }
+
+        self::assertSame(['/search php release' => 'true', '/search' => null, '/docs vacation policy' => null, '/pic a cat' => null, 'php release' => null], $marks);
     }
 
     public function testDocsWithoutAPinQueriesTheKnowledgeBase(): void

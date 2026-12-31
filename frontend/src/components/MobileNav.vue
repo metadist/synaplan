@@ -1016,7 +1016,7 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .v2-drawer-clearance {
-  height: calc(env(safe-area-inset-top, 0px) + 60px);
+  height: calc(var(--app-top-inset) + 60px);
 }
 
 .v2-drawer-scroll {

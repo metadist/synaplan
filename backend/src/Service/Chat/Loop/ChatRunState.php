@@ -129,6 +129,13 @@ final class ChatRunState implements ShortLivedRunState
     /** Whether several people wrote in the chat when the run began: a run that began before them does not go on there. */
     public bool $shared = false;
 
+    /**
+     * The run worked in a project chat, from its first call on: its files come
+     * before the web until it ends, also when the chat leaves the project
+     * meanwhile. What the run read there is still in it ({@see ChatRunFilesFirst}).
+     */
+    public bool $filesFirst = false;
+
     /** When the run started, Unix seconds; an incognito run has no row to keep it. */
     public int $startedAt = 0;
 

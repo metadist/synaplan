@@ -32,12 +32,14 @@ use App\Service\Chat\Loop\ChatRunCodeStop;
 use App\Service\Chat\Loop\ChatRunDelivery;
 use App\Service\Chat\Loop\ChatRunEnd;
 use App\Service\Chat\Loop\ChatRunEvents;
+use App\Service\Chat\Loop\ChatRunFilesFirst;
 use App\Service\Chat\Loop\ChatRunFinish;
 use App\Service\Chat\Loop\ChatRunLoopLimits;
 use App\Service\Chat\Loop\ChatRunMediaWait;
 use App\Service\Chat\Loop\ChatRunNumberedSources;
 use App\Service\Chat\Loop\ChatRunReapPolicy;
 use App\Service\Chat\Loop\ChatRunRecords;
+use App\Service\Chat\Loop\ChatRunScope;
 use App\Service\Chat\Loop\ChatRunStartBudget;
 use App\Service\Chat\Loop\ChatRunStarter;
 use App\Service\Chat\Loop\ChatRunState;
@@ -526,6 +528,64 @@ final class ChatLoopHandOverTest extends ChatLoopCase
     }
 
     /**
+     * The run has no request: what the person asked of the web for this
+     * message stands on the answer's row, where each unit reads it.
+     *
+     * @param array<string, mixed> $options
+     */
+    #[TestWith([['web_search' => true], '1'])]
+    #[TestWith([['force_web_search' => true], '1'])]
+    #[TestWith([['web_search' => false], null])]
+    #[TestWith([[], null])]
+    #[TestWith([[], '1', '/search the release'])]
+    #[TestWith([[], null, 'Search the web for the release'])]
+    public function testTheAnswerRowSaysWhetherThePersonAskedForTheWeb(array $options, ?string $mark, string $text = 'What changed?'): void
+    {
+        $this->model(new ScriptedChatRunModel(ScriptedChatRunModel::says('The release fixed the login.')));
+        $turn = $this->turn();
+        $chatTurn = $this->chatTurn(options: $options);
+        $chatTurn->message->setText($text);
+        $call = $turn->prepare($chatTurn, $this->choice(), $this->messages(), [], $this->options());
+        self::assertNotNull($call);
+
+        $turn->handOver($call, $chatTurn, $this->choice(), $this->firstAnswer('Let me look.', 'web_search'), $this->stream(...), $this->progress(...));
+
+        self::assertCount(1, $this->persisted);
+        self::assertSame($mark, $this->persisted[0]->getMeta(ChatRunFilesFirst::WEB_ASKED));
+    }
+
+    /**
+     * The first answer was written in the request, before the run had a step
+     * that could see the project: the chat may have left by then. It may
+     * also have left while the turn was prepared, after the project had
+     * filled the prompt and before the tools of the call were chosen. A
+     * first answer that owes a search starts a run without a tool call.
+     */
+    #[TestWith([true, true, true])]
+    #[TestWith([true, false, true])]
+    #[TestWith([false, true, true])]
+    #[TestWith([false, false, false])]
+    #[TestWith([true, true, true, false])]
+    #[TestWith([true, false, true, false])]
+    #[TestWith([false, true, true, false])]
+    #[TestWith([false, false, false, false])]
+    public function testTheRunKnowsWhetherItsFirstAnswerWasWrittenInAProject(bool $promptHadIt, bool $toolsHadIt, bool $known, bool $calledATool = true): void
+    {
+        $this->model(new ScriptedChatRunModel(ScriptedChatRunModel::says('The release fixed the login.')));
+        $turn = $this->turn('1', $toolsHadIt ? new ProjectTurnContext('grp_p1', 'Kitchen', null) : null);
+        $chatTurn = $this->chatTurn(options: $promptHadIt ? [ProjectTurnContext::TURN_OPTION => true] : []);
+        $call = $turn->prepare($chatTurn, $this->choice(), $this->messages(), [], $this->options());
+        self::assertNotNull($call);
+        $first = $calledATool ? $this->firstAnswer('Let me look.', 'web_search') : new ChatReply('I am looking it up.', ['provider' => 'test', 'model' => 'test-model']);
+
+        $meta = $turn->handOver($call, $chatTurn, $this->choice(), $first, $this->stream(...), $this->progress(...));
+
+        self::assertInstanceOf(ChatRunScope::class, $this->world->now);
+        self::assertNull($this->world->now->project, 'no step of the run sees a project');
+        self::assertSame($known, $this->stored((string) $meta[ChatRunDelivery::META])->filesFirst);
+    }
+
+    /**
      * The model wrote that it will search and stopped there. The message
      * needs the web, so that text is a step and the run does the search.
      */
@@ -621,6 +681,7 @@ final class ChatLoopHandOverTest extends ChatLoopCase
         yield 'a project does not search for a request in words' => [false, $inWords, $vote, $project];
         yield 'the web switch in a project' => [true, $weather, [], ['web_search' => true] + $project];
         yield '/search in a project' => [true, $weather, ['force_web_search' => true], $project];
+        yield '/search in a project, still in the text' => [true, '/search '.$weather, [], $project];
         yield 'the prompt has no internet' => [false, $weather, $vote, [], ['tool_internet' => false]];
         yield 'no search tool' => [false, $weather, $vote, [], [], false];
     }
@@ -962,8 +1023,35 @@ final class ChatLoopHandOverTest extends ChatLoopCase
         yield 'asked in its words' => ['Und Symfony? Suche bitte im Web nach der aktuellen LTS-Version.', [], true];
         yield 'the web switch of the chat' => ['What changed?', ['web_search' => true], true];
         yield 'the search command' => ['What changed?', ['force_web_search' => true], true];
+        yield 'the search command, still in the text' => ['/search What changed?', [], true];
         yield 'not asked' => ['What changed?', [], false];
         yield 'the switch off' => ['What changed?', ['web_search' => false], false];
+    }
+
+    /**
+     * In a project chat a search asked for in words is held back, and so is
+     * one the sorter voted for: the model is not told to make it, and no run
+     * starts because it is missing. The scope alone knows the project of a
+     * chat that came into it while the turn was prepared.
+     *
+     * @param array<string, mixed> $options
+     */
+    #[TestWith(['Suche bitte im Web nach der aktuellen LTS-Version.', [], false])]
+    #[TestWith(['Will it rain in Rome tomorrow?', [], false])]
+    #[TestWith(['/search What changed?', [], true])]
+    #[TestWith(['What changed?', ['web_search' => true], true])]
+    public function testInAProjectChatOnlyWhatOpensTheWebOrdersASearch(string $text, array $options, bool $asked): void
+    {
+        $this->model(new ScriptedChatRunModel());
+        $chatTurn = $this->chatTurn(classification: ['web_search' => true]);
+        $chatTurn->message->setText($text);
+
+        $call = $this->turn(project: new ProjectTurnContext('grp_p1', 'Kitchen', null))->prepare($chatTurn, $this->choice(), $this->messages(), [], $this->options($options));
+
+        self::assertNotNull($call);
+        self::assertNotNull($call->scope->project);
+        self::assertSame($asked, str_contains((string) json_encode($call->messages, \JSON_UNESCAPED_SLASHES), ChatLoopPrompt::SEARCH_ASKED));
+        self::assertSame($asked, $call->searchDue);
     }
 
     public function testATurnWithoutTheSearchToolIsNotToldToSearch(): void

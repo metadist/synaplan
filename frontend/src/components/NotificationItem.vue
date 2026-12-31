@@ -3,7 +3,7 @@
     ref="rootEl"
     :class="[
       'flex items-start gap-3 p-4 rounded-xl shadow-lg border backdrop-blur-sm transition-all duration-300',
-      'min-w-[min(320px,calc(100vw-2rem))] max-w-[min(420px,calc(100vw-2rem))] touch-pan-y',
+      'min-w-[min(320px,calc(100vw-2rem))] max-w-[min(420px,calc(100vw-2rem-var(--edge-bar-left)-var(--edge-bar-right)))] touch-pan-y',
       dragging ? 'cursor-grabbing' : 'cursor-grab',
       typeClasses[notification.type],
     ]"

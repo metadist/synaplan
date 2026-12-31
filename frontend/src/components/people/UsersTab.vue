@@ -329,7 +329,7 @@
       <Transition name="modal">
         <div
           v-if="showDeleteModal"
-          class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm"
+          class="edge-safe fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm"
           data-testid="modal-delete-user"
           @click.self="closeDeleteModal()"
         >

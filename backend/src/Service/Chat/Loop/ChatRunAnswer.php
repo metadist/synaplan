@@ -286,6 +286,7 @@ final readonly class ChatRunAnswer
         $this->spent($state, $reply);
         $state->streamedMicro = max(0, $reply->costMicro);
         $state->streamedTokens = max(0, $reply->tokens);
+        $state->filesFirst = $reply->inProject;
         if ([] === $reply->toolCalls) {
             // It is no part of the answer, so it is not added to what was said: only the step list keeps it.
             $state->messages[] = ['role' => 'assistant', 'content' => $reply->content];

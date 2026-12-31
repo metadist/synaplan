@@ -18,6 +18,7 @@ use App\Service\Auth\Provider\PartnerAccountGate;
 use App\Service\Auth\TokenService;
 use App\Service\Client\ClientContextResolver;
 use App\Tests\Support\OidcProvidersFixture;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
@@ -251,9 +252,28 @@ final class TokenServiceTest extends TestCase
         $service->generateAccessToken($user, mailboxGeneration: 0);
     }
 
+    #[DataProvider('peopleBehindAnImpersonationToken')]
+    public function testAnImpersonationTokenIsWorthNothingWithoutAnActiveAdministratorBehindIt(?bool $isAdmin, bool $isActive, bool $opens): void
+    {
+        $service = $this->makeService(self::SECRET_A, users: $this->usersWithAdmin($isAdmin, $isActive));
+
+        $payload = $service->validateAccessToken($service->generateAccessToken($this->makeUser(), impersonatorId: 3));
+
+        self::assertSame($opens, null !== $payload);
+    }
+
+    /** @return iterable<string, array{?bool, bool, bool}> */
+    public static function peopleBehindAnImpersonationToken(): iterable
+    {
+        yield 'an active administrator' => [true, true, true];
+        yield 'demoted meanwhile' => [false, true, false];
+        yield 'suspended meanwhile' => [true, false, false];
+        yield 'deleted meanwhile' => [null, false, false];
+    }
+
     public function testNoteAccessTokenRecordsTheImpersonatorAndDropsItForANormalToken(): void
     {
-        $service = $this->makeService(self::SECRET_A);
+        $service = $this->makeService(self::SECRET_A, users: $this->usersWithAdmin(true, true));
         $user = $this->makeUser();
         $request = Request::create('/');
 
@@ -280,6 +300,17 @@ final class TokenServiceTest extends TestCase
         self::assertSame(TokenService::REFRESH_COOKIE, $cookie->getName());
         self::assertGreaterThanOrEqual($before + TokenService::REFRESH_TOKEN_TTL, $cookie->getExpiresTime());
         self::assertLessThanOrEqual($after + TokenService::REFRESH_TOKEN_TTL, $cookie->getExpiresTime());
+    }
+
+    private function usersWithAdmin(?bool $isAdmin, bool $isActive): UserRepository&Stub
+    {
+        $admin = $this->createStub(User::class);
+        $admin->method('isAdmin')->willReturn(true === $isAdmin);
+        $admin->method('isActive')->willReturn($isActive);
+        $users = $this->createStub(UserRepository::class);
+        $users->method('find')->willReturn(null === $isAdmin ? null : $admin);
+
+        return $users;
     }
 
     private function makeService(

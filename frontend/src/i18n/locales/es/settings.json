@@ -294,6 +294,7 @@
     "native": {
       "purchaseTitle": "Compra dentro de la app",
       "purchaseUnavailable": "Las compras dentro de la app aún no están disponibles en este servidor. Inténtalo de nuevo más tarde.",
+      "purchaseImpersonating": "Estás viendo otra cuenta. Sal primero de ella: una compra pertenece a la cuenta de la tienda de este teléfono.",
       "purchaseSuccess": "Tu suscripción ya está activa. ¡Gracias!",
       "purchasePending": "Tu compra está pendiente de aprobación (p. ej. «Pedir para comprar»). Tu suscripción se activará automáticamente cuando se apruebe.",
       "purchaseConflict": "Esta compra ya está vinculada a otra cuenta o a una suscripción existente. Revisa tu cuenta de la tienda o contacta con soporte.",

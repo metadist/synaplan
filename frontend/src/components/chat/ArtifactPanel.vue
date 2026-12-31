@@ -1,12 +1,12 @@
 <template>
   <Teleport to="#app">
     <div
-      class="fixed inset-0 z-[80] flex items-stretch justify-end bg-black/50"
+      class="edge-safe fixed inset-0 z-[80] flex items-stretch justify-end bg-black/50"
       data-testid="artifact-panel"
       @click.self="emit('close')"
     >
       <div
-        class="flex h-full w-full flex-col surface-card shadow-2xl md:max-w-3xl"
+        class="flex h-full w-full flex-col surface-card pt-[var(--app-top-inset)] shadow-2xl md:max-w-3xl"
         :class="fullscreen ? 'max-w-none' : ''"
         role="dialog"
         aria-modal="true"

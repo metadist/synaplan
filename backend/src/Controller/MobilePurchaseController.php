@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Controller;
 
 use App\Entity\User;
+use App\Service\Auth\TokenService;
 use App\Service\Iap\Exception\IapConflictException;
 use App\Service\Iap\Exception\IapNotConfiguredException;
 use App\Service\Iap\Exception\IapVerificationException;
@@ -47,7 +48,9 @@ final class MobilePurchaseController extends AbstractController
         description: 'Server-side validation of an Apple StoreKit 2 transaction or a Google Play '
             .'purchase token. Grants the mapped tier only after verification, bound to the '
             .'authenticated user. Refuses cross-channel purchases (409) and receipts already '
-            .'owned by another account (409). PENDING purchases are accepted but not unlocked.',
+            .'owned by another account (409). PENDING purchases are accepted but not unlocked. '
+            .'Refused while an administrator views the app as this user (403): the store account '
+            .'on the phone is the administrator\'s.',
         security: [['Bearer' => []]],
         tags: ['IAP'],
     )]
@@ -86,12 +89,16 @@ final class MobilePurchaseController extends AbstractController
     )]
     #[OA\Response(response: 400, description: 'Invalid receipt or unknown product')]
     #[OA\Response(response: 401, description: 'Authentication required')]
+    #[OA\Response(response: 403, description: 'An administrator is viewing the app as this user (code IMPERSONATION)')]
     #[OA\Response(response: 409, description: 'Owned by another channel or already redeemed by another user')]
     #[OA\Response(response: 503, description: 'IAP not configured on this server')]
     public function verify(Request $request, #[CurrentUser] ?User $user): JsonResponse
     {
         if (!$user instanceof User) {
             return $this->json(['error' => 'Authentication required'], Response::HTTP_UNAUTHORIZED);
+        }
+        if (null !== $request->attributes->get(TokenService::IMPERSONATOR_ATTRIBUTE)) {
+            return $this->json(['error' => 'End the administrator session first. A purchase belongs to the person who made it.', 'code' => 'IMPERSONATION'], Response::HTTP_FORBIDDEN);
         }
 
         $data = json_decode($request->getContent(), true);
@@ -107,11 +114,8 @@ final class MobilePurchaseController extends AbstractController
             $result = $this->mobilePurchaseService->redeem($user, $platform, $receipt, $productId);
 
             return $this->json([
-                'granted' => $result->granted,
-                'pending' => $result->pending,
-                'tier' => $result->tier,
-                'source' => $result->source,
-                'status' => $result->status,
+                'granted' => $result->granted, 'pending' => $result->pending, 'tier' => $result->tier,
+                'source' => $result->source, 'status' => $result->status,
             ]);
         } catch (IapNotConfiguredException $e) {
             $this->logger->warning('IAP verify rejected: store verifier not configured', [

@@ -539,6 +539,7 @@
     "user": "Kullanıcı",
     "assistant": "{brand} AI",
     "answering": "{brand} AI bu yanıt üzerinde hâlâ çalışıyor. Hazır olur olmaz burada görünecek.",
+    "answerEmpty": "Bu yanıt metin içermiyor.",
     "answerStalled": "Bu yanıt her zamankinden uzun sürüyor. Bu sohbeti paylaşan kişiyi bekliyor olabilir.",
     "checkAgain": "Tekrar kontrol et",
     "ctaTitle": "Kendi AI sohbetlerinizi oluşturmak ister misiniz?",

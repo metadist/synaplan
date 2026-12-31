@@ -1,9 +1,9 @@
 <template>
   <div data-testid="shared-chat-root" class="shared-chat-root">
-    <div class="min-h-screen bg-chat" data-testid="page-shared-chat">
+    <div class="edge-safe min-h-screen bg-chat" data-testid="page-shared-chat">
       <!-- Header -->
       <header
-        class="sticky top-0 z-10 backdrop-blur-lg bg-[var(--bg-chat)]/80 border-b border-light-border dark:border-dark-border"
+        class="sticky top-0 z-10 pt-[var(--app-top-inset)] backdrop-blur-lg bg-[var(--bg-chat)]/80 border-b border-light-border dark:border-dark-border"
         data-testid="section-header"
       >
         <div class="max-w-[70rem] mx-auto px-3 sm:px-4 py-3 sm:py-4">
@@ -225,6 +225,13 @@
                   :readonly="true"
                 />
               </template>
+              <p
+                v-if="isEmptyAnswer(message)"
+                class="text-sm txt-secondary"
+                data-testid="shared-answer-empty"
+              >
+                {{ $t('shared.answerEmpty') }}
+              </p>
 
               <KnowledgeSources
                 v-if="
@@ -499,6 +506,16 @@ function showsGeneratedMedia(message: Message): boolean {
 function sharedAttachments(message: Message): SharedChatFile[] {
   const shown = showsGeneratedMedia(message) ? storedPath(message.file?.path) : ''
   return (message.files ?? []).filter((file) => storedPath(file.filePath) !== shown)
+}
+
+/** An answer that was stopped while the model was still thinking: a public link holds nothing of it. */
+function isEmptyAnswer(message: Message): boolean {
+  return (
+    message.direction === 'OUT' &&
+    parseMessageParts(message).length === 0 &&
+    !showsGeneratedMedia(message) &&
+    sharedAttachments(message).length === 0
+  )
 }
 
 // Get token from route (works with both /shared/:token and /shared/:lang/:token)

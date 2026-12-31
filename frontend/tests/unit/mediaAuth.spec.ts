@@ -40,6 +40,7 @@ import {
   fetchMediaBlob,
   needsAuthenticatedMediaFetch,
   isExternalMediaUrl,
+  ensureMediaCredential,
   resolveMediaUrl,
   useMediaSrc,
 } from '@/services/api/mediaAuth'
@@ -82,6 +83,43 @@ describe('mediaAuth', () => {
   afterEach(() => {
     vi.useRealTimers()
     vi.unstubAllGlobals()
+  })
+
+  describe('after the app changed accounts', () => {
+    const tokenOf = (id: number): string =>
+      `${btoa(JSON.stringify({ user_id: id, exp: Math.floor(Date.now() / 1000) + 300 }))}.sig`
+
+    it('does not use the media token of the account before', async () => {
+      runtime.native = true
+      auth.token = tokenOf(1)
+      await ensureMediaCredential()
+      expect(authenticatedMediaSrc(UPLOAD_PATH)).toContain('media_token=mtok')
+
+      auth.token = tokenOf(7)
+      expect(authenticatedMediaSrc(UPLOAD_PATH)).not.toContain('media_token')
+
+      httpClientMock.mockResolvedValue({ token: 'other', expiresIn: 1800 })
+      await ensureMediaCredential()
+      expect(authenticatedMediaSrc(UPLOAD_PATH)).toContain('media_token=other')
+    })
+
+    it('asks again when the account changed while a token was on its way', async () => {
+      runtime.native = true
+      auth.token = tokenOf(1)
+      let answer: (value: { token: string; expiresIn: number }) => void = () => {}
+      httpClientMock.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
+      const first = ensureMediaCredential()
+      await flushPromises()
+
+      auth.token = tokenOf(7)
+      const second = ensureMediaCredential()
+      await flushPromises()
+      httpClientMock.mockResolvedValue({ token: 'other', expiresIn: 1800 })
+      answer({ token: 'mtok', expiresIn: 1800 })
+      await Promise.all([first, second])
+
+      expect(authenticatedMediaSrc(UPLOAD_PATH)).toContain('media_token=other')
+    })
   })
 
   describe('resolveMediaUrl', () => {

@@ -45,22 +45,37 @@ const props = defineProps<{
   points: ResearchPoint[]
   sourceTitles?: Record<string, string>
   live?: boolean
-  /** Where the visible rows start in the phase, so a row keeps its key when earlier ones hide. */
-  offset?: number
+  /** How many of the first rows wait out of sight. */
+  hidden?: number
 }>()
 
 const { t } = useI18n()
 
-const rows = computed(() =>
-  props.steps.map((step, index) => ({
-    // The note still being written and the finished note share a row, so it does not run in twice.
-    key: `${(props.offset ?? 0) + index}:${step.kind}`,
+/**
+ * What a row is, whatever its place in the list: a page moves down when it is read, and a row a
+ * person opened has to stay open. A page is known by its id, every other row as the n-th of its
+ * kind. The note still being written and the finished note share a row that way, so it does not
+ * run in twice.
+ */
+const keys = computed(() => {
+  const seen: Record<string, number> = {}
+  return props.steps.map((step) => {
+    if (step.kind === 'source') return `source:${step.ref}`
+    seen[step.kind] = (seen[step.kind] ?? 0) + 1
+    return `${step.kind}:${seen[step.kind]}`
+  })
+})
+
+const rows = computed(() => {
+  const first = props.hidden ?? 0
+  return props.steps.slice(first).map((step, index) => ({
+    key: keys.value[first + index],
     kind: step.kind,
-    current: props.live === true && index === props.steps.length - 1,
+    current: props.live === true && first + index === props.steps.length - 1,
     ...researchStepCopy(t, step, props.points, props.sourceTitles ?? {}),
     ...glyph(step),
   }))
-)
+})
 
 function glyph(step: ResearchStep): { icon: unknown; iconClass: string } {
   if (step.kind === 'thought')

@@ -368,7 +368,8 @@ final class WebSearchTopicPolicy
      * True when the message itself asks to search the web ("search the web
      * for …", "such im Internet nach …", "google mal …", "busca en internet
      * …"). Treated like the chat toggle / `/search`: an explicit request for
-     * THIS message.
+     * THIS message. Not in a project chat, where only those two count
+     * ({@see \App\Service\Project\ProjectFilesFirst}).
      */
     public static function isExplicitSearchRequest(?string $text): bool
     {

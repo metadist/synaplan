@@ -203,7 +203,7 @@ final class ReloadByHandTest extends WebTestCase
     public function testAnAdministratorActingAsThePersonChargesNothing(): void
     {
         $user = $this->subscriber('cus_test_acted_for');
-        $administrator = $this->reloadAccount('EDU', []);
+        $administrator = $this->reloadAccount('ADMIN', []);
         $this->client->getCookieJar()->set(new Cookie(
             TokenService::ACCESS_COOKIE,
             static::getContainer()->get(TokenService::class)->generateAccessToken($user, (int) $administrator->getId()),

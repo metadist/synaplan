@@ -11,10 +11,12 @@ import { useHistoryStore, type Message } from '@/stores/history'
 import { useIncognitoStore } from '@/stores/incognito'
 import {
   attachmentIdsForEdit,
+  questionAsSent,
   shouldReloadTranscriptAfterVersionLink,
 } from '@/utils/editTranscript'
 import { IN_PROGRESS_TURN_ID } from '@/utils/messageMapper'
 import { isOwnTurn, questionBefore } from '@/utils/messagePeople'
+import { withoutSearchCommand } from '@/utils/pastedContent'
 
 export interface TurnRewriteOptions {
   /** False while the transcript is read-only (a shared conversation, a live call). */
@@ -27,15 +29,13 @@ export interface TurnRewriteOptions {
   stopAudio: () => void
 }
 
-function questionText(message: Message): string {
-  return message.parts
-    .filter((part) => part.type === 'text')
-    .map((part) => part.content || '')
-    .join('\n')
-}
-
 function savedFileIds(message: Message | null): number[] {
   return (message?.files ?? []).map((file) => file.id).filter((id) => Number.isFinite(id) && id > 0)
+}
+
+/** The web search the person asked for with a question: sent again or edited, it asks for it again. */
+function webChoiceOf(question: Message | null): { webSearch?: true } {
+  return question?.webSearch?.enabled ? { webSearch: true } : {}
 }
 
 /**
@@ -52,9 +52,9 @@ function againTarget(messages: Message[], backendMessageId: number, readerId: nu
         [...own].reverse().find((m) => m.role === 'assistant' && !!m.errorReason))
   if (!answer) return null
   const question = questionBefore(messages, messages.indexOf(answer))
-  const text = question ? questionText(question) : ''
+  const text = question ? questionAsSent(question.parts) : ''
   if (!question || !text) return null
-  return { answer, text, fileIds: savedFileIds(question) }
+  return { answer, text, fileIds: savedFileIds(question), web: webChoiceOf(question) }
 }
 
 /**
@@ -133,10 +133,12 @@ export function useTurnRewrites(options: TurnRewriteOptions) {
     history.markSuperseded(target.answer.id)
     // With a model pick, `isAgain` routes straight to that model. Without one
     // the backend classifies again, so the planner can build a fresh plan. The
-    // question's files go along, so a file analysis still has its attachment.
+    // question's files go along, so a file analysis still has its attachment,
+    // and so does its web search: the question does not show its /search any more.
     const previousId = target.answer.backendMessageId
     await options.stream(target.text, {
       ...(modelId ? { modelId, isAgain: true } : {}),
+      ...target.web,
       fileIds: target.fileIds,
       linkVersion: previousId ? { kind: 'again', previousId } : undefined,
     })
@@ -147,42 +149,54 @@ export function useTurnRewrites(options: TurnRewriteOptions) {
     const index = history.messages.findIndex((m) => m.id === message.id)
     if (index <= 0) return
     const question = questionBefore(history.messages, index)
-    const text = question ? questionText(question) : ''
+    const text = question ? questionAsSent(question.parts) : ''
     if (!text) return
     options.stopAudio()
     history.markSuperseded(message.id)
-    await options.stream(text, { modelId: model.id, isAgain: true })
+    await options.stream(text, { modelId: model.id, isAgain: true, ...webChoiceOf(question) })
   }
 
   /** A question a limit kept from being answered: it is in the transcript with its own files. */
-  async function retry(message: Message, content: string): Promise<void> {
-    if (!options.canRewrite()) return
+  async function retry(message: Message): Promise<void> {
+    const text = questionAsSent(message.parts)
+    if (!options.canRewrite() || !text) return
     history.clearMessageError(message.id)
-    await options.stream(content, {
+    await options.stream(text, {
       ...options.standingChoice(),
+      ...webChoiceOf(message),
       fileIds: savedFileIds(message),
       asksAi: true,
     })
   }
 
-  /** A plan step's follow-up prompt, sent with the files of the plan's question. */
+  /**
+   * A plan step's follow-up prompt, sent with the files of the plan's
+   * question. The notes it is written in take no commands.
+   */
   async function followUpStep(prompt: string): Promise<void> {
     if (!options.canRewrite() || !auth.isAuthenticated || options.isGuest()) return
-    if (!prompt.trim()) return
+    const text = withoutSearchCommand(prompt.trim())
+    if (!text) return
     const plan =
       history.messages.find((m) => m.isStreaming && m.taskPlan) ??
       [...history.messages].reverse().find((m) => m.taskPlan && isOwnTurn(m, auth.user?.id ?? null))
     const index = plan ? history.messages.indexOf(plan) : -1
     const question = index >= 0 ? questionBefore(history.messages, index) : null
-    await options.stream(prompt.trim(), { fileIds: savedFileIds(question), asksAi: true })
+    await options.stream(text, { fileIds: savedFileIds(question), asksAi: true })
   }
 
-  /** One failed plan step again with another model; the rest of the turn stays. */
+  /**
+   * One failed plan step again with another model; the rest of the turn stays.
+   * The planner worded it, so it takes no commands either.
+   */
   async function retryStep(payload: { prompt: string; modelId: number }): Promise<void> {
     if (!options.canRewrite() || !auth.isAuthenticated || options.isGuest()) return
     if (!payload.prompt || !payload.modelId) return
     options.stopAudio()
-    await options.stream(payload.prompt, { modelId: payload.modelId, isAgain: true })
+    await options.stream(withoutSearchCommand(payload.prompt), {
+      modelId: payload.modelId,
+      isAgain: true,
+    })
   }
 
   return {
@@ -218,8 +232,9 @@ function useQuestionEdits(options: TurnRewriteOptions) {
     if (!options.isGuest() && !incognito.active && chats.activeChatId == null) return
     const fileIds = attachmentIdsForEdit(message.files)
     history.applySavedEdit(message.id, text)
-    await options.stream(text, {
+    await options.stream(questionAsSent(message.parts, text), {
       ...options.standingChoice(),
+      ...webChoiceOf(message),
       ...(fileIds.length > 0 ? { fileIds } : {}),
       linkVersion: previousId ? { kind: 'edit', previousId } : undefined,
     })

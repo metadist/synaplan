@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { reactive } from 'vue'
+import { wrapPastedBlocks } from '@/utils/pastedContent'
 
 const auth = reactive({ user: { id: 2 } as { id: number } | null })
 const chats = reactive({
@@ -69,6 +70,22 @@ describe('toolCommandOf', () => {
     })
   })
 
+  it('reads /search in any case, as the backend does', () => {
+    expect(toolCommandOf('/SEARCH cats', '/SEARCH cats')).toEqual({
+      tool: { command: 'search', label: 'Web Search', icon: 'mdi:web' },
+      display: 'cats',
+      backend: 'cats',
+    })
+  })
+
+  it('leaves another spelling of /pic in the question, which is sent again as it shows', () => {
+    expect(toolCommandOf('/Pic a cat', '/Pic a cat')).toEqual({
+      tool: null,
+      display: '/Pic a cat',
+      backend: '/Pic a cat',
+    })
+  })
+
   it('keeps /pic for the backend and leaves unknown commands alone', () => {
     expect(toolCommandOf('/pic a cat', '/pic a cat').backend).toBe('/pic a cat')
     expect(toolCommandOf('/pic a cat', '/pic a cat').display).toBe('a cat')
@@ -77,7 +94,21 @@ describe('toolCommandOf', () => {
       display: '/foo bar',
       backend: '/foo bar',
     })
+    expect(toolCommandOf('/constructor x', '/constructor x').tool).toBeNull()
     expect(toolCommandOf('/search', '/search').tool).toBeNull()
+  })
+
+  it('needs no Object.hasOwn, which iOS 15.0 to 15.3 does not have', () => {
+    const missing = vi.spyOn(Object, 'hasOwn').mockImplementation(() => {
+      throw new TypeError('Object.hasOwn is not a function')
+    })
+    let commands: (string | undefined)[]
+    try {
+      commands = ['Hello', '/search cats'].map((text) => toolCommandOf(text, text).tool?.command)
+    } finally {
+      missing.mockRestore()
+    }
+    expect(commands).toEqual([undefined, 'search'])
   })
 })
 
@@ -165,6 +196,36 @@ describe('useChatSend', () => {
       asksAi: true,
       agentId: null,
     })
+  })
+
+  // Typed to the end instead of picked from the menu, the composer sends no web flag with it.
+  it('searches the web for a /search that was typed out', async () => {
+    const { send, options } = setup()
+    await send('/search weather Hamburg', { webSearch: false })
+    expect(question()[8]).toEqual({ enabled: true })
+    expect(options.stream).toHaveBeenCalledWith('weather Hamburg', {
+      webSearch: true,
+      asksAi: true,
+      agentId: null,
+    })
+  })
+
+  it('asks for the web with a typed /search beside a pasted block, and not with one inside it', async () => {
+    const { send, options } = setup()
+    const paste = [{ id: '1', content: '/search what the mail says' }]
+    const block = '<pasted-content>\n/search what the mail says\n</pasted-content>'
+
+    await send(wrapPastedBlocks('/search best price', paste), { webSearch: false })
+    expect(options.stream).toHaveBeenLastCalledWith(
+      `${block}\n\nbest price`,
+      expect.objectContaining({ webSearch: true })
+    )
+
+    await send(wrapPastedBlocks('Is this right?', paste), { webSearch: false })
+    expect(options.stream).toHaveBeenLastCalledWith(
+      `${block}\n\nIs this right?`,
+      expect.objectContaining({ webSearch: false })
+    )
   })
 
   it('puts a player on the question for an uploaded recording and skips a missing file', async () => {

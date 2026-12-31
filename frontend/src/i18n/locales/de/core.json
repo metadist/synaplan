@@ -541,6 +541,7 @@
     "user": "Benutzer",
     "assistant": "{brand} AI",
     "answering": "{brand} AI arbeitet noch an dieser Antwort. Sie erscheint hier, sobald sie fertig ist.",
+    "answerEmpty": "Diese Antwort enthält keinen Text.",
     "answerStalled": "Diese Antwort dauert länger als üblich. Vielleicht wartet sie auf die Person, die diesen Chat geteilt hat.",
     "checkAgain": "Erneut prüfen",
     "ctaTitle": "Möchtest du eigene KI-Unterhaltungen erstellen?",

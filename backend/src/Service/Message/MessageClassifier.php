@@ -112,7 +112,9 @@ final readonly class MessageClassifier
             ?? $this->againOverride->route($message)
             ?? $this->attachments->route($message, $text);
         if (null !== $decided) {
-            return $this->answerInTheMessagesLanguage($message, $decided);
+            // /search is the person's request for the web on every route: a
+            // project chat reaches the web only with it.
+            return $this->answerInTheMessagesLanguage($message, SlashCommandRoute::withForceWebSearch($decided, $slash->forceWebSearch));
         }
 
         // Produce-a-file turns (#2047, #2049) and spoken answers need the

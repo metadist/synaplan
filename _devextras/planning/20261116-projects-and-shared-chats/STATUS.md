@@ -3258,7 +3258,8 @@ the planner wrote, and an address can carry a name in its path or query.
 **The rule, in one place.** `App\Service\Project\ProjectFilesFirst::holds()`:
 the turn is a project chat (`ProjectTurnContext::TURN_OPTION`) and the
 person did not ask for the web on this message (toggle, `/search`, or the
-request in words). `TurnWebSearch` and `AutoResearchGate` now read the same
+request in words; since 2026-12-31 words do not count, see "A run in a
+project chat is held to the files first"). `TurnWebSearch` and `AutoResearchGate` now read the same
 rule. `TurnWebSearch` behaves as before. The research gate now also takes
 the request in words; before, only the toggle and `/search` opened the web
 for a research run in a project (review of the pull request).
@@ -6573,6 +6574,203 @@ in the app looks or works differently.
 - **Left for the second pull request:** share a chat and take it back, "Show
   to everyone", who wrote a note, and typed text on the chat page (not the
   project page) when its chat is closed to the person.
+
+## 2026-12-31 — A run in a project chat is held to the files first
+
+The files-first rule of 2026-12-08 was held on the planned path only
+(`TurnWebSearch`, the planner, `WebSearchRunner`, `UrlFetchRunner`). A turn
+on the loop skips all of them, and since PJ79 the loop answers every web
+chat, so the rule was not applied there. The agent-loop plan had it as
+guidance in the prompt (its row 10). Owner, 2026-12-31: in code, as on the
+planned path.
+
+**What a run in a project chat does now** (`ChatRunFilesFirst`, asked by
+`RegistryChatRunToolbox::run()` before the approval policy):
+
+- `web_search` runs only when the person turned the web on for this
+  message: the Web Search toggle or `/search`
+  (`ProjectFilesFirst::turnedOn()`, the one question every path asks: the
+  run, the planner and its runners, automatic research and the single
+  search of `TurnWebSearch`). A `/search` that still stands in the text
+  counts too: the same question again with a chosen model skips the
+  classifier that reads the command.
+- A first reply that calls no tool although the message needs the web goes
+  on in a run that searches (`ChatLoopTurn::searchDue()`). In a project chat
+  the same question decides: with the web turned on, that run starts, else
+  the reply is the answer. Neither the sorter's vote nor a request in words
+  starts a run for a search that it would have to hold back.
+- **A request in words does not count in a project chat any more**,
+  whichever way the web chat makes its answer. It counted since 2026-12-08
+  ("search the web for …" at the start or the end of the message). A message
+  can hold text of somebody else, a pasted mail, and no rule can tell its
+  sentences from the person's own. A `/search` typed beside a pasted block
+  stays in front of it, so it counts (`wrapPastedBlocks()`); one inside the
+  block does not. The step that is held back says how web search is turned
+  on for a message, and the planner is told to say it in the reply. Outside a
+  project words count as before (`ProjectFilesFirst::asked()`).
+- Without that, `web_fetch` opens only an address the person wrote in the
+  message. Slashes at the end and the case of the scheme and the host do not
+  count: a phone writes "Https://" at the start of a sentence. A parameter, a
+  fragment, or another case of the path or of a user name, is another address.
+  The page is opened at the address as it is read out of the person's message,
+  not as the model wrote it (`ProjectFilesFirst::named()`): one address for
+  each address asked for, the exact one when the person wrote two spellings.
+  The planned path uses the same function now, so `UrlFetchRunner` opens the
+  person's spelling too.
+- The step takes that address before it does anything with the call
+  (`ChatRunToolbox::sentArgs()`), so the approval card, a repeat of the
+  call and the step list go by it. The check in `run()` then opens an
+  address of the message to the letter and nothing else.
+- A call the person approved is asked the same question when it runs, and
+  runs as its card showed it. A card of a project chat shows the person's
+  address; a card made before the chat came into the project may show
+  another, and that one does not run.
+- A call that is held back gets the sentences of the planned path
+  (`ProjectFilesFirst::NO_SEARCH`, `NO_PAGE`) as a failed step: the step
+  list does not say that a page was read. The person reads why in their
+  language (`ChatRunStepText::WebNotAsked`, `PageNotNamed`). No approval
+  card is shown for it.
+- The person's own tools (custom HTTP, MCP) are not part of the rule.
+
+**Where the run reads it.** A run has no request. Whether the person asked
+stands on the answer's message as meta `web_asked`, written in
+`ChatLoopTurn::replyRow()` before the run starts. The question says it too,
+by the web choice stored with it (`MessageMeta::KEY_WEB_SEARCH`) or by a
+`/search` in its text: a run that an earlier release started has no
+`web_asked`. The addresses are read from the person's message at each
+call. All of it counts only when the answer and the question are rows of
+the run's own chat. A run without an answer row, or whose message is gone,
+counts as not asked and not named. A run that is continued keeps both
+messages, so it keeps the rule.
+
+That a run worked in a project stands in its state from its first call on
+(`ChatRunState::$filesFirst`), and "Keep going" takes it over. A chat can
+leave its project while the run works, and what the run read there is still
+in it. So the run keeps to the rule until it ends. The first call counts by
+what filled its prompt as well as by its tools: the prompt is filled when
+the turn is prepared, the project is read again seconds later for the
+tools, and the chat may have left in between. A run stored by an
+earlier release does not say it itself (a run may wait days for an
+approval). It is known by its stored system prompt, which tells the model
+in every project chat that the chat belongs to a project
+(`ChatPromptBlocks::IN_PROJECT`).
+
+**What had to follow the rule.**
+
+- A read that failed, or that the person declined, is not kept in the run's
+  memo of reads (`ChatRunStep::record()`), for every tool. Asked again, it
+  would have come back from the memo as a step that worked. A declined one
+  waits for a card again, as an action does. The memo has a key of its own
+  in the stored run: a run that an earlier release stored brings none of its
+  reads along, because the failed ones are among them.
+- `/search` stays on the classification of every route
+  (`MessageClassifier`): a text channel sends the command in the text, and
+  with a document attached the file's route dropped it.
+- Every way to send a question again keeps its web choice
+  (`useTurnRewrites`): **Again**, another model, a retry and an edit. The
+  question is stored without its `/search` and shows its web search badge,
+  so sending it again asked without the web while the badge said otherwise.
+- The choice is stored with the question before the model runs
+  (`MessageMeta::KEY_WEB_SEARCH`, set by `StreamTurnPreparer`, and by
+  `SlashCommandRoute` for a command that came in the text). It was stored
+  with the finished answer, so a question whose answer failed or was stopped
+  lost it when the page was loaded again.
+- `/search` typed to the end, in any case, counts like the one picked from
+  the menu (`useChatSend`). The app took the command out of the text and
+  sent neither it nor the toggle. A guest's question sends the choice too.
+- **A text that is put into a field in one go never asks for the web**
+  (`usePastedBlocks`, `insertsWebSearch()`). A short pasted text that began
+  with `/search` was the command as soon as it was sent, so a text of somebody
+  else could turn the web on. A paste, and what the keyboard of a phone
+  inserts from its clipboard, now stands beside the field as a pasted block
+  when it brings the command with its words to the start of the message, and
+  neither the app nor the server reads a block as a command. In the middle of
+  a message `/search` is a word and stays in the field. This holds in every
+  chat: the composer cannot always tell whether the chat is in a project, and
+  a project can be picked after the paste. Where there are no cards the
+  command is taken out: in the box that edits a question, in the text of a
+  `?prefill=` link (which brings no pasted block either), in what Enhance
+  wrote, in the notes for a plan's step, and in a step that is tried again,
+  whose words are the planner's. A typed `/search` works as before. What
+  counts is the message in the field when it is sent: a person who pastes
+  `/search` alone and then the words, or deletes what stood in front of it,
+  has written the command.
+- A question that goes out again keeps the texts pasted with it, marked as
+  pasted (`questionAsSent()`): **Again**, another model, a retry, an edit, and
+  Try again after a busy server. They were left out, or came back as typed
+  words after a busy server, and a question that held only a paste was not
+  sent again at all.
+- A question is read for an older message format in the person's own words
+  only (`parseContentWithThinking()`). The JSON of an old message, or a
+  `<think>` block, was unpacked inside a pasted text too, and what came out
+  could begin with `/search`: harmless as it was sent, a command when it was
+  sent again. A `/search` that only the unpacking brings to the start of a
+  question is taken out (`withoutUncoveredSearch()`).
+- Try again after a busy server sends the refused message by itself when the
+  composer holds the next one (`sendAlone()`). It went out with the web
+  search, the files and the quote of that next message. While nothing can be
+  sent, the message stays on offer; it was lost.
+- The note a later turn reads about the tools of an earlier answer claims
+  links only for a web call that worked (`ReplayedToolUse`).
+- The single search names what an attached picture shows, a paid call, only
+  when the search is still to run (`TurnWebSearch`). It did so before the
+  rule held the search back.
+
+**Limits.**
+
+- Only the message the run answers names a page. An address from an
+  earlier message, or one the person gives in an answer to a question of
+  the run, is not opened: the person writes it in a new message. The
+  planned path reads the message alone too.
+- With the web turned on, the rule is lifted for the message, as on the
+  planned path.
+- An address in a text the person pasted counts as named.
+- A keyboard that inserts its clipboard as a composition cannot be stopped
+  (`beforeinput` cannot be cancelled there): a `/search` stands in the field
+  then, in sight, until the person sends it.
+- An address is read out of a message without a closing `_`, `~`, `*` or
+  full stop, in a link too (`UrlContentService::extractUrls()`, at its size
+  ceiling). A page whose address ends in one is opened without it, on both
+  paths. A fix of its own.
+- The model is not told the rule before its first call, and `web_search`
+  stays in the list of tools: a run that tries pays one step for it.
+- A named page can be opened more than once, with another `focus`. How
+  often, when, and which of several named pages is what the run still
+  decides.
+- A turn the loop does not answer (the loop is off or the model cannot use
+  it, an assistant chat, a writer who is not the chat's owner) keeps the
+  behaviour of 2026-12-08: the answering model may ask for one search
+  (`FreshInfoRequest`), held by its instruction only. That is also what a
+  request in words comes to there. Open for the owner.
+- A chat outside a project is not held to it. A chat that left its project
+  is one from its next message on, although its earlier answers still stand
+  in it.
+- While an update is rolled out, old and new nodes work on one queue. A node
+  of an earlier release does not know the rule, and it stores a run without
+  the note that it worked in a project. A run that started in a project is
+  known by its prompt all the same. One that started outside and whose chat
+  was moved into a project and out again while it worked counts as a plain
+  chat's: an old node leaves no trace of the project it worked in, so
+  nothing stored tells the run apart. Holding back every run without the
+  note would take the web from each plain chat that is answered meanwhile.
+  The other way round, an old node stores the Web Search toggle with the
+  question only when the stream of the turn has ended: until then a new
+  node holds that search back, and the step says why. Both are over once
+  the last node runs the new release and the runs from before have ended.
+
+**Checked.** `ProjectChatRunWebTest` drives the real step and the real
+tools with a scripted model and an HTTP client that notes every address.
+On the code before the change the address and the search phrase the model
+made left the server; now nothing is requested, also when the chat leaves
+its project between two steps, and the page the person named still opens.
+`QuestionKeepsItsWebSearchTest` runs a whole turn and reads the question
+back after an answer that was written, failed or was stopped. Unit tests
+for the rule, the toolbox, the hand-over and "Keep going"; each part of the
+fix was broken on purpose once and a test failed. The
+real toolbox from the test kernel's container against the test database:
+an address the model made, a named address with a parameter added, and a
+search are held back; the named address is read; with the mark, and in a
+plain chat, the call runs.
 
 ## 2026-12-31 — PJ20, the app, second pull request: chats, files and notes
 

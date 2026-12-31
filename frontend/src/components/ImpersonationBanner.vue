@@ -26,7 +26,8 @@
     ChatWidget) so the pill never disappears behind a sidebar overlay or a
     sticky navbar. It is centered horizontally rather than pinned right to
     avoid colliding with toast notifications, which also live at
-    top-right + z-[9999].
+    top-right + z-[9999]. In the app the page runs under the status bar, so
+    the safe area is added: a covered "Exit" could not be tapped.
   -->
   <Transition
     enter-active-class="transition duration-200 ease-out"
@@ -38,7 +39,7 @@
   >
     <div
       v-if="active"
-      class="fixed top-3 left-1/2 z-[9999] flex max-w-[calc(100vw-1.5rem)] -translate-x-1/2 items-center gap-2 rounded-full bg-amber-500 px-3 py-1.5 text-amber-950 shadow-lg dark:bg-amber-600 dark:text-amber-50"
+      class="fixed top-[calc(env(safe-area-inset-top,0px)+0.75rem)] left-[calc(50%+(var(--edge-bar-left)-var(--edge-bar-right))/2)] z-[9999] flex max-w-[calc(100vw-1.5rem-var(--edge-bar-left)-var(--edge-bar-right))] -translate-x-1/2 items-center gap-2 rounded-full bg-amber-500 px-3 py-1.5 text-amber-950 shadow-lg dark:bg-amber-600 dark:text-amber-50"
       role="alert"
       aria-live="polite"
       data-testid="banner-impersonation"
@@ -54,7 +55,7 @@
       </div>
       <button
         type="button"
-        class="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-amber-950/15 px-2.5 py-1 text-xs font-semibold transition hover:bg-amber-950/25 focus:outline-none focus:ring-2 focus:ring-amber-950/40 disabled:cursor-not-allowed disabled:opacity-60 dark:bg-white/15 dark:hover:bg-white/25 dark:focus:ring-white/40"
+        class="relative inline-flex shrink-0 items-center gap-1.5 rounded-full bg-amber-950/15 before:absolute before:-inset-2 before:content-[''] px-2.5 py-1 text-xs font-semibold transition hover:bg-amber-950/25 focus:outline-none focus:ring-2 focus:ring-amber-950/40 disabled:cursor-not-allowed disabled:opacity-60 dark:bg-white/15 dark:hover:bg-white/25 dark:focus:ring-white/40"
         :disabled="exiting"
         :title="$t('impersonation.exitButtonTitle')"
         data-testid="btn-impersonation-exit"
@@ -72,7 +73,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { Icon } from '@iconify/vue'
@@ -117,6 +118,17 @@ const exiting = ref(false)
  * triple-condition check in the template.
  */
 const active = computed(() => isImpersonating.value && !!impersonator.value && !!user.value)
+
+/**
+ * On a phone the pill is as wide as the screen and would lie on the menu button
+ * and the chat controls. This class makes the page start below it (style.css,
+ * `--app-top-inset`).
+ */
+const VIEWING_CLASS = 'synaplan-viewing-as'
+watch(active, (on) => document.documentElement.classList.toggle(VIEWING_CLASS, on), {
+  immediate: true,
+})
+onUnmounted(() => document.documentElement.classList.remove(VIEWING_CLASS))
 
 async function onExit(): Promise<void> {
   if (exiting.value) return

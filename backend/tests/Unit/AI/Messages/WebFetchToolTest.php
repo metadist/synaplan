@@ -12,9 +12,13 @@ use App\Service\Context\ContextCondenser;
 use App\Service\Research\LinkReader;
 use App\Service\Research\UrlContentResult;
 use App\Service\Research\UrlContentService;
+use App\Service\Security\HostResolver;
+use App\Service\Security\SsrfGuard;
 use App\Service\Tool\Execution\ToolLimits;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
+use Symfony\Component\HttpClient\MockHttpClient;
+use Symfony\Component\HttpClient\Response\MockResponse;
 
 final class WebFetchToolTest extends TestCase
 {
@@ -307,6 +311,30 @@ final class WebFetchToolTest extends TestCase
         self::assertTrue($bad['isError']);
         self::assertStringContainsString('absolute http or https URL', $bad['text']);
         self::assertFalse($good['isError']);
+    }
+
+    /** "Https://…", as a phone writes it, is an address like any other: read when it is public, refused when it is not. */
+    public function testAnAddressCountsInAnyCaseAndSoDoesTheGuard(): void
+    {
+        $requested = [];
+        $web = new MockHttpClient(static function (string $method, string $url) use (&$requested): MockResponse {
+            $requested[] = $url;
+
+            return new MockResponse('<html><head><title>Rates</title></head><body><p>The rate is 6.5 percent.</p></body></html>', ['response_headers' => ['content-type' => 'text/html']]);
+        });
+        $names = $this->createStub(HostResolver::class);
+        $names->method('addresses')->willReturn(['93.184.215.14']);
+        $tool = $this->tool(new UrlContentService($web, new SsrfGuard($names), new NullLogger()));
+
+        $page = $tool->execute(['url' => 'Https://Example.com/rates'], $this->user(), new WebFetchBudget(3));
+        $inside = $tool->execute(['url' => 'HTTP://169.254.169.254/latest/meta-data'], $this->user(), new WebFetchBudget(3));
+        $here = $tool->execute(['url' => 'HTTPS://LOCALHOST/admin'], $this->user(), new WebFetchBudget(3));
+
+        self::assertFalse($page['isError']);
+        self::assertStringContainsString('The rate is 6.5 percent.', $page['text']);
+        self::assertSame(['https://example.com/rates'], $requested, 'and nothing else was asked for');
+        self::assertStringContainsString('private or internal network', $inside['text']);
+        self::assertStringContainsString('private or internal network', $here['text']);
     }
 
     public function testZeroMeansNoPageIsOpened(): void

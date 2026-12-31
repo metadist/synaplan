@@ -182,7 +182,7 @@
       <Teleport to="#app">
         <div
           v-if="!memoriesEnabledForUser && viewMode !== 'longterm'"
-          class="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/70 backdrop-blur-md"
+          class="edge-safe fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/70 backdrop-blur-md"
           @click.self="router.push(CHAT_SETTINGS_MEMORIES)"
         >
           <div

@@ -3,6 +3,7 @@ import { flushPromises, shallowMount, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import ChatView from '@/views/ChatView.vue'
+import { chatApi } from '@/services/api/chatApi'
 import { useAuthStore } from '@/stores/auth'
 import { useChatsStore } from '@/stores/chats'
 import { useGuestStore } from '@/stores/guest'
@@ -365,6 +366,15 @@ describe('ChatView stream transcripts', () => {
       transcript: transcript(),
       guest: { remaining: useGuestStore().remainingMessages },
     }).toMatchSnapshot()
+  })
+
+  it('a guest who asks for the web with a command', async () => {
+    await mountChat('guest')
+    await send('/search tide tables')
+
+    expect(chatApi.streamGuestMessage).toHaveBeenLastCalledWith(
+      expect.objectContaining({ message: 'tide tables', webSearch: true })
+    )
   })
 
   it('a guest at the limit', async () => {

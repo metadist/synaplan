@@ -540,6 +540,7 @@
     "user": "Utilisateur",
     "assistant": "IA {brand}",
     "answering": "{brand} AI travaille encore sur cette réponse. Elle s'affichera ici dès qu'elle sera prête.",
+    "answerEmpty": "Cette réponse ne contient pas de texte.",
     "answerStalled": "Cette réponse prend plus de temps que d'habitude. Elle attend peut-être la personne qui a partagé ce chat.",
     "checkAgain": "Vérifier à nouveau",
     "ctaTitle": "Vous voulez créer vos propres conversations IA ?",

@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const device = vi.hoisted(() => ({
   refreshToken: null as string | null,
+  accessToken: null as string | null,
   setNativeTokens: vi.fn(async () => undefined),
   clearNativeTokens: vi.fn(async () => undefined),
 }))
@@ -20,7 +21,7 @@ vi.mock('@/services/api/nativeRuntime', async (importOriginal) => ({
 }))
 
 vi.mock('@/services/api/nativeAuth', () => ({
-  getNativeAccessToken: () => 'expired-access-token',
+  getNativeAccessToken: () => device.accessToken,
   getNativeRefreshToken: () => device.refreshToken,
   hasNativeTokens: () => null !== device.refreshToken,
   nativeSessionUnknown: () => false,
@@ -49,6 +50,7 @@ describe('chatApi.refreshAccessToken in the app', () => {
 
   beforeEach(() => {
     device.refreshToken = 'stored-refresh-token'
+    device.accessToken = 'expired-access-token'
     device.setNativeTokens.mockClear()
     device.clearNativeTokens.mockClear()
     fetchSpy = vi.spyOn(globalThis, 'fetch')
@@ -71,7 +73,11 @@ describe('chatApi.refreshAccessToken in the app', () => {
 
     const [request] = refreshRequests()
     expect(request.method).toBe('POST')
-    expect(JSON.parse(String(request.body))).toEqual({ refreshToken: 'stored-refresh-token' })
+    expect(JSON.parse(String(request.body))).toEqual({
+      refreshToken: 'stored-refresh-token',
+      // Names the account being viewed while an administrator impersonates.
+      accessToken: 'expired-access-token',
+    })
     expect(device.setNativeTokens).toHaveBeenCalledWith(tokens)
   })
 
@@ -121,6 +127,19 @@ describe('chatApi.refreshAccessToken in the app', () => {
     )
 
     expect(await refreshAccessToken()).toBe(false)
+    expect(device.setNativeTokens).not.toHaveBeenCalled()
+  })
+
+  it('does not go back to the account just left when its refresh is answered late', async () => {
+    const tokens = { accessToken: 'access-token-of-the-viewed-account' }
+    answerRefreshAfter(
+      () => {
+        device.accessToken = 'access-token-of-the-administrator'
+      },
+      new Response(JSON.stringify({ success: true, tokens }), { status: 200 })
+    )
+
+    expect(await refreshAccessToken()).toBe(true)
     expect(device.setNativeTokens).not.toHaveBeenCalled()
   })
 

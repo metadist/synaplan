@@ -103,7 +103,7 @@
     >
       <div
         v-if="isFullscreen"
-        class="fixed inset-0 bg-black z-[9999] flex items-center justify-center p-4"
+        class="edge-safe fixed inset-0 bg-black z-[9999] flex items-center justify-center p-4"
         data-testid="modal-image-fullscreen"
         @click="closeFullscreen"
       >

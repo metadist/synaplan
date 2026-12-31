@@ -21,6 +21,17 @@ interface ChatRunToolbox
     public function declarations(ChatRunScope $scope, array $opened = []): array;
 
     /**
+     * The arguments a call is sent with: the approval card, the step list and
+     * a repeat of the call go by them. They are the model's own, except for a
+     * page the person named in a project chat ({@see ChatRunFilesFirst}).
+     *
+     * @param array{id: string, name: string, args: array<string, mixed>} $call
+     *
+     * @return array<string, mixed>
+     */
+    public function sentArgs(ChatRunScope $scope, ChatRunState $state, array $call): array;
+
+    /**
      * Runs one call. A write that needs the owner's approval comes back as
      * {@see ChatToolResult::waitsFor()}, never as run. With $approvalId the
      * owner approved exactly this call already.

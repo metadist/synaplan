@@ -623,36 +623,11 @@
                           message.direction === 'OUT' ? 'text-white' : 'txt-primary',
                         ]"
                       />
-                      <!-- Attached Files -->
-                      <div
+                      <WidgetMessageFiles
                         v-if="message.files && message.files.length > 0"
-                        class="mt-2 space-y-1.5"
-                      >
-                        <a
-                          v-for="file in message.files"
-                          :key="file.id"
-                          :href="`/api/v1/files/${file.id}/download`"
-                          target="_blank"
-                          :class="[
-                            'flex items-center gap-2 px-2.5 py-1.5 rounded-lg transition-colors text-xs',
-                            message.direction === 'OUT'
-                              ? 'bg-white/20 hover:bg-white/30 text-white'
-                              : 'bg-[var(--brand-alpha-light)] hover:bg-[var(--brand)]/20 txt-primary',
-                          ]"
-                        >
-                          <Icon :icon="getFileIcon(file.mimeType)" class="w-4 h-4 flex-shrink-0" />
-                          <span class="truncate max-w-[150px]" :title="file.filename">
-                            {{ file.filename }}
-                          </span>
-                          <span class="opacity-70 flex-shrink-0">
-                            {{ formatFileSize(file.size) }}
-                          </span>
-                          <Icon
-                            icon="heroicons:arrow-down-tray"
-                            class="w-3.5 h-3.5 flex-shrink-0"
-                          />
-                        </a>
-                      </div>
+                        :files="message.files"
+                        :outgoing="message.direction === 'OUT'"
+                      />
                     </div>
                     <p
                       :class="[
@@ -798,7 +773,7 @@
                     class="relative group flex items-center gap-2 px-3 py-2 rounded-xl bg-white/5 dark:bg-white/5"
                   >
                     <Icon
-                      :icon="getFileIcon(file.type)"
+                      :icon="getWidgetFileIcon(file.type)"
                       class="w-4 h-4 txt-secondary flex-shrink-0"
                     />
                     <span class="text-xs txt-primary truncate max-w-[120px]" :title="file.name">
@@ -941,7 +916,7 @@
           >
             <div
               v-if="showSummaryPanel"
-              class="xl:hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-sm"
+              class="edge-safe xl:hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-sm"
               @click.self="showSummaryPanel = false"
             >
               <div
@@ -1015,6 +990,7 @@ import { useDateFormat } from '@/composables/useDateFormat'
 import MainLayout from '@/components/MainLayout.vue'
 import MessageText from '@/components/MessageText.vue'
 import WidgetExportDialog from '@/components/widgets/WidgetExportDialog.vue'
+import WidgetMessageFiles from '@/components/widgets/WidgetMessageFiles.vue'
 import WidgetSummaryPanel from '@/components/widgets/WidgetSummaryPanel.vue'
 import AdvancedWidgetConfig from '@/components/widgets/AdvancedWidgetConfig.vue'
 import * as widgetSessionsApi from '@/services/api/widgetSessionsApi'
@@ -1023,6 +999,8 @@ import { useNotification } from '@/composables/useNotification'
 import { stripThinkingBlocks } from '@/utils/stripThinkingBlocks'
 import { useDialog } from '@/composables/useDialog'
 import { getErrorMessage } from '@/utils/errorMessage'
+import { formatFileSize } from '@/utils/messageFileDisplay'
+import { getWidgetFileIcon } from '@/utils/widgetFileIcon'
 import {
   subscribeToWidgetSessionAsOperator,
   openOperatorTypingChannel,
@@ -1665,21 +1643,6 @@ const handleFileSelect = (event: Event) => {
 
 const removeFile = (index: number) => {
   selectedFiles.value.splice(index, 1)
-}
-
-const getFileIcon = (mimeType: string): string => {
-  if (mimeType.startsWith('image/')) return 'heroicons:photo'
-  if (mimeType === 'application/pdf') return 'heroicons:document-text'
-  if (mimeType.includes('spreadsheet') || mimeType.includes('excel') || mimeType.endsWith('.csv'))
-    return 'heroicons:table-cells'
-  if (mimeType.includes('document') || mimeType.includes('word')) return 'heroicons:document'
-  return 'heroicons:paper-clip'
-}
-
-const formatFileSize = (bytes: number): string => {
-  if (bytes < 1024) return bytes + ' B'
-  if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB'
-  return (bytes / (1024 * 1024)).toFixed(1) + ' MB'
 }
 
 const internalChat = { headers: { 'X-Widget-Internal-Mode': 'true' } }

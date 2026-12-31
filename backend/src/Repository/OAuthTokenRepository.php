@@ -35,6 +35,22 @@ class OAuthTokenRepository extends ServiceEntityRepository
         return !$token instanceof OAuthToken || $token->isRevoked() || $token->getExpires() < time();
     }
 
+    /**
+     * Whether a token is revoked as it is stored now, not as this request
+     * loaded it. A retired token is not: it only runs out sooner.
+     */
+    public function isRevokedByNow(string $id): bool
+    {
+        return 0 === (int) $this->createQueryBuilder('t')
+            ->select('COUNT(t.id)')
+            ->where('t.id = :id')
+            ->andWhere('t.revoked = :no')
+            ->setParameter('id', $id)
+            ->setParameter('no', false)
+            ->getQuery()
+            ->getSingleScalarResult();
+    }
+
     public function revoke(string $id): void
     {
         $token = $this->find($id);
@@ -109,6 +125,58 @@ class OAuthTokenRepository extends ServiceEntityRepository
     public function revokeForAccount(string $clientId, int $userId, string $externalId): int
     {
         return $this->revokeAll($clientId, $userId, $externalId);
+    }
+
+    /**
+     * Ends what one authorization code gave a client for a person: the tokens
+     * issued for it and all that came from them by refreshing. Returns how
+     * many were live.
+     */
+    public function revokeGrant(string $clientId, int $userId, string $grantId): int
+    {
+        return (int) $this->createQueryBuilder('t')
+            ->update()
+            ->set('t.revoked', ':yes')
+            ->where('t.clientId = :client')
+            ->andWhere('t.userId = :user')
+            ->andWhere('t.parentId = :grant')
+            ->andWhere('t.revoked = :no')
+            ->andWhere('t.kind IN (:kinds)')
+            ->setParameter('yes', true)
+            ->setParameter('no', false)
+            ->setParameter('client', $clientId)
+            ->setParameter('user', $userId)
+            ->setParameter('grant', $grantId)
+            ->setParameter('kinds', [OAuthToken::KIND_ACCESS, OAuthToken::KIND_REFRESH])
+            ->getQuery()
+            ->execute();
+    }
+
+    /**
+     * Spends an authorization code. False when it was spent before: of two
+     * redemptions at the same moment, one gets it.
+     */
+    public function spendCode(string $id): bool
+    {
+        $spent = (int) $this->createQueryBuilder('t')
+            ->update()
+            ->set('t.revoked', ':yes')
+            ->where('t.id = :id')
+            ->andWhere('t.kind = :kind')
+            ->andWhere('t.revoked = :no')
+            ->setParameter('yes', true)
+            ->setParameter('no', false)
+            ->setParameter('id', $id)
+            ->setParameter('kind', OAuthToken::KIND_CODE)
+            ->getQuery()
+            ->execute();
+        // The update goes past the row that is already loaded.
+        $row = $this->find($id);
+        if ($row instanceof OAuthToken) {
+            $this->getEntityManager()->refresh($row);
+        }
+
+        return 1 === $spent;
     }
 
     /**

@@ -211,7 +211,7 @@ defineExpose({ handleKeyDown })
     bottom: var(--keyboard-inset-height, 0px);
     height: min(
       85dvh,
-      calc(100dvh - var(--keyboard-inset-height, 0px) - env(safe-area-inset-top, 0px) - 3.5rem)
+      calc(100dvh - var(--keyboard-inset-height, 0px) - var(--app-top-inset) - 3.5rem)
     );
   }
 }

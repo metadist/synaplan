@@ -49,7 +49,7 @@
     >
       <div
         v-if="lightboxOpen"
-        class="fixed inset-0 bg-black z-[9999] flex items-center justify-center p-4"
+        class="edge-safe fixed inset-0 bg-black z-[9999] flex items-center justify-center p-4"
         data-testid="task-card-lightbox"
         @click="lightboxOpen = false"
       >

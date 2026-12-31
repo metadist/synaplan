@@ -136,22 +136,26 @@ describe('researchPhases', () => {
           'data: {"source":"s1","point":"p1","fact":"The fee is 30 EUR.","confidence":"high"}',
           '',
           'id: 9',
+          'event: source',
+          'data: {"id":"s1","status":"read","findings":6}',
+          '',
+          'id: 10',
           'event: point',
           'data: {"id":"p2","status":"not_confirmed","note":"No office names a time."}',
           '',
-          'id: 10',
+          'id: 11',
           'event: checking',
           'data: {}',
           '',
-          'id: 11',
+          'id: 12',
           'event: verdict',
           'data: {"statement":"It takes a week.","verdict":"partial","note":"Only one office says so."}',
           '',
-          'id: 12',
+          'id: 13',
           'event: check',
           'data: {"statements":4,"supported":3,"removed":1,"same_provider":false}',
           '',
-          'id: 13',
+          'id: 14',
           'event: complete',
           'data: {"outcome":{"code":"complete"}}',
           '',
@@ -172,7 +176,7 @@ describe('researchPhases', () => {
     expect(plan.rows[1].note).toBe('No office names a time.')
     expect(check.rows.map((row) => row.kind)).toEqual(['checking', 'verdict', 'check'])
     expect(phaseSummary(t, gather, progress)).toBe(
-      'research.phase.searches:{"count":1}#1 · research.phase.sourcesRead:{"count":1}#1 · research.phase.findings:{"count":1}#1 · research.phase.gatherBlocked:{"count":1}'
+      'research.phase.searches:{"count":1}#1 · research.phase.sourcesRead:{"count":1}#1 · research.phase.findings:{"count":6}#6 · research.phase.gatherBlocked:{"count":1}'
     )
     expect(phaseSummary(t, check, progress)).toBe(
       'research.step.check:{"ratio":"3/4"} research.phase.softened:{"count":1}#1 research.step.checkRemoved:{"count":1}'

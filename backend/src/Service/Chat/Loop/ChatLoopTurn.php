@@ -102,7 +102,7 @@ final readonly class ChatLoopTurn
         if (ChatRunSearchResults::offersWeb($aiOptions['tools'])) {
             $messages = $citation->onto($messages);
         }
-        $asked = self::searchAsked($turn, $options, $aiOptions['tools']);
+        $asked = self::searchAsked($turn, $options, $scope, $aiOptions['tools']);
         if ($asked) {
             $messages = ChatLoopPrompt::withSearchOrder($messages, $citation->claude);
             if ($citation->claude) {
@@ -112,7 +112,7 @@ final readonly class ChatLoopTurn
         // The run sends the whole transcript; a stored provider response would skip it.
         unset($aiOptions['previous_response_id']);
 
-        return new ChatLoopCall($messages, $aiOptions, $basePrompt, $transcript, $scope, self::searchDue($turn, $options, $aiOptions['tools'], $asked));
+        return new ChatLoopCall($messages, $aiOptions, $basePrompt, $transcript, $scope, self::searchDue($turn, $options, $scope, $aiOptions['tools'], $asked));
     }
 
     /**
@@ -136,19 +136,22 @@ final readonly class ChatLoopTurn
 
     /**
      * Whether the person asked for a web search for this message and the
-     * turn has the tool for it.
+     * turn has the tool for it. In a project chat only what opens the web for
+     * its run counts ({@see ChatRunFilesFirst}): the model is never told to
+     * make a search that is then held back.
      *
      * @param array<string, mixed>       $options
      * @param list<array<string, mixed>> $tools
      */
-    private static function searchAsked(ChatTurn $turn, array $options, array $tools): bool
+    private static function searchAsked(ChatTurn $turn, array $options, ChatRunScope $scope, array $tools): bool
     {
         if (!self::offersSearch($tools)) {
             return false;
         }
 
-        return !empty($options['web_search']) || !empty($options['force_web_search']) || !empty($turn->classification['force_web_search'])
-            || WebSearchTopicPolicy::isExplicitSearchRequest($turn->message->getText());
+        return null === $scope->project
+            ? ProjectFilesFirst::asked($options, $turn->classification, $turn->message->getText())
+            : ProjectFilesFirst::turnedOn($options, $turn->classification, $turn->message->getText());
     }
 
     /**
@@ -157,15 +160,17 @@ final readonly class ChatLoopTurn
      * searches by ({@see TurnWebSearch}). There the search runs before the
      * model writes; here the model searches, so its first reply is held to
      * it. In a project chat the files come first: there only the web switch
-     * and `/search` count, neither the vote nor a request in words.
+     * and `/search` count, neither the vote nor a request in words. No run is
+     * started for a search that would be held back in it.
      *
      * @param array<string, mixed>       $options
      * @param list<array<string, mixed>> $tools
+     * @param bool                       $asked   what {@see searchAsked()} says
      */
-    private static function searchDue(ChatTurn $turn, array $options, array $tools, bool $asked): bool
+    private static function searchDue(ChatTurn $turn, array $options, ChatRunScope $scope, array $tools, bool $asked): bool
     {
         return self::offersSearch($tools)
-            && !ProjectFilesFirst::holds($options, $turn->classification)
+            && ($asked || !self::readsAProject($options, $scope))
             && WebSearchTopicPolicy::shouldSearch(
                 $turn->topic(),
                 $asked,
@@ -228,7 +233,7 @@ final readonly class ChatLoopTurn
                 new ChatRunPrompt($model->provider, $model->modelName, $turn->language(), $call->basePrompt, $call->transcript, $this->gate->rates($model->model), new ChatRunTokenLimits($model->model?->getContextWindowTokens(), self::maxOutput($call->aiOptions), ChatRunThinkingLevel::of($call->aiOptions)), $remembers && !$scope->isAccountFree(), self::incognito($scope, $message), $scope->shared),
                 $scope->isIncognito() ? '' : mb_substr($message->getText(), 0, 500),
                 self::idempotencyKey($message, $turn, $scope),
-                new ChatRunReply($preamble, ChatRunCalls::read($this->parser, $reply->toolCalls), FacadeChatRunModel::micro($reply->metadata['facade_charged_cost'] ?? null), $reply->thought, $reply->thoughtMs, FacadeChatRunModel::tokens($reply->metadata['usage'] ?? null), FacadeChatRunModel::promptTokens($reply->metadata['usage'] ?? null)),
+                new ChatRunReply($preamble, ChatRunCalls::read($this->parser, $reply->toolCalls), FacadeChatRunModel::micro($reply->metadata['facade_charged_cost'] ?? null), $reply->thought, $reply->thoughtMs, FacadeChatRunModel::tokens($reply->metadata['usage'] ?? null), FacadeChatRunModel::promptTokens($reply->metadata['usage'] ?? null), self::readsAProject($turn->options, $scope)),
                 $row?->getId(),
             ));
         } catch (\Throwable $e) {
@@ -277,6 +282,19 @@ final readonly class ChatLoopTurn
         }
 
         return [self::REPLY_ID => $row->getId(), ChatRunDelivery::META => $start->runId];
+    }
+
+    /**
+     * Whether the first call reads a project. Its prompt was filled when the
+     * turn was prepared, its tools come from the scope that was read just
+     * before the call: the chat, or the person's access, may have left the
+     * project between the two, and what the prompt held is in the answer.
+     *
+     * @param array<string, mixed> $options
+     */
+    private static function readsAProject(array $options, ChatRunScope $scope): bool
+    {
+        return null !== $scope->project || ProjectFilesFirst::inProject($options);
     }
 
     /** An incognito run belongs to the tab's session and keeps the turn's "Use saved memories and knowledge". */
@@ -375,6 +393,12 @@ final readonly class ChatLoopTurn
             ->setStatus('processing');
         $this->em->persist($row);
         $this->em->flush();
+        if (ProjectFilesFirst::turnedOn($turn->options, $turn->classification, $message->getText())) {
+            // Every unit of the run reads it from here: in a project chat the web is reached only then.
+            // Written once the row has its ID, which the meta row names, and before the run starts.
+            $row->setMeta(ChatRunFilesFirst::WEB_ASKED, '1');
+            $this->em->flush();
+        }
 
         return $row;
     }

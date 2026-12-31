@@ -5,8 +5,9 @@ declare(strict_types=1);
 namespace App\Service\Chat\Loop;
 
 /**
- * What the opened step of an approved action tells its person, in the
- * language of the run: a sentence, or a label with the names it is about.
+ * What the opened step of an approved action, or of a web call a project
+ * chat held back, tells its person, in the language of the run: a sentence,
+ * or a label with the names it is about.
  * The model reads another text, in English and with what it has to do next
  * ({@see ChatToolResult::shownAs()}). A reason another system gave stays as
  * that system wrote it, in quotes.
@@ -142,6 +143,20 @@ enum ChatRunStepText: string
             'fr' => 'Cette action n\'a pas été exécutée : les détails que vous avez approuvés ne peuvent plus être lus en entier. Veuillez la redemander.',
             'tr' => 'Bu işlem yapılmadı: onayladığınız ayrıntılar artık tam olarak okunamıyor. Lütfen yeniden isteyin.',
         ],
+        'web_not_asked' => [
+            'en' => 'The web was not searched: this chat belongs to a project and answers from its files. Turn on web search for a message to search the web.',
+            'de' => 'Das Web wurde nicht durchsucht: Dieser Chat gehört zu einem Projekt und antwortet aus dessen Dateien. Für eine Suche im Web die Websuche für die Nachricht einschalten.',
+            'es' => 'No se buscó en la web: este chat pertenece a un proyecto y responde con sus archivos. Activa la búsqueda web en un mensaje para buscar en la web.',
+            'fr' => 'Le web n\'a pas été consulté : ce chat appartient à un projet et répond à partir de ses fichiers. Activez la recherche web pour un message afin de chercher sur le web.',
+            'tr' => 'Web aranmadı: bu sohbet bir projeye ait ve projenin dosyalarından yanıt verir. Web\'de aramak için bir mesajda web aramasını açın.',
+        ],
+        'page_not_named' => [
+            'en' => 'The page was not opened: a project chat opens a web page only when you wrote its address in the message, or with web search turned on for the message.',
+            'de' => 'Die Seite wurde nicht geöffnet: Ein Projekt-Chat öffnet eine Webseite nur, wenn ihre Adresse in der Nachricht steht oder die Websuche für die Nachricht eingeschaltet ist.',
+            'es' => 'La página no se abrió: un chat de proyecto solo abre una página web si escribiste su dirección en el mensaje o con la búsqueda web activada para el mensaje.',
+            'fr' => 'La page n\'a pas été ouverte : un chat de projet n\'ouvre une page web que si vous avez écrit son adresse dans le message ou si la recherche web est activée pour le message.',
+            'tr' => 'Sayfa açılmadı: proje sohbeti bir web sayfasını yalnızca adresini mesaja yazdıysanız veya mesaj için web araması açıksa açar.',
+        ],
     ];
 
     case Done = 'done';
@@ -162,6 +177,8 @@ enum ChatRunStepText: string
     case NoOutput = 'no_output';
     case OutcomeUnknown = 'outcome_unknown';
     case DetailsLost = 'details_lost';
+    case WebNotAsked = 'web_not_asked';
+    case PageNotNamed = 'page_not_named';
 
     /** The text in a language, with what it names. */
     public function in(string $locale, string $value = ''): string

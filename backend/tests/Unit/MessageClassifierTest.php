@@ -168,6 +168,33 @@ class MessageClassifierTest extends TestCase
         $this->assertNotSame('tools:search', $result['topic']);
     }
 
+    /** A text channel sends the command in the text: with a file attached, the file's route keeps the request. */
+    public function testSearchCommandWithAnAttachedDocumentStillForcesWebSearch(): void
+    {
+        $message = $this->mutableTextMessage('/search Does this contract fit the current rate?', file: 5, fileType: 'pdf');
+
+        $this->messageMetaRepository->method('findOneBy')->willReturn(null);
+        $this->messageSorter->expects($this->never())->method('classify');
+
+        $result = $this->service->classify($message);
+
+        $this->assertSame('Does this contract fit the current rate?', $message->getText());
+        $this->assertSame('analyzefile', $result['topic']);
+        $this->assertTrue($result['force_web_search'] ?? false);
+    }
+
+    public function testAnAttachedDocumentWithoutTheCommandForcesNoWebSearch(): void
+    {
+        $message = $this->mutableTextMessage('Does this contract fit the current rate?', file: 5, fileType: 'pdf');
+
+        $this->messageMetaRepository->method('findOneBy')->willReturn(null);
+
+        $result = $this->service->classify($message);
+
+        $this->assertSame('analyzefile', $result['topic']);
+        $this->assertArrayNotHasKey('force_web_search', $result);
+    }
+
     public function testDocsCommandRoutesToRagQuery(): void
     {
         $message = $this->mutableTextMessage('/docs Rechnung');
@@ -184,12 +211,17 @@ class MessageClassifierTest extends TestCase
         $this->assertTrue($result['skip_sorting']);
     }
 
-    private function mutableTextMessage(string $text): Message&MockObject
+    private function mutableTextMessage(string $text, int $file = 0, string $fileType = ''): Message&MockObject
     {
         $message = $this->createMock(Message::class);
         $message->method('getId')->willReturn(42);
         $message->method('getUserId')->willReturn(10);
         $message->method('getLanguage')->willReturn('en');
+        $message->method('getFileType')->willReturn($fileType);
+        $message->method('getFilePath')->willReturn($file > 0 ? 'uploads/contract.'.$fileType : '');
+        $message->method('getFileText')->willReturn('');
+        $message->method('getTopic')->willReturn('');
+        $message->method('getDateTime')->willReturn('20250116120000');
         $message->method('getText')->willReturnCallback(static function () use (&$text): string {
             return $text;
         });
@@ -199,7 +231,7 @@ class MessageClassifierTest extends TestCase
             return $message;
         });
         $message->method('getFiles')->willReturn(new ArrayCollection());
-        $message->method('getFile')->willReturn(0);
+        $message->method('getFile')->willReturn($file);
 
         return $message;
     }

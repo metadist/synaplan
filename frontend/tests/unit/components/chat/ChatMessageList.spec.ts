@@ -113,7 +113,7 @@ describe('ChatMessageList', () => {
     row.vm.$emit('continue')
     row.vm.$emit('look-deeper')
     row.vm.$emit('edit-message', 'new text')
-    row.vm.$emit('retry', 'again please')
+    row.vm.$emit('retry')
     row.vm.$emit('ask-user', { nodeId: 'n1', answer: 'yes', skip: false })
     row.vm.$emit('again', 42, 3)
     row.vm.$emit('false-positive', 'quoted', 42)
@@ -121,7 +121,7 @@ describe('ChatMessageList', () => {
     expect(wrapper.emitted('continue')).toEqual([[answer]])
     expect(wrapper.emitted('look-deeper')).toEqual([[answer]])
     expect(wrapper.emitted('edit-message')).toEqual([[answer, 'new text']])
-    expect(wrapper.emitted('retry')).toEqual([[answer, 'again please']])
+    expect(wrapper.emitted('retry')).toEqual([[answer]])
     expect(wrapper.emitted('ask-user')).toEqual([
       [answer, { nodeId: 'n1', answer: 'yes', skip: false }],
     ])

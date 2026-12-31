@@ -191,7 +191,9 @@ const badEnd = computed(
 const summary = computed(() => {
   const current = progress.value
   if (!current) return ''
-  const params = { steps: current.steps.length, sources: counts.value.read }
+  // A finding is what a step gave, not a step of its own.
+  const steps = current.steps.filter((step) => step.kind !== 'finding').length
+  const params = { steps, sources: counts.value.read }
   if (running.value) return t('research.turn.stepsSoFar', params)
   if (current.outcome === 'answered_without_research') return t('research.answeredWithout')
   if (current.status === 'stopped') return t('research.turn.summary.stopped', params)
