@@ -153,7 +153,7 @@
           :disabled="isTyping"
           rows="1"
           :class="[
-            'flex-1 rounded-xl border border-light-border/30 dark:border-dark-border/20 surface-card txt-primary resize-none focus:outline-none focus:ring-2 focus:ring-[var(--brand)]/40 disabled:opacity-50',
+            'min-w-0 flex-1 rounded-xl border border-light-border/30 dark:border-dark-border/20 surface-card txt-primary resize-none focus:outline-none focus:ring-2 focus:ring-[var(--brand)]/40 disabled:opacity-50',
             fullscreen ? 'px-4 py-3 text-[15px] pointer-coarse:text-base' : 'px-3 py-2 text-sm',
           ]"
           style="max-height: 100px"

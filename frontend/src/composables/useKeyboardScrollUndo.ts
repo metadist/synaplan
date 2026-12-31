@@ -11,30 +11,46 @@ const MAX_UNZOOMED_SCALE = 1.05
 const FIELD_IN_SIGHT_PX = 48
 const FINGER_EVENTS = ['touchstart', 'touchend', 'touchcancel'] as const
 
-/** The closest box around `field` that scrolls up and down. */
-function scrollerOf(field: HTMLElement): HTMLElement | null {
+/** Every box around `field` that scrolls up and down, the closest first. */
+function scrollersOf(field: HTMLElement): HTMLElement[] {
+  const scrollers: HTMLElement[] = []
   for (let box = field.parentElement; box && box !== document.body; box = box.parentElement) {
     if (
       box.scrollHeight > box.clientHeight &&
       /auto|scroll/.test(window.getComputedStyle(box).overflowY)
     ) {
-      return box
+      scrollers.push(box)
     }
   }
-  return null
+  return scrollers
 }
 
-/** Bring the focused field into the part of its scroller that is left above the keyboard. */
-function revealField(): void {
-  const field = document.activeElement
-  if (!isEditableField(field)) return
-  const scroller = scrollerOf(field)
-  if (!scroller) return
+/** Whether enough of `field` shows in `scroller`, on a page of `pageHeight`. */
+function isInSight(field: HTMLElement, scroller: HTMLElement, pageHeight: number): boolean {
   const inner = field.getBoundingClientRect()
   const outer = scroller.getBoundingClientRect()
-  const bottom = Math.min(outer.bottom, document.documentElement.clientHeight)
+  const bottom = Math.min(outer.bottom, pageHeight)
   const inSight = Math.min(inner.bottom, bottom) - Math.max(inner.top, outer.top)
-  if (inSight < Math.min(inner.height, FIELD_IN_SIGHT_PX)) centerInScroller(scroller, field)
+  return inSight >= Math.min(inner.height, FIELD_IN_SIGHT_PX)
+}
+
+/**
+ * Bring the focused field into the part of the page that is left above the keyboard.
+ * `heightBefore` is the page height until now if the keyboard was already open: a field
+ * that did not show in it was scrolled away by the person and stays there.
+ */
+function revealField(heightBefore = Infinity): void {
+  const field = document.activeElement
+  if (!isEditableField(field)) return
+  const scrollers = scrollersOf(field)
+  const { top, bottom } = field.getBoundingClientRect()
+  const above = scrollers.some((box) => bottom <= box.getBoundingClientRect().top)
+  if (heightBefore < Infinity && (above || top >= heightBefore)) return
+  for (const scroller of scrollers) {
+    if (!isInSight(field, scroller, document.documentElement.clientHeight)) {
+      centerInScroller(scroller, field)
+    }
+  }
 }
 
 /**
@@ -53,8 +69,8 @@ function revealField(): void {
  * away under a finger fights the drag.
  *
  * A field in the lower half of a page ends up behind the keyboard, because the page
- * shrinks from below. Its own scroller brings it back when the keyboard opens; later
- * the person may scroll it away.
+ * shrinks from below. The scrollers around it bring it back when the keyboard opens or
+ * grows; once the person has scrolled it away, it stays away.
  *
  * The scroll stays while a part of the page is still hidden below, because there it
  * is what keeps the field in sight: under a keyboard that covers the page instead of
@@ -66,6 +82,9 @@ export function useKeyboardScrollUndo(): void {
   let pageHeight = 0
   /** The page height before the keyboard took a part of it; 0 while it takes none. */
   let heightBeforeKeyboard = 0
+  /** As of the last `resize`: a scroll or a finger can see the new height first. */
+  let resizedHeight = 0
+  let wasShrunk = false
   let fingerDown = false
 
   /**
@@ -98,11 +117,14 @@ export function useKeyboardScrollUndo(): void {
   }
 
   const onResize = (): void => {
-    const heightBefore = pageHeight
+    const heightBefore = resizedHeight
+    const wasOpen = wasShrunk
     undo()
+    resizedHeight = pageHeight
+    wasShrunk = heightBeforeKeyboard > 0
     const scale = window.visualViewport?.scale ?? 1
-    if (!heightBeforeKeyboard || pageHeight >= heightBefore || scale > MAX_UNZOOMED_SCALE) return
-    revealField()
+    if (!wasShrunk || pageHeight >= heightBefore || scale > MAX_UNZOOMED_SCALE) return
+    revealField(wasOpen ? heightBefore : undefined)
   }
 
   const trackFinger = (event: TouchEvent): void => {
@@ -113,6 +135,7 @@ export function useKeyboardScrollUndo(): void {
   onMounted(() => {
     if (isNativeApp()) return
     keyboardShrankPage()
+    resizedHeight = pageHeight
     window.visualViewport?.addEventListener('resize', onResize)
     window.addEventListener('scroll', undo)
     for (const type of FINGER_EVENTS) window.addEventListener(type, trackFinger, { passive: true })

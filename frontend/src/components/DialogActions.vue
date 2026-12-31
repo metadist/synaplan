@@ -15,7 +15,11 @@ const emit = defineEmits<{
 </script>
 
 <template>
-  <div class="flex gap-3 justify-end pt-2 max-sm:flex-wrap">
+  <!-- Three choices do not fit one line of a phone; stacked they stay equally wide. -->
+  <div
+    class="flex gap-3 justify-end pt-2"
+    :class="dialog.extraText ? 'max-sm:flex-col' : 'max-sm:flex-wrap'"
+  >
     <button
       v-if="dialog.type !== 'alert'"
       class="px-4 py-2 rounded-xl border border-light-border/30 dark:border-dark-border/20 txt-secondary hover:bg-black/5 dark:hover:bg-white/5 transition-all text-sm font-medium"

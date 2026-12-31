@@ -316,6 +316,54 @@ describe('useKeyboardScrollUndo', () => {
       expect(scroller.scrollTop).toBe(600)
     })
 
+    it('comes back although a scroll of the page has seen the new height first', () => {
+      const scroller = fieldInScroller(630)
+      field.focus()
+      report(SHRUNK_PAGE, 0, SHRUNK_PAGE)
+      window.dispatchEvent(new Event('scroll'))
+      viewport.dispatchEvent(new Event('resize'))
+      expect(scroller.scrollTop).toBe(630 + 23 - SHRUNK_PAGE / 2)
+    })
+
+    it('comes back when a taller keyboard covers it', () => {
+      const scroller = fieldInScroller(SHRUNK_PAGE - 50)
+      openKeyboard()
+      expect(scroller.scrollTop).toBe(0)
+
+      resize(SHRUNK_PAGE - 45, 0, SHRUNK_PAGE - 45)
+      expect(scroller.scrollTop).toBeGreaterThan(0)
+    })
+
+    it.each([
+      ['above', 600],
+      ['below', -200],
+    ])('stays away %s when the keyboard grows after the person scrolled', (_name, scrolled) => {
+      const scroller = fieldInScroller(200)
+      openKeyboard()
+      vi.spyOn(field, 'getBoundingClientRect').mockReturnValue(
+        new DOMRect(0, 200 - scrolled, 300, 46)
+      )
+
+      resize(SHRUNK_PAGE - 45, 0, SHRUNK_PAGE - 45)
+      expect(scroller.scrollTop).toBe(0)
+    })
+
+    it('comes back through a scroller inside the page scroller', () => {
+      const page = fieldInScroller(630)
+      const list = document.createElement('div')
+      list.style.overflowY = 'auto'
+      page.append(list)
+      list.append(field)
+      vi.spyOn(list, 'scrollHeight', 'get').mockReturnValue(400)
+      vi.spyOn(list, 'clientHeight', 'get').mockReturnValue(200)
+      vi.spyOn(list, 'getBoundingClientRect').mockImplementation(
+        () => new DOMRect(0, 600 - page.scrollTop, PAGE_WIDTH, 200)
+      )
+
+      openKeyboard()
+      expect(page.scrollTop).toBe(630 + 23 - SHRUNK_PAGE / 2)
+    })
+
     it('is left alone when the keyboard closes', () => {
       const scroller = fieldInScroller(200)
       openKeyboard()

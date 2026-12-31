@@ -15,11 +15,15 @@
  * grows as soon as the keyboard closes, a centered dialog moves with it, and
  * Safari on an iPhone drops a click whose target has moved. The person would have
  * to tap twice. The blur still runs before the control's own click handler, so a
- * handler that puts the focus back into the field keeps the keyboard open.
+ * handler that puts the focus back into the field keeps the keyboard open. A tap
+ * without a click (the control went away under the finger, a long press) closes
+ * the keyboard a moment later.
  */
 import { isEditableField } from '@/services/keyboardReveal'
 
 export const KEYBOARD_TAP_MOVE_TOLERANCE_PX = 10
+/** The click follows the lifted finger at once, or 300ms later where a double tap zooms. */
+export const CLICK_WAIT_MS = 400
 
 /** A press that starts on one of these keeps the keyboard; the control owns the tap. */
 const FIELD_SELECTOR = 'input, textarea, select, [contenteditable=""], [contenteditable="true"]'
@@ -34,6 +38,18 @@ let tapStartY = 0
 let tapCandidate = false
 /** The field to leave with the click of the control that was just tapped. */
 let leaveOnClick: HTMLElement | null = null
+let clickWait: ReturnType<typeof setTimeout> | undefined
+
+function forgetTap(): void {
+  clearTimeout(clickWait)
+  leaveOnClick = null
+}
+
+function leaveField(): void {
+  const field = leaveOnClick
+  forgetTap()
+  if (field && field === document.activeElement) field.blur()
+}
 
 function startsOnField(target: EventTarget | null): boolean {
   return target instanceof Element && target.closest(FIELD_SELECTOR) !== null
@@ -49,7 +65,7 @@ function endsOnControl(target: EventTarget | null): boolean {
 
 function onPointerDown(event: PointerEvent): void {
   tapCandidate = false
-  leaveOnClick = null
+  forgetTap()
   if (!isEditableField(document.activeElement)) return
   if (startsOnField(event.target)) return
   tapStartX = event.clientX
@@ -80,15 +96,10 @@ function onPointerUp(event: PointerEvent): void {
   if (startsOnField(event.target)) return
   if (endsOnControl(event.target)) {
     leaveOnClick = active
+    clickWait = setTimeout(leaveField, CLICK_WAIT_MS)
     return
   }
   active.blur()
-}
-
-function onClick(): void {
-  const field = leaveOnClick
-  leaveOnClick = null
-  if (field && field === document.activeElement) field.blur()
 }
 
 // A touch that turns into a scroll fires pointercancel, not pointerup, once
@@ -109,15 +120,15 @@ export function initKeyboardDismiss(): () => void {
   document.addEventListener('pointerup', onPointerUp)
   document.addEventListener('pointercancel', onPointerCancel)
   // Capture: before the control's own handler, and also when that one stops the event.
-  document.addEventListener('click', onClick, true)
+  document.addEventListener('click', leaveField, true)
   return () => {
     document.removeEventListener('pointerdown', onPointerDown)
     document.removeEventListener('mousedown', onMouseDown)
     document.removeEventListener('pointerup', onPointerUp)
     document.removeEventListener('pointercancel', onPointerCancel)
-    document.removeEventListener('click', onClick, true)
+    document.removeEventListener('click', leaveField, true)
     tapCandidate = false
-    leaveOnClick = null
+    forgetTap()
     installed = false
   }
 }

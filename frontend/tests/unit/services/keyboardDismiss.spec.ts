@@ -1,5 +1,9 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { KEYBOARD_TAP_MOVE_TOLERANCE_PX, initKeyboardDismiss } from '@/services/keyboardDismiss'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  CLICK_WAIT_MS,
+  KEYBOARD_TAP_MOVE_TOLERANCE_PX,
+  initKeyboardDismiss,
+} from '@/services/keyboardDismiss'
 
 function pointer(type: string, el: Element, x: number, y: number): void {
   el.dispatchEvent(new PointerEvent(type, { bubbles: true, clientX: x, clientY: y }))
@@ -117,6 +121,43 @@ describe('initKeyboardDismiss', () => {
     page.innerHTML = '<button disabled style="cursor: pointer">Send</button>'
     tapWithoutClick(page.firstElementChild!)
     expect(document.activeElement).not.toBe(field)
+  })
+
+  describe('when no click follows', () => {
+    beforeEach(() => vi.useFakeTimers())
+    afterEach(() => vi.useRealTimers())
+
+    it('closes the keyboard a moment later, also when the control has gone', () => {
+      page.innerHTML = '<button>Remove</button>'
+      tapWithoutClick(page.firstElementChild!)
+      page.replaceChildren()
+
+      vi.advanceTimersByTime(CLICK_WAIT_MS - 1)
+      expect(document.activeElement).toBe(field)
+      vi.advanceTimersByTime(1)
+      expect(document.activeElement).not.toBe(field)
+    })
+
+    it('leaves a field alone that was tapped in the meantime', () => {
+      page.innerHTML = '<button>Remove</button>'
+      tapWithoutClick(page.firstElementChild!)
+      pointer('pointerdown', field, 10, 10)
+      pointer('pointerup', field, 10, 10)
+
+      vi.advanceTimersByTime(CLICK_WAIT_MS)
+      expect(document.activeElement).toBe(field)
+    })
+
+    it('leaves the focus that a click handler has set', () => {
+      page.innerHTML = '<button>Send</button>'
+      const button = page.firstElementChild as HTMLButtonElement
+      button.addEventListener('click', () => field.focus())
+      tapWithoutClick(button)
+      button.click()
+
+      vi.advanceTimersByTime(CLICK_WAIT_MS)
+      expect(document.activeElement).toBe(field)
+    })
   })
 
   it('forgets a tap whose click never came', () => {
