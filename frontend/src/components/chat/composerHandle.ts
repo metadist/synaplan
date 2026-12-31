@@ -22,7 +22,7 @@ export interface StandingChoice {
 export interface ComposerHandle extends ChatFilesComposer, HandoffComposer, ShortcutComposer {
   uploadFiles: (files: File[]) => Promise<unknown>
   draftText: () => string
-  takeDraftText: () => string
+  sendAlone: (text: string) => boolean
   liveStage: LiveVoiceStageState | null
   standingChoice: () => StandingChoice
 }

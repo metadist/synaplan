@@ -22,8 +22,8 @@ interface BusyInput {
   submitText: (text: string) => Promise<boolean>
   /** What the composer holds now, typed and pasted. */
   draftText: () => string
-  /** The same, and the composer is empty after it. */
-  takeDraftText: () => string
+  /** Sends the text by itself, past what the composer holds. False when nothing can be sent now. */
+  sendAlone: (text: string) => boolean
 }
 
 type Translate = (key: string) => string
@@ -46,23 +46,28 @@ export function busyRefused(
   if (restored) {
     input?.setInputText(text)
   }
-  useNotification().push({
-    type: 'warning',
-    message: t(restored ? 'chatError.busyNotSent' : 'chatError.busyKeptDraft'),
-    duration: 15000,
-    action: {
-      label: t('chatError.busyTryAgain'),
-      onClick: () => {
-        if (!isCurrent()) return
-        // A draft written meanwhile goes back in afterwards: the resend
-        // neither eats it nor sends it along.
-        const draft = input?.takeDraftText() ?? ''
-        void input?.submitText(text).then(() => {
-          if (draft.trim() !== '' && draft !== text) {
-            input?.setInputText(draft)
-          }
-        })
-      },
-    },
-  })
+  const asDraft = input?.draftText()
+
+  function tryAgain(): void {
+    if (!input || !isCurrent()) return
+    // Untouched in the composer, the text goes as it stands there.
+    if (restored && input.draftText() === asDraft) {
+      void input.submitText(text)
+      return
+    }
+    // What the composer holds now is the next message, with its own tools and
+    // files. As long as nothing can be sent, the text stays on offer.
+    if (!input.sendAlone(text)) offer('chatError.busyKeptDraft')
+  }
+
+  function offer(message: string): void {
+    useNotification().push({
+      type: 'warning',
+      message: t(message),
+      duration: 15000,
+      action: { label: t('chatError.busyTryAgain'), onClick: tryAgain },
+    })
+  }
+
+  offer(restored ? 'chatError.busyNotSent' : 'chatError.busyKeptDraft')
 }

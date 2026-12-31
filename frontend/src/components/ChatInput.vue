@@ -719,7 +719,6 @@ const {
   onPasteText,
   onInsertText,
   draftText,
-  takeDraftText,
   setDraftText,
 } = usePastedBlocks(message, () => textareaRef.value?.focus())
 
@@ -1890,6 +1889,15 @@ const submitText = async (text: string): Promise<boolean> => {
   return sendable
 }
 
+// Sends a text that waits outside the composer. What is being written here
+// stays, and its tool, files and quote are not for that text.
+const sendAlone = (text: string): boolean => {
+  if (isStreaming.value) warning(t('chatInput.waitForStreaming'))
+  if (isStreaming.value || liveCall.value || props.sendLocked || acceptingSend.value) return false
+  emit('send', text, standingChoice())
+  return true
+}
+
 // Expose textarea ref, uploadFiles, setInputText, submitText for parent component
 // ATTENTION: needs to be typed when using vue-tsc -b
 defineExpose<{
@@ -1898,7 +1906,7 @@ defineExpose<{
   attachExistingFile: (file: ExistingAttachment) => void
   setInputText: (text: string) => void
   draftText: () => string
-  takeDraftText: () => string
+  sendAlone: (text: string) => boolean
   submitText: (text: string) => Promise<boolean>
   startDictation: () => Promise<boolean>
   armSummarize: () => void
@@ -1910,7 +1918,7 @@ defineExpose<{
   attachExistingFile,
   setInputText: setDraftText,
   draftText,
-  takeDraftText,
+  sendAlone,
   submitText,
   startDictation,
   armSummarize,

@@ -6678,23 +6678,38 @@ in every project chat that the chat belongs to a project
 - `/search` typed to the end, in any case, counts like the one picked from
   the menu (`useChatSend`). The app took the command out of the text and
   sent neither it nor the toggle. A guest's question sends the choice too.
-- **What is put into a field in one go never asks for the web**
-  (`usePastedBlocks`, `asksForTheWeb()`). A short pasted text that began with
-  `/search` was the command as soon as it was sent, so a text of somebody else
-  could turn the web on. A paste, and what the keyboard of a phone inserts
-  from its clipboard, now stands beside the field as a pasted block, whatever
-  its size, and neither the app nor the server reads a block as a command.
-  This holds in every chat: the composer cannot always tell whether the chat
-  is in a project, and a project can be picked after the paste. Where there
-  are no cards the command is taken out: in the box that edits a question, in
-  the text of a `?prefill=` link, in what Enhance wrote, in the notes for a
-  plan's step, and in a step that is tried again, whose words are the
-  planner's. A typed `/search` works as before.
+- **A text that is put into a field in one go never asks for the web**
+  (`usePastedBlocks`, `insertsWebSearch()`). A short pasted text that began
+  with `/search` was the command as soon as it was sent, so a text of somebody
+  else could turn the web on. A paste, and what the keyboard of a phone
+  inserts from its clipboard, now stands beside the field as a pasted block
+  when it brings the command with its words to the start of the message, and
+  neither the app nor the server reads a block as a command. In the middle of
+  a message `/search` is a word and stays in the field. This holds in every
+  chat: the composer cannot always tell whether the chat is in a project, and
+  a project can be picked after the paste. Where there are no cards the
+  command is taken out: in the box that edits a question, in the text of a
+  `?prefill=` link (which brings no pasted block either), in what Enhance
+  wrote, in the notes for a plan's step, and in a step that is tried again,
+  whose words are the planner's. A typed `/search` works as before. What
+  counts is the message in the field when it is sent: a person who pastes
+  `/search` alone and then the words, or deletes what stood in front of it,
+  has written the command.
 - A question that goes out again keeps the texts pasted with it, marked as
   pasted (`questionAsSent()`): **Again**, another model, a retry, an edit, and
   Try again after a busy server. They were left out, or came back as typed
   words after a busy server, and a question that held only a paste was not
   sent again at all.
+- A question is read for an older message format in the person's own words
+  only (`parseContentWithThinking()`). The JSON of an old message, or a
+  `<think>` block, was unpacked inside a pasted text too, and what came out
+  could begin with `/search`: harmless as it was sent, a command when it was
+  sent again. A `/search` that only the unpacking brings to the start of a
+  question is taken out (`withoutUncoveredSearch()`).
+- Try again after a busy server sends the refused message by itself when the
+  composer holds the next one (`sendAlone()`). It went out with the web
+  search, the files and the quote of that next message. While nothing can be
+  sent, the message stays on offer; it was lost.
 - The note a later turn reads about the tools of an earlier answer claims
   links only for a web call that worked (`ReplayedToolUse`).
 - The single search names what an attached picture shows, a paid call, only

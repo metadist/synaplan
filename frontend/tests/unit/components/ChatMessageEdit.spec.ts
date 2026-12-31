@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import ChatMessage from '@/components/ChatMessage.vue'
+import MessageLimitBanner from '@/components/chat/MessageLimitBanner.vue'
 import type { Part } from '@/stores/history'
 
 vi.mock('vue-router', () => ({
@@ -14,7 +15,7 @@ const FIELD = '[data-testid="input-message-edit"]'
 const SAVE = '[data-testid="btn-message-edit-save"]'
 const CANCEL = '[data-testid="btn-message-edit-cancel"]'
 
-function mountSent() {
+function mountSent(props: { status?: 'rate_limited'; canRewrite?: boolean } = {}) {
   const parts: Part[] = [{ type: 'text', content: SENT }]
   return mount(ChatMessage, {
     attachTo: document.body,
@@ -24,6 +25,7 @@ function mountSent() {
       timestamp: new Date('2026-12-22T10:00:00Z'),
       backendMessageId: 71,
       canRewrite: true,
+      ...props,
     },
     global: {
       mocks: { $t: (key: string) => key },
@@ -91,6 +93,41 @@ describe('ChatMessage: editing a sent message', () => {
     expect(wrapper.emitted('editMessage')).toEqual([['of the mail: our prices']])
   })
 
+  it('puts the cursor behind what went in, and stops nothing it cannot stop', async () => {
+    const wrapper = mountSent()
+    await wrapper.get(EDIT).trigger('click')
+    const field = wrapper.get<HTMLTextAreaElement>(FIELD).element
+    field.setSelectionRange(0, 0)
+    // happy-dom works out the place of the cursor wrongly here: what counts is the request.
+    const put = vi.spyOn(field, 'setRangeText')
+
+    field.dispatchEvent(new InputEvent('beforeinput', { data: '/search our prices ' }))
+    expect(field.value).toBe(SENT)
+    field.dispatchEvent(
+      new InputEvent('beforeinput', { data: '/search our prices ', cancelable: true })
+    )
+    expect(field.value).toBe(`our prices ${SENT}`)
+    expect(put).toHaveBeenCalledExactlyOnceWith('our prices ', 0, 0, 'end')
+  })
+
+  it('leaves /search in the middle of a message to the browser, as the word it is', async () => {
+    const wrapper = mountSent()
+    await wrapper.get(EDIT).trigger('click')
+    const field = wrapper.get<HTMLTextAreaElement>(FIELD).element
+    const paste = () => {
+      const event = new Event('paste', { bubbles: true, cancelable: true })
+      return field.dispatchEvent(
+        Object.assign(event, { clipboardData: { getData: () => '/search our prices' } })
+      )
+    }
+
+    expect(paste()).toBe(true)
+    field.setSelectionRange(6, 11)
+    expect(paste()).toBe(true)
+    field.setSelectionRange(0, 5)
+    expect(paste()).toBe(false)
+  })
+
   it('leaves any other paste and every typed key to the browser', async () => {
     const wrapper = mountSent()
     await wrapper.get(EDIT).trigger('click')
@@ -105,7 +142,6 @@ describe('ChatMessage: editing a sent message', () => {
 
     expect(stopped(paste('our prices'))).toBe(false)
     for (const key of '/search our') expect(stopped(typed(key))).toBe(false)
-    expect(stopped(paste('/search our prices'))).toBe(true)
   })
 
   it('forgets a draft that was cancelled', async () => {
@@ -116,5 +152,15 @@ describe('ChatMessage: editing a sent message', () => {
     await wrapper.get(EDIT).trigger('click')
 
     expect(wrapper.get<HTMLTextAreaElement>(FIELD).element.value).toBe(SENT)
+  })
+
+  it('asks for the retry of a question a limit held back, and offers none in a read-only chat', async () => {
+    const wrapper = mountSent({ status: 'rate_limited' })
+    const banner = wrapper.getComponent(MessageLimitBanner)
+    await banner.get('.btn-secondary').trigger('click')
+    expect(wrapper.emitted('retry')).toHaveLength(1)
+
+    const readOnly = mountSent({ status: 'rate_limited', canRewrite: false })
+    expect(readOnly.getComponent(MessageLimitBanner).find('.btn-secondary').exists()).toBe(false)
   })
 })

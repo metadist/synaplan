@@ -34,7 +34,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { asksForTheWeb, insertedText, withoutSearchCommand } from '@/utils/pastedContent'
+import { insertedText, insertsWebSearch, withoutSearchCommand } from '@/utils/pastedContent'
 
 const props = defineProps<{ text: string }>()
 const emit = defineEmits<{ save: [text: string]; cancel: [] }>()
@@ -51,13 +51,13 @@ onMounted(() => {
   field.value?.setSelectionRange(end, end)
 })
 
-/** What is pasted never asks for the web: a text that begins with /search goes in without it. */
+/** What is pasted never asks for the web: at the start of the message it goes in without /search. */
 function keepCommandOut(event: Event): void {
-  const text = insertedText(event)
   const area = field.value
-  if (!area || !event.cancelable || !asksForTheWeb(text)) return
+  if (!area || !event.cancelable || !insertsWebSearch(event)) return
   event.preventDefault()
-  area.setRangeText(withoutSearchCommand(text), area.selectionStart, area.selectionEnd, 'end')
+  const text = withoutSearchCommand(insertedText(event))
+  area.setRangeText(text, area.selectionStart, area.selectionEnd, 'end')
   draft.value = area.value
 }
 

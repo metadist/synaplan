@@ -7,6 +7,7 @@ import {
   countLines,
   extractPastedBlocks,
   insertedText,
+  insertsWebSearch,
   sanitizePastedBody,
   shouldBecomeBlock,
   stripPastedBlocks,
@@ -53,17 +54,15 @@ describe('a text that asks for the web', () => {
     ['/search@SynaplanBot best price', 'best price'],
     ['/search /search best price', 'best price'],
     ['/docs /search best price', 'best price'],
+    ['/docs \0/search best price', 'best price'],
+    ['/search \u00a0', ''],
     ['<pasted-content>/search best price', 'best price'],
     ['/sea<pasted-content>rch best price', 'best price'],
-  ])(
-    'becomes a block however short it is, and has a wording without the command: %j',
-    (text, rest) => {
-      expect(asksForTheWeb(text)).toBe(true)
-      expect(shouldBecomeBlock(text)).toBe(true)
-      expect(withoutSearchCommand(text)).toBe(rest)
-      expect(asksForTheWeb(rest)).toBe(false)
-    }
-  )
+  ])('has a wording without the command: %j', (text, rest) => {
+    expect(asksForTheWeb(text)).toBe(true)
+    expect(withoutSearchCommand(text)).toBe(rest)
+    expect(asksForTheWeb(rest)).toBe(false)
+  })
 
   it.each([
     '',
@@ -78,14 +77,15 @@ describe('a text that asks for the web', () => {
     '//search best price',
   ])('stays as it is when it asks for nothing: %j', (text) => {
     expect(asksForTheWeb(text)).toBe(false)
-    expect(shouldBecomeBlock(text)).toBe(false)
     expect(withoutSearchCommand(text)).toBe(text)
   })
 
-  it('leaves no command behind when only commands follow each other', () => {
-    expect(withoutSearchCommand('/search /search')).toBe('/search')
-    expect(asksForTheWeb('/search')).toBe(false)
-  })
+  it.each(['/search /search', '/search /search ', '/docs /search\n/SEARCH@Bot '])(
+    'leaves no command behind that would only wait for words: %j',
+    (text) => {
+      expect(withoutSearchCommand(text)).toBe('')
+    }
+  )
 })
 
 describe('insertedText', () => {
@@ -95,6 +95,49 @@ describe('insertedText', () => {
     expect(insertedText(new InputEvent('beforeinput', { data: 'inserted' }))).toBe('inserted')
     expect(insertedText(new InputEvent('beforeinput', { inputType: 'deleteContent' }))).toBe('')
     expect(insertedText({ clipboardData: null } as unknown as Event)).toBe('')
+  })
+})
+
+describe('insertsWebSearch', () => {
+  /** Inserts the piece where the bar stands, or over what stands between two of them. */
+  function insertsInto(text: string, piece: string): boolean {
+    const field = document.createElement('textarea')
+    const [before, ...rest] = text.split('|')
+    field.value = text.replaceAll('|', '')
+    const end = rest.length > 1 ? before.length + rest[0].length : before.length
+    field.setSelectionRange(before.length, end)
+    const event = new InputEvent('beforeinput', { data: piece })
+    let inserts = false
+    field.addEventListener('beforeinput', () => (inserts = insertsWebSearch(event)))
+    field.dispatchEvent(event)
+    return inserts
+  }
+
+  it.each([
+    ['|', '/search our prices'],
+    [' \n|', '/search our prices'],
+    ['| Is this right?', '/search our prices'],
+    ['|', '/search '.padEnd(9, 'x')],
+    ['|All of this| goes', '/search our prices'],
+    ['/docs |', '/search our prices'],
+  ])('sees the command come in at the start: %j + %j', (text, piece) => {
+    expect(insertsInto(text, piece)).toBe(true)
+  })
+
+  it.each([
+    ['Look at this: |', '/search our prices'],
+    ['Look at |this|.', '/search our prices'],
+    ['First line\n|', '/search our prices'],
+    ['/search |', 'our prices'],
+    ['|', 'our prices'],
+  ])("takes it for a word, or for the person's own command, elsewhere: %j + %j", (text, piece) => {
+    expect(insertsInto(text, piece)).toBe(false)
+  })
+
+  it('takes a paste that lands outside a field as one at the start', () => {
+    expect(insertsWebSearch(new InputEvent('beforeinput', { data: '/search our prices' }))).toBe(
+      true
+    )
   })
 })
 
@@ -206,18 +249,22 @@ describe('wrap and extract pasted blocks', () => {
 })
 
 describe('unwrapPastedBlocks', () => {
-  it.each(['', 'Is this right?', '/search our prices', '/search', '/pic a cat\n\nin a hat'])(
-    'gives back what was typed beside the blocks: %j',
-    (typed) => {
-      const contents = ['first', '/search second']
-      const wrapped = wrapPastedBlocks(
-        typed,
-        contents.map((content) => ({ id: content, content }))
-      )
+  it.each([
+    '',
+    'Is this right?',
+    '/search our prices',
+    '/search',
+    '/pic a cat\n\nin a hat',
+    '/tmp\n\nWhy is this folder full?',
+  ])('gives back what was typed beside the blocks: %j', (typed) => {
+    const contents = ['first', '/search second']
+    const wrapped = wrapPastedBlocks(
+      typed,
+      contents.map((content) => ({ id: content, content }))
+    )
 
-      expect(unwrapPastedBlocks(wrapped)).toEqual({ blocks: contents, text: typed })
-    }
-  )
+    expect(unwrapPastedBlocks(wrapped)).toEqual({ blocks: contents, text: typed })
+  })
 
   it('leaves one blank where the blocks stood behind a picked tool', () => {
     const { text } = unwrapPastedBlocks(

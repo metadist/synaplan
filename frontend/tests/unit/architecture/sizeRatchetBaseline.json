@@ -1,14 +1,14 @@
 {
   "_comment": "Frontend size ratchet ledger (tests/unit/architecture/sizeRatchet.spec.ts). Frozen offenders only; entries may shrink or disappear, never grow or be added. Regenerate with UPDATE_SIZE_RATCHET=1 and review the diff.",
   "recorded": "2026-10-16",
-  "updated": "2026-12-28",
+  "updated": "2026-12-31",
   "limits": {
     "fileLines": 800,
     "functionLines": 100
   },
   "counts": {
     "fileLines": 25,
-    "functionLines": 68
+    "functionLines": 66
   },
   "fileLines": {
     "src/components/ChatBrowser.vue": 991,
@@ -95,7 +95,6 @@
     "src/stores/userFeedback.ts::useFeedbackStore": 202,
     "src/stores/userMemories.ts::useMemoriesStore": 330,
     "src/utils/messageMapper.ts::mapApiMessageRow": 208,
-    "src/utils/messageMapper.ts::parseContentWithThinking": 115,
     "src/utils/processingStepCopy.ts::describeStep": 228,
     "src/utils/processingTimeline.ts::ingestTimelineEvent": 113,
     "src/utils/smoothStream.ts::createSmoothStream": 150,

@@ -1,8 +1,11 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import { nextTick } from 'vue'
+import { defineComponent, nextTick, ref } from 'vue'
 import ChatInput from '@/components/ChatInput.vue'
+import type { ComposerHandle } from '@/components/chat/composerHandle'
+import { busyRefused } from '@/composables/useBusyRetryOffer'
+import { useNotification } from '@/composables/useNotification'
 import { chatApi } from '@/services/api/chatApi'
 import { PASTE_BLOCK_MIN_CHARS } from '@/utils/pastedContent'
 
@@ -35,29 +38,30 @@ vi.mock('@/services/api/chatApi', () => ({
 
 const longPaste = 'L'.repeat(PASTE_BLOCK_MIN_CHARS)
 
-const mountInput = (): VueWrapper =>
-  mount(ChatInput, {
-    attachTo: document.body,
-    global: {
-      mocks: { $t: (key: string) => key },
-      stubs: {
-        Icon: true,
-        Textarea: {
-          template: '<textarea data-testid="input-chat-message" />',
-          methods: { focus() {} },
-        },
-        CommandPalette: true,
-        FileMentionPalette: true,
-        ToolsDropdown: true,
-        ToolBadge: true,
-        ModelDropdown: true,
-        KnowledgeFolderPicker: true,
-        FileSelectionModal: true,
-        PastedTextModal: true,
-        QuoteChip: true,
+const mounting = {
+  attachTo: document.body,
+  global: {
+    mocks: { $t: (key: string) => key },
+    stubs: {
+      Icon: true,
+      Textarea: {
+        template: '<textarea data-testid="input-chat-message" />',
+        methods: { focus() {} },
       },
+      CommandPalette: true,
+      FileMentionPalette: true,
+      ToolsDropdown: true,
+      ToolBadge: true,
+      ModelDropdown: true,
+      KnowledgeFolderPicker: true,
+      FileSelectionModal: true,
+      PastedTextModal: true,
+      QuoteChip: true,
     },
-  })
+  },
+}
+
+const mountInput = (): VueWrapper => mount(ChatInput, mounting)
 
 const pasteIntoComposer = async (wrapper: VueWrapper, text: string) => {
   const textarea = wrapper.get('[data-testid="input-chat-message"]').element as HTMLTextAreaElement
@@ -81,7 +85,6 @@ const composer = (wrapper: VueWrapper) =>
     setInputText: (text: string) => void
     submitText: (text: string) => Promise<boolean>
     draftText: () => string
-    takeDraftText: () => string
   }
 
 const sentText = async (wrapper: VueWrapper) => {
@@ -168,6 +171,47 @@ describe('ChatInput pasted text blocks', () => {
     expect(wrapper.find(CARD).exists()).toBe(true)
   })
 
+  it.each([
+    ['in the middle of a text', 'Look at this: ', 14, 14],
+    ['over a part of a text', 'Look at this', 8, 12],
+  ])('leaves the command in the field %s, where it is a word', async (_where, text, from, to) => {
+    const wrapper = mountInput()
+    const field = wrapper.get<HTMLTextAreaElement>('[data-testid="input-chat-message"]').element
+    field.value = text
+    field.setSelectionRange(from, to)
+    const piece = { items: [], getData: () => '/search our prices' }
+    const paste = new Event('paste', { bubbles: true, cancelable: true })
+
+    expect(field.dispatchEvent(Object.assign(paste, { clipboardData: piece }))).toBe(true)
+    const event = { data: '/search our prices', bubbles: true, cancelable: true }
+    expect(field.dispatchEvent(new InputEvent('beforeinput', event))).toBe(true)
+    await nextTick()
+    expect(wrapper.find(CARD).exists()).toBe(false)
+  })
+
+  it('makes no card of a long text that is inserted without a paste', async () => {
+    const wrapper = mountInput()
+    const event = { data: longPaste, bubbles: true, cancelable: true }
+    const field = wrapper.get('[data-testid="input-chat-message"]').element
+
+    expect(field.dispatchEvent(new InputEvent('beforeinput', event))).toBe(true)
+    await nextTick()
+    expect(wrapper.find(CARD).exists()).toBe(false)
+  })
+
+  it('takes no paste that lands in another field of the composer', async () => {
+    const wrapper = mountInput()
+    const other = document.createElement('input')
+    wrapper.get('[data-testid="comp-chat-input"]').element.append(other)
+    other.focus()
+    const paste = new Event('paste', { bubbles: true, cancelable: true })
+    const long = { clipboardData: { items: [], getData: () => longPaste } }
+
+    expect(other.dispatchEvent(Object.assign(paste, long))).toBe(true)
+    await nextTick()
+    expect(wrapper.find(CARD).exists()).toBe(false)
+  })
+
   it('leaves an insertion alone that it cannot stop', async () => {
     const wrapper = mountInput()
     const event = new InputEvent('beforeinput', { data: '/search our prices', bubbles: true })
@@ -192,12 +236,8 @@ describe('ChatInput pasted text blocks', () => {
     await pasteIntoComposer(wrapper, '/search our prices')
     composer(wrapper).message = 'Is this right?'
     const draft = composer(wrapper).draftText()
-
-    expect(composer(wrapper).takeDraftText()).toBe(draft)
-    await nextTick()
-    expect(composer(wrapper).message).toBe('')
-    expect(composer(wrapper).draftText()).toBe('')
-    expect(wrapper.find(CARD).exists()).toBe(false)
+    await wrapper.get('[data-testid="btn-pasted-text-remove"]').trigger('click')
+    expect(composer(wrapper).draftText()).toBe('Is this right?')
 
     composer(wrapper).setInputText(draft)
     await nextTick()
@@ -234,6 +274,95 @@ describe('ChatInput pasted text blocks', () => {
       await flushPromises()
 
       expect(composer(wrapper).message).toBe(now)
+    }
+  )
+})
+
+describe('ChatInput: a message a busy server did not take', () => {
+  /** The composer as the chat has it: what it exposes, and nothing else of it. */
+  function mountInChat(props: Record<string, unknown> = {}) {
+    const input = ref<ComposerHandle | null>(null)
+    const chat = mount(
+      defineComponent({
+        components: { ChatInput },
+        setup: () => ({ input, props }),
+        template: '<ChatInput ref="input" v-bind="props" />',
+      }),
+      mounting
+    )
+    const wrapper = chat.findComponent(ChatInput) as unknown as VueWrapper
+    const refuse = (text: string) => {
+      busyRefused(
+        text,
+        (key) => key,
+        input.value,
+        () => true
+      )
+      return () => useNotification().notifications.value.at(-1)!.action!.onClick()
+    }
+    return { wrapper, refuse }
+  }
+
+  const refused =
+    '<pasted-content>\n/search our prices\n</pasted-content>\n\n/tmp\n\nWhy is it full?'
+
+  beforeEach(() => {
+    localStorage.clear()
+    setActivePinia(createPinia())
+    document.body.innerHTML = ''
+    useNotification().notifications.value.splice(0)
+  })
+
+  it('has it back as it was, and sends it from there once', async () => {
+    const { wrapper, refuse } = mountInChat()
+    const tryAgain = refuse(refused)
+    await nextTick()
+    expect(composer(wrapper).message).toBe('/tmp\n\nWhy is it full?')
+    expect(wrapper.findAll(CARD)).toHaveLength(1)
+
+    tryAgain()
+    await flushPromises()
+    expect(wrapper.emitted('send')?.map(([text]) => text)).toEqual([refused])
+    expect(composer(wrapper).draftText()).toBe('')
+  })
+
+  it('sends it past the next message, whose text, cards and web search stay', async () => {
+    const { wrapper, refuse } = mountInChat()
+    await pasteIntoComposer(wrapper, longPaste)
+    composer(wrapper).message = 'The next one'
+    const next = composer(wrapper).draftText()
+    const own = wrapper.vm as unknown as { activeTool: string | null }
+    own.activeTool = 'search'
+    await nextTick()
+
+    refuse(refused)()
+    await flushPromises()
+    const [text, options] = wrapper.emitted('send')?.[0] as [string, Record<string, unknown>]
+    expect(text).toBe(refused)
+    for (const key of ['webSearch', 'fileIds', 'voiceReply', 'quotedText', 'asksAi']) {
+      expect(options[key]).toBeUndefined()
+    }
+    expect(composer(wrapper).draftText()).toBe(next)
+    expect(own.activeTool).toBe('search')
+    expect((await sentText(wrapper)).webSearch).toBe(true)
+  })
+
+  it.each([{ isStreaming: true }, { sendLocked: true }])(
+    'keeps it on offer while the composer cannot send: %j',
+    async (props) => {
+      const { wrapper, refuse } = mountInChat(props)
+      composer(wrapper).message = 'The next one'
+      await nextTick()
+
+      refuse(refused)()
+      await flushPromises()
+      expect(wrapper.emitted('send')).toBeUndefined()
+      expect(composer(wrapper).draftText()).toBe('The next one')
+      const offers = useNotification().notifications.value.filter((note) => note.action)
+      expect(offers.map((note) => note.message)).toEqual([
+        'chatError.busyKeptDraft',
+        'chatError.busyKeptDraft',
+      ])
     }
   )
 })

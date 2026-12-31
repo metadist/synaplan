@@ -1,5 +1,5 @@
 import type { Message, Part } from '@/stores/history'
-import { wrapPastedBlocks } from '@/utils/pastedContent'
+import { dropSearchCommand, isWebSearch, wrapPastedBlocks } from '@/utils/pastedContent'
 
 /** Joined text the user bubble shows. An edit replaces this, not file parts. */
 export function questionText(parts: Part[]): string {
@@ -20,6 +20,20 @@ export function questionAsSent(parts: Part[], text = questionText(parts)): strin
     text,
     pasted.map((part) => ({ id: part.partId ?? '', content: part.content ?? '' }))
   )
+}
+
+/**
+ * Reading an older format, or taking a pasted block out, can leave a `/search`
+ * at the start of a question that was not sent as one. It goes: sent again,
+ * the question would turn the web on.
+ */
+export function withoutUncoveredSearch(parts: Part[], stored: string): Part[] {
+  if (isWebSearch(stored) || !isWebSearch(questionAsSent(parts))) return parts
+  return parts
+    .map((part) =>
+      part.type === 'text' ? { ...part, content: dropSearchCommand(part.content ?? '') } : part
+    )
+    .filter((part) => part.type !== 'text' || part.content)
 }
 
 export function attachmentIdsForEdit(files: { id: number }[] | undefined): number[] {

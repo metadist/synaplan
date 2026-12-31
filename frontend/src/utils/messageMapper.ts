@@ -17,6 +17,7 @@ import { generatePartId, isMediaPartType } from '@/utils/mediaParts'
 import { isChannelSource } from '@/utils/channelSource'
 import { collapseApiToolTurn } from '@/utils/apiToolTurn'
 import { adoptGeneratedFileMarker, generatedFileParts } from '@/utils/generatedFileMarker'
+import { withoutUncoveredSearch } from '@/utils/editTranscript'
 import { extractPastedBlocks } from '@/utils/pastedContent'
 import { adoptEffort, effortFields, type MessageEffort } from '@/utils/messageEffort'
 import { peopleFields, type ApiMessagePeople } from '@/utils/messagePeople'
@@ -168,16 +169,31 @@ export function parseContentWithThinking(
   role: 'user' | 'assistant' = 'assistant',
   thinkingSeconds: number | null = null
 ): Part[] {
-  if (role === 'user') {
-    content = collapseApiToolTurn(content)
-  }
+  const parts =
+    role === 'user'
+      ? questionParts(content, thinkingSeconds)
+      : contentParts(content, role, thinkingSeconds)
+  return parts.length > 0 ? parts : [{ type: 'text', content: '' }]
+}
 
+/** What was pasted stays as it is: only the person's own words are read for an older format. */
+function questionParts(stored: string, thinkingSeconds: number | null): Part[] {
+  const { blocks, text } = extractPastedBlocks(collapseApiToolTurn(stored))
+  const pasted = blocks.map((content): Part => ({ type: 'pastedText', content }))
+  return withoutUncoveredSearch([...pasted, ...contentParts(text, 'user', thinkingSeconds)], stored)
+}
+
+function contentParts(
+  content: string,
+  role: 'user' | 'assistant',
+  thinkingSeconds: number | null
+): Part[] {
   const generatedFile = generatedFileParts(content)
   if (generatedFile) {
     const markerPart: Part[] = [{ type: 'text', content: generatedFile.marker }]
     return generatedFile.rest === ''
       ? markerPart
-      : [...markerPart, ...parseContentWithThinking(generatedFile.rest, role, thinkingSeconds)]
+      : [...markerPart, ...contentParts(generatedFile.rest, role, thinkingSeconds)]
   }
 
   if (content === '__FILE_GENERATION_FAILED__') {
@@ -261,22 +277,10 @@ export function parseContentWithThinking(
       }
     })
   } else if (content) {
-    const extracted = extractPastedBlocks(content)
-    extracted.blocks.forEach((block) => {
-      parts.push({
-        type: 'pastedText',
-        content: block,
-      })
-    })
-    if (extracted.text) {
-      parts.push({
-        type: 'text',
-        content: extracted.text,
-      })
-    }
+    parts.push({ type: 'text', content })
   }
 
-  return parts.length > 0 ? parts : [{ type: 'text', content: '' }]
+  return parts
 }
 
 /** Attachment row from the messages API */

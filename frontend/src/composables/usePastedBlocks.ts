@@ -1,9 +1,9 @@
 import { computed, ref, type Ref } from 'vue'
 import { triggerHapticImpact } from '@/services/api/nativeHaptics'
 import {
-  asksForTheWeb,
   createPastedBlockId,
   insertedText,
+  insertsWebSearch,
   shouldBecomeBlock,
   unwrapPastedBlocks,
   wrapPastedBlocks,
@@ -73,36 +73,27 @@ export function usePastedBlocks(typed: Ref<string>, focusField: () => void) {
   }
 
   /** The text goes beside the field instead of into it. */
-  function takeAsBlock(event: Event, content: string): void {
+  function takeAsBlock(event: Event): void {
     if (!event.cancelable) return
     if (!isComposerTextarea(event.target) && !isComposerTextarea(document.activeElement)) return
     event.preventDefault()
-    pastedBlocks.value.push(...asBlocks([content]))
+    pastedBlocks.value.push(...asBlocks([insertedText(event)]))
     triggerHapticImpact('light')
   }
 
+  /** A long paste, and one that would ask for the web: only the person's own words do that. */
   function onPasteText(event: ClipboardEvent): void {
-    const content = insertedText(event)
-    if (shouldBecomeBlock(content)) takeAsBlock(event, content)
+    if (shouldBecomeBlock(insertedText(event)) || insertsWebSearch(event)) takeAsBlock(event)
   }
 
   /** The clipboard of a phone keyboard; what is typed never holds the command and words at once. */
   function onInsertText(event: Event): void {
-    const content = insertedText(event)
-    if (asksForTheWeb(content)) takeAsBlock(event, content)
+    if (insertsWebSearch(event)) takeAsBlock(event)
   }
 
   /** What the composer holds, typed and pasted, as one text. */
   function draftText(): string {
     return wrapPastedBlocks(typed.value, pastedBlocks.value)
-  }
-
-  /** Hands the draft over and leaves the composer without one. */
-  function takeDraftText(): string {
-    const draft = draftText()
-    typed.value = ''
-    clearPastedBlocks()
-    return draft
   }
 
   /** Replaces what is typed. A text that brings pasted blocks along has them as cards again. */
@@ -123,7 +114,6 @@ export function usePastedBlocks(typed: Ref<string>, focusField: () => void) {
     onPasteText,
     onInsertText,
     draftText,
-    takeDraftText,
     setDraftText,
   }
 }
