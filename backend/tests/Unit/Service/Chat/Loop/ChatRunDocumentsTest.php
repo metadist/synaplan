@@ -274,6 +274,18 @@ final class ChatRunDocumentsTest extends TestCase
         self::assertFalse($result->failed);
     }
 
+    /** The file is there, and the answer must not claim a picture that is not. */
+    public function testAPictureThatIsOnlyLinkedIsSaid(): void
+    {
+        $store = $this->createStub(GeneratedDocumentStore::class);
+        $store->method('store')->willReturn(new GeneratedDocumentBundle($this->file(55, 'a.docx'), null, ['https://example.com/a.png']));
+
+        $result = $this->tool($store, [$this->message(self::IN, 'IN')])->run($this->scope(), $this->state(), ['filename' => 'a', 'format' => 'docx', 'content' => '![A](https://example.com/a.png)']);
+
+        self::assertFalse($result->failed);
+        self::assertStringContainsString(\sprintf(ChatRunDocuments::PICTURES_LEFT_OUT, 'https://example.com/a.png'), $result->text);
+    }
+
     public function testAPictureTheRunMayNotSeeRefusesTheFile(): void
     {
         $store = $this->createMock(GeneratedDocumentStore::class);

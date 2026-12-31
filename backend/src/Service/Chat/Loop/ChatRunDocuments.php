@@ -35,6 +35,7 @@ final readonly class ChatRunDocuments
     public const NO_PDF = 'A PDF copy could not be made here; only the file above exists.';
     public const NOT_A_PICTURE = 'file_id %d is not a picture in this chat. Use the file_id of a picture listed in this chat or one you made in this run. Nothing was created.';
     public const PICTURES_ONLY_IN_OFFICE = 'Pictures go only into docx or pptx. Remove the {{IMAGE:…}} lines or choose docx or pptx. Nothing was created.';
+    public const PICTURES_LEFT_OUT = 'Not in the file, only linked there: %s. A picture from the web goes in when the person wrote its address in this chat and it can be loaded. Say so in your answer; the person can also attach the picture.';
     public const PICTURE_BY_ID = 'Name a picture as {{IMAGE:file:<file_id>}}. Nothing was created.';
 
     /** The formats a picture can be placed in. */
@@ -75,6 +76,7 @@ final readonly class ChatRunDocuments
                     .'Write "content" as Markdown for docx, txt and md (headings, lists, tables, bold), as CSV text with a header row for xlsx and csv, '
                     .'and as Markdown for pptx where every "# " heading starts a new slide. Pass the whole text; nothing is added to it. '
                     .'To place a picture of this chat in a docx or pptx (one you made with create_image too), write {{IMAGE:file:<file_id>}} on its own line where it goes. '
+                    .'A picture whose web address the person wrote goes into a docx as ![name](address). '
                     .'The file is attached to your answer by itself: do not paste the whole file there, but still answer a question the person asked in a few sentences. Returns the file_id, which other tools take. '
                     .'When you write a file of this same answer anew, name the earlier one in "replaces_file_ids": it is removed and only the new one shows.',
                 'parameters' => [
@@ -143,6 +145,9 @@ final readonly class ChatRunDocuments
         $text = "Created in this chat:\n".implode("\n", $lines);
         if ($wantsPdf && null === $bundle->export) {
             $text .= "\n".self::NO_PDF;
+        }
+        if ([] !== $bundle->picturesLeftOut) {
+            $text .= "\n".\sprintf(self::PICTURES_LEFT_OUT, implode(', ', $bundle->picturesLeftOut));
         }
         foreach ($this->replaced($scope, $state, $args['replaces_file_ids'] ?? null, $bundle) as $line) {
             $text .= "\n".$line;

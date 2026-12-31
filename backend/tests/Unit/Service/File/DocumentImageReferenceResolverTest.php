@@ -11,9 +11,11 @@ use App\Repository\FileRepository;
 use App\Repository\MessageRepository;
 use App\Repository\UserRepository;
 use App\Service\Document\Tool\DocumentFileAccess;
+use App\Service\File\AddressedPictures;
 use App\Service\File\ConversationFileCatalog;
 use App\Service\File\DocumentImageCatalog;
 use App\Service\File\DocumentImageReferenceResolver;
+use App\Service\File\PictureByAddress;
 use App\Tests\Support\ChatOfOnePerson;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
@@ -127,11 +129,14 @@ class DocumentImageReferenceResolverTest extends TestCase
         $catalog = new ConversationFileCatalog($repository, $this->uploadDir);
         $users = $this->createStub(UserRepository::class);
         $users->method('find')->willReturnCallback(static fn (int $id): User => (new User())->setMail('person'.$id.'@example.com'));
+        $byAddress = $this->createStub(PictureByAddress::class);
+        $byAddress->method('forTurnOf')->willReturn(AddressedPictures::none());
 
         return new DocumentImageReferenceResolver(
             $repository,
             new DocumentImageCatalog($catalog),
             new DocumentFileAccess($repository, $users, $catalog, $this->createStub(MessageRepository::class), ChatOfOnePerson::shared()),
+            $byAddress,
             new NullLogger(),
         );
     }

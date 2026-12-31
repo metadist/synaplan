@@ -11,7 +11,8 @@ use App\Service\Document\Tool\DocumentFileAccess;
 use Psr\Log\LoggerInterface;
 
 /**
- * Resolves model-facing image markers to user-owned local attachments.
+ * Resolves model-facing image markers to user-owned local attachments, and says
+ * which pictures the document may load from a web address.
  */
 final readonly class DocumentImageReferenceResolver
 {
@@ -19,6 +20,7 @@ final readonly class DocumentImageReferenceResolver
         private FileRepository $fileRepository,
         private DocumentImageCatalog $catalog,
         private DocumentFileAccess $access,
+        private PictureByAddress $byAddress,
         private LoggerInterface $logger,
     ) {
     }
@@ -32,7 +34,7 @@ final readonly class DocumentImageReferenceResolver
      * The document is generated without that image; the alternative (keeping an
      * unresolvable marker) costs the user the whole document.
      *
-     * @return array{content: string, images: array<string, string>}
+     * @return array{content: string, images: array<string, string>, pictures: AddressedPictures}
      */
     public function resolve(string $content, Message $message): array
     {
@@ -70,6 +72,7 @@ final readonly class DocumentImageReferenceResolver
         return [
             'content' => $this->dropUnresolvedMarkers($content, $images, $message),
             'images' => $images,
+            'pictures' => $this->byAddress->forTurnOf($message),
         ];
     }
 

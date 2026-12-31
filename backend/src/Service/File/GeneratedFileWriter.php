@@ -71,7 +71,7 @@ final readonly class GeneratedFileWriter
 
             // Write file content (real OOXML for docx/xlsx/pptx, text otherwise)
             try {
-                $this->documentGenerator->write($content, $extension, $absolutePath, $resolvedDocument['images']);
+                $this->documentGenerator->write($content, $extension, $absolutePath, $resolvedDocument['images'], $resolvedDocument['pictures']);
             } catch (\Throwable $e) {
                 $this->logger->error('ChatHandler: Failed to write file', [
                     'path' => $absolutePath,
