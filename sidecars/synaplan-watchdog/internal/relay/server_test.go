@@ -43,6 +43,33 @@ func TestPlainTextPoolRefusalBecomesBusyJSON(t *testing.T) {
 	if !strings.Contains(rec.Body.String(), `"code":"server_busy"`) {
 		t.Fatalf("body = %s", rec.Body.String())
 	}
+	assertReadableFromAnotherOrigin(t, rec.Header())
+}
+
+func TestFullRelayAnswersBusyForAnotherOrigin(t *testing.T) {
+	server := New(Config{Upstream: "http://127.0.0.1:1", Slots: 0})
+	for _, path := range []string{"/api/v1/messages/stream", "/v1/chat/completions", "/v1/messages"} {
+		rec := httptest.NewRecorder()
+		server.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, path, nil))
+
+		if rec.Code != http.StatusServiceUnavailable || rec.Header().Get("Retry-After") != "5" {
+			t.Fatalf("%s: status = %d, headers = %v", path, rec.Code, rec.Header())
+		}
+		assertReadableFromAnotherOrigin(t, rec.Header())
+	}
+}
+
+func assertReadableFromAnotherOrigin(t *testing.T, header http.Header) {
+	t.Helper()
+	if got := header.Values("Access-Control-Allow-Origin"); len(got) != 1 || got[0] != "*" {
+		t.Fatalf("Access-Control-Allow-Origin = %v", got)
+	}
+	if got := header.Get("Access-Control-Expose-Headers"); got != "Retry-After" {
+		t.Fatalf("Access-Control-Expose-Headers = %q", got)
+	}
+	if got := header.Values("Access-Control-Allow-Credentials"); len(got) != 0 {
+		t.Fatalf("Access-Control-Allow-Credentials = %v", got)
+	}
 }
 
 func TestApplication503PassesThrough(t *testing.T) {

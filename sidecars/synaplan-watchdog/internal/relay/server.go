@@ -250,7 +250,11 @@ func (s *Server) freeSlot() {
 	s.mu.Unlock()
 }
 
+// writeBusy sends the busy answer of _docker/backend/Caddyfile, with the CORS
+// headers that let a page on another origin read it.
 func writeBusy(w http.ResponseWriter, path string) {
+	w.Header().Set("Access-Control-Allow-Origin", "*")
+	w.Header().Set("Access-Control-Expose-Headers", "Retry-After")
 	w.Header().Set("Retry-After", "5")
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusServiceUnavailable)

@@ -1,8 +1,43 @@
+import type { APIRequestContext } from '@playwright/test'
 import { expect, test } from '../test-setup'
 import { getApiUrl } from '../config/config'
 import { getAuthHeaders, openApp } from '../helpers/auth'
 import { CREDENTIALS } from '../config/credentials'
 import { ChatHelper } from '../helpers/chat'
+import { selectors } from '../helpers/selectors'
+import {
+  createWidgetViaApi,
+  deleteWidgetViaApi,
+  openWidgetChat,
+  startCustomerSite,
+} from '../helpers/widget'
+
+/** Hold the single stream worker with chained slow streams (~35 s each) until released. */
+async function holdStreamWorker(request: APIRequestContext): Promise<() => Promise<void>> {
+  const api = getApiUrl()
+  const login = await request.post(`${api}/api/v1/auth/login`, {
+    data: { email: 'demo@synaplan.com', password: 'demo123' },
+  })
+  expect(login.ok(), 'demo login').toBeTruthy()
+  const created = await request.post(`${api}/api/v1/chats`, {
+    data: { title: 'busy hold' },
+  })
+  const createdBody = (await created.json()) as { chat?: { id?: number }; id?: number }
+  const holdChatId = createdBody.chat?.id ?? createdBody.id
+  expect(holdChatId, 'hold chat id').toBeTruthy()
+  const holdUrl = `${api}/api/v1/messages/stream?chatId=${holdChatId}&message=${encodeURIComponent('Tell me a short story about a lighthouse.')}`
+  let holding = true
+  const hold = (async () => {
+    while (holding) {
+      await request.post(holdUrl, { timeout: 60_000 }).catch(() => null)
+    }
+  })()
+  return async () => {
+    holding = false
+    await hold.catch(() => null)
+    await request.delete(`${api}/api/v1/chats/${holdChatId}`)
+  }
+}
 
 /**
  * AU3: one stream worker and a one-second wait. The second slow chat stream
@@ -13,27 +48,9 @@ import { ChatHelper } from '../helpers/chat'
 test.describe('@busy a full stream pool answers at once', () => {
   test('the chat says busy, retries, and gives the text back', async ({ page, request }) => {
     test.setTimeout(180_000)
-    const api = getApiUrl()
     const prompt = 'Summarise the attached report'
 
-    // Hold the single stream worker with chained slow streams (~35 s).
-    const login = await request.post(`${api}/api/v1/auth/login`, {
-      data: { email: 'demo@synaplan.com', password: 'demo123' },
-    })
-    expect(login.ok(), 'demo login').toBeTruthy()
-    const created = await request.post(`${api}/api/v1/chats`, {
-      data: { title: 'busy hold' },
-    })
-    const createdBody = (await created.json()) as { chat?: { id?: number }; id?: number }
-    const holdChatId = createdBody.chat?.id ?? createdBody.id
-    expect(holdChatId, 'hold chat id').toBeTruthy()
-    const holdUrl = `${api}/api/v1/messages/stream?chatId=${holdChatId}&message=${encodeURIComponent('Tell me a short story about a lighthouse.')}`
-    let holding = true
-    const hold = (async () => {
-      while (holding) {
-        await request.post(holdUrl, { timeout: 60_000 }).catch(() => null)
-      }
-    })()
+    const release = await holdStreamWorker(request)
 
     try {
       await openApp(page)
@@ -57,9 +74,82 @@ test.describe('@busy a full stream pool answers at once', () => {
       await expect(page.getByTestId('input-chat-message')).toHaveValue('')
       await expect(page.getByTestId('message-container').first()).toContainText(prompt)
     } finally {
-      holding = false
-      await hold.catch(() => null)
-      await request.delete(`${api}/api/v1/chats/${holdChatId}`)
+      await release()
+    }
+  })
+
+  test('a widget on another origin says busy, retries, and gives the text back', async ({
+    browser,
+    request,
+    credentials,
+  }) => {
+    test.setTimeout(180_000)
+    const api = getApiUrl()
+    const prompt = 'When do you open?'
+
+    const site = await startCustomerSite()
+    const widget = await createWidgetViaApi(request, credentials, `Busy widget ${Date.now()}`, {
+      websiteUrl: `http://${site.host}`,
+    })
+    // Not the `page` fixture: its route makes Playwright answer the CORS
+    // preflight, and the server's own answer is what this test is about.
+    const context = await browser.newContext({ storageState: undefined })
+    const release = await holdStreamWorker(request)
+
+    try {
+      const page = await context.newPage()
+      const refusals: number[] = []
+      page.on('response', (response) => {
+        if (response.url().endsWith('/message') && response.request().method() === 'POST') {
+          refusals.push(response.status())
+        }
+      })
+      await page.goto(site.widgetPageUrl(widget.widgetId, api))
+
+      // What the mobile app sends: a token header, so a preflight comes first.
+      await expect
+        .poll(
+          () =>
+            page.evaluate(async (url) => {
+              try {
+                const response = await fetch(url, {
+                  method: 'POST',
+                  headers: { Authorization: 'Bearer none', 'Content-Type': 'application/json' },
+                  body: '{}',
+                })
+                return {
+                  status: response.status,
+                  retryAfter: response.headers.get('Retry-After'),
+                  body: await response.json(),
+                }
+              } catch (error) {
+                return String(error)
+              }
+            }, `${api}/api/v1/messages/stream`),
+          { timeout: 20_000 }
+        )
+        .toEqual({
+          status: 503,
+          retryAfter: '5',
+          body: { error: 'server_busy', retryAfter: 5 },
+        })
+
+      await openWidgetChat(page)
+      const host = page.locator(selectors.widget.host)
+      await host.locator(selectors.widget.input).fill(prompt)
+      await host.locator(selectors.widget.sendButton).click()
+
+      await expect(host.getByText(/Synaplan is busy — your answer starts/)).toBeVisible({
+        timeout: 15_000,
+      })
+      await expect(host.getByText(/Your message was not sent/)).toBeVisible({ timeout: 60_000 })
+      await expect(host.locator(selectors.widget.input)).toHaveValue(prompt)
+      expect(refusals, 'the first try and three retries').toEqual([503, 503, 503, 503])
+    } finally {
+      await release()
+      await context.close()
+      await site.close()
+      await deleteWidgetViaApi(request, credentials, widget.widgetId)
     }
   })
 
@@ -97,6 +187,9 @@ test.describe('@busy a full stream pool answers at once', () => {
 
     const busy = first.status() === 503 ? first : second
     expect(busy.headers()['retry-after']).toBe('5')
+    expect(busy.headers()['access-control-allow-origin']).toBe('*')
+    expect(busy.headers()['access-control-expose-headers']).toBe('Retry-After')
+    expect(busy.headers()['access-control-allow-credentials']).toBeUndefined()
     const body = (await busy.json()) as { error?: string; retryAfter?: number }
     expect(body).toEqual({ error: 'server_busy', retryAfter: 5 })
 

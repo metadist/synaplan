@@ -77,6 +77,39 @@ final class LongRouteListTest extends TestCase
         self::assertStringContainsString('Retry-After "5"', $caddyfile);
     }
 
+    /**
+     * The mobile app and an embedded widget call from another origin. The
+     * header block stands before the first `handle`, so it covers every body.
+     */
+    public function testAPageOnAnotherOriginMayReadTheBusyAnswer(): void
+    {
+        $caddyfile = $this->projectFile('_docker/backend/Caddyfile');
+        self::assertSame(1, preg_match('/handle_response @busy \{(.+?)handle_response \{/s', $caddyfile, $block), 'The busy block is missing.');
+        $beforeTheBodies = strstr($block[1], '@busy_api path', true);
+        self::assertIsString($beforeTheBodies);
+
+        self::assertMatchesRegularExpression('/^\s*Access-Control-Allow-Origin "\*"$/m', $beforeTheBodies);
+        self::assertMatchesRegularExpression('/^\s*Access-Control-Expose-Headers "Retry-After"$/m', $beforeTheBodies);
+        self::assertStringNotContainsString('Access-Control-Allow-Credentials', $caddyfile);
+    }
+
+    /**
+     * A preflight that waits for a stream worker fails with the full pool, and
+     * the browser never sends the request it was asking about.
+     */
+    public function testAPreflightOfALongRouteDoesNotWaitForAStreamWorker(): void
+    {
+        $caddyfile = $this->projectFile('_docker/backend/Caddyfile');
+        $patterns = $this->matchPatterns($this->projectFile('_docker/backend/synaplan-php-workers.Caddyfile'));
+        self::assertSame(1, preg_match('/@long_route_preflight \{\s+method OPTIONS\s.*?^\s*path (.+?)$/ms', $caddyfile, $match), 'The preflight matcher is missing.');
+
+        self::assertSame($patterns, preg_split('/\s+/', trim($match[1])));
+        self::assertSame(1, preg_match('/rewrite @long_route_preflight (\S+)\{path\}/', $caddyfile, $target));
+        foreach ($patterns as $pattern) {
+            self::assertFalse($this->matchesAny($target[1].str_replace('*', 'x', $pattern), $patterns), $pattern.' still reaches the streams pool.');
+        }
+    }
+
     private function projectFile(string $relative): string
     {
         $name = basename($relative);
