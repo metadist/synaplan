@@ -14,6 +14,7 @@ use App\Repository\InboundEmailHandlerRepository;
 use App\Repository\WidgetRepository;
 use App\Service\Agent\Definition\AgentDefinition;
 use App\Service\Agent\Definition\AgentDefinitionValidator;
+use App\Service\AgentTemplate\AgentTemplateRef;
 use App\Service\SavedTask\SavedTaskConfig;
 use App\Service\SavedTask\SavedTaskService;
 use App\Service\WhatsApp\WhatsAppAgentBinding;
@@ -40,6 +41,7 @@ final readonly class AgentTriggerMaterializer
     private const KIND_MAIL = 'mail';
     private const KIND_WIDGET = 'widget';
     private const KIND_WHATSAPP = 'whatsapp';
+    private const MAILBOX_TEMPLATE = 'daily-briefing';
 
     public function __construct(
         private AgentDefinitionValidator $validator,
@@ -51,6 +53,7 @@ final readonly class AgentTriggerMaterializer
         private WhatsAppAgentBinding $whatsApp,
         private EntityManagerInterface $em,
         private LoggerInterface $logger,
+        private AgentTriggerTasks $tasks,
     ) {
     }
 
@@ -69,12 +72,13 @@ final readonly class AgentTriggerMaterializer
      * archived: its schedules and mail rules. Archiving left the widgets, the
      * WhatsApp number and the mail departments alone, and their owner may
      * have given one to another agent since, so a restore does not take them
-     * back. The next publish binds what the definition names.
+     * back. The next publish binds what the definition names. What the person
+     * did on the tasks page stays: a task they deleted, and where a result
+     * goes ({@see AgentTriggerTasks::inEffect()}).
      */
     public function restore(Agent $agent): void
     {
-        [$events, $schedules] = $this->triggers($agent);
-        $this->syncTasks($agent, $events, $schedules);
+        $this->syncTasks($agent, ...$this->triggersInEffect($agent));
     }
 
     /**
@@ -82,7 +86,27 @@ final readonly class AgentTriggerMaterializer
      */
     public function triggers(Agent $agent): array
     {
-        $triggers = $this->definition($agent)->toArray()['triggers'] ?? ['events' => [], 'schedules' => []];
+        return self::lists($this->definition($agent)->toArray());
+    }
+
+    /**
+     * The same, without the tasks that were deleted on the tasks page.
+     *
+     * @return array{0: array<array-key, mixed>, 1: array<array-key, mixed>}
+     */
+    public function triggersInEffect(Agent $agent): array
+    {
+        return self::lists($this->tasks->inEffect($agent, $this->definition($agent)->toArray()));
+    }
+
+    /**
+     * @param array<string, mixed> $definition
+     *
+     * @return array{0: array<array-key, mixed>, 1: array<array-key, mixed>}
+     */
+    private static function lists(array $definition): array
+    {
+        $triggers = $definition['triggers'] ?? [];
 
         return [
             is_array($triggers['events'] ?? null) ? $triggers['events'] : [],
@@ -410,13 +434,15 @@ final readonly class AgentTriggerMaterializer
     }
 
     /**
+     * The template says it, or the text of the schedule. What a person calls
+     * their own agent does not: "Daily briefing" may be about the weather.
+     *
      * @param array<string, mixed> $schedule
      */
     private function scheduleReadsMailbox(Agent $agent, array $schedule): bool
     {
-        $text = strtolower((string) ($schedule['instruction'] ?? '')).' '.strtolower($agent->getSlug());
-
-        return str_contains($text, 'mailbox') || str_contains($text, 'daily-briefing');
+        return self::MAILBOX_TEMPLATE === AgentTemplateRef::idFromSource($agent->getSource())
+            || str_contains(strtolower((string) ($schedule['instruction'] ?? '')), 'mailbox');
     }
 
     /**

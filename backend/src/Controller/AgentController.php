@@ -126,6 +126,7 @@ final class AgentController extends AbstractController
                     new OA\Property(property: 'description', type: 'string', nullable: true, example: 'Reviews NDAs against our checklist'),
                     new OA\Property(property: 'icon', type: 'string', example: ''),
                     new OA\Property(property: 'promptId', type: 'integer', nullable: true, example: 12),
+                    new OA\Property(property: 'instructions', type: 'string', nullable: true, description: 'What the agent is told to do. Ignored with promptId, which names instructions that exist.', example: 'You check contracts for deadlines and risks.'),
                     new OA\Property(property: 'draft', ref: new Model(type: AgentDefinitionV1::class), description: 'Full or partial agent.v1 document; unknown keys are rejected, missing sections take defaults.'),
                 ]
             )
@@ -182,16 +183,14 @@ final class AgentController extends AbstractController
             return $this->json(['error' => 'name is required', 'path' => 'name'], Response::HTTP_BAD_REQUEST);
         }
 
-        $promptId = isset($data['promptId']) ? (int) $data['promptId'] : null;
-        if (null !== $promptId && $promptId < 1) {
-            $promptId = null;
-        }
+        $promptId = max(0, (int) ($data['promptId'] ?? 0)) ?: null;
         $draft = isset($data['draft']) && is_array($data['draft']) ? $data['draft'] : null;
         $description = is_string($data['description'] ?? null) ? $data['description'] : null;
         $icon = is_string($data['icon'] ?? null) ? $data['icon'] : null;
+        $instructions = is_string($data['instructions'] ?? null) ? $data['instructions'] : null;
 
         try {
-            $agent = $this->service->create($user, $name, $promptId, $draft, $description, $icon);
+            $agent = $this->service->create($user, $name, $promptId, $draft, $description, $icon, $instructions);
         } catch (AgentDefinitionException $e) {
             return $this->json(['error' => $e->getMessage(), 'path' => $e->path], Response::HTTP_BAD_REQUEST);
         } catch (\InvalidArgumentException $e) {

@@ -17,6 +17,7 @@ use App\Repository\PromptRepository;
 use App\Repository\SavedTaskRepository;
 use App\Repository\WidgetRepository;
 use App\Service\Agent\AgentTriggerMaterializer;
+use App\Service\Agent\AgentTriggerTasks;
 use App\Service\Agent\Definition\AgentDefinition;
 use App\Service\Agent\Definition\AgentDefinitionValidator;
 use App\Service\CloudWatch\WatchTasks;
@@ -583,6 +584,7 @@ final class SavedTaskAgentLinkTest extends TestCase
             new WhatsAppAgentBinding($this->createStub(ConfigRepository::class)),
             $this->createStub(EntityManagerInterface::class),
             new NullLogger(),
+            new AgentTriggerTasks($service, $savedTasksOn),
         );
     }
 }

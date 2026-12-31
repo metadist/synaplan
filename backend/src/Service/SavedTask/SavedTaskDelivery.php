@@ -96,6 +96,12 @@ final class SavedTaskDelivery
         $this->dropMailSteps($task);
     }
 
+    /** What a person picked for the task, or the default. An authored step that sends the result is not looked at. */
+    public function choice(SavedTask $task): string
+    {
+        return $this->chosen($task) ?? self::CHAT;
+    }
+
     private function chosen(SavedTask $task): ?string
     {
         $delivery = $task->getTriggerConfig()['delivery'] ?? null;

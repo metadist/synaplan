@@ -96,19 +96,17 @@ final readonly class AgentCardSummary
     private function scheduleWhen(array $schedule): array
     {
         $tz = is_string($schedule['tz'] ?? null) && '' !== $schedule['tz'] ? $schedule['tz'] : 'UTC';
-        $every = is_array($schedule['every'] ?? null) ? $schedule['every'] : null;
-        if (null === $every) {
+        $time = AgentScheduleTime::of($schedule);
+        if (null === $time) {
             return ['when' => 'schedule'];
         }
 
-        $unit = is_string($every['unit'] ?? null) ? $every['unit'] : '';
-        $at = is_string($every['at'] ?? null) ? $every['at'] : '';
-
-        return match ($unit) {
+        return match ($time->unit) {
             'hour' => ['when' => 'interval', 'minutes' => '60'],
-            'day' => ['when' => 'daily', 'at' => $at, 'tz' => $tz],
-            'weekday' => ['when' => 'weekly', 'at' => $at, 'tz' => $tz],
-            default => ['when' => 'schedule'],
+            'day' => ['when' => 'daily', 'at' => $time->at, 'tz' => $tz],
+            'weekday' => ['when' => 'weekly', 'at' => $time->at, 'tz' => $tz],
+            'week' => ['when' => 'onDay', 'day' => $time->on, 'at' => $time->at, 'tz' => $tz],
+            'month' => ['when' => 'monthly', 'day' => $time->on, 'at' => $time->at, 'tz' => $tz],
         };
     }
 
