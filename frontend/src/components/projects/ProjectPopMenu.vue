@@ -23,6 +23,7 @@
 <script setup lang="ts">
 import { nextTick, onUnmounted, ref, watch } from 'vue'
 import { anchorMoved } from '@/utils/anchorMoved'
+import { usableSpan } from '@/utils/usableSpan'
 
 /**
  * A menu that opens under its trigger and stays on screen: it flips above
@@ -60,7 +61,8 @@ function place(): void {
   const width = el.offsetWidth
   const height = el.offsetHeight
   const wished = props.align === 'start' ? box.left : box.right - width
-  const left = Math.max(PAD, Math.min(wished, window.innerWidth - PAD - width))
+  const span = usableSpan()
+  const left = Math.max(span.left + PAD, Math.min(wished, span.right - PAD - width))
   const below = box.bottom + GAP
   const fitsBelow = below + height <= window.innerHeight - PAD
   const top = fitsBelow ? below : Math.max(PAD, box.top - GAP - height)

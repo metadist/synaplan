@@ -294,6 +294,7 @@ import { useChatRunsStore } from '@/stores/chatRuns'
 import { useChatsStore } from '@/stores/chats'
 import { parseTagLines } from '@/utils/chatTags'
 import type { HistoryChat } from '@/composables/useChatHistory'
+import { usableSpan } from '@/utils/usableSpan'
 
 const PREVIEW_ID = 'chat-row-preview'
 const PREVIEW_DELAY_MS = 400
@@ -512,7 +513,7 @@ const placePreview = (chat: HistoryChat, row: HTMLElement) => {
   if (menuChatId.value === chat.id) return
   const rect = row.getBoundingClientRect()
   let left = rect.right + PREVIEW_GAP
-  if (left + PREVIEW_WIDTH > window.innerWidth - PREVIEW_GAP) {
+  if (left + PREVIEW_WIDTH > usableSpan().right - PREVIEW_GAP) {
     left = Math.max(PREVIEW_GAP, rect.left - PREVIEW_WIDTH - PREVIEW_GAP)
   }
   let top = rect.top
@@ -587,14 +588,15 @@ const placeMenu = (anchor: DOMRect, row: DOMRect) => {
   const { offsetWidth: width, offsetHeight: height } = panel
   const maxTop = window.innerHeight - height - MENU_EDGE_GAP
   const right = row.right + MENU_SIDE_GAP
-  if (right + width <= window.innerWidth - MENU_EDGE_GAP) {
+  const span = usableSpan()
+  if (right + width <= span.right - MENU_EDGE_GAP) {
     const top = Math.max(MENU_EDGE_GAP, Math.min(row.top, maxTop))
     menuStyle.value = { top: `${top}px`, left: `${right}px` }
     return
   }
   const left = Math.max(
-    MENU_EDGE_GAP,
-    Math.min(anchor.right - width, window.innerWidth - width - MENU_EDGE_GAP)
+    span.left + MENU_EDGE_GAP,
+    Math.min(anchor.right - width, span.right - width - MENU_EDGE_GAP)
   )
   const below = anchor.bottom + 4
   const above = anchor.top - height - 4

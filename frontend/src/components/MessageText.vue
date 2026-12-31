@@ -53,6 +53,7 @@ import { completeInlineMarkdown } from '@/utils/partialMarkdown'
 import type { UserMemory } from '@/services/api/userMemoriesApi'
 import { renderDocRefPill, type PlatformDocRef } from '@/components/chat/refs/DocRefPill'
 import { focusUsedMemoryKey, openClickedMemory } from '@/components/chat/focusUsedMemory'
+import { centerInSpan, usableSpan } from '@/utils/usableSpan'
 
 interface Props {
   content: string
@@ -358,7 +359,8 @@ function positionHoverTooltip(wrapper: HTMLElement, tip: Element): void {
   const rect = wrapper.getBoundingClientRect()
   const centerX = rect.left + rect.width / 2
   const gutter = 16
-  const viewportCap = Math.max(160, window.innerWidth - gutter * 2)
+  const span = usableSpan()
+  const viewportCap = Math.max(160, span.right - span.left - gutter * 2)
   // Carry the source tooltip's wrapper-level styling: memory/feedback badges
   // use whitespace-nowrap, message-ref tooltips whitespace-normal with an
   // inline max-width:280px. Cloning only the children would drop both and let
@@ -368,10 +370,7 @@ function positionHoverTooltip(wrapper: HTMLElement, tip: Element): void {
   const maxWidth = Number.isFinite(sourceMax)
     ? Math.min(sourceMax, viewportCap)
     : Math.min(320, viewportCap)
-  const left = Math.min(
-    Math.max(centerX, gutter + maxWidth / 2),
-    window.innerWidth - gutter - maxWidth / 2
-  )
+  const left = centerInSpan(centerX, maxWidth, gutter)
   hoverTooltip.value = {
     style: {
       left: `${left}px`,

@@ -983,7 +983,7 @@ const coversPage = computed(() => isMobile.value && !props.isPreview && !isEmbed
 
 const chatWindowClasses = computed(() => {
   if (coversPage.value) {
-    return ['fixed inset-0 rounded-none w-screen h-dvh']
+    return ['edge-safe fixed inset-0 rounded-none w-screen h-dvh']
   }
   if (isEmbeddedMode.value) {
     return ['rounded-2xl w-full h-full']

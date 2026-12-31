@@ -2,7 +2,7 @@
   <div
     ref="rootRef"
     class="relative w-full overflow-hidden bg-chat"
-    :class="isPseudoFullscreen ? 'fixed inset-0 z-[9998] w-screen h-screen' : ''"
+    :class="isPseudoFullscreen ? 'edge-safe fixed inset-0 z-[9998] w-screen h-screen' : ''"
     style="min-height: 600px; height: 100%"
   >
     <!-- Empty State -->

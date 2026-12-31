@@ -230,6 +230,117 @@
   }
 }
 
+/*
+ * Vertical system bar at the side of the window.
+ *
+ * The iPhone Duo keeps the clock, Wi-Fi and battery at the right edge (at the
+ * left one when the closed phone is turned) instead of at the top, and reports
+ * the strip as a side safe area. `--edge-bar-left` and `--edge-bar-right` are
+ * the width of that strip, 0 on every other device.
+ *
+ * An iPhone with a notch or Dynamic Island in landscape reports the SAME
+ * inset on both sides, for a cutout that sits halfway down one edge. Only what
+ * one side has more than the other is a bar, so those layouts stay as they
+ * are. The feature query is true in iOS WebKit only: an Android cutout is
+ * one-sided too, and is not a bar.
+ *
+ * Backgrounds run to the edge, content stays clear of the strip:
+ * - `.edge-safe` for anything as wide as the window (pages, dialog overlays).
+ *   A transparent border, because it adds to the padding the element has and
+ *   also holds back absolutely positioned children such as a close button.
+ * - `.edge-offset-left` / `.edge-offset-right` for what floats at one side.
+ * - `usableSpan()` for panels that a script places.
+ */
+@property --edge-bar-left {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0px;
+}
+@property --edge-bar-right {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0px;
+}
+/* A browser without `@property`, and the shadow root of the embedded widget,
+   know no initial value: a `calc()` with the variable would be dropped. */
+:root,
+:host {
+  --edge-bar-left: 0px;
+  --edge-bar-right: 0px;
+}
+@supports (-webkit-touch-callout: none) {
+  :root {
+    --edge-bar-left: max(0px, env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
+    --edge-bar-right: max(0px, env(safe-area-inset-right, 0px) - env(safe-area-inset-left, 0px));
+  }
+}
+
+.edge-safe,
+.modal-overlay,
+.app-screen,
+.neuro-explorer,
+[data-testid='section-primary-content'] > :first-child:not([data-testid='page-chat']) {
+  border-left: var(--edge-bar-left) solid transparent;
+  border-right: var(--edge-bar-right) solid transparent;
+}
+/* The dimmed backdrop inside an overlay still covers the whole window. */
+.edge-safe > .absolute.inset-0,
+.modal-overlay > .absolute.inset-0 {
+  left: calc(-1 * var(--edge-bar-left));
+  right: calc(-1 * var(--edge-bar-right));
+}
+/* The glow behind the sign-in pages is clipped where the strip begins, so it
+   fades out before it instead of ending in a line. */
+@supports (-webkit-touch-callout: none) {
+  :is(.app-screen, .edge-safe) > .absolute.inset-0.overflow-hidden.pointer-events-none {
+    mask-image: linear-gradient(
+      to right,
+      transparent 0,
+      #000 calc(2 * var(--edge-bar-left)),
+      #000 calc(100% - 2 * var(--edge-bar-right)),
+      transparent 100%
+    );
+  }
+}
+.edge-offset-left {
+  margin-left: var(--edge-bar-left);
+}
+.edge-offset-right {
+  margin-right: var(--edge-bar-right);
+}
+
+/* The drawer is 85vw wide: a bar on its own side covers it in full, one on the
+   far side only by what reaches past the remaining 15vw. */
+.v2-drawer-nav {
+  padding-left: var(--edge-bar-left);
+  padding-right: max(0px, var(--edge-bar-right) - 15vw);
+}
+
+/* The desktop rail covers the left strip itself (see .v2-sidebar-rail). */
+@media (min-width: 768px) and (min-height: 520px) {
+  .v2-mobile-shell {
+    --edge-bar-left: 0px;
+  }
+}
+
+/* The chat scrolls and paints up to the edge, so a thumb on the strip still
+   scrolls it. Its parts keep clear one by one. Only the chat page: a chat
+   beside a project sits in a page that is already clear. */
+[data-testid='page-chat']
+  > :is([data-testid='section-messages'], [data-testid='state-provider-setup']),
+[data-testid='page-chat'] .chat-composer-sticky {
+  padding-left: var(--edge-bar-left);
+  padding-right: var(--edge-bar-right);
+}
+[data-testid='page-chat'] > :is(.live-voice-stage, .mx-auto),
+[data-testid='page-chat'] :is([data-testid='chat-jump-anchor'], [data-testid='together-line']) {
+  border-left: var(--edge-bar-left) solid transparent;
+  border-right: var(--edge-bar-right) solid transparent;
+}
+[data-testid='page-chat'] > .memory-toast-pill {
+  margin-right: var(--edge-bar-right);
+}
+
 /* Mobile floating header button clearance — pushes titles below the button.
    Excluded: ChatView (page-chat) where messages scroll behind the button. */
 @media (max-width: 767px), (max-height: 519px) {

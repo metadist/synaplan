@@ -5,7 +5,7 @@
         v-if="isOpen"
         data-testid="subscription-paywall"
         class="fixed inset-0 z-[110] flex justify-center"
-        :class="isNative ? 'items-stretch' : 'items-center p-4'"
+        :class="isNative ? 'items-stretch' : 'edge-safe items-center p-4'"
         role="dialog"
         aria-modal="true"
         aria-labelledby="paywall-title"
@@ -22,7 +22,7 @@
           class="relative w-full flex flex-col animate-paywall-enter"
           :class="
             isNative
-              ? 'bg-app h-full paywall-native-insets'
+              ? 'edge-safe bg-app h-full paywall-native-insets'
               : 'surface-card rounded-2xl shadow-2xl max-w-5xl max-h-[90vh] overflow-hidden'
           "
         >

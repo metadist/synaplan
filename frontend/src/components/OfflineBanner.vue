@@ -7,7 +7,7 @@
   >
     <div
       v-if="!isOnline"
-      class="fixed inset-x-0 top-0 z-[1000] flex items-center justify-center gap-2 px-4 py-2 text-sm font-medium text-white bg-[var(--status-warning,#b45309)] shadow-md"
+      class="edge-safe fixed inset-x-0 top-0 z-[1000] flex items-center justify-center gap-2 px-4 py-2 text-sm font-medium text-white bg-[var(--status-warning,#b45309)] shadow-md"
       role="status"
       aria-live="polite"
       data-testid="offline-banner"

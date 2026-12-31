@@ -109,6 +109,7 @@ import { useFullscreenTeleportTarget } from '@/composables/useFullscreenTeleport
 import { useMediaQuery } from '@/composables/useMediaQuery'
 import { usePhoneChrome } from '@/composables/usePhoneChrome'
 import { projectOwnerName } from '@/utils/projectAccess'
+import { usableSpan } from '@/utils/usableSpan'
 
 const EDGE_GAP = 8
 const GAP = 6
@@ -147,7 +148,8 @@ function place(): void {
   const rect = anchor.value ?? trigger.value?.getBoundingClientRect()
   if (!rect) return
   const width = panel.value?.offsetWidth ?? 0
-  const left = Math.max(EDGE_GAP, Math.min(rect.left, window.innerWidth - width - EDGE_GAP))
+  const span = usableSpan()
+  const left = Math.max(span.left + EDGE_GAP, Math.min(rect.left, span.right - width - EDGE_GAP))
   // The composer sits at the bottom of the page, so the list opens upwards.
   style.value = {
     left: `${left}px`,

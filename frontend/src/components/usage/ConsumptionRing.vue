@@ -284,7 +284,7 @@ onBeforeUnmount(() => {
   .usage-ring {
     top: calc(env(safe-area-inset-top, 0px) + 3.75rem);
     left: auto;
-    right: 0.5rem;
+    right: calc(0.5rem + var(--edge-bar-right));
   }
 
   /* Anchor the tooltip / stats panel to the ring's right edge so a wide panel

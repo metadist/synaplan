@@ -1,3 +1,4 @@
+import { usableSpan } from '@/utils/usableSpan'
 import { nextTick, onBeforeUnmount, onMounted, ref, type Ref, watch } from 'vue'
 
 const GAP = 8
@@ -119,7 +120,10 @@ export function applyBesidePlacement(panel: HTMLElement, box: HTMLElement): Besi
   const boxRect = box.getBoundingClientRect()
   const anchor = panel.parentElement?.querySelector('[data-beside-row]')
   const anchorRect = anchor instanceof HTMLElement ? anchor.getBoundingClientRect() : boxRect
-  const viewWidth = viewport?.width ?? window.innerWidth
+  const span = usableSpan()
+  const viewLeft = viewport?.offsetLeft ?? 0
+  const viewWidth =
+    (viewport?.width ?? window.innerWidth) - span.left - (window.innerWidth - span.right)
   panel.style.position = 'absolute'
   panel.style.width = `${Math.min(MAX_WIDTH, Math.max(0, viewWidth - PAD * 2))}px`
   panel.style.minHeight = '0px'
@@ -135,9 +139,9 @@ export function applyBesidePlacement(panel: HTMLElement, box: HTMLElement): Besi
     leadingInset: insets.leading,
     trailingInset: insets.trailing,
     contentHeight: naturalHeight(panel),
-    viewLeft: viewport?.offsetLeft ?? 0,
+    viewLeft: viewLeft + span.left,
     viewTop: viewport?.offsetTop ?? 0,
-    viewWidth: viewport?.width ?? window.innerWidth,
+    viewWidth,
     viewHeight: viewport?.height ?? window.innerHeight,
   })
   const origin = panel.offsetParent instanceof HTMLElement ? panel.offsetParent : box

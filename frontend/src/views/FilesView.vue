@@ -240,7 +240,7 @@
           <Transition name="dialog-fade">
             <div
               v-if="folderPickerOpen"
-              class="fixed inset-0 z-50 flex items-center justify-center p-4"
+              class="edge-safe fixed inset-0 z-50 flex items-center justify-center p-4"
               @click.self="folderPickerOpen = false"
             >
               <div class="absolute inset-0 bg-black/50 dark:bg-black/70 backdrop-blur-sm"></div>
@@ -1313,7 +1313,7 @@
       <Transition name="dialog-fade">
         <div
           v-if="isDeleteSelectedOpen"
-          class="fixed inset-0 z-50 flex items-center justify-center p-4"
+          class="edge-safe fixed inset-0 z-50 flex items-center justify-center p-4"
           data-testid="modal-delete-selected-root"
           @click.self="cancelDeleteSelected"
         >

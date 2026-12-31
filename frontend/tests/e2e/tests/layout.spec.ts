@@ -42,6 +42,48 @@ test.describe('@ci @layout UI guard — chat surface', () => {
     await expectInsideViewport(page, CHAT.textInput, 'landscape-phone chat input')
   })
 
+  // The iPhone Duo keeps its clock and battery in a strip at the side. No
+  // browser here can fake that inset, so the test sets the width of the strip.
+  for (const side of ['left', 'right'] as const) {
+    test(`a system bar at the ${side} edge covers no control`, async ({ page }) => {
+      const width = 466
+      const bar = 84
+      await page.setViewportSize({ width, height: 678 })
+      await openApp(page)
+      await page.evaluate(
+        ([edge, px]) => document.documentElement.style.setProperty(`--edge-bar-${edge}`, `${px}px`),
+        [side, bar] as const
+      )
+
+      const expectClear = async (selector: string, label: string) => {
+        const target = page.locator(selector)
+        await expect(target, label).toBeVisible({ timeout: TIMEOUTS.SHORT })
+        const box = await target.boundingBox()
+        expect(box, `${label}: not rendered`).not.toBeNull()
+        if (!box) return
+        expect(box.x, `${label}: left edge`).toBeGreaterThanOrEqual(side === 'left' ? bar : 0)
+        expect(box.x + box.width, `${label}: right edge`).toBeLessThanOrEqual(
+          side === 'right' ? width - bar : width
+        )
+      }
+
+      await expectClear(NAV.mobileDrawerToggle, 'menu button')
+      await expectClear('.v2-incognito-toggle', 'incognito button')
+      await expectClear(CHAT.textInput, 'chat input')
+      await expectNoHorizontalOverflow(page, `chat beside a bar at the ${side}`)
+
+      // The page paints up to the edge; only its content keeps clear.
+      // Polled and rounded: the page fades in with a slight scale.
+      const messages = page.locator('[data-testid="section-messages"]')
+      await expect
+        .poll(async () => Math.round((await messages.boundingBox())?.width ?? 0), {
+          message: 'messages reach both edges',
+          timeout: TIMEOUTS.SHORT,
+        })
+        .toBe(width)
+    })
+  }
+
   test('chat page has no overflow and input is reachable', async ({ page }) => {
     await openApp(page)
     await expectNoHorizontalOverflow(page, 'chat')

@@ -2,7 +2,7 @@
   <Teleport to="#app">
     <div
       v-if="open && file"
-      class="fixed inset-0 z-[70] flex items-center justify-center bg-black/60 p-3"
+      class="edge-safe fixed inset-0 z-[70] flex items-center justify-center bg-black/60 p-3"
       data-testid="chat-file-preview"
       @click.self="close"
     >

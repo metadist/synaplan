@@ -1,6 +1,6 @@
 <template>
   <div data-testid="shared-chat-root" class="shared-chat-root">
-    <div class="min-h-screen bg-chat" data-testid="page-shared-chat">
+    <div class="edge-safe min-h-screen bg-chat" data-testid="page-shared-chat">
       <!-- Header -->
       <header
         class="sticky top-0 z-10 backdrop-blur-lg bg-[var(--bg-chat)]/80 border-b border-light-border dark:border-dark-border"

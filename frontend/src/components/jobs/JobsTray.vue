@@ -38,7 +38,7 @@ function handleOpen(chatId: number): void {
   >
     <aside
       v-if="open"
-      class="surface-card fixed right-3 bottom-3 top-3 z-[1000] flex w-[360px] max-w-[calc(100vw-1.5rem)] flex-col rounded-xl border border-[var(--border-light)] shadow-lg"
+      class="surface-card edge-offset-right fixed right-3 bottom-3 top-3 z-[1000] flex w-[360px] max-w-[calc(100vw-1.5rem)] flex-col rounded-xl border border-[var(--border-light)] shadow-lg"
       role="dialog"
       :aria-label="$t('jobs.tray.title')"
       data-testid="jobs-tray"
