@@ -1,7 +1,7 @@
 <template>
   <Teleport to="#app">
     <div
-      class="fixed inset-0 z-[80] flex items-stretch justify-end bg-black/50"
+      class="edge-safe fixed inset-0 z-[80] flex items-stretch justify-end bg-black/50"
       data-testid="artifact-panel"
       @click.self="emit('close')"
     >

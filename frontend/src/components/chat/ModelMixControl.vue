@@ -33,6 +33,7 @@ import ModelMixPanel from '@/components/chat/ModelMixPanel.vue'
 import ModelMixIcon from '@/components/chat/ModelMixIcon.vue'
 import { useModelMixStore } from '@/stores/modelMix'
 import { triggerHapticImpact } from '@/services/api/nativeHaptics'
+import { usableSpan } from '@/utils/usableSpan'
 
 /**
  * Collapsed speed config: a round button styled exactly like the incognito
@@ -65,8 +66,9 @@ const placePanel = () => {
   const buttonRight = rootEl.value?.getBoundingClientRect().right
   if (buttonRight === undefined) return
   const width = Math.min(PANEL_WIDTH_PX, window.innerWidth - 2 * VIEWPORT_GAP_PX)
-  const overflowLeft = VIEWPORT_GAP_PX + width - buttonRight
-  const roomRight = window.innerWidth - VIEWPORT_GAP_PX - buttonRight
+  const span = usableSpan()
+  const overflowLeft = span.left + VIEWPORT_GAP_PX + width - buttonRight
+  const roomRight = span.right - VIEWPORT_GAP_PX - buttonRight
   panelShift.value = Math.max(0, Math.min(overflowLeft, roomRight))
 }
 

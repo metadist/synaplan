@@ -4,7 +4,7 @@
       <div
         v-if="isOpen"
         data-testid="guest-hint-popover"
-        class="fixed inset-0 z-[100] flex items-center justify-center p-4"
+        class="edge-safe fixed inset-0 z-[100] flex items-center justify-center p-4"
         @click.self="$emit('close')"
       >
         <div class="absolute inset-0 bg-black/30 backdrop-blur-[2px]" @click="$emit('close')" />

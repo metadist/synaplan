@@ -7,11 +7,14 @@ import { httpClient } from '@/services/api/httpClient'
 import { GetApiProfileGetResponseSchema } from '@/generated/api-schemas'
 import { getTour } from '@/tours'
 import type { TourDefinition } from '@/tours/types'
+import { keepOffEdgeBar } from '@/utils/usableSpan'
 
 const GUEST_STORAGE_KEY = 'synaplan.toursSeen'
 const TARGET_WAIT_MS = 4000
 /** Later steps may sit in content that loads after the first target. */
 const LATER_TARGET_WAIT_MS = 1500
+/** Space between the tour card and a system bar at the side, as wide as the highlight's padding. */
+const EDGE_GUTTER_PX = 6
 
 const seen = ref<string[]>([])
 const activeTour = ref<string | null>(null)
@@ -212,6 +215,7 @@ function startTour(id: string): boolean {
     allowClose: true,
     smoothScroll: true,
     onPopoverRender: (popover: PopoverDOM) => {
+      keepOffEdgeBar(popover.wrapper, EDGE_GUTTER_PX)
       const host = popover.footerButtons ?? popover.footer
       if (!host || host.querySelector('[data-testid="btn-tour-end"]')) return
       const end = document.createElement('button')

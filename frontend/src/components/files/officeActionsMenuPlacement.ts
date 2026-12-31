@@ -49,7 +49,8 @@ export function visibleViewportBounds(args: {
 export function placeOfficeActionsMenu(args: {
   trigger: { top: number; bottom: number; right: number }
   menuHeight: number
-  innerWidth: number
+  /** The part of the window no system bar covers, see `usableSpan()`. */
+  span: { left: number; right: number }
   innerHeight: number
   keyboardInsetPx: number
   visualViewport?: VisibleViewport | null
@@ -64,8 +65,11 @@ export function placeOfficeActionsMenu(args: {
     ? spaceBelow < menuHeight && spaceAbove > spaceBelow
     : !(spaceAbove < menuHeight && spaceBelow > spaceAbove)
   const maxHeight = Math.max(0, openAbove ? spaceAbove : spaceBelow)
-  const maxLeft = args.innerWidth - MENU_WIDTH_PX - VIEWPORT_PAD_PX
-  const left = Math.max(VIEWPORT_PAD_PX, Math.min(args.trigger.right - MENU_WIDTH_PX, maxLeft))
+  const maxLeft = args.span.right - MENU_WIDTH_PX - VIEWPORT_PAD_PX
+  const left = Math.max(
+    args.span.left + VIEWPORT_PAD_PX,
+    Math.min(args.trigger.right - MENU_WIDTH_PX, maxLeft)
+  )
 
   if (openAbove) {
     return {
