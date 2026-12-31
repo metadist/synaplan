@@ -533,11 +533,13 @@ final class ChatLoopHandOverTest extends ChatLoopCase
     #[TestWith([['force_web_search' => true], '1'])]
     #[TestWith([['web_search' => false], null])]
     #[TestWith([[], null])]
-    public function testTheAnswerRowSaysWhetherThePersonAskedForTheWeb(array $options, ?string $mark): void
+    #[TestWith([[], '1', '/search the release'])]
+    public function testTheAnswerRowSaysWhetherThePersonAskedForTheWeb(array $options, ?string $mark, string $text = 'What changed?'): void
     {
         $this->model(new ScriptedChatRunModel(ScriptedChatRunModel::says('The release fixed the login.')));
         $turn = $this->turn();
         $chatTurn = $this->chatTurn(options: $options);
+        $chatTurn->message->setText($text);
         $call = $turn->prepare($chatTurn, $this->choice(), $this->messages(), [], $this->options());
         self::assertNotNull($call);
 
@@ -900,6 +902,7 @@ final class ChatLoopHandOverTest extends ChatLoopCase
         yield 'asked in its words' => ['Und Symfony? Suche bitte im Web nach der aktuellen LTS-Version.', [], true];
         yield 'the web switch of the chat' => ['What changed?', ['web_search' => true], true];
         yield 'the search command' => ['What changed?', ['force_web_search' => true], true];
+        yield 'the search command, still in the text' => ['/search What changed?', [], true];
         yield 'not asked' => ['What changed?', [], false];
         yield 'the switch off' => ['What changed?', ['web_search' => false], false];
     }

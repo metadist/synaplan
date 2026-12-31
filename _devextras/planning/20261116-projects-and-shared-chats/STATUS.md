@@ -6588,8 +6588,10 @@ planned path.
 
 - `web_search` runs only when the person asked for the web for this
   message: the Web Search toggle, `/search`, or the request in words
-  (`ProjectFilesFirst::asked()`, which `holds()` of the planned runners
-  asks too; `TurnWebSearch` keeps its own copy of the same question).
+  (`ProjectFilesFirst::asked()`, the one question every path asks: the run,
+  the planned runners and the single search of `TurnWebSearch`). A
+  `/search` that still stands in the text counts too: the same question
+  again with a chosen model skips the classifier that reads the command.
 - Without that, `web_fetch` opens only an address the person wrote in the
   message. Slashes at the end do not count. A parameter, a fragment or
   another case is another address. The page is opened at the address as it
@@ -6598,8 +6600,9 @@ planned path.
   the exact one when the person wrote two spellings. The planned path uses
   the same function now, so `UrlFetchRunner` opens the person's spelling
   too.
-- A call the person approved is asked the same question when it runs, and
-  then runs as its card showed it, in no other spelling.
+- A call the person approved is asked the same question when it runs. It
+  runs as its card showed it, in no other spelling, so the whole approved
+  address must be the person's.
 - A call that is held back gets the sentences of the planned path
   (`ProjectFilesFirst::NO_SEARCH`, `NO_PAGE`) as a failed step: the step
   list does not say that a page was read. The person reads why in their
@@ -6610,10 +6613,11 @@ planned path.
 **Where the run reads it.** A run has no request. Whether the person asked
 stands on the answer's message as meta `web_asked`, written in
 `ChatLoopTurn::replyRow()` before the run starts. The addresses are read
-from the person's message at each call. The mark counts only when the
-answer and the question are rows of the run's own chat. A run without an
-answer row, or whose message is gone, counts as not asked and not named. A
-run that is continued keeps both messages, so it keeps the rule.
+from the person's message at each call. The mark and the addresses count
+only when the answer and the question are rows of the run's own chat. A run
+without an answer row, or whose message is gone, counts as not asked and
+not named. A run that is continued keeps both messages, so it keeps the
+rule.
 
 That a run worked in a project stands in its state from its first call on
 (`ChatRunState::$filesFirst`), and "Keep going" takes it over. A chat can
@@ -6637,9 +6641,9 @@ in it. So the run keeps to the rule until it ends.
   `SlashCommandRoute` for a command that came in the text). It was stored
   with the finished answer, so a question whose answer failed or was stopped
   lost it when the page was loaded again.
-- `/search` typed to the end counts like the one picked from the menu
-  (`useChatSend`). The app took the command out of the text and sent
-  neither it nor the toggle.
+- `/search` typed to the end, in any case, counts like the one picked from
+  the menu (`useChatSend`). The app took the command out of the text and
+  sent neither it nor the toggle. A guest's question sends the choice too.
 - The note a later turn reads about the tools of an earlier answer claims
   links only for a web call that worked (`ReplayedToolUse`).
 

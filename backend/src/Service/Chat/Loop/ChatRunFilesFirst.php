@@ -50,19 +50,22 @@ final readonly class ChatRunFilesFirst
      *
      * A page the person named is opened at the address as the person wrote
      * it: `$args` is changed to that address, so nothing of the model's own
-     * spelling of it reaches the server.
+     * spelling of it reaches the server. A call the person approved stays as
+     * its card showed it, and runs only when that is the person's address.
      *
-     * @param string               $tool the web tool of the registry that is called: reading a page, or a search
+     * @param string               $tool     the web tool of the registry that is called: reading a page, or a search
      * @param array<string, mixed> $args
+     * @param bool                 $approved whether the person approved this very call
      *
      * @param-out array<string, mixed> $args
      */
-    public function heldBack(ChatRunScope $scope, ChatRunState $state, string $tool, array &$args): ?ChatToolResult
+    public function heldBack(ChatRunScope $scope, ChatRunState $state, string $tool, array &$args, bool $approved = false): ?ChatToolResult
     {
         if (null === $scope->project && !$state->filesFirst) {
             return null;
         }
-        $question = $this->row($state, $state->incomingMessageId, 'IN');
+        $answer = $this->row($state, $state->replyMessageId, 'OUT');
+        $question = null !== $answer ? $this->row($state, $state->incomingMessageId, 'IN') : null;
         if (null !== $question && $this->asked($state)) {
             return null;
         }
@@ -71,9 +74,9 @@ final readonly class ChatRunFilesFirst
 
             return ChatToolResult::failed(ProjectFilesFirst::NO_SEARCH)->shownAs(ChatRunStepText::WebNotAsked->in($state->locale));
         }
-        $written = null !== $question ? $this->written($question, $args['url'] ?? null) : null;
-        if (null !== $written) {
-            $args['url'] = $written;
+        $page = null !== $question ? $this->page($question, $args['url'] ?? null, $approved) : null;
+        if (null !== $page) {
+            $args['url'] = $page;
 
             return null;
         }
@@ -83,12 +86,9 @@ final readonly class ChatRunFilesFirst
         return ChatToolResult::failed(ProjectFilesFirst::NO_PAGE)->shownAs(ChatRunStepText::PageNotNamed->in($state->locale));
     }
 
-    /** The mark counts only on the answer of this chat. */
     private function asked(ChatRunState $state): bool
     {
-        $answer = $this->row($state, $state->replyMessageId, 'OUT');
-
-        return null !== $answer && null !== $state->replyMessageId
+        return null !== $state->replyMessageId
             && '1' === $this->meta->findByMessageAndKey($state->replyMessageId, self::WEB_ASKED)?->getMetaValue();
     }
 
@@ -103,6 +103,21 @@ final readonly class ChatRunFilesFirst
         return $message instanceof Message && $message->getChatId() === $state->chatId && $direction === $message->getDirection()
             ? $message
             : null;
+    }
+
+    /**
+     * The address the call is sent with, or null when the person wrote no
+     * such address. What was read out of an approved address is not what is
+     * sent, so the whole of it must be the person's, but for slashes at the end.
+     */
+    private function page(Message $question, mixed $url, bool $approved): ?string
+    {
+        $written = $this->written($question, $url);
+        if (!$approved || null === $written || !\is_string($url)) {
+            return $written;
+        }
+
+        return rtrim($written, '/') === rtrim($url, '/') ? $url : null;
     }
 
     /**

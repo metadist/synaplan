@@ -16,6 +16,7 @@ use App\Service\Message\Capability\TopicIntentRule;
 use App\Service\Message\Classification\SlashCommandRoute;
 use App\Service\Message\MessageApiFormatter;
 use App\Service\Message\MessageProcessor;
+use App\Service\Project\ProjectFilesFirst;
 use App\Service\Realtime\SseWriter;
 use App\Tests\Trait\SharedChatFixturesTrait;
 use Doctrine\ORM\EntityManagerInterface;
@@ -50,15 +51,24 @@ final class QuestionKeepsItsWebSearchTest extends KernelTestCase
         self::assertSame($webSearch ? ['enabled' => true] : null, $question['webSearch']);
     }
 
-    /** A caller that sends the command in the text: it is taken out of the stored text, and the answer may still fail. */
-    public function testAQuestionThatLostItsSearchCommandStillSaysWhatItAskedFor(): void
+    /**
+     * A caller that sends the command in the text. It is taken out of the
+     * text in the same write that sets the mark, so whatever ends the answer,
+     * one of the two still says what was asked for.
+     */
+    #[TestWith([new \RuntimeException('The provider is down.')])]
+    #[TestWith([new StreamCancelledException('Stopped.')])]
+    public function testAQuestionThatLostItsSearchCommandStillSaysWhatItAskedFor(\Exception $end): void
     {
         $route = new SlashCommandRoute(new TopicIntentRule(new SystemCapabilityRegistry()), new NullLogger());
 
-        $question = $this->ask('/search transfer tax in Brandenburg', false, new \RuntimeException('The provider is down.'), $route->resolve(...));
+        $question = $this->ask('/search transfer tax in Brandenburg', false, $end, $route->resolve(...));
 
-        self::assertSame('transfer tax in Brandenburg', $question['text']);
-        self::assertSame(['enabled' => true], $question['webSearch']);
+        self::assertContains(
+            [$question['text'], $question['webSearch']],
+            [['transfer tax in Brandenburg', ['enabled' => true]], ['/search transfer tax in Brandenburg', null]],
+        );
+        self::assertTrue(ProjectFilesFirst::asked(['web_search' => null !== $question['webSearch']], [], $question['text']));
     }
 
     protected function entityManager(): EntityManagerInterface

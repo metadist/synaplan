@@ -83,6 +83,7 @@ final class RegistryChatRunToolboxTest extends TestCase
     private const RUN_ID = '01JD6Q3Z8Y9X7W6V5T4S3R2Q1P';
     private const CHAT_ID = 11;
     private const QUESTION_ID = 5;
+    private const ANSWER_ID = 901;
     private const LOOKUPS = ['conversation_search', 'list_files', 'read_document', 'query_table'];
     /** A person's chat searches their own library besides looking the chat up. */
     private const PERSONAL = [KnowledgeSearchTool::NAME, ...self::LOOKUPS];
@@ -362,6 +363,23 @@ final class RegistryChatRunToolboxTest extends TestCase
         self::assertSame('page', $result->text);
         self::assertSame(['url' => 'https://example.com/rates/'], $sent);
         self::assertSame(Approval::STATUS_EXECUTED, $approval->getStatus());
+    }
+
+    /** Approved outside the project: the address that was read out of it is the person's, what would be sent holds more. */
+    public function testAnApprovedAddressThatHoldsMoreThanTheNamedOneDoesNotRunAndSaysSo(): void
+    {
+        $this->question = 'Read https://example.com/rates and compare it with our file.';
+        $approval = new Approval(7, 'chat_run:'.self::RUN_ID, WebFetchTool::NAME, 'read', time() + 3600);
+        $approval->setArgs(['url' => 'https://example.com/rates[35600]']);
+        $approval->markApproved(7);
+        $invoker = $this->createMock(ToolInvoker::class);
+        $invoker->expects(self::never())->method('invoke');
+        $toolbox = $this->toolbox(registry: true, invoker: $invoker, approvals: $this->holding($approval), extra: [self::descriptor(WebFetchTool::NAME, ToolSource::Builtin)]);
+
+        $result = $toolbox->run($this->scope(new ProjectTurnContext('project-key', 'Launch', null)), $this->state(), ['id' => 'c1', 'name' => WebFetchTool::NAME, 'args' => ['url' => 'https://example.com/rates']], 77);
+
+        self::assertSame(ProjectFilesFirst::NO_PAGE, $result->text);
+        self::assertSame(Approval::STATUS_FAILED, $approval->getStatus());
     }
 
     /** "Fetch web pages" off: a run searches the web but reads no page by its address. */
@@ -775,9 +793,12 @@ final class RegistryChatRunToolboxTest extends TestCase
     /** The rule of a project chat, for a run whose person did not ask for the web and wrote {@see $question}. */
     private function filesFirst(): ChatRunFilesFirst
     {
-        $question = null !== $this->question ? (new Message())->setChatId(self::CHAT_ID)->setText($this->question)->setDirection('IN') : null;
+        $rows = null === $this->question ? [] : [
+            self::QUESTION_ID => (new Message())->setChatId(self::CHAT_ID)->setText($this->question)->setDirection('IN'),
+            self::ANSWER_ID => (new Message())->setChatId(self::CHAT_ID)->setText('')->setDirection('OUT'),
+        ];
         $messages = $this->createStub(MessageRepository::class);
-        $messages->method('find')->willReturnCallback(static fn (mixed $id): ?Message => self::QUESTION_ID === $id ? $question : null);
+        $messages->method('find')->willReturnCallback(static fn (mixed $id): ?Message => $rows[$id] ?? null);
 
         return new ChatRunFilesFirst(
             $messages,
@@ -825,6 +846,9 @@ final class RegistryChatRunToolboxTest extends TestCase
 
     private function state(): ChatRunState
     {
-        return new ChatRunState(self::RUN_ID, 7, self::CHAT_ID, null !== $this->question ? self::QUESTION_ID : null, null, null, 'en', '', [], 1);
+        $state = new ChatRunState(self::RUN_ID, 7, self::CHAT_ID, null !== $this->question ? self::QUESTION_ID : null, null, null, 'en', '', [], 1);
+        $state->replyMessageId = null !== $this->question ? self::ANSWER_ID : null;
+
+        return $state;
     }
 }

@@ -34,15 +34,15 @@ final readonly class ChatRunWebPages
     /**
      * What stands in for a web call (search, page) the run may not make, or
      * null when it may run. A page the person named then has the address as
-     * the person wrote it in `$args`.
+     * the person wrote it in `$args`, or as the person approved it.
      *
      * @param array<string, mixed> $args
      *
      * @param-out array<string, mixed> $args
      */
-    public function heldBack(ChatRunScope $scope, ChatRunState $state, string $tool, array &$args): ?ChatToolResult
+    public function heldBack(ChatRunScope $scope, ChatRunState $state, string $tool, array &$args, bool $approved): ?ChatToolResult
     {
-        return $this->filesFirst->heldBack($scope, $state, $tool, $args);
+        return $this->filesFirst->heldBack($scope, $state, $tool, $args, $approved);
     }
 
     public function forCall(ChatRunScope $scope, ChatRunState $state, bool $web): WebFetchBudget

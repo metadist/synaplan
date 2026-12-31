@@ -80,6 +80,24 @@ final class TurnWebSearchProjectTest extends TestCase
         self::assertIsArray($result['searchResults']);
     }
 
+    /** The same question again with a chosen model skips the classifier, which takes the command out of the text. */
+    public function testACommandThatStillStandsInTheTextSearchesInAProject(): void
+    {
+        $queries = $this->createStub(SearchQueryGenerator::class);
+        $queries->method('generate')->willReturn('Kessler AG Rahmenvertrag');
+
+        $result = $this->turn($this->webSearch(1), $queries)->run(
+            $this->message('/search Kessler AG'),
+            ['topic' => 'general'],
+            [],
+            [ProjectTurnContext::TURN_OPTION => true],
+            [],
+            new TurnStatus(null, new NullLogger()),
+        );
+
+        self::assertIsArray($result['searchResults']);
+    }
+
     /**
      * A search engine that must be asked exactly $searches times.
      */

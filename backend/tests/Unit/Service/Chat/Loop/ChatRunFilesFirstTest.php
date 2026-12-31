@@ -180,6 +180,31 @@ final class ChatRunFilesFirstTest extends TestCase
         self::assertSame(['url' => $url], $this->sent, 'a call that is held back is left as it was');
     }
 
+    /** The card showed this address and the person approved it: it is sent like that, and it is theirs. */
+    #[TestWith(['https://example.com/rates'])]
+    #[TestWith(['https://example.com/rates/'])]
+    public function testAnApprovedPageIsSentAsTheCardShowedIt(string $url): void
+    {
+        self::assertNull($this->held($this->rule(self::QUESTION), 'web_fetch', ['url' => $url, 'focus' => 'rates'], approved: true));
+        self::assertSame(['url' => $url, 'focus' => 'rates'], $this->sent);
+    }
+
+    /**
+     * Approved while the chat was outside the project. What an address is
+     * read out of is not what is sent: the rest of it would leave too.
+     */
+    #[TestWith(['https://example.com/rates[35600]'])]
+    #[TestWith(["https://example.com/rates\n?ceiling=35600"])]
+    #[TestWith(['Open https://example.com/rates now'])]
+    #[TestWith(['https://example.com/rates?ceiling=35600'])]
+    public function testAnApprovedAddressThatHoldsMoreThanTheNamedOneIsNotOpened(string $url): void
+    {
+        $held = $this->held($this->rule(self::QUESTION), 'web_fetch', ['url' => $url], approved: true);
+
+        self::assertSame(ProjectFilesFirst::NO_PAGE, $held?->text);
+        self::assertSame(['url' => $url], $this->sent, 'a call that is held back is left as it was');
+    }
+
     public function testACallWithoutAnAddressIsNotOpened(): void
     {
         self::assertSame(ProjectFilesFirst::NO_PAGE, $this->held($this->rule(self::QUESTION), 'web_fetch', [])?->text);
@@ -234,13 +259,24 @@ final class ChatRunFilesFirstTest extends TestCase
         self::assertSame(ProjectFilesFirst::NO_SEARCH, $this->held($rule, 'web_search', ['query' => 'x'], state: $this->state(reply: 902))?->text, 'an answer that is gone');
     }
 
-    public function testARunWithoutAQuestionHasNoNamedPage(): void
+    public function testARunWithoutItsRowsHasNoNamedPage(): void
     {
         $rule = $this->rule(self::QUESTION);
         $named = ['url' => 'https://example.com/rates'];
 
         self::assertSame(ProjectFilesFirst::NO_PAGE, $this->held($rule, 'web_fetch', $named, state: $this->state(question: null))?->text);
         self::assertSame(ProjectFilesFirst::NO_PAGE, $this->held($rule, 'web_fetch', $named, state: $this->state(question: 6))?->text, 'a message that is gone');
+        self::assertSame(ProjectFilesFirst::NO_PAGE, $this->held($rule, 'web_fetch', $named, state: $this->state(reply: null))?->text);
+        self::assertSame(ProjectFilesFirst::NO_PAGE, $this->held($rule, 'web_fetch', $named, state: $this->state(reply: 902))?->text, 'an answer that is gone');
+    }
+
+    #[TestWith([12, 'OUT'])]
+    #[TestWith([self::CHAT_ID, 'IN'])]
+    public function testARunWhoseAnswerIsNotThisChatsHasNoNamedPage(int $answerChat, string $answerDirection): void
+    {
+        $rule = $this->rule(self::QUESTION, answerChatId: $answerChat, answerDirection: $answerDirection);
+
+        self::assertSame(ProjectFilesFirst::NO_PAGE, $this->held($rule, 'web_fetch', ['url' => 'https://example.com/rates'])?->text);
     }
 
     /** The address must stand in what the person wrote in this chat, not in an answer and not in another chat. */
@@ -266,9 +302,9 @@ final class ChatRunFilesFirstTest extends TestCase
      *
      * @param array<string, mixed> $args
      */
-    private function held(ChatRunFilesFirst $rule, string $tool, array $args, ?ChatRunScope $scope = null, ?ChatRunState $state = null): ?ChatToolResult
+    private function held(ChatRunFilesFirst $rule, string $tool, array $args, ?ChatRunScope $scope = null, ?ChatRunState $state = null, bool $approved = false): ?ChatToolResult
     {
-        $held = $rule->heldBack($scope ?? $this->scope(), $state ?? $this->state(), $tool, $args);
+        $held = $rule->heldBack($scope ?? $this->scope(), $state ?? $this->state(), $tool, $args, $approved);
         $this->sent = $args;
 
         return $held;

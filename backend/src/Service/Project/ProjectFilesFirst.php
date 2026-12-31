@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service\Project;
 
+use App\Service\Message\SlashCommandParser;
 use App\Service\Message\WebSearchTopicPolicy;
 
 /**
@@ -49,7 +50,9 @@ final class ProjectFilesFirst
 
     /**
      * True when the person asked for the web for this message: the chat
-     * toggle, `/search`, or the request in words.
+     * toggle (`web_search`), `/search` (`force_web_search`, or still in the
+     * text), or the request in words. Every path asks here, in a project
+     * chat and outside one.
      *
      * @param array<string, mixed> $options        the turn's options
      * @param array<string, mixed> $classification the sorter's result
@@ -58,6 +61,7 @@ final class ProjectFilesFirst
     public static function asked(array $options, array $classification = [], ?string $messageText = null): bool
     {
         return self::requested($options, $classification)
+            || self::commands($messageText)
             || WebSearchTopicPolicy::isExplicitSearchRequest($messageText);
     }
 
@@ -96,6 +100,14 @@ final class ProjectFilesFirst
     public static function inProject(array $options): bool
     {
         return true === ($options[ProjectTurnContext::TURN_OPTION] ?? false);
+    }
+
+    /** `/search` still stands in the text of a turn that skips the classifier: the same question again with a chosen model. */
+    private static function commands(?string $messageText): bool
+    {
+        $command = (new SlashCommandParser())->parse((string) $messageText);
+
+        return 'search' === $command?->name && !$command->isBare();
     }
 
     /**

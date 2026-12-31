@@ -58,6 +58,17 @@ final class ProjectFilesFirstTest extends TestCase
         self::assertFalse(ProjectFilesFirst::asked(self::PROJECT));
     }
 
+    /** Only a command that opens the message, with something to search for. */
+    #[TestWith(['/search'])]
+    #[TestWith(['/searching Kessler AG'])]
+    #[TestWith(['Does the mail say /search Kessler AG?'])]
+    #[TestWith(['/docs Kessler AG'])]
+    public function testAnyOtherTextWithTheCommandIsNoRequest(string $text): void
+    {
+        self::assertFalse(ProjectFilesFirst::asked([], [], $text));
+        self::assertTrue(ProjectFilesFirst::holds(self::PROJECT, [], $text));
+    }
+
     /**
      * What a plan or a model asks for is answered with the person's own
      * address: its spelling of a named page does not travel.
@@ -104,6 +115,9 @@ final class ProjectFilesFirstTest extends TestCase
         yield 'the chat toggle' => [['web_search' => true], [], 'Kessler AG'];
         yield 'the /search command' => [['force_web_search' => true], [], 'Kessler AG'];
         yield 'the command, read by the sorter' => [[], ['force_web_search' => true], 'Kessler AG'];
+        yield 'the command, still in the text' => [[], [], '/search Kessler AG'];
+        yield 'the command in capitals' => [[], [], ' /SEARCH Kessler AG'];
+        yield 'the command as Telegram sends it' => [[], [], '/search@SynaplanBot Kessler AG'];
         yield 'asked for in words' => [[], [], 'Search the web for the current transfer tax in Brandenburg'];
     }
 }
