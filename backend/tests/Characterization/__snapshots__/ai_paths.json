@@ -1113,6 +1113,9 @@
                 "usage": {
                     "completion_tokens": 9,
                     "prompt_tokens": 21,
+                    "prompt_tokens_details": {
+                        "cached_tokens": 4
+                    },
                     "total_tokens": 30
                 }
             },
@@ -1292,6 +1295,9 @@
                     "usage": {
                         "completion_tokens": 9,
                         "prompt_tokens": 21,
+                        "prompt_tokens_details": {
+                            "cached_tokens": 4
+                        },
                         "total_tokens": 30
                     }
                 },

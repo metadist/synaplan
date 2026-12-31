@@ -54,16 +54,23 @@ final class OpenAiChatCompletionResponder
     }
 
     /**
+     * `cached_tokens` is the part of the prompt the provider read from its
+     * cache, at a lower price. A client that shows what a session costs needs
+     * it. Left out when the provider did not report any.
+     *
      * @param array<string, mixed> $usage
      *
-     * @return array{prompt_tokens: int, completion_tokens: int, total_tokens: int}
+     * @return array{prompt_tokens: int, completion_tokens: int, total_tokens: int, prompt_tokens_details?: array{cached_tokens: int}}
      */
     public static function usageBlock(array $usage): array
     {
+        $cached = (int) ($usage['cached_tokens'] ?? 0);
+
         return [
             'prompt_tokens' => (int) ($usage['prompt_tokens'] ?? 0),
             'completion_tokens' => (int) ($usage['completion_tokens'] ?? 0),
             'total_tokens' => (int) ($usage['total_tokens'] ?? 0),
+            ...($cached > 0 ? ['prompt_tokens_details' => ['cached_tokens' => $cached]] : []),
         ];
     }
 

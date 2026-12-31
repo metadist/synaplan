@@ -40,7 +40,7 @@ final readonly class OpenAiModelList
     }
 
     /**
-     * @return list<array{id: string, object: string, created: int, owned_by: string, 'synaplan:kind': string, capabilities?: list<string>}>
+     * @return list<array{id: string, object: string, created: int, owned_by: string, name: string, 'synaplan:kind': string, context_window?: int, max_completion_tokens?: int, capabilities?: list<string>}>
      */
     public function forUser(int $userId): array
     {
@@ -92,7 +92,10 @@ final readonly class OpenAiModelList
     }
 
     /**
-     * @return array{id: string, object: string, created: int, owned_by: string, 'synaplan:kind': string, capabilities?: list<string>}
+     * A chat model says how much text it takes and writes, where the catalog
+     * knows it: a client that keeps a long conversation condenses it by that.
+     *
+     * @return array{id: string, object: string, created: int, owned_by: string, name: string, 'synaplan:kind': string, context_window?: int, max_completion_tokens?: int, capabilities?: list<string>}
      */
     private function toRow(Model $model, string $id): array
     {
@@ -101,8 +104,15 @@ final readonly class OpenAiModelList
             'object' => 'model',
             'created' => self::CREATED,
             'owned_by' => strtolower($model->getService()),
+            'name' => $model->getName(),
             'synaplan:kind' => self::kindOf($model),
         ];
+        if ('chat' === $row['synaplan:kind']) {
+            $row += array_filter([
+                'context_window' => $model->getContextWindowTokens(),
+                'max_completion_tokens' => $model->getMaxOutputTokens(),
+            ]);
+        }
         if ($this->passesTools($model)) {
             $row['capabilities'] = [OpenAiToolCallingGate::CAPABILITY];
         }

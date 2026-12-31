@@ -54,6 +54,7 @@ final class ApiKeyScope
         '/v1/images/generations',
         '/v1/messages',
         '/v1/messages/count_tokens',
+        '/v1/coding/config',
     ];
 
     /** Inbound webhooks: `webhooks:*` reaches every `/api/v1/webhooks` route. */
@@ -200,7 +201,7 @@ final class ApiKeyScope
      *
      * @var list<string>
      */
-    private const SESSION_ONLY_PREFIXES = ['/api/v1/apikeys', '/api/v1/cloud/watches/from-message', '/api/v1/oauth/consent', '/api/v1/hub/sharing', '/api/v1/subscription/reload'];
+    private const SESSION_ONLY_PREFIXES = ['/api/v1/apikeys', '/api/v1/cloud/watches/from-message', '/api/v1/oauth/consent', '/api/v1/hub/sharing', '/api/v1/subscription/reload', '/api/v1/coding-client/login'];
 
     private function __construct()
     {

@@ -1,14 +1,14 @@
 {
     "_comment": "Thin-controller ledger (tests/Architecture/ThinControllerTest.php). Frozen offenders only; entries may shrink or disappear, never grow or be added. Regenerate with UPDATE_THIN_CONTROLLER=1 and review the diff.",
     "recorded": "2026-10-17",
-    "updated": "2026-11-12",
+    "updated": "2026-12-31",
     "limits": {
         "methodLines": 50
     },
     "counts": {
-        "methodLines": 98,
+        "methodLines": 97,
         "entityManager": 14,
-        "aiFacade": 5
+        "aiFacade": 4
     },
     "methodLines": {
         "src/Controller/AI/HiggsfieldCredentialController.php::HiggsfieldCredentialController::test": 62,
@@ -44,8 +44,7 @@
         "src/Controller/MessagesGatewayController.php::MessagesGatewayController::putFlags": 52,
         "src/Controller/MessagesGatewayController.php::MessagesGatewayController::status": 65,
         "src/Controller/MobilePurchaseController.php::MobilePurchaseController::verify": 54,
-        "src/Controller/OpenAICompatibleController.php::OpenAICompatibleController::dispatchChatCompletion": 90,
-        "src/Controller/OpenAICompatibleController.php::OpenAICompatibleController::handleStream": 159,
+        "src/Controller/OpenAICompatibleController.php::OpenAICompatibleController::dispatchChatCompletion": 70,
         "src/Controller/PhoneVerificationController.php::PhoneVerificationController::requestVerification": 139,
         "src/Controller/ProfileController.php::ProfileController::changePassword": 64,
         "src/Controller/ProfileController.php::ProfileController::deleteAccount": 67,
@@ -112,7 +111,6 @@
         "src/Controller/WidgetPublicController.php"
     ],
     "aiFacade": [
-        "src/Controller/MessageController.php",
-        "src/Controller/OpenAICompatibleController.php"
+        "src/Controller/MessageController.php"
     ]
 }

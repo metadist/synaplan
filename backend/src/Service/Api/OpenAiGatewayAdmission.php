@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service\Api;
 
+use App\Entity\Model;
 use App\Entity\User;
 use App\Security\FreeApiGatewayGuard;
 use App\Service\Exception\BudgetExhaustedException;
@@ -26,6 +27,52 @@ final class OpenAiGatewayAdmission
     public static function admit(RateLimitService $rateLimitService, Request $request, User $user, string $action): void
     {
         self::check($rateLimitService, $user, $action, FreeApiGatewayGuard::isGated($request));
+    }
+
+    /**
+     * Admits a chat completion and says whether it is a step of a turn that
+     * was counted before.
+     *
+     * One coding task takes tens of requests, one for each round of tool
+     * calls. Counted as messages they would use up an hour's allowance within
+     * a few tasks. So a request that only returns a tool's result is held by
+     * the cost budget alone. Where the budget does not hold it, every request
+     * counts as a message: the account has no budget, or Synaplan's own tools
+     * run, whose web searches the budget does not see. The third case, a model
+     * that costs nothing, is for {@see admitStep()}, once the model is known.
+     *
+     * @param list<string> $serverTools the Synaplan tools the caller asked for
+     *
+     * @throws OpenAiGatewayException when the request must not reach a provider
+     */
+    public static function admitTurn(RateLimitService $rateLimitService, User $user, OpenAiChatCaller $caller, array $serverTools = []): bool
+    {
+        if ($caller->continuesTurn && !$caller->gated && [] === $serverTools) {
+            $budget = $rateLimitService->checkCostBudget($user);
+            if ((float) $budget['budget'] > 0) {
+                return $budget['allowed'] ? true : throw OpenAiGatewayException::budgetExhausted();
+            }
+        }
+        self::check($rateLimitService, $user, 'MESSAGES', $caller->gated);
+
+        return false;
+    }
+
+    /**
+     * Whether a step {@see admitTurn()} let pass stays one on this model.
+     * Tokens that cost nothing never use up a budget, so a step on such a
+     * model counts as a message after all.
+     *
+     * @throws OpenAiGatewayException when the request must not reach a provider
+     */
+    public static function admitStep(RateLimitService $rateLimitService, User $user, Model $model): bool
+    {
+        if ($model->getPriceIn() > 0 || $model->getPriceOut() > 0) {
+            return true;
+        }
+        self::check($rateLimitService, $user, 'MESSAGES', false);
+
+        return false;
     }
 
     /**

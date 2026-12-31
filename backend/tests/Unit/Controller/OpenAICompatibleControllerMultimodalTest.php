@@ -10,7 +10,9 @@ use App\AI\Service\AiFacade;
 use App\Controller\OpenAICompatibleController;
 use App\Entity\User;
 use App\Repository\ModelRepository;
+use App\Service\Api\OpenAiChatCaller;
 use App\Service\Api\OpenAiChatProviderOptions;
+use App\Service\Api\OpenAiChatTurn;
 use App\Service\Api\OpenAiToolCallingGate;
 use App\Service\MessagesGateway\MessagesGatewayConfig;
 use App\Service\ModelConfigService;
@@ -20,6 +22,7 @@ use App\Tests\Support\OpenAiGatewayDoubles;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
+use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Messenger\MessageBusInterface;
 
 /**
@@ -192,7 +195,7 @@ final class OpenAICompatibleControllerMultimodalTest extends TestCase
     private function controller(AiFacade $aiFacade, RateLimitService $rateLimits): OpenAICompatibleController
     {
         return new OpenAICompatibleController(
-            $aiFacade,
+            $this->chatRunner($aiFacade, $this->createMock(OpenAiGatewayToolLoop::class)),
             $this->gatewayModels($this->createMock(ModelRepository::class), $this->createMock(ModelConfigService::class)),
             $this->modelList($this->createMock(ModelRepository::class), $this->createMock(OpenAiToolCallingGate::class)),
             $rateLimits,
@@ -200,7 +203,6 @@ final class OpenAICompatibleControllerMultimodalTest extends TestCase
             $this->createMock(MessageBusInterface::class),
             new NullLogger(),
             new OpenAiChatProviderOptions($this->createMock(OpenAiToolCallingGate::class), 'test-secret'),
-            $this->createMock(OpenAiGatewayToolLoop::class),
         );
     }
 
@@ -220,13 +222,14 @@ final class OpenAICompatibleControllerMultimodalTest extends TestCase
 
         return $method->invoke(
             $controller,
-            $user,
-            [self::IMAGE_MESSAGE],
-            ['model' => 'claude-sonnet-4-5', 'provider' => 'anthropic'],
-            'chatcmpl-synaplan-test',
-            1700000000,
-            'claude-sonnet-4-5',
-            42,
+            new OpenAiChatTurn(
+                $user,
+                [self::IMAGE_MESSAGE],
+                ['model' => 'claude-sonnet-4-5', 'provider' => 'anthropic'],
+                'claude-sonnet-4-5',
+                42,
+                OpenAiChatCaller::of(new Request(), [self::IMAGE_MESSAGE]),
+            ),
         );
     }
 }

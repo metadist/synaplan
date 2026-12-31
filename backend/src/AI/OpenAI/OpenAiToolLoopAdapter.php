@@ -20,7 +20,7 @@ final class OpenAiToolLoopAdapter implements ToolLoopAdapter
 {
     /** @var array<string, mixed> */
     private array $last = [];
-    /** @var array{prompt_tokens: int, completion_tokens: int, total_tokens: int} */
+    /** @var array{prompt_tokens: int, completion_tokens: int, total_tokens: int, cached_tokens?: int} */
     private array $usage = ['prompt_tokens' => 0, 'completion_tokens' => 0, 'total_tokens' => 0];
     private string $finish = '';
     /** @var list<array<string, mixed>> */
@@ -104,7 +104,7 @@ final class OpenAiToolLoopAdapter implements ToolLoopAdapter
     }
 
     /**
-     * @return array{prompt_tokens: int, completion_tokens: int, total_tokens: int}
+     * @return array{prompt_tokens: int, completion_tokens: int, total_tokens: int, cached_tokens?: int}
      */
     public function usage(): array
     {
@@ -171,6 +171,9 @@ final class OpenAiToolLoopAdapter implements ToolLoopAdapter
         $this->usage['prompt_tokens'] += (int) ($usage['prompt_tokens'] ?? 0);
         $this->usage['completion_tokens'] += (int) ($usage['completion_tokens'] ?? 0);
         $this->usage['total_tokens'] += (int) ($usage['total_tokens'] ?? 0);
+        if (isset($usage['cached_tokens'])) {
+            $this->usage['cached_tokens'] = ($this->usage['cached_tokens'] ?? 0) + (int) $usage['cached_tokens'];
+        }
     }
 
     /**

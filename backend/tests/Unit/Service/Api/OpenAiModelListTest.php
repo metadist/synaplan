@@ -55,6 +55,20 @@ final class OpenAiModelListTest extends TestCase
         self::assertSame(['gpt-test'], array_column($list->forUser(7), 'id'));
     }
 
+    public function testAChatModelNamesItsLimitsWhereTheCatalogKnowsThem(): void
+    {
+        $known = (new Model())->setName('GLM 5.3')->setTag('chat')->setService('TensorX')->setProviderId('z-ai/glm-5.3')
+            ->setJson(['meta' => ['context_window' => 1_048_576, 'max_output' => 64_000]]);
+        $unknown = (new Model())->setName('Local')->setTag('chat')->setService('Ollama')->setProviderId('local')->setJson([]);
+
+        $rows = $this->list(['chat' => [$known, $unknown]])->forUser(7);
+
+        self::assertSame(['GLM 5.3', 1_048_576, 64_000], [$rows[0]['name'], $rows[0]['context_window'] ?? null, $rows[0]['max_completion_tokens'] ?? null]);
+        self::assertSame('Local', $rows[1]['name']);
+        self::assertArrayNotHasKey('context_window', $rows[1]);
+        self::assertArrayNotHasKey('max_completion_tokens', $rows[1]);
+    }
+
     /**
      * @param array<string, list<Model>> $byTag
      * @param list<int>|null             $allowedIds

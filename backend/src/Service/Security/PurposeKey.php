@@ -16,6 +16,7 @@ final class PurposeKey
     public const ACCESS_TOKEN = 'synaplan/access-token/v1';
     public const OAUTH_STATE = 'synaplan/oauth-state/v1';
     public const NATIVE_AUTH_HANDOFF = 'synaplan/native-auth-handoff/v1';
+    public const CODING_LOGIN = 'synaplan/coding-login/v1';
 
     private const KEY_BYTES = 32;
 

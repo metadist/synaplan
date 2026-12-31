@@ -8,6 +8,7 @@ use App\AI\Messages\ApiSessionClient;
 use App\Entity\ApiKey;
 use App\Entity\User;
 use App\Security\ApiKeyScope;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpFoundation\Request;
 
@@ -47,6 +48,38 @@ final class ApiSessionClientTest extends TestCase
     {
         $request = Request::create('/v1/messages', 'POST');
         $request->headers->set('User-Agent', 'synaplan-desktop/0.4.0');
+
+        self::assertSame(ApiSessionClient::DESKTOP, ApiSessionClient::fromRequest($request));
+    }
+
+    /** @param array<string, string> $headers */
+    #[DataProvider('codingClients')]
+    public function testACodingClientIsNamedOnBothRoutes(array $headers, string $messages, string $chatCompletions): void
+    {
+        $request = Request::create('/v1/messages', 'POST');
+        $request->attributes->set('api_key', (new ApiKey())->setScopes(['*']));
+        $request->headers->remove('User-Agent');
+        $request->headers->add($headers);
+
+        self::assertSame($messages, ApiSessionClient::label(ApiSessionClient::fromRequest($request)));
+        self::assertSame($chatCompletions, ApiSessionClient::label(ApiSessionClient::ofChatCompletion($request)));
+    }
+
+    /** @return iterable<string, array{array<string, string>, string, string}> */
+    public static function codingClients(): iterable
+    {
+        yield 'Kilo Code by its user agent' => [['User-Agent' => 'Kilo-Code/7.11.3 ai-sdk/openai-compatible/2.0'], 'Kilo Code', 'Kilo Code'];
+        yield 'Kilo Code by its title' => [['User-Agent' => 'opencode/1.2', 'X-Title' => 'Kilo Code'], 'Kilo Code', 'Kilo Code'];
+        yield 'OpenCode' => [['User-Agent' => 'opencode/1.2.3'], 'OpenCode', 'OpenCode'];
+        yield 'any other client' => [['User-Agent' => 'curl/8.5.0'], 'Claude Code', 'API client (OpenAI-compatible)'];
+        yield 'no user agent' => [[], 'Claude Code', 'API client (OpenAI-compatible)'];
+    }
+
+    public function testAPairedDesktopKeyKeepsItsNameWhateverTheHeadersSay(): void
+    {
+        $request = Request::create('/v1/messages', 'POST');
+        $request->attributes->set('api_key', (new ApiKey())->setScopes(ApiKeyScope::pairingScopes()));
+        $request->headers->set('User-Agent', 'Kilo-Code/7.11.3');
 
         self::assertSame(ApiSessionClient::DESKTOP, ApiSessionClient::fromRequest($request));
     }

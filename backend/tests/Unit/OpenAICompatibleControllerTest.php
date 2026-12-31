@@ -9,6 +9,7 @@ use App\AI\Service\AiFacade;
 use App\Controller\OpenAICompatibleController;
 use App\Entity\Model;
 use App\Entity\User;
+use App\Message\SummarizeApiSessionCommand;
 use App\Repository\ModelRepository;
 use App\Service\Api\OpenAiChatProviderOptions;
 use App\Service\Api\OpenAiToolCallingGate;
@@ -23,6 +24,7 @@ use Psr\Log\LoggerInterface;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\StreamedResponse;
+use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\MessageBusInterface;
 
 class OpenAICompatibleControllerTest extends TestCase
@@ -56,7 +58,7 @@ class OpenAICompatibleControllerTest extends TestCase
         $this->toolLoop = $this->createMock(OpenAiGatewayToolLoop::class);
 
         $this->controller = new OpenAICompatibleController(
-            $this->aiFacade,
+            $this->chatRunner($this->aiFacade, $this->toolLoop),
             $this->gatewayModels($this->modelRepository, $this->modelConfigService),
             $this->modelList($this->modelRepository, $this->toolCallingGate),
             $this->rateLimitService,
@@ -64,7 +66,6 @@ class OpenAICompatibleControllerTest extends TestCase
             $this->messageBus,
             $this->logger,
             new OpenAiChatProviderOptions($this->toolCallingGate, 'test-secret'),
-            $this->toolLoop,
         );
     }
 
@@ -480,7 +481,7 @@ class OpenAICompatibleControllerTest extends TestCase
         $this->messagesGatewayConfig->method('isSessionSummaryEnabled')->willReturn(true);
         $this->messageBus->expects($this->once())
             ->method('dispatch')
-            ->with($this->isInstanceOf(\App\Message\SummarizeApiSessionCommand::class));
+            ->with($this->isInstanceOf(SummarizeApiSessionCommand::class));
 
         $response = $this->controller->chatCompletions($this->completionRequest([
             'model' => 'echo',
@@ -508,6 +509,85 @@ class OpenAICompatibleControllerTest extends TestCase
         $this->sendStream($response);
     }
 
+    /**
+     * A coding client sends the whole conversation after each tool call. That
+     * is one message of the person, not one for every step.
+     */
+    public function testToolStepsAreOneMessageAndOneSession(): void
+    {
+        $sessions = [];
+        $this->allowChat(budget: '20.00', metered: true);
+        $this->messagesGatewayConfig->method('isSessionSummaryEnabled')->willReturn(true);
+        $this->messageBus->method('dispatch')->willReturnCallback(static function (object $command) use (&$sessions): Envelope {
+            self::assertInstanceOf(SummarizeApiSessionCommand::class, $command);
+            $sessions[] = [$command->getClient(), $command->getSessionKey(), $command->getRequestExcerpt()];
+
+            return new Envelope($command);
+        });
+        $this->rateLimitService->expects($this->once())->method('recordUsage')
+            ->with($this->anything(), 'MESSAGES')
+            ->willReturn(new RecordedUsage('0', '0', 0, 0, 0));
+
+        $asked = [['role' => 'user', 'content' => 'fix the bug']];
+        $step = [...$asked,
+            ['role' => 'assistant', 'content' => null, 'tool_calls' => [['id' => 'c1', 'type' => 'function', 'function' => ['name' => 'read', 'arguments' => '{}']]]],
+            ['role' => 'tool', 'tool_call_id' => 'c1', 'content' => 'file content'],
+        ];
+        foreach ([$asked, $step] as $messages) {
+            $request = $this->completionRequest(['model' => 'echo', 'messages' => $messages]);
+            $request->headers->set('User-Agent', 'Kilo-Code/7.11.3');
+            $request->headers->set('X-Session-Id', 'ses_1');
+            $this->assertSame(200, $this->controller->chatCompletions($request, $this->createMockUser())->getStatusCode());
+        }
+
+        $this->assertSame([['kilo-code', 'fix the bug'], ['kilo-code', '']], array_map(static fn (array $s): array => [$s[0], $s[2]], $sessions));
+        $this->assertSame($sessions[0][1], $sessions[1][1]);
+    }
+
+    /** The arguments of a tool call hold the files a coding agent writes. */
+    public function testTheSessionChatGetsNoToolArguments(): void
+    {
+        $noted = [];
+        $toolCall = ['id' => 'c1', 'type' => 'function', 'function' => ['name' => 'write', 'arguments' => '{"content":"private code"}']];
+        $answers = [
+            ['content' => 'I will write the file.', 'tool_calls' => [$toolCall], 'finish_reason' => 'tool_calls', 'usage' => []],
+            ['content' => '', 'tool_calls' => [$toolCall], 'finish_reason' => 'tool_calls', 'usage' => []],
+        ];
+        $this->rateLimitService->method('checkLimit')->willReturn(['allowed' => true]);
+        $this->rateLimitService->method('checkCostBudget')->willReturn(['allowed' => true, 'budget' => '0.00']);
+        $this->modelRepository->method('findActiveByTagAndIdentity')->willReturn($this->modelStub(9, 'echo', 'chat', 'Test'));
+        $this->aiFacade->method('chat')->willReturnOnConsecutiveCalls(...$answers);
+        $this->messagesGatewayConfig->method('isSessionSummaryEnabled')->willReturn(true);
+        $this->messageBus->method('dispatch')->willReturnCallback(static function (object $command) use (&$noted): Envelope {
+            self::assertInstanceOf(SummarizeApiSessionCommand::class, $command);
+            $noted[] = $command->getResponseExcerpt();
+
+            return new Envelope($command);
+        });
+
+        $asked = [['role' => 'user', 'content' => 'write it']];
+        $step = [...$asked, ['role' => 'assistant', 'content' => null, 'tool_calls' => [$toolCall]], ['role' => 'tool', 'tool_call_id' => 'c1', 'content' => 'ok']];
+        foreach ([$asked, $step] as $messages) {
+            $this->assertSame(200, $this->controller->chatCompletions($this->completionRequest(['model' => 'echo', 'messages' => $messages]), $this->createMockUser())->getStatusCode());
+        }
+
+        $this->assertSame(['I will write the file.'], $noted, 'a step that only calls a tool leaves nothing to note');
+    }
+
+    public function testARequestForATitleIsNoTurnOfTheSession(): void
+    {
+        $this->allowChat();
+        $this->messagesGatewayConfig->method('isSessionSummaryEnabled')->willReturn(true);
+        $this->messageBus->expects($this->never())->method('dispatch');
+
+        $response = $this->controller->chatCompletions($this->completionRequest([
+            'model' => 'echo',
+            'messages' => [['role' => 'user', 'content' => "Generate a title for this conversation:\n\n1. fix the bug"]],
+        ]), $this->createMockUser());
+
+        $this->assertSame(200, $response->getStatusCode());
+    }
+
     public function testStreamWithoutIncognitoStillEnqueuesSessionSummary(): void
     {
         $user = $this->createMockUser();
@@ -515,7 +595,7 @@ class OpenAICompatibleControllerTest extends TestCase
         $this->messagesGatewayConfig->method('isSessionSummaryEnabled')->willReturn(true);
         $this->messageBus->expects($this->once())
             ->method('dispatch')
-            ->with($this->isInstanceOf(\App\Message\SummarizeApiSessionCommand::class));
+            ->with($this->isInstanceOf(SummarizeApiSessionCommand::class));
 
         $response = $this->controller->chatCompletions($this->completionRequest([
             'model' => 'echo',
@@ -538,17 +618,19 @@ class OpenAICompatibleControllerTest extends TestCase
         return $request;
     }
 
-    private function allowChat(): void
+    private function allowChat(string $budget = '0.00', bool $metered = false): void
     {
         $model = $this->modelStub(9, 'echo', 'chat', 'Test');
+        $model->method('getPriceIn')->willReturn($metered ? 1.75 : 0.0);
         $this->rateLimitService->method('checkLimit')->willReturn(['allowed' => true]);
-        $this->rateLimitService->method('checkCostBudget')->willReturn(['allowed' => true]);
+        $this->rateLimitService->method('checkCostBudget')->willReturn(['allowed' => true, 'budget' => $budget]);
         $this->modelRepository->method('findActiveByTagAndIdentity')->willReturn($model);
         $this->aiFacade->method('chat')->willReturn([
             'content' => 'ok',
             'provider' => 'test',
             'model' => 'echo',
             'usage' => [],
+            'facade_metered' => $metered,
         ]);
     }
 

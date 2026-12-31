@@ -28,6 +28,13 @@ final class ClaudeCodeTurnTextTest extends TestCase
         self::assertSame('', ClaudeCodeTurnText::visibleRequest($raw));
     }
 
+    public function testDropsTheSideRequestsOfKiloCode(): void
+    {
+        self::assertSame('', ClaudeCodeTurnText::visibleRequest("Generate a title for this conversation:\n\n1. fix the bug"));
+        self::assertSame('', ClaudeCodeTurnText::visibleRequest("Here is the conversation so far:\n\n<conversation>\n[User]: fix the bug\n</conversation>\n\nCreate a new anchored summary."));
+        self::assertNotSame('', ClaudeCodeTurnText::visibleRequest('Generate a title for my blog post.'));
+    }
+
     public function testDropsSuggestionMode(): void
     {
         self::assertSame('', ClaudeCodeTurnText::visibleRequest('[SUGGESTION MODE: offer three next steps]'));
@@ -38,6 +45,13 @@ final class ClaudeCodeTurnTextTest extends TestCase
         $raw = "<system-reminder>\nThe user opened a file.\n</system-reminder>";
 
         self::assertSame('', ClaudeCodeTurnText::visibleRequest($raw));
+    }
+
+    public function testDropsTheEnvironmentKiloCodeAdds(): void
+    {
+        $sent = "fix the bug\n\n<environment_details>\nMessage time: 2026-12-31T17:21:29Z\nWorking directory: /home/ada/shop\n</environment_details>";
+
+        self::assertSame('fix the bug', ClaudeCodeTurnText::visibleRequest($sent));
     }
 
     public function testKeepsAnOrdinaryRequest(): void

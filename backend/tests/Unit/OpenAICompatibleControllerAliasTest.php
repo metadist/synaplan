@@ -43,7 +43,7 @@ final class OpenAICompatibleControllerAliasTest extends TestCase
         $models->method('findActiveByTag')->willReturn([]);
 
         $controller = new OpenAICompatibleController(
-            $this->createMock(AiFacade::class),
+            $this->chatRunner($this->createMock(AiFacade::class), $this->createMock(OpenAiGatewayToolLoop::class)),
             $this->gatewayModels($models, $this->createMock(ModelConfigService::class)),
             $this->modelList($models, $this->createMock(OpenAiToolCallingGate::class)),
             $this->createMock(RateLimitService::class),
@@ -51,7 +51,6 @@ final class OpenAICompatibleControllerAliasTest extends TestCase
             $this->createMock(MessageBusInterface::class),
             $this->createMock(LoggerInterface::class),
             new OpenAiChatProviderOptions($this->createMock(OpenAiToolCallingGate::class), 'test-secret'),
-            $this->createMock(OpenAiGatewayToolLoop::class),
             $aliases,
         );
 

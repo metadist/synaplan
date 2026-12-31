@@ -64,6 +64,7 @@ use App\Repository\TopupRepository;
 use App\Repository\UserRepository;
 use App\Repository\WidgetRepository;
 use App\Service\Api\OpenAiChatProviderOptions;
+use App\Service\Api\OpenAiChatRunner;
 use App\Service\Api\OpenAiEmbeddingsRequest;
 use App\Service\Api\OpenAiEmbeddingsService;
 use App\Service\Api\OpenAiGatewayModels;
@@ -97,6 +98,7 @@ use App\Service\File\TextChunker;
 use App\Service\File\ThumbnailService;
 use App\Service\File\UserUploadPathBuilder;
 use App\Service\File\VectorizationService;
+use App\Service\Http\ConnectionHeartbeat;
 use App\Service\Http\LimitWindow;
 use App\Service\Iam\Policy\GroupPolicyService;
 use App\Service\Iam\Policy\ModelAllowListGuard;
@@ -161,6 +163,7 @@ use Psr\Cache\CacheItemPoolInterface;
 use Psr\Log\AbstractLogger;
 use Psr\Log\NullLogger;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
+use Symfony\Component\Clock\MockClock;
 use Symfony\Component\DependencyInjection\ServiceLocator;
 use Symfony\Component\HttpClient\Response\MockResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -1825,7 +1828,7 @@ final class AiPathHarness
         $policy->method('filterModelsByAllowList')->willReturnArgument(1);
 
         return new OpenAICompatibleController(
-            $facade,
+            new OpenAiChatRunner($facade, $this->createStub(OpenAiGatewayToolLoop::class), new ConnectionHeartbeat(new MockClock(), new NullLogger())),
             new OpenAiGatewayModels($modelRepo, $modelConfig, $this->openAllowList()),
             new OpenAiModelList($modelRepo, new ModelAllowListGuard($policy, $modelConfig), $gate),
             $limits,
@@ -1833,7 +1836,6 @@ final class AiPathHarness
             $bus,
             new NullLogger(),
             new OpenAiChatProviderOptions($gate, 'test-secret'),
-            $this->createStub(OpenAiGatewayToolLoop::class),
         );
     }
 

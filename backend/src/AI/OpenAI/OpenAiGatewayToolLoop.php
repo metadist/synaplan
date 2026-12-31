@@ -290,10 +290,10 @@ final readonly class OpenAiGatewayToolLoop
     }
 
     /**
-     * @param array<string, mixed>                                                      $result
-     * @param array<string, mixed>                                                      $options
-     * @param list<string>                                                              $notes
-     * @param array{prompt_tokens: int, completion_tokens: int, total_tokens: int}|null $usage
+     * @param array<string, mixed>                                                                           $result
+     * @param array<string, mixed>                                                                           $options
+     * @param list<string>                                                                                   $notes
+     * @param array{prompt_tokens: int, completion_tokens: int, total_tokens: int, cached_tokens?: int}|null $usage
      *
      * @return array<string, mixed>
      */

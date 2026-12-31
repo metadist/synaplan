@@ -90,7 +90,8 @@ final readonly class ManualApiKeyService
         $this->apiKeyRepository->save($apiKey);
     }
 
-    private function assertBelowLimit(int $ownerId): void
+    /** @throws ApiKeyLimitReachedException */
+    public function assertBelowLimit(int $ownerId): void
     {
         if ($this->apiKeyRepository->countActiveByOwner($ownerId) >= self::MAX_ACTIVE_KEYS) {
             throw new ApiKeyLimitReachedException(self::MAX_ACTIVE_KEYS);

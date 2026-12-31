@@ -20,20 +20,26 @@ final class ApiSessionClient
 {
     public const CLAUDE_CODE = 'claude-code';
     public const DESKTOP = 'synaplan-desktop';
+    public const KILO_CODE = 'kilo-code';
+    public const OPENCODE = 'opencode';
+    public const OPENAI_API = 'openai-api';
 
+    /** The client of a `/v1/messages` request. */
     public static function fromRequest(Request $request): string
     {
         $key = $request->attributes->get('api_key');
-        if ($key instanceof ApiKey) {
-            // A full key is Claude Code (or another general client) even when
-            // the process names itself synaplan-desktop. Only a paired desktop
-            // key, or a request with no key, may use that user agent.
-            if (self::includesWildcard($key->getScopes())) {
-                return self::CLAUDE_CODE;
-            }
-            if (ApiKeyScope::isPairedDesktop($key->getScopes())) {
-                return self::DESKTOP;
-            }
+        if ($key instanceof ApiKey && ApiKeyScope::isPairedDesktop($key->getScopes())) {
+            return self::DESKTOP;
+        }
+        $named = self::namedInHeaders($request);
+        if (null !== $named) {
+            return $named;
+        }
+        // A full key is Claude Code (or another general client) even when
+        // the process names itself synaplan-desktop. Only a paired desktop
+        // key, or a request with no key, may use that user agent.
+        if ($key instanceof ApiKey && self::includesWildcard($key->getScopes())) {
+            return self::CLAUDE_CODE;
         }
 
         $agent = strtolower((string) $request->headers->get('User-Agent', ''));
@@ -42,6 +48,26 @@ final class ApiSessionClient
         }
 
         return self::CLAUDE_CODE;
+    }
+
+    /** The client of a `/v1/chat/completions` request. */
+    public static function ofChatCompletion(Request $request): string
+    {
+        return self::namedInHeaders($request) ?? self::OPENAI_API;
+    }
+
+    /**
+     * Kilo Code is built on OpenCode and names itself in the title header
+     * too, so it is looked for first.
+     */
+    private static function namedInHeaders(Request $request): ?string
+    {
+        $agent = strtolower((string) $request->headers->get('User-Agent', ''));
+        if (str_starts_with($agent, 'kilo-code/') || 'kilo code' === strtolower(trim((string) $request->headers->get('X-Title', '')))) {
+            return self::KILO_CODE;
+        }
+
+        return str_starts_with($agent, 'opencode/') ? self::OPENCODE : null;
     }
 
     /**
@@ -63,7 +89,9 @@ final class ApiSessionClient
         return match ($client) {
             self::CLAUDE_CODE => 'Claude Code',
             self::DESKTOP => 'Synaplan Desktop',
-            'openai-api' => 'API client (OpenAI-compatible)',
+            self::KILO_CODE => 'Kilo Code',
+            self::OPENCODE => 'OpenCode',
+            self::OPENAI_API => 'API client (OpenAI-compatible)',
             default => 'API client',
         };
     }

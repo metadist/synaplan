@@ -297,7 +297,7 @@ final class OpenAiGatewayToolLoopTest extends TestCase
                         ? ['name' => 'web_search', 'arguments' => '{"query":"x"}']
                         : ['name' => 'get_weather', 'arguments' => '{"city":"Berlin"}'],
                 ]],
-                'usage' => ['prompt_tokens' => 1, 'completion_tokens' => 1, 'total_tokens' => 2],
+                'usage' => ['prompt_tokens' => 9, 'completion_tokens' => 1, 'total_tokens' => 10, 'cached_tokens' => 1 === $round ? 3 : 5],
                 'facade_metered' => true,
                 'facade_charged_cost' => 1 === $round ? '0.001000' : '0.002000',
                 'facade_price_known' => true,
@@ -313,7 +313,8 @@ final class OpenAiGatewayToolLoopTest extends TestCase
         self::assertSame('tool_calls', $result['finish_reason']);
         self::assertSame('get_weather', $result['tool_calls'][0]['function']['name']);
         self::assertSame('0.003000', $result['facade_charged_cost']);
-        self::assertSame(4, $result['usage']['total_tokens']);
+        self::assertSame(20, $result['usage']['total_tokens']);
+        self::assertSame(8, $result['usage']['cached_tokens']);
     }
 
     public function testEveryCallPastThePerTurnCapGetsASkippedResult(): void

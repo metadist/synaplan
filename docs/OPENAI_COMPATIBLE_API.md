@@ -556,7 +556,9 @@ group's allowed-models list. Each id appears once. `synaplan:kind` says which
 route takes the model (`chat`, `embedding`, `image`, `video`, `speech`,
 `transcription`). An additive `capabilities` array is present only on chat
 models that pass **both** tool-calling gates (the chat provider implements
-tool calling and the catalog row has `tool_use`).
+tool calling and the catalog row has `tool_use`). `name` is the name shown in
+Synaplan. A chat model whose limits are known also has `context_window` and
+`max_completion_tokens`, in tokens.
 
 > This lists the models Synaplan **serves**. To go the other way and pull the
 > models an upstream OpenAI-compatible endpoint or Ollama offers **into** the
@@ -569,9 +571,9 @@ tool calling and the catalog row has `tool_use`).
 {
   "object": "list",
   "data": [
-    {"id": "gpt-4o", "object": "model", "created": 1700000000, "owned_by": "openai", "synaplan:kind": "chat", "capabilities": ["synaplan:tool_use"]},
-    {"id": "llama3.1:8b", "object": "model", "created": 1700000000, "owned_by": "ollama", "synaplan:kind": "chat"},
-    {"id": "bge-m3", "object": "model", "created": 1700000000, "owned_by": "ollama", "synaplan:kind": "embedding"}
+    {"id": "gpt-4o", "object": "model", "created": 1700000000, "owned_by": "openai", "name": "GPT-4o", "synaplan:kind": "chat", "context_window": 128000, "max_completion_tokens": 16384, "capabilities": ["synaplan:tool_use"]},
+    {"id": "llama3.1:8b", "object": "model", "created": 1700000000, "owned_by": "ollama", "name": "Llama 3.1 8B", "synaplan:kind": "chat"},
+    {"id": "bge-m3", "object": "model", "created": 1700000000, "owned_by": "ollama", "name": "bge-m3", "synaplan:kind": "embedding"}
   ]
 }
 ```
@@ -713,9 +715,12 @@ connection of a stream, no further round starts.
 ## Compatibility Notes
 
 - **Synaplan routes to the correct AI provider automatically.** When you request `model: "gpt-4o"`, Synaplan uses the OpenAI provider. When you request `model: "llama3.1:8b"`, it uses Ollama. This is transparent to the caller.
-- **Token usage** is not always reported (depends on the provider). The `usage` field may contain zeros.
+- **Token usage** is not always reported (depends on the provider). The `usage` field may contain zeros. Input tokens the provider read from its cache are in `usage.prompt_tokens_details.cached_tokens`; they are part of `prompt_tokens`, and the field is left out when there are none.
+- **Keep-alive.** A streamed answer carries an SSE comment (`: keep-alive`) every 10 seconds, also while the model is still thinking. SSE clients skip comments. Models on a Triton server are the exception: their stream has none.
+- **Tool steps and the hourly message limit.** A request whose last message has `role: tool` continues a turn. When the account has a cost budget, that budget holds such a request and the hourly number of messages does not. It counts as a message like every other request when the account has no budget, when the model costs nothing, and when the request asks for `synaplan_tools`.
+- **Session chats.** Send `X-Session-Id` to keep one conversation in one session chat. Without it, the first user message identifies the conversation.
 - **Function calling / tools** are supported as a client-tool pass-through on models that advertise `synaplan:tool_use` on `GET /v1/models`. Synaplan does not execute those tools. A request with `tools` on an unsupported model returns `400` `tools_not_supported`.
-- **Image inputs** (vision) are not yet supported through this endpoint.
+- **Image inputs** are `image_url` parts, on models that can see images. See the note on image links under [`POST /v1/chat/completions`](#post-v1chatcompletions).
 - **Speech-to-text** is supported at `/v1/audio/transcriptions` (one-shot) and `/v1/audio/transcriptions/sessions` (streaming, with `client_id` + `api_key_id`).
 - The existing Synaplan API at `/api/v1/` is unchanged and fully functional.
 
@@ -723,6 +728,7 @@ connection of a stream, no further round starts.
 
 Any tool that supports custom OpenAI endpoints works with Synaplan:
 
+- **Kilo Code and OpenCode**: `kilo auth login https://your-synaplan-host`, nothing else to set up. [The guide](KILO_CODE.md)
 - **Cursor IDE**: Settings > Models > OpenAI API Key + Base URL
 - **Continue.dev**: Set `apiBase` in config
 - **LangChain**: Use `ChatOpenAI(base_url="...")`

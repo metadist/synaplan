@@ -21,7 +21,7 @@ use Psr\Log\AbstractLogger;
 
 /**
  * A partner who installs with the Helm chart sets coding clients up from env
- * files. Each of the 18 settings of `MESSAGES_GATEWAY` has one variable, and
+ * files. Each of the 19 settings of `MESSAGES_GATEWAY` has one variable, and
  * the variable wins over the installation's row and over a person's row.
  */
 final class MessagesGatewayFromEnvTest extends TestCase
@@ -270,6 +270,7 @@ final class MessagesGatewayFromEnvTest extends TestCase
             MessagesGatewayConfig::KEY_VISION_MODE => ['pinned' => 'passthrough', 'stored' => 'off', 'expected' => 'passthrough', 'read' => static fn (MessagesGatewayConfig $c): string => $c->visionMode(self::PERSON)],
             MessagesGatewayConfig::KEY_VISION_IMAGE_DETAIL => ['pinned' => 'low', 'stored' => 'high', 'expected' => 'low', 'read' => static fn (MessagesGatewayConfig $c): string => $c->visionImageDetail(self::PERSON)],
             MessagesGatewayConfig::KEY_VISION_MAX_IMAGES => ['pinned' => '7', 'stored' => '50', 'expected' => 7, 'read' => static fn (MessagesGatewayConfig $c): int => $c->visionMaxImages(self::PERSON)],
+            MessagesGatewayConfig::KEY_CODING_MODEL => ['pinned' => 'moonshotai/kimi-k2.6', 'stored' => 'stored-model', 'expected' => 'moonshotai/kimi-k2.6', 'read' => static fn (MessagesGatewayConfig $c): string => $c->codingModel()],
         ];
     }
 

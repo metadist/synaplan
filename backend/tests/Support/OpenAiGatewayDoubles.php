@@ -4,13 +4,19 @@ declare(strict_types=1);
 
 namespace App\Tests\Support;
 
+use App\AI\OpenAI\OpenAiGatewayToolLoop;
+use App\AI\Service\AiFacade;
 use App\Repository\ModelRepository;
+use App\Service\Api\OpenAiChatRunner;
 use App\Service\Api\OpenAiGatewayModels;
 use App\Service\Api\OpenAiModelList;
 use App\Service\Api\OpenAiToolCallingGate;
+use App\Service\Http\ConnectionHeartbeat;
 use App\Service\Iam\Policy\GroupPolicyService;
 use App\Service\Iam\Policy\ModelAllowListGuard;
 use App\Service\ModelConfigService;
+use Psr\Log\NullLogger;
+use Symfony\Component\Clock\MockClock;
 
 /**
  * Real gateway model services over the test's own repository and config
@@ -35,6 +41,11 @@ trait OpenAiGatewayDoubles
     private function gatewayModels(ModelRepository $models, ModelConfigService $config): OpenAiGatewayModels
     {
         return new OpenAiGatewayModels($models, $config, $this->openAllowList());
+    }
+
+    private function chatRunner(AiFacade $facade, OpenAiGatewayToolLoop $toolLoop): OpenAiChatRunner
+    {
+        return new OpenAiChatRunner($facade, $toolLoop, new ConnectionHeartbeat(new MockClock(), new NullLogger()));
     }
 
     private function modelList(ModelRepository $models, OpenAiToolCallingGate $gate): OpenAiModelList
