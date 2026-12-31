@@ -1205,7 +1205,7 @@
         "expiredTitle": "Cette demande de connexion n’est plus ouverte",
         "expiredBody": "Le terminal n’attend plus, ou l’adresse a déjà servi. Relancez la commande de connexion et ouvrez la nouvelle adresse.",
         "errorTitle": "Connexion impossible",
-        "errorLoad": "Synaplan n’a pas répondu. Réessayez.",
+        "errorLoad": "Synaplan n’a pas pu terminer. Réessayez. Si cela échoue encore, déconnectez-vous puis reconnectez-vous.",
         "errorKeyLimit": "Ce compte a déjà le nombre maximal de clés d’API. Supprimez-en une que vous n’utilisez plus, puis réessayez.",
         "errorImpersonation": "Ce compte ne peut pas connecter de terminal ici. Vous êtes peut-être connecté au nom d’une autre personne.",
         "retry": "Réessayer",

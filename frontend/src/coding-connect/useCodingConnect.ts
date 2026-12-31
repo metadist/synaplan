@@ -37,10 +37,16 @@ function networkNoticeOf(sameNetwork: boolean | null): NetworkNotice {
   return sameNetwork === false ? 'otherNetwork' : 'unknownNetwork'
 }
 
-function errorOf(err: unknown): CodingConnectError {
-  const status = err instanceof ApiError ? err.status : 0
-  if (status === 409) return 'errorKeyLimit'
-  return status === 403 ? 'errorImpersonation' : 'errorLoad'
+const ERRORS: Record<string, CodingConnectError> = {
+  api_key_limit: 'errorKeyLimit',
+  impersonation: 'errorImpersonation',
+}
+
+/** The refusals that mean the page is out of date: decided meanwhile, gone, or the terminal moved. */
+const OUTDATED = ['unknown_code', 'network_changed']
+
+function codeOf(err: unknown): string {
+  return err instanceof ApiError ? (err.code ?? '') : ''
 }
 
 /** Run `onReturn` each time the person comes back to this tab. */
@@ -59,7 +65,8 @@ function onTabReturn(onReturn: () => void): void {
 function useLoginState(code: Ref<string>) {
   const viewState = ref<CodingConnectState>('loading')
   const errorKey = ref<CodingConnectError>('errorLoad')
-  const networkNotice = ref<NetworkNotice>(null)
+  const sameNetwork = ref<boolean | null>(null)
+  const networkNotice = computed(() => networkNoticeOf(sameNetwork.value))
   let timer: ReturnType<typeof setTimeout> | undefined
   /** Work started for an earlier code, or before the person left, sees another number and stops. */
   let round = 0
@@ -71,7 +78,7 @@ function useLoginState(code: Ref<string>) {
   }
 
   function fail(err: unknown): void {
-    errorKey.value = errorOf(err)
+    errorKey.value = ERRORS[codeOf(err)] ?? 'errorLoad'
     viewState.value = 'error'
   }
 
@@ -79,7 +86,7 @@ function useLoginState(code: Ref<string>) {
     try {
       const login = await codingClientApi.login(code.value)
       if (mine !== round) return
-      networkNotice.value = networkNoticeOf(login.sameNetwork)
+      sameNetwork.value = login.sameNetwork
       viewState.value = stateOf(login.status)
       if (login.status === 'approved') {
         timer = setTimeout(() => void load(mine), COLLECT_POLL_MS)
@@ -92,12 +99,12 @@ function useLoginState(code: Ref<string>) {
   async function decide(approve: boolean): Promise<void> {
     const mine = round
     try {
-      await codingClientApi.decideLogin(code.value, approve)
+      await codingClientApi.decideLogin(code.value, approve, sameNetwork.value)
       if (mine === round) await load(mine)
     } catch (err) {
       if (mine !== round) return
-      // Decided meanwhile, or the terminal is gone: show which.
-      if (err instanceof ApiError && err.status === 404) await load(mine)
+      // Nothing was decided: show how the login stands, and the person decides again.
+      if (OUTDATED.includes(codeOf(err))) await load(mine)
       else fail(err)
     }
   }
@@ -159,7 +166,14 @@ export function useCodingConnect() {
     else await login.load(mine)
   }
 
-  const decide = (approve: boolean): Promise<void> => once(() => login.decide(approve))
+  const decide = (approve: boolean): Promise<void> =>
+    once(async () => {
+      await login.decide(approve)
+      if (viewState.value !== 'error') return
+      // The plan may have ended since this page opened: then say that instead.
+      await account.refresh()
+      if (viewState.value === 'error' && account.blocker.value) viewState.value = 'blocked'
+    })
 
   const checkAgain = (): Promise<void> =>
     once(async () => {

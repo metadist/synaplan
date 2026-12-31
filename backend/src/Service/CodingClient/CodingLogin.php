@@ -13,15 +13,20 @@ use Symfony\Component\Clock\ClockInterface;
  * The terminal holds a random code and asks again and again whether the
  * person allowed it ({@see poll()}). The person opens the same code in the
  * browser, where they are signed in, and decides ({@see approve()}). The next
- * question of the terminal then collects the account, exactly once. That a
- * question comes from the terminal is for the caller to check
- * ({@see CodingLoginTickets}).
+ * question of the terminal then collects the account, exactly once, and the
+ * caller says whether the terminal got its key ({@see finish()}). That a
+ * question comes from the terminal, and until when it may wait, is for the
+ * caller to know ({@see CodingLoginTickets}).
  *
- * Redis layout, nothing is kept in the database:
- *   coding_login:wait:{CODE}   -> JSON {since, networks}; refreshed by every question, so it is gone soon after the terminal stops
- *   coding_login:grant:{CODE}  -> the id of the account that allowed it
- *   coding_login:result:{CODE} -> `connected` or `denied`; the code is used up
- *   coding_login:starts:{IP}   -> how many logins an address started within the hour
+ * Redis layout, nothing is kept in the database. A decision and the claim on
+ * it are each written once and never changed, so two requests at the same
+ * moment cannot both win. They outlive the login they belong to: a used code
+ * stays used.
+ *   coding_login:wait:{CODE}     -> JSON {seen, networks}, until the login lapses
+ *   coding_login:decision:{CODE} -> JSON {userId, at}; a denied login names no account
+ *   coding_login:taken:{CODE}    -> when a question of the terminal collected the account
+ *   coding_login:outcome:{CODE}  -> `connected`, or `expired` when no key could be made
+ *   coding_login:starts:{IP}     -> how many logins an address started within the hour
  */
 final readonly class CodingLogin
 {
@@ -39,13 +44,15 @@ final readonly class CodingLogin
     private const PRESENT_SECONDS = 20;
     /** An allowed login that is not collected is worth nothing after this. */
     private const GRANT_SECONDS = 60;
-    private const RESULT_SECONDS = 900;
+    /** Longer than any login can still be open, so that no code is used twice. */
+    private const DECIDED_SECONDS = 900;
     private const MAX_STARTS_PER_HOUR = 60;
     private const IPV4_IN_IPV6 = "\0\0\0\0\0\0\0\0\0\0\xff\xff";
 
     private const WAIT = 'coding_login:wait:';
-    private const GRANT = 'coding_login:grant:';
-    private const RESULT = 'coding_login:result:';
+    private const DECISION = 'coding_login:decision:';
+    private const TAKEN = 'coding_login:taken:';
+    private const OUTCOME = 'coding_login:outcome:';
     private const STARTS = 'coding_login:starts:';
 
     public function __construct(
@@ -70,52 +77,57 @@ final readonly class CodingLogin
     }
 
     /**
-     * A question of the terminal. The account is named once, to the first
-     * question after the person allowed the login.
+     * A question of the terminal. `Approved` names the account, to one
+     * question only; the caller then makes the key and calls
+     * {@see finish()}.
+     *
+     * @param int $expiresAt when the terminal has to give up, as a Unix time
      *
      * @return array{status: CodingLoginStatus, userId: ?int}
      */
-    public function poll(string $code, string $ip): array
+    public function poll(string $code, int $expiresAt, string $ip): array
     {
-        $result = $this->redis->get(self::RESULT.$code);
-        if (null !== $result) {
-            return self::answer(CodingLoginStatus::Denied->value === $result ? CodingLoginStatus::Denied : CodingLoginStatus::Expired);
+        $now = $this->now();
+        $decision = $this->decision($code);
+        if (null !== $decision) {
+            return $this->collect($code, $decision, $now);
         }
-
-        $granted = (int) $this->redis->getAndDelete(self::GRANT.$code);
-        if ($granted > 0) {
-            $this->redis->set(self::RESULT.$code, CodingLoginStatus::Connected->value, self::RESULT_SECONDS);
-            $this->redis->delete(self::WAIT.$code);
-
-            return self::answer(CodingLoginStatus::Connected, $granted);
+        if ($now >= $expiresAt) {
+            return self::answer(CodingLoginStatus::Expired);
         }
-
-        $now = $this->clock->now()->getTimestamp();
         $wait = $this->waiting($code);
         if (null === $wait && !$this->mayStart($ip)) {
             return self::answer(CodingLoginStatus::Denied);
         }
-        $wait ??= ['since' => $now, 'networks' => []];
-        if ($now - $wait['since'] > self::MAX_WAIT_SECONDS) {
-            return self::answer(CodingLoginStatus::Expired);
-        }
-        $wait['networks'] = self::withNetwork($wait['networks'], self::network($ip));
-        $this->redis->set(self::WAIT.$code, json_encode($wait, \JSON_THROW_ON_ERROR), self::PRESENT_SECONDS);
+        $wait = ['seen' => $now, 'networks' => self::withNetwork($wait['networks'] ?? [], self::network($ip))];
+        $this->redis->set(self::WAIT.$code, json_encode($wait, \JSON_THROW_ON_ERROR), $expiresAt - $now);
 
         return self::answer(CodingLoginStatus::Waiting);
     }
 
+    /** Says whether the terminal that collected the account got its key. */
+    public function finish(string $code, bool $connected): void
+    {
+        $outcome = $connected ? CodingLoginStatus::Connected : CodingLoginStatus::Expired;
+        $this->redis->set(self::OUTCOME.$code, $outcome->value, self::DECIDED_SECONDS);
+    }
+
     public function status(string $code): CodingLoginStatus
     {
-        $result = CodingLoginStatus::tryFrom((string) $this->redis->get(self::RESULT.$code));
-        if (null !== $result) {
-            return $result;
-        }
-        if (null === $this->waiting($code)) {
-            return CodingLoginStatus::Expired;
-        }
+        $now = $this->now();
+        $decision = $this->decision($code);
+        if (null === $decision) {
+            $seen = $this->waiting($code)['seen'] ?? null;
 
-        return $this->redis->exists(self::GRANT.$code) ? CodingLoginStatus::Approved : CodingLoginStatus::Waiting;
+            return null === $seen || $now - $seen > self::PRESENT_SECONDS ? CodingLoginStatus::Expired : CodingLoginStatus::Waiting;
+        }
+        if (null === $decision['userId']) {
+            return CodingLoginStatus::Denied;
+        }
+        $outcome = CodingLoginStatus::tryFrom((string) $this->redis->get(self::OUTCOME.$code));
+        $since = (int) ($this->redis->get(self::TAKEN.$code) ?? $decision['at']);
+
+        return $outcome ?? ($now - $since > self::GRANT_SECONDS ? CodingLoginStatus::Expired : CodingLoginStatus::Approved);
     }
 
     /**
@@ -132,29 +144,84 @@ final readonly class CodingLogin
         return [] === $comparable ? null : [$browser] === $comparable;
     }
 
+    /**
+     * Whether the person has to look again before they allow the login. The
+     * terminal may have moved since their page told them where it is: what
+     * they saw then must have warned them at least as much as this would.
+     *
+     * @param bool|null $shown what {@see isSameNetwork()} said when they decided
+     */
+    public function needsAnotherLook(string $code, string $ip, ?bool $shown): bool
+    {
+        $now = $this->isSameNetwork($code, $ip);
+
+        return true !== $now && false !== $shown && $now !== $shown;
+    }
+
     /** @return bool false when no terminal waits, or the login was decided before */
     public function approve(string $code, int $userId): bool
     {
-        return CodingLoginStatus::Waiting === $this->status($code)
-            && $this->redis->setIfAbsent(self::GRANT.$code, (string) $userId, self::GRANT_SECONDS);
+        return $this->decide($code, $userId);
     }
 
     /** @return bool false when no terminal waits, or the login was decided before */
     public function deny(string $code): bool
     {
-        return CodingLoginStatus::Waiting === $this->status($code)
-            && $this->redis->setIfAbsent(self::RESULT.$code, CodingLoginStatus::Denied->value, self::RESULT_SECONDS);
+        return $this->decide($code, null);
     }
 
-    /** @return array{since: int, networks: list<string>}|null */
+    private function decide(string $code, ?int $userId): bool
+    {
+        return CodingLoginStatus::Waiting === $this->status($code)
+            && $this->redis->setIfAbsent(self::DECISION.$code, json_encode(['userId' => $userId, 'at' => $this->now()], \JSON_THROW_ON_ERROR), self::DECIDED_SECONDS);
+    }
+
+    /**
+     * @param array{userId: ?int, at: int} $decision
+     *
+     * @return array{status: CodingLoginStatus, userId: ?int}
+     */
+    private function collect(string $code, array $decision, int $now): array
+    {
+        if (null === $decision['userId']) {
+            return self::answer(CodingLoginStatus::Denied);
+        }
+
+        return $now - $decision['at'] <= self::GRANT_SECONDS && $this->redis->setIfAbsent(self::TAKEN.$code, (string) $now, self::DECIDED_SECONDS)
+            ? self::answer(CodingLoginStatus::Approved, $decision['userId'])
+            : self::answer(CodingLoginStatus::Expired);
+    }
+
+    /** @return array{userId: ?int, at: int}|null */
+    private function decision(string $code): ?array
+    {
+        $decision = $this->record(self::DECISION.$code);
+        $userId = $decision['userId'] ?? null;
+
+        return \is_int($decision['at'] ?? null) ? ['userId' => \is_int($userId) ? $userId : null, 'at' => $decision['at']] : null;
+    }
+
+    /** @return array{seen: int, networks: list<string>}|null */
     private function waiting(string $code): ?array
     {
-        $raw = $this->redis->get(self::WAIT.$code);
-        $wait = null === $raw ? null : json_decode($raw, true);
+        $wait = $this->record(self::WAIT.$code);
 
-        return \is_array($wait) && \is_int($wait['since'] ?? null) && \is_array($wait['networks'] ?? null)
-            ? ['since' => $wait['since'], 'networks' => array_values(array_filter($wait['networks'], is_string(...)))]
+        return \is_int($wait['seen'] ?? null) && \is_array($wait['networks'] ?? null)
+            ? ['seen' => $wait['seen'], 'networks' => array_values(array_filter($wait['networks'], is_string(...)))]
             : null;
+    }
+
+    /** @return array<array-key, mixed> */
+    private function record(string $key): array
+    {
+        $record = json_decode($this->redis->get($key) ?? '', true);
+
+        return \is_array($record) ? $record : [];
+    }
+
+    private function now(): int
+    {
+        return $this->clock->now()->getTimestamp();
     }
 
     private function mayStart(string $ip): bool

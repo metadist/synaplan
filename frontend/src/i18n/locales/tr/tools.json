@@ -1133,7 +1133,7 @@
         "expiredTitle": "Bu giriş isteği artık açık değil",
         "expiredBody": "Terminal beklemeyi bıraktı ya da adres daha önce kullanıldı. Giriş komutunu yeniden çalıştırın ve yeni adresi açın.",
         "errorTitle": "Bağlanılamadı",
-        "errorLoad": "Synaplan yanıt vermedi. Yeniden deneyin.",
+        "errorLoad": "Synaplan bunu tamamlayamadı. Yeniden deneyin. Yine olmazsa oturumu kapatıp yeniden açın.",
         "errorKeyLimit": "Bu hesapta zaten en fazla sayıda API anahtarı var. Artık kullanmadığınız birini silin ve yeniden deneyin.",
         "errorImpersonation": "Bu hesap burada terminal bağlayamaz. Başka biri adına giriş yapmış olabilirsiniz.",
         "retry": "Yeniden dene",

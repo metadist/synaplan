@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Service\CodingClient;
 
 use App\Service\Security\PurposeKey;
+use Symfony\Component\Clock\ClockInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
 /**
@@ -13,17 +14,19 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
  * holds.
  *
  * An address ends up in the browser history and in access logs. So the code
- * alone collects no key. The secret is computed from the code, and nothing
- * has to be stored to check it.
+ * alone collects no key. The secret names the moment the login lapses and is
+ * signed together with the code, so nothing has to be stored to check either,
+ * and no pause of the terminal makes a login last longer.
  */
 final readonly class CodingLoginTickets
 {
-    private const SECRET_LENGTH = 32;
+    private const SIGNATURE_LENGTH = 32;
 
     public function __construct(
         #[Autowire('%kernel.secret%')]
         #[\SensitiveParameter]
         private string $appSecret,
+        private ClockInterface $clock,
     ) {
     }
 
@@ -31,17 +34,27 @@ final readonly class CodingLoginTickets
     public function issue(): array
     {
         $code = CodingLogin::newCode();
+        $expiresAt = $this->clock->now()->getTimestamp() + CodingLogin::MAX_WAIT_SECONDS;
 
-        return ['code' => $code, 'secret' => $this->secretOf($code)];
+        return ['code' => $code, 'secret' => $expiresAt.'.'.$this->signatureOf($code, $expiresAt)];
     }
 
-    public function matches(string $code, #[\SensitiveParameter] string $secret): bool
+    /**
+     * When the login with this code lapses, or lapsed, as a Unix time. Null
+     * when the secret does not belong to the code.
+     */
+    public function expiryOf(string $code, #[\SensitiveParameter] string $secret): ?int
     {
-        return hash_equals($this->secretOf($code), $secret);
+        if (1 !== preg_match('/^([1-9]\d{9,10})\.([0-9a-f]+)$/D', $secret, $parts)) {
+            return null;
+        }
+        $expiresAt = (int) $parts[1];
+
+        return hash_equals($this->signatureOf($code, $expiresAt), $parts[2]) ? $expiresAt : null;
     }
 
-    private function secretOf(string $code): string
+    private function signatureOf(string $code, int $expiresAt): string
     {
-        return substr(hash_hmac('sha256', $code, PurposeKey::derive($this->appSecret, PurposeKey::CODING_LOGIN)), 0, self::SECRET_LENGTH);
+        return substr(hash_hmac('sha256', $code.'.'.$expiresAt, PurposeKey::derive($this->appSecret, PurposeKey::CODING_LOGIN)), 0, self::SIGNATURE_LENGTH);
     }
 }

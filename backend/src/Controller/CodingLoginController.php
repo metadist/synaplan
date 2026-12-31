@@ -53,7 +53,7 @@ final readonly class CodingLoginController
             required: ['auth', 'remote_config'],
             properties: [
                 new OA\Property(property: 'auth', type: 'object', required: ['command', 'env'], properties: [
-                    new OA\Property(property: 'command', type: 'array', items: new OA\Items(type: 'string'), description: 'Prints the API key once the person allowed the sign-in in the browser.', example: ['curl', '-sf', '--retry', '300', '-d', 'wait=5f0c7d1e9a3b4c62', 'https://web.synaplan.com/oauth/cli/7K3MPQ9XWR2T']),
+                    new OA\Property(property: 'command', type: 'array', items: new OA\Items(type: 'string'), description: 'Prints the API key once the person allowed the sign-in in the browser.', example: ['curl', '-sf', '--retry', '300', '-d', 'wait=1798718400.5f0c7d1e9a3b4c62', 'https://web.synaplan.com/oauth/cli/7K3MPQ9XWR2T']),
                     new OA\Property(property: 'env', type: 'string', example: 'SYNAPLAN_API_KEY', description: 'The name under which the client keeps the key.'),
                 ]),
                 new OA\Property(property: 'remote_config', type: 'object', required: ['url', 'headers'], properties: [
@@ -122,10 +122,11 @@ final readonly class CodingLoginController
     )]
     public function wait(string $code, Request $request): Response
     {
-        if (self::sentByABrowser($request) || !$this->tickets->matches($code, $request->request->getString(self::SECRET_FIELD))) {
+        $expiresAt = $this->tickets->expiryOf($code, $request->request->getString(self::SECRET_FIELD));
+        if (null === $expiresAt || self::sentByABrowser($request)) {
             return $this->noStore(self::text("Only the login command can fetch this key.\n", Response::HTTP_FORBIDDEN));
         }
-        ['status' => $status, 'key' => $key] = $this->keys->collect($code, $request->getClientIp() ?? 'unknown');
+        ['status' => $status, 'key' => $key] = $this->keys->collect($code, $expiresAt, $request->getClientIp() ?? 'unknown');
 
         return $this->noStore(match ($status) {
             CodingLoginStatus::Waiting => self::text("Waiting until you allow the sign-in in the browser.\n", Response::HTTP_TOO_MANY_REQUESTS, ['Retry-After' => (string) CodingLogin::POLL_SECONDS]),

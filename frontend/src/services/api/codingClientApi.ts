@@ -28,10 +28,15 @@ export const codingClientApi = {
     })
   },
 
-  async decideLogin(code: string, approve: boolean): Promise<CodingLoginStatus> {
+  /** `sameNetwork` is what the page told the person, as `login()` answered it. */
+  async decideLogin(
+    code: string,
+    approve: boolean,
+    sameNetwork: boolean | null
+  ): Promise<CodingLoginStatus> {
     const { status } = await httpClient(LOGIN, {
       method: 'POST',
-      body: JSON.stringify({ code, approve }),
+      body: JSON.stringify({ code, approve, sameNetwork }),
       schema: CodingClientLoginDecideResponseSchema,
     })
     return status

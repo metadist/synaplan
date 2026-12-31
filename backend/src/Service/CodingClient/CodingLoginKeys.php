@@ -16,8 +16,9 @@ use Symfony\Component\Clock\ClockInterface;
 
 /**
  * The API key a terminal gets at the end of a {@see CodingLogin}. Each sign-in
- * creates a key of its own, which reaches the models and nothing else, so one
- * computer can be cut off without touching the others.
+ * creates a key of its own, so one computer can be cut off without touching
+ * the others. The person allowed the use of the models and nothing else, and
+ * that is all the key reaches ({@see ApiKeyScope::MODELS}).
  */
 final readonly class CodingLoginKeys
 {
@@ -49,28 +50,50 @@ final readonly class CodingLoginKeys
     }
 
     /**
-     * A question of the terminal. The key is in the answer once.
+     * A question of the terminal. The key is in the answer once. The login
+     * counts as connected only when the key exists; without one it lapses, and
+     * the person runs the command again.
+     *
+     * @param int $expiresAt when the terminal has to give up, as a Unix time
      *
      * @return array{status: CodingLoginStatus, key: ?string}
      */
-    public function collect(string $code, string $ip): array
+    public function collect(string $code, int $expiresAt, string $ip): array
     {
-        ['status' => $status, 'userId' => $userId] = $this->login->poll($code, $ip);
-        $user = null === $userId ? null : $this->users->find($userId);
-        if (!$user instanceof User) {
-            return ['status' => null === $userId ? $status : CodingLoginStatus::Denied, 'key' => null];
+        ['status' => $status, 'userId' => $userId] = $this->login->poll($code, $expiresAt, $ip);
+        if (null === $userId) {
+            return ['status' => $status, 'key' => null];
         }
 
+        $key = null;
+        try {
+            $key = $this->newKey($userId);
+        } finally {
+            $this->login->finish($code, null !== $key);
+        }
+
+        return ['status' => null === $key ? CodingLoginStatus::Expired : CodingLoginStatus::Connected, 'key' => $key];
+    }
+
+    /** Null when the account is gone, or was filled with keys since the person allowed the login. */
+    private function newKey(int $userId): ?string
+    {
+        $user = $this->users->find($userId);
+        if (!$user instanceof User) {
+            return null;
+        }
         try {
             $created = $this->apiKeys->create($user, [
                 'name' => sprintf(self::NAME, $this->clock->now()->format('Y-m-d H:i')),
-                'scopes' => [ApiKeyScope::API],
+                'scopes' => [ApiKeyScope::MODELS],
             ]);
         } catch (ApiKeyLimitReachedException) {
-            return ['status' => CodingLoginStatus::Denied, 'key' => null];
+            $this->logger->info('Coding client got no key: the account cannot hold another one', ['user_id' => $userId]);
+
+            return null;
         }
         $this->logger->info('Coding client signed in', ['user_id' => $userId, 'api_key_id' => $created['entity']->getId()]);
 
-        return ['status' => CodingLoginStatus::Connected, 'key' => $created['plainKey']];
+        return $created['plainKey'];
     }
 }

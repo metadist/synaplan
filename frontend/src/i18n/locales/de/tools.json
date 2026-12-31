@@ -1128,7 +1128,7 @@
         "expiredTitle": "Diese Anmeldung ist nicht mehr offen",
         "expiredBody": "Das Terminal wartet nicht mehr, oder die Adresse wurde schon benutzt. Führe den Anmeldebefehl erneut aus und öffne die neue Adresse.",
         "errorTitle": "Verbindung fehlgeschlagen",
-        "errorLoad": "Synaplan hat nicht geantwortet. Versuche es erneut.",
+        "errorLoad": "Synaplan konnte das nicht abschließen. Versuche es erneut. Wenn es wieder fehlschlägt, melde dich ab und wieder an.",
         "errorKeyLimit": "Dieses Konto hat schon die größtmögliche Zahl an API-Schlüsseln. Lösche einen, den du nicht mehr brauchst, und versuche es dann erneut.",
         "errorImpersonation": "Dieses Konto kann hier kein Terminal verbinden. Vielleicht bist du im Namen einer anderen Person angemeldet.",
         "retry": "Erneut versuchen",

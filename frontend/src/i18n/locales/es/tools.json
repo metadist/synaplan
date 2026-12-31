@@ -1133,7 +1133,7 @@
         "expiredTitle": "Este inicio de sesión ya no está abierto",
         "expiredBody": "La terminal ha dejado de esperar o la dirección ya se usó. Ejecuta de nuevo el comando de inicio de sesión y abre la dirección nueva.",
         "errorTitle": "No se pudo conectar",
-        "errorLoad": "Synaplan no respondió. Inténtalo de nuevo.",
+        "errorLoad": "Synaplan no pudo completarlo. Inténtalo de nuevo. Si vuelve a fallar, cierra la sesión e iníciala otra vez.",
         "errorKeyLimit": "Esta cuenta ya tiene el número máximo de claves de API. Elimina una que ya no uses e inténtalo de nuevo.",
         "errorImpersonation": "Esta cuenta no puede conectar una terminal aquí. Quizá hayas iniciado sesión en nombre de otra persona.",
         "retry": "Intentar de nuevo",

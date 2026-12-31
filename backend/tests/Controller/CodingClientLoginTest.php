@@ -10,6 +10,7 @@ use App\Repository\ApiKeyRepository;
 use App\Service\CodingClient\CodingLogin;
 use App\Service\CodingClient\CodingLoginTickets;
 use App\Tests\Trait\AuthenticatedTestTrait;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\HttpFoundation\Response;
@@ -85,13 +86,29 @@ final class CodingClientLoginTest extends WebTestCase
         self::assertSame(404, $this->decide($code, true)[0]);
 
         $stored = $this->keys()[0];
-        self::assertSame(['api'], $stored->getScopes());
+        self::assertSame(['models'], $stored->getScopes());
         self::assertStringStartsWith('Kilo Code / OpenCode, ', $stored->getName());
 
         $config = $this->signedOut('GET', '/v1/coding/config', $key);
         self::assertSame(200, $config->getStatusCode(), (string) $config->getContent());
         self::assertStringStartsWith('{', (string) $config->getContent());
         self::assertSame(200, $this->signedOut('GET', '/v1/models', $key)->getStatusCode());
+        $this->assertReachesTheModelsOnly($key);
+    }
+
+    /** The person allowed the use of the models: not their connected services, files or assistants. */
+    private function assertReachesTheModelsOnly(string $key): void
+    {
+        $question = ['messages' => [['role' => 'user', 'content' => 'What is in my calendar?']]];
+        foreach ([['synaplan_tools' => ['mcp']], ['model' => 'assistant:contract-review']] as $more) {
+            $refused = $this->signedOut('POST', '/v1/chat/completions', $key, (string) json_encode([...$question, ...$more]));
+            self::assertSame(403, $refused->getStatusCode(), (string) $refused->getContent());
+            self::assertSame('insufficient_scope', $this->json()['error']['code']);
+        }
+        foreach (['POST /v1/messages', 'POST /v1/embeddings', 'POST /mcp', 'GET /api/v1/files', 'GET /api/v1/chats'] as $route) {
+            [$method, $path] = explode(' ', $route);
+            self::assertSame(403, $this->signedOut($method, $path, $key, 'POST' === $method ? '{}' : null)->getStatusCode(), $route);
+        }
     }
 
     public function testADeniedTerminalGetsNoKey(): void
@@ -124,7 +141,7 @@ final class CodingClientLoginTest extends WebTestCase
         self::assertSame(200, $this->decide($code, true)[0]);
         $path = '/oauth/cli/'.$code;
 
-        foreach ([[], ['wait' => '1'], ['wait' => str_repeat('0', 32)]] as $form) {
+        foreach ([[], ['wait' => '1'], ['wait' => (time() + 600).'.'.str_repeat('0', 32)]] as $form) {
             self::assertSame(403, $this->terminal($path, $form)->getStatusCode());
         }
         foreach ([['HTTP_ORIGIN' => 'https://elsewhere.example'], ['HTTP_ORIGIN' => 'null'], ['HTTP_SEC_FETCH_SITE' => 'cross-site']] as $browser) {
@@ -161,6 +178,50 @@ final class CodingClientLoginTest extends WebTestCase
         self::assertSame('waiting', $this->state($code)['status']);
     }
 
+    /** @param array<string, mixed> $body */
+    #[DataProvider('incompleteDecisions')]
+    public function testADecisionThatIsNotClearChangesNothing(array $body): void
+    {
+        $code = $this->waitingTerminal()['code'];
+        $this->authenticateClient($this->client, $this->person);
+
+        $this->client->request('POST', '/api/v1/coding-client/login', server: ['CONTENT_TYPE' => 'application/json'], content: (string) json_encode(['code' => $code, ...$body]));
+
+        self::assertSame(400, $this->client->getResponse()->getStatusCode());
+        self::assertSame(['error' => 'invalid_request'], $this->json());
+        self::assertSame('waiting', $this->state($code)['status'], 'the person may still allow it');
+    }
+
+    /** @return iterable<string, array{array<string, mixed>}> */
+    public static function incompleteDecisions(): iterable
+    {
+        yield 'no answer' => [[]];
+        yield 'the answer as text' => [['approve' => 'true']];
+        yield 'the answer as a number' => [['approve' => 1]];
+        yield 'no code' => [['approve' => true, 'code' => null]];
+        yield 'the network as text' => [['approve' => true, 'sameNetwork' => 'yes']];
+    }
+
+    public function testATerminalThatMovedIsShownToThePersonFirst(): void
+    {
+        ['code' => $code, 'secret' => $secret] = $this->waitingTerminal();
+        self::assertTrue($this->state($code)['sameNetwork']);
+        self::assertSame(429, $this->terminal('/oauth/cli/'.$code, ['wait' => $secret], ['REMOTE_ADDR' => '198.51.100.4'])->getStatusCode());
+
+        self::assertSame([409, ['error' => 'network_changed']], $this->decide($code, true));
+
+        self::assertSame(['status' => 'waiting', 'sameNetwork' => false], $this->state($code));
+        self::assertSame([200, ['status' => 'approved']], $this->decide($code, true, false));
+    }
+
+    public function testATerminalThatMovedCanBeDeniedAtOnce(): void
+    {
+        ['code' => $code, 'secret' => $secret] = $this->waitingTerminal();
+        $this->terminal('/oauth/cli/'.$code, ['wait' => $secret], ['REMOTE_ADDR' => '198.51.100.4']);
+
+        self::assertSame([200, ['status' => 'denied']], $this->decide($code, false));
+    }
+
     public function testTheAppNamesTheCommandAndTheModels(): void
     {
         $this->authenticateClient($this->client, $this->person);
@@ -185,10 +246,10 @@ final class CodingClientLoginTest extends WebTestCase
     }
 
     /** @return array{int, array<string, mixed>} */
-    private function decide(string $code, bool $approve): array
+    private function decide(string $code, bool $approve, ?bool $sameNetwork = true): array
     {
         $this->authenticateClient($this->client, $this->person);
-        $this->client->request('POST', '/api/v1/coding-client/login', server: ['CONTENT_TYPE' => 'application/json'], content: (string) json_encode(['code' => $code, 'approve' => $approve]));
+        $this->client->request('POST', '/api/v1/coding-client/login', server: ['CONTENT_TYPE' => 'application/json'], content: (string) json_encode(['code' => $code, 'approve' => $approve, 'sameNetwork' => $sameNetwork]));
 
         return [$this->client->getResponse()->getStatusCode(), $this->json()];
     }

@@ -146,7 +146,7 @@ final readonly class CodingClientController
         path: '/api/v1/coding-client/login',
         operationId: 'codingClientLoginDecide',
         summary: 'Allow or deny the sign-in of a terminal',
-        description: 'Allowing it creates an API key for the models of this account, which the waiting terminal collects.',
+        description: 'Allowing it creates an API key for the models of this account, which the waiting terminal collects. Nothing changes when the answer is not 200.',
         security: [['CookieAuth' => []]],
         tags: ['Coding clients'],
         requestBody: new OA\RequestBody(required: true, content: new OA\JsonContent(
@@ -154,6 +154,7 @@ final readonly class CodingClientController
             properties: [
                 new OA\Property(property: 'code', type: 'string', example: '7K3MPQ9XWR2T'),
                 new OA\Property(property: 'approve', type: 'boolean', example: true),
+                new OA\Property(property: 'sameNetwork', type: 'boolean', nullable: true, example: true, description: 'With `approve`: what the person was told about the network of the terminal, as `GET` answered it. Left out is the same as null.'),
             ],
         )),
         responses: [
@@ -161,10 +162,11 @@ final readonly class CodingClientController
                 required: ['status'],
                 properties: [new OA\Property(property: 'status', type: 'string', enum: CodingLoginStatus::class, example: 'approved')],
             )),
+            new OA\Response(response: 400, description: 'A field is missing or no true or false (invalid_request)'),
             new OA\Response(response: 401, description: 'Not signed in'),
             new OA\Response(response: 403, description: 'The plan has no API access, the address is not confirmed, or an administrator is acting as this person'),
             new OA\Response(response: 404, description: 'No terminal waits with this code, or it was decided before'),
-            new OA\Response(response: 409, description: 'The account cannot hold another API key'),
+            new OA\Response(response: 409, description: 'The account cannot hold another API key (api_key_limit), or the terminal is in another network than the person was told (network_changed): show the state again and let them decide again'),
             new OA\Response(response: 415, description: 'The body is not JSON'),
         ],
     )]
@@ -179,12 +181,27 @@ final readonly class CodingClientController
         if ('json' !== $request->getContentTypeFormat()) {
             return self::json(['error' => 'invalid_content_type'], Response::HTTP_UNSUPPORTED_MEDIA_TYPE);
         }
-        $body = json_decode($request->getContent(), true);
-        $code = \is_array($body) && \is_string($body['code'] ?? null) ? strtoupper(trim($body['code'])) : '';
-        $approve = \is_array($body) && true === ($body['approve'] ?? null);
+        $decision = json_decode($request->getContent(), true);
+        $approve = $decision['approve'] ?? null;
+        $shown = $decision['sameNetwork'] ?? null;
+        if (!\is_array($decision) || !\is_string($decision['code'] ?? null) || !\is_bool($approve) || !(null === $shown || \is_bool($shown))) {
+            return self::json(['error' => 'invalid_request'], Response::HTTP_BAD_REQUEST);
+        }
+        $code = strtoupper(trim($decision['code']));
+        if (!CodingLogin::isCode($code) || CodingLoginStatus::Waiting !== $this->login->status($code)) {
+            return self::json(['error' => 'unknown_code'], Response::HTTP_NOT_FOUND);
+        }
+        if ($approve && $this->login->needsAnotherLook($code, $request->getClientIp() ?? '', $shown)) {
+            return self::json(['error' => 'network_changed'], Response::HTTP_CONFLICT);
+        }
+
+        return $this->decided($code, $user, $approve);
+    }
+
+    private function decided(string $code, User $user, bool $approve): JsonResponse
+    {
         try {
-            $decided = CodingLogin::isCode($code)
-                && ($approve ? $this->keys->approve($code, $user) : $this->login->deny($code));
+            $decided = $approve ? $this->keys->approve($code, $user) : $this->login->deny($code);
         } catch (ApiKeyLimitReachedException $e) {
             return self::json(['error' => 'api_key_limit', 'limit' => $e->limit], Response::HTTP_CONFLICT);
         }

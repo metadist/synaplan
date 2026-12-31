@@ -1205,7 +1205,7 @@
         "expiredTitle": "This sign-in is no longer open",
         "expiredBody": "The terminal has stopped waiting, or the address was used before. Run the login command again and open the new address.",
         "errorTitle": "Couldn't connect",
-        "errorLoad": "Synaplan did not answer. Try again.",
+        "errorLoad": "Synaplan could not finish this. Try again. If it fails again, sign out and back in.",
         "errorKeyLimit": "This account already holds the largest number of API keys. Delete one you no longer use, then try again.",
         "errorImpersonation": "This account cannot connect a terminal here. You may be signed in on behalf of someone else.",
         "retry": "Try again",
