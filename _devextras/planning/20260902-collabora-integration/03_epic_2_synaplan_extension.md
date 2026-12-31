@@ -3,7 +3,8 @@
 Status: planned, starts after Epic 1 is in production
 Depends on: Epic 0 (test bed), a Collabora build with the extension
 framework (26.04+ with `experimental_features` enabled; watch for the 1.0
-manifest)
+manifest). As of CODE 26.04.7.1 the framework is still an experimental
+preview: `manifestVersion` 0.1, and the API may change in any point release.
 
 Epic 1 gives Collabora users Synaplan's brain inside Collabora's own
 sidebar. This epic gives them **Synaplan's face**: our chat UI, image

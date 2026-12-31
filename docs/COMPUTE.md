@@ -75,11 +75,11 @@ file work itself is off does nothing.
 A child flag can only be switched on in the admin UI when the connected
 sidecar reports the feature in `GET /v1/health` (`features.workspaces`,
 `features.egress`). If the health check itself fails, the save is refused
-and the switch stays off (fail-closed). **The sidecar shipped in this
-repository reports `features.egress: false`** — it creates every container
-with `NetworkMode=none` and refuses any non-empty allow-list (`CP22`, the
-egress proxy, is not built yet). The PHP side (resolver, pinning, approval)
-is complete and waits for that sidecar release.
+and the switch stays off (fail-closed). The egress proxy (CP22) is in the
+sidecar. A default sidecar still reports `features.egress: false` because
+`COMPUTE_EGRESS_ENABLED` defaults to false: every container then has
+`NetworkMode=none` and a non-empty allow-list is refused. Turn the sidecar
+switch on together with `COMPUTE.EGRESS_ENABLED` before a run may fetch.
 
 Operators switch them under **Admin → System configuration → Tools &
 automation → File work**. Seeders insert missing rows and never overwrite an existing value.

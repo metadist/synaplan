@@ -5,8 +5,11 @@ declare(strict_types=1);
 namespace App\Service\Email\Turn;
 
 use App\Entity\Message;
+use App\Repository\ChatRepository;
 use App\Service\Chat\ConversationSummaryRefreshDispatcher;
 use App\Service\Media\GeneratedFileMetadataNormalizer;
+use App\Service\Media\GeneratedFileRegistrar;
+use App\Service\Media\SpokenReply;
 use App\Service\Media\TurnMediaRow;
 use App\Service\RateLimitService;
 use App\Service\SelfAware\Docs\PlatformDocReferenceResolver;
@@ -17,9 +20,10 @@ use Doctrine\ORM\EntityManagerInterface;
 /**
  * Keeps a finished email answer: the account's usage (the answer, and the
  * media it made), the inbound message's topic and language, and the answer
- * itself with its generated media (#626), provider, model, usage and cost,
- * doc references and every extra usage of the turn (sorting, planning,
- * transcription). The chat summary is refreshed afterwards.
+ * itself with its generated media (#626) or its spoken version, provider,
+ * model, usage and cost, doc references and every extra usage of the turn
+ * (sorting, planning, transcription). The chat summary is refreshed
+ * afterwards.
  */
 final readonly class EmailAnswerStore
 {
@@ -28,6 +32,8 @@ final readonly class EmailAnswerStore
         private GeneratedFileMetadataNormalizer $generatedFiles,
         private ConversationSummaryRefreshDispatcher $summaries,
         private EntityManagerInterface $em,
+        private GeneratedFileRegistrar $files,
+        private ChatRepository $chats,
     ) {
     }
 
@@ -62,8 +68,9 @@ final readonly class EmailAnswerStore
 
     /**
      * @param array<string, mixed> $result the processor's result
+     * @param SpokenReply|null     $spoken the answer read aloud, as the mail carries it
      */
-    public function store(InboundEmail $email, StoredInboundEmail $stored, string $answer, array $result, RecordedUsage $usage): void
+    public function store(InboundEmail $email, StoredInboundEmail $stored, string $answer, array $result, RecordedUsage $usage, ?SpokenReply $spoken = null): void
     {
         $classification = $result['classification'] ?? [];
         $metadata = $result['response']['metadata'] ?? [];
@@ -91,6 +98,13 @@ final readonly class EmailAnswerStore
         $outgoing->setText($answer);
         $outgoing->setDirection('OUT');
         $outgoing->setStatus('complete');
+        // A message names one file, and a generated one is the answer. No
+        // message is stored in a chat that was deleted meanwhile.
+        if (null === $generatedFile && !$this->chats->isDeleted((int) $stored->chat->getId())) {
+            $spoken?->attachTo($outgoing);
+        } else {
+            $spoken?->keepForTheReaper($this->files, (int) $email->user->getId());
+        }
         $this->em->persist($outgoing);
         $this->em->flush();
 

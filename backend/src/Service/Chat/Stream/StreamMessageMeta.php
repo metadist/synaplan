@@ -6,6 +6,7 @@ namespace App\Service\Chat\Stream;
 
 use App\AI\Exception\ChatFailureReason;
 use App\Entity\Message;
+use App\Entity\MessageMeta;
 use App\Service\Message\ChatErrorView;
 use App\Service\Multitask\TaskPlanExecutor;
 use Psr\Log\LoggerInterface;
@@ -328,7 +329,7 @@ final readonly class StreamMessageMeta
         // The TTS model is separate from `chat`: voice reply pipes the
         // answer through its own provider (e.g. Piper), and labelling the
         // chat model "Audio Model" showed the wrong identifier (#583).
-        $audioProvider = $message->getMeta('ai_audio_provider');
+        $audioProvider = $message->getMeta(MessageMeta::KEY_SPOKEN_BY);
         $audioModel = $message->getMeta('ai_audio_model');
         if ($audioProvider || $audioModel) {
             $aiModels['audio'] = [

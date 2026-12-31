@@ -15,6 +15,7 @@ use App\Service\Chat\Run\ChatRunService;
 use App\Service\Chat\Run\RunningReply;
 use App\Service\File\FileProcessor;
 use App\Service\File\FileStorageService;
+use App\Service\Message\AiResponseSanitizer;
 use App\Service\Message\StoredAdminDiagnostics;
 use App\Service\RAG\VectorSearchService;
 use App\Service\RateLimitService;
@@ -207,7 +208,7 @@ class WidgetPublicController extends AbstractController
             required: ['sessionId'],
             properties: [
                 new OA\Property(property: 'sessionId', type: 'string', example: 'sess_xyz123...'),
-                new OA\Property(property: 'lastMessage', type: 'string', nullable: true, description: 'Optional last visitor message snippet for context (server falls back to its own last-message preview)'),
+                new OA\Property(property: 'lastMessage', type: 'string', nullable: true, description: 'Optional last visitor message snippet for context (server falls back to the last message of the chat)'),
             ]
         )
     )]
@@ -271,7 +272,7 @@ class WidgetPublicController extends AbstractController
 
         $lastMessage = isset($data['lastMessage']) && is_string($data['lastMessage'])
             ? trim($data['lastMessage'])
-            : ($session->getLastMessagePreview() ?? '');
+            : $this->lastMessageOf($session);
 
         $notified = $this->handoff->page($widget, $session, $webhookUrl, '' !== $lastMessage ? $lastMessage : null, 'manual button click');
 
@@ -280,6 +281,14 @@ class WidgetPublicController extends AbstractController
             'notified' => $notified,
             'mode' => $session->getMode(),
         ]);
+    }
+
+    private function lastMessageOf(WidgetSession $session): string
+    {
+        $chatId = (int) $session->getChatId();
+        $last = $this->messageRepository->getLastMessageTextForChats([$chatId])[$chatId] ?? null;
+
+        return null === $last ? '' : AiResponseSanitizer::transcriptText($last['text'], $last['direction'], $last['provider']);
     }
 
     /**

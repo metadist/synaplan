@@ -487,16 +487,11 @@ export async function attachWidgetStream(
     ...(options.headers ?? {}),
   }
 
-  const isDashboardMode =
-    options.headers?.['X-Widget-Test-Mode'] === 'true' ||
-    options.headers?.['X-Widget-Internal-Mode'] === 'true'
-
   const params = new URLSearchParams({ runId, from: '0' })
-  const response = await fetch(`${apiUrl}/api/v1/messages/stream/attach?${params.toString()}`, {
-    method: 'GET',
-    headers,
-    credentials: isDashboardMode ? 'include' : 'omit',
-  })
+  const response = await widgetFetch(options.headers)(
+    `${apiUrl}/api/v1/messages/stream/attach?${params.toString()}`,
+    { method: 'GET', headers, credentials: widgetCredentials(options.headers) }
+  )
 
   if (!response.ok) {
     if (response.status === 404 || response.status === 503) {

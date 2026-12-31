@@ -19,7 +19,7 @@ final class ChatErasureCoverageTest extends KernelTestCase
 
     public function testEveryTableSaysWhatHappensToItWhenAChatIsDeleted(): void
     {
-        $listed = [...ChatTables::covered(static::getContainer()), ...array_keys(ChatTables::KEPT), ...ChatTables::UNRELATED, ...array_keys(ChatTables::OPEN)];
+        $listed = [...ChatTables::covered(static::getContainer()), ...array_keys(ChatTables::KEPT), ...ChatTables::UNRELATED];
         $tables = $this->tables();
 
         self::assertSame([], array_values(array_diff($tables, $listed)), <<<'TEXT'

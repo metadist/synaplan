@@ -13,6 +13,7 @@ use App\Service\Chat\GuestSessionService;
 use App\Service\Project\Item\ProjectZone;
 use App\Service\Widget\InvalidWidgetSessionId;
 use App\Service\Widget\WidgetConnectionLimit;
+use App\Service\Widget\WidgetInternalChat;
 use App\Service\Widget\WidgetService;
 use App\Service\Widget\WidgetSessionService;
 use App\Service\Widget\WidgetTestAccess;
@@ -104,10 +105,14 @@ final readonly class StreamCallerResolver
             throw StreamRequestRejected::json($refusal, Response::HTTP_TOO_MANY_REQUESTS);
         }
 
-        // A test belongs to a signed-in person, and nobody is signed in on
-        // this path: refused, so it is not kept as a visit.
+        // A test and the internal chat belong to a signed-in person, and nobody
+        // is signed in on this path: refused, so neither is kept as a visit.
         if (WidgetTestAccess::isRequested($request)) {
             $refused = WidgetTestAccess::signInRequired();
+            throw StreamRequestRejected::json($refused->payload, $refused->httpStatus);
+        }
+        if (WidgetInternalChat::isRequested($request)) {
+            $refused = WidgetInternalChat::signInRequired();
             throw StreamRequestRejected::json($refused->payload, $refused->httpStatus);
         }
         try {

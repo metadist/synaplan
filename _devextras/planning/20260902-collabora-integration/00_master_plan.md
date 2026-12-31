@@ -1,8 +1,8 @@
 # Collabora Integration — Master Plan
 
-Status: planned (see `STATUS.md`)
-Date: 2026-09-02
-Sibling plan: `../20260902-office-docs/` covers the **Synaplan side** (create,
+Status: partly on `main` (see `STATUS.md`). Next: Epic 0.2, the editor view.
+Date: 2026-09-02, refreshed 2026-12-31
+Sibling plan: `../2026-archive/20260902-office-docs/` covers the **Synaplan side** (create,
 analyse, convert, merge and edit office files inside Synaplan). This plan
 covers the **Collabora side**: a user sitting in the Collabora Online editor
 (Writer, Calc, Impress) uses Synaplan — chat, image generation, tasks,
@@ -19,26 +19,25 @@ Synaplan becomes the AI behind the Collabora editor, in three places:
 3. **Any Collabora** — a standard Synaplan extension that a Collabora
    operator can drop into their installation.
 
-## What Collabora Online offers today (investigated 2026-09-02)
+## What Collabora Online offers today (investigated 2026-12-31)
 
-Collabora Online **26.04** (CODE released July 2026) changed the picture; the
-integration surfaces, from most to least standard:
+The pin on `main` is `collabora/code:26.04.7.1.1`. CODE 26.04.7.1 shipped
+2026-12-28. The integration surfaces, from most to least standard:
 
 | Surface | What it is | Access to document | Status |
 | ------- | ---------- | ------------------ | ------ |
-| **Built-in AI Assistant** | Sidebar in Writer/Calc/Impress that talks to any **OpenAI-compatible** `/v1/chat/completions` endpoint (`/v1/models` for the model list) and lets the model call **editor-provided tools** (rephrase, formulas, slides, images, summarise). Configured in `coolwsd.xml <ai>` (`enabled`, `api_url`, `api_key`, `model`, `allow_user_settings`), per document via WOPI `CheckFileInfo.UserPrivateInfo` (`AIProviderURL`, `AIProviderAPIKey`, `AIProviderModel`), or per user in File > Options. Off by default. | Full, via Collabora's own tools; the model must support function calling | Shipped in 26.04; young (see upstream issue #15997 on tool loops) |
-| **MCP endpoint** | Collabora exposes Model Context Protocol so an external AI client can drive editor functions **without an open editor session** | Full, server side | Shipped in 26.04, details to verify |
-| **iframe-hosted extensions** | A directory `browser/dist/extensions/<reverse-dns-id>/` with `manifest.json` (0.1), an HTML entry and an icon; appears as an "Extensions" notebookbar tab / menu and opens as a sidebar iframe. `cool.js` gives `cool.callRemote(fn, ...args)` — runs a JS function **inside the kit process with the full UNO API** (text, cells, shapes) — and `cool.document.on*` hooks (selection change, modification, comments). | Full | Behind `experimental_features` in `coolwsd.xml`; manifest 0.1, "API not frozen" |
+| **Built-in AI Assistant** | Sidebar in Writer/Calc/Impress that talks to any **OpenAI-compatible** `/v1/chat/completions` endpoint (`/v1/models` for the model list) and lets the model call **editor-provided tools**. Image generation uses `/v1/images/generations`. Configured in `coolwsd.xml <ai>`, per document via WOPI `CheckFileInfo.UserPrivateInfo` (`AIProviderURL`, `AIProviderAPIKey`, `AIProviderModel`, and the matching image keys), or per user in File > Options. Off by default. Since 26.04.5 it has its own notebookbar tab and Calc/Impress tools. Since 26.04.7 users can save prompts and turn the assistant off. | Read, draft, insert, formulas, slides, images. The assistant does **not** rewrite existing body text in place or change page layout. The model must support function calling. Every read and every change needs the user's approval. | Shipped; usable. Watch upstream issue #15997 on tool loops. |
+| **MCP endpoint** | `/cool/mcp` on CODE 26.04.7.1. JSON-RPC, bearer key, POST only. Tools convert, extract structure, transform and build documents, without an open editor session. | Document processing, not a live editor session | Shipped in 26.04.7.1. Spike still required before Epic 3. |
+| **iframe-hosted extensions** | A directory `browser/dist/extensions/<reverse-dns-id>/` with `manifest.json` (0.1), an HTML entry and an icon; appears as an "Extensions" notebookbar tab / menu and opens as a sidebar iframe. `cool.js` gives `cool.callRemote(fn, ...args)` — runs a JS function **inside the kit process** — and `cool.document.on*` hooks. Command extensions can run a script without a panel. | Full, via the scripting API | Still behind `experimental_features`; manifest 0.1; API may change in any 26.04 point release |
 | **postMessage API** (integrator page ↔ editor iframe) | `Insert_Button`/`Button_Clicked` (classic toolbar only, not the notebookbar), `Send_UNO_Command` (`.uno:InsertText`, `.uno:ExecuteSearch`, …), `Action_InsertGraphic` (host must be in `lok_allow`), `CallPythonScript` (needs pyuno packages on the server) | Partial: insert yes, **read selection no** without Python | Stable for years |
-| WOPI host | `CheckFileInfo` / `GetFile` / `PutFile` — the file storage side | File bytes only | Stable |
+| WOPI host | `CheckFileInfo` / `GetFile` / `PutFile` — the file storage side | File bytes only | Stable. Synaplan's host is on `main` (Epic 0.1). |
 
-Synaplan already has the two things the first surface needs:
-`OpenAICompatibleController` at `/v1/chat/completions` + `/v1/models`
-(API-key auth, `ApiKeyScope`), and an MCP connector layer
-(`AI/Messages/Mcp/*`, plan `20260821-mcp-oauth-connectors`). What it lacks:
-the OpenAI endpoint **drops `tools`** (it forwards only model, temperature,
-max_tokens, stream) and `ChatProviderInterface` has no tool calling — the
-same gap `office-plan_v2.md` Sprint 3 closes.
+Synaplan already has what the first surface needs on the gateway:
+`/v1/chat/completions` with tool calling, `/v1/models`, and
+`/v1/images/generations` (API-key auth, `ApiKeyScope`). The WOPI host can
+open a file. What it still lacks: the editor view (Epic 0.2), and
+`UserPrivateInfo` so Collabora picks up Synaplan without the user pasting a
+key (Epic 1.2).
 
 ## Decisions
 
@@ -89,13 +88,16 @@ flowchart LR
 | — | openDesk delivery in `synaplan-charts` (editor URLs, previews unchanged) | `06_charts_opendesk.md` |
 
 Dependencies on the office-docs plan: A0 (the `collabora/code` sidecar and
-`OFFICE_CONVERT_URL`) for Epic 0; Phase B2 (`ToolCallingChatProviderInterface`
-per provider) is **shared** with Epic 1 — build it once, in whichever plan
-gets there first, and record it in both `STATUS.md` files.
+`OFFICE_CONVERT_URL`) and Phase T (`ToolCallingChatProviderInterface`) are
+on `main`. Do not rebuild them here.
+
+Next code, in order: Epic 0.2 (editor view), then Epic 1.2 (provision the
+AI Assistant). Epic 2 stays behind the experimental flag. Epic 3 starts
+with the spike against `/cool/mcp`.
 
 ## Ground rules
 
-Same as `../20260902-office-docs/00_master_plan.md`, plus:
+Same as `../2026-archive/20260902-office-docs/00_master_plan.md`, plus:
 
 - Pin the Collabora version we test against (image tag + digest) and record
   the postMessage IDs, `UserPrivateInfo` keys and `cool.js` calls we depend

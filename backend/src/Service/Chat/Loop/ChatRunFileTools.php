@@ -11,6 +11,7 @@ use App\Model\ProjectFolder;
 use App\Repository\ChatFileRepository;
 use App\Service\File\ConversationFile;
 use App\Service\File\ConversationFileCatalog;
+use App\Service\File\ReadingNote;
 use App\Service\Multitask\Execution\InputFileText;
 use App\Service\Project\Table\TableDates;
 use App\Service\Project\Table\TableFileCounts;
@@ -59,6 +60,7 @@ final readonly class ChatRunFileTools
     public const PARTS_RULE = 'This is a part of the file, not the whole file. Do not count, add up or list everything in this file from its parts: say that you only see parts of it, and give what the parts show. For a table, query_table computes a count, a sum or a filter over the whole file.';
     public const NO_TABLE = 'The server finds no table in this file, so it cannot compute over it. Read it with read_document and say that you counted yourself.';
     public const ONLY_PART = 'The server holds only part of this file, so it cannot compute over all of it. Nothing was computed. Tell the person that the file is too long or was read only in part.';
+    public const NOT_CALCULATED = 'The formulas of this file could not be calculated, so the server cannot compute over it. Nothing was computed. Tell the person that results of formulas in this file may be missing or wrong.';
     public const NOT_FOUND = '"%s" does not stand in the text like this. That does not mean the file says nothing about it: try one word of it or another word for it, or read the parts with offset.';
     public const FIND_IS_TEXT = 'Pass "find" as one text. Call read_document once for each thing you look for.';
     public const FOUND_IN_PART = 'The server holds only part of this file, so the rest was not searched.';
@@ -247,6 +249,9 @@ final readonly class ChatRunFileTools
         $text = str_replace("\r\n", "\n", $stored);
         if (!$whole || TableFileCounts::partly($text)) {
             return ChatToolResult::failed(self::ONLY_PART);
+        }
+        if (ReadingNote::isUncalculated($text)) {
+            return ChatToolResult::failed(self::NOT_CALCULATED);
         }
         $sheets = $this->tables->sheets($file, $text);
         if ([] === $sheets) {

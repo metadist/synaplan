@@ -105,10 +105,13 @@ final readonly class ApprovalService
     {
         $approval = $this->requireOwnedPending($id, $actor);
         $approval->markRejected((int) $actor->getId());
-        $announce = $this->continuation?->continueChat($approval, ChatApprovalContinuationService::OUTCOME_REJECTED, null);
-        $this->approvals->save($approval);
-        if (null !== $announce) {
-            $announce();
+        if (null === $this->continuation) {
+            $this->approvals->save($approval);
+        } else {
+            $announce = $this->continuation->continueChat($approval, ChatApprovalContinuationService::OUTCOME_REJECTED, null);
+            if ($this->continuation->save($approval) && null !== $announce) {
+                $announce();
+            }
         }
         $this->auditLogWriter->record(
             (int) $actor->getId(),

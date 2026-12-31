@@ -150,6 +150,14 @@ final class WidgetDomainGuardTest extends TestCase
         self::assertSame([401, ['error' => 'Not authenticated', 'reason' => 'test_mode_sign_in']], $this->refusal([], $request));
     }
 
+    public function testAnInternalChatWithoutASignInIsAskedToSignIn(): void
+    {
+        $request = self::dashboard('HTTP_X_WIDGET_INTERNAL_MODE');
+
+        self::assertSame([401, ['error' => 'Not authenticated', 'reason' => 'internal_mode_sign_in']], $this->refusal(['allowedDomains' => ['shop.example.com']], $request));
+        self::assertSame([401, ['error' => 'Not authenticated', 'reason' => 'internal_mode_sign_in']], $this->refusal([], $request));
+    }
+
     /** The widget is shared with user 9, for reading. */
     private function guard(?User $user = null): WidgetDomainGuard
     {

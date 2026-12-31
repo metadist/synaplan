@@ -148,7 +148,7 @@ final readonly class ChatRunApprovals
             return;
         }
         $ok ? $approval->markExecuted('chat_run') : $approval->markFailed('chat_run_failed');
-        $this->approvals->save($approval);
+        $this->approvals->saveOutcome($approval);
     }
 
     /** The decision on an approval as the run reads it, or null while it is still open. */

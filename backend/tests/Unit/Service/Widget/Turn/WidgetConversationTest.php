@@ -121,7 +121,6 @@ final class WidgetConversationTest extends TestCase
         $row = array_search(['persist', 'IN', 'Hi'], $this->steps, true);
         self::assertIsInt($row);
         self::assertSame([['count', 'IN', 'Hi'], ['attach_chat', false], ['flush']], array_slice($this->steps, $row + 1, 3));
-        self::assertSame('Hi', $this->session->getLastMessagePreview());
     }
 
     public function testAMessageForAPersonWaitsAndReachesEveryOperator(): void

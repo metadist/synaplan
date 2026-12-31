@@ -147,8 +147,8 @@ final class DeletedWidgetCleanupTest extends KernelTestCase
         $this->assertContentGone($visitor);
         $row = $this->em->find(WidgetSession::class, $visitor['session']);
         self::assertNotNull($row);
-        self::assertSame([null, null, null, null, 0], [
-            $row->getChatId(), $row->getTitle(), $row->getLastMessagePreview(), $row->getCustomFieldValues(), $row->getMessageCount(),
+        self::assertSame([null, null, null, 0], [
+            $row->getChatId(), $row->getTitle(), $row->getCustomFieldValues(), $row->getMessageCount(),
         ]);
 
         $late = $this->chatOf($owner);
@@ -395,7 +395,7 @@ final class DeletedWidgetCleanupTest extends KernelTestCase
     {
         $chat = $this->chatOf($owner);
         $session = $this->sessionOn($widget, $sessionId, $chat, $lastMessage ?? time() - self::LONG_AGO);
-        $session->setMode($mode)->setTitle('Order 4711')->setLastMessagePreview('Order 4711')->setMessageCount(1)->setCustomFieldValues(['customer' => 'Ada']);
+        $session->setMode($mode)->setTitle('Order 4711')->setMessageCount(1)->setCustomFieldValues(['customer' => 'Ada']);
         $this->em->flush();
         [$file, $bytes] = $this->uploadIn($session);
 

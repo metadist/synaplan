@@ -8,6 +8,7 @@ use App\Entity\DesktopDevice;
 use App\Entity\DesktopJob;
 use App\Entity\User;
 use App\Repository\ApiKeyRepository;
+use App\Repository\ChatRepository;
 use App\Repository\DesktopDeviceRepository;
 use App\Service\Desktop\DesktopAgentConfig;
 use App\Service\Desktop\DesktopDevicePresence;
@@ -370,10 +371,10 @@ final class DesktopController extends AbstractController
             ),
             new OA\Response(response: 400, description: 'Invalid input'),
             new OA\Response(response: 401, description: 'Not authenticated'),
-            new OA\Response(response: 404, description: 'Feature disabled or device not found'),
+            new OA\Response(response: 404, description: 'Feature disabled, device not found or chat not found'),
         ]
     )]
-    public function enqueueJob(Request $request, #[CurrentUser] ?User $user): JsonResponse
+    public function enqueueJob(Request $request, #[CurrentUser] ?User $user, ChatRepository $chats): JsonResponse
     {
         $this->guard($user?->getId());
 
@@ -424,7 +425,7 @@ final class DesktopController extends AbstractController
             $deviceId = (int) $device->getId();
         }
 
-        $chatId = isset($data['chatId']) && is_numeric($data['chatId']) ? (int) $data['chatId'] : null;
+        $chatId = self::storedChatId($data, $chats);
         $messageId = isset($data['messageId']) && is_numeric($data['messageId']) ? (int) $data['messageId'] : null;
         $idempotency = \is_string($data['idempotencyKey'] ?? null) ? $data['idempotencyKey'] : null;
 
@@ -447,6 +448,21 @@ final class DesktopController extends AbstractController
             'status' => $job->getStatus(),
             'chatTitle' => $chatTitle,
         ], Response::HTTP_CREATED);
+    }
+
+    /**
+     * A job goes with its chat, so no device would ever get one of a chat that is not there.
+     *
+     * @param array<string, mixed> $data
+     */
+    private static function storedChatId(array $data, ChatRepository $chats): ?int
+    {
+        $chatId = isset($data['chatId']) && is_numeric($data['chatId']) ? (int) $data['chatId'] : null;
+        if (null !== $chatId && $chatId > 0 && $chats->isDeleted($chatId)) {
+            throw new NotFoundHttpException('Chat not found');
+        }
+
+        return $chatId;
     }
 
     #[Route('/jobs', name: 'job_list', methods: ['GET'])]

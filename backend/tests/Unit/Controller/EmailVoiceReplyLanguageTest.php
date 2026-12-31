@@ -10,6 +10,7 @@ use App\AI\Service\AiFacade;
 use App\Entity\Chat;
 use App\Entity\Message;
 use App\Entity\User;
+use App\Repository\ChatRepository;
 use App\Service\Auth\AccountActivityRecorder;
 use App\Service\Chat\ConversationSummaryRefreshDispatcher;
 use App\Service\Email\EmailChatService;
@@ -18,6 +19,7 @@ use App\Service\Email\InboundEmailAttachmentStore;
 use App\Service\Email\InternalEmailService;
 use App\Service\Email\RawMimeEmailParser;
 use App\Service\Email\Turn\EmailInjectionReply;
+use App\Service\Media\GeneratedFileRegistrar;
 use App\Service\Message\ChatErrorPresenter;
 use App\Service\Message\ExternalReplyReferences;
 use App\Service\Message\MessageProcessor;
@@ -198,6 +200,8 @@ final class EmailVoiceReplyLanguageTest extends TestCase
             'mime' => $mime,
             'attachments' => $attachmentStore,
             'summaries' => $this->createStub(ConversationSummaryRefreshDispatcher::class),
+            'generatedFiles' => $this->createStub(GeneratedFileRegistrar::class),
+            'chats' => $this->createStub(ChatRepository::class),
             'errors' => $this->createStub(ChatErrorPresenter::class),
             'references' => $references,
             'whatsApp' => $this->createStub(WhatsAppTurn::class),

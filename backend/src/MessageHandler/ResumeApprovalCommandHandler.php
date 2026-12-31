@@ -44,7 +44,7 @@ use Symfony\Component\Messenger\MessageBusInterface;
  * thread with a one-sentence follow-up ({@see ChatApprovalContinuationService},
  * Q1). Every failure marks the row `failed` — an approved row must never stay
  * `approved` forever, and a chat row must never claim `executed` for a tool
- * this handler cannot run.
+ * this handler cannot run. Nothing runs for a chat that is deleted.
  */
 #[AsMessageHandler]
 final readonly class ResumeApprovalCommandHandler
@@ -92,6 +92,12 @@ final readonly class ResumeApprovalCommandHandler
 
         if (null === $this->users->find($approval->getOwnerId())) {
             $this->fail($approval, 'owner_missing', null);
+
+            return;
+        }
+
+        if ($this->continuation->isChatDeleted($approval)) {
+            $this->fail($approval, 'chat_deleted', null);
 
             return;
         }
@@ -146,9 +152,17 @@ final readonly class ResumeApprovalCommandHandler
 
         $announce = $this->continuation->continueChat($approval, ChatApprovalContinuationService::OUTCOME_EXECUTED, $summary, $full);
         $approval->markExecuted($resultRef);
-        $this->approvals->save($approval);
+        $this->settled($approval, $summary, $announce);
+    }
+
+    /**
+     * @param (callable(): void)|null $announce what tells the open chat about its new message
+     */
+    private function settled(Approval $approval, ?string $summary, ?callable $announce): void
+    {
+        $inChat = $this->continuation->save($approval);
         $this->realtime->executed($approval, $summary);
-        if (null !== $announce) {
+        if ($inChat && null !== $announce) {
             $announce();
         }
     }
@@ -171,11 +185,7 @@ final readonly class ResumeApprovalCommandHandler
         }
         $announce = $this->continuation->continueChat($approval, ChatApprovalContinuationService::OUTCOME_UNSUPPORTED, null);
         $approval->markFailed('chat_execution_unsupported');
-        $this->approvals->save($approval);
-        $this->realtime->executed($approval, null);
-        if (null !== $announce) {
-            $announce();
-        }
+        $this->settled($approval, null, $announce);
     }
 
     /**
@@ -186,11 +196,7 @@ final readonly class ResumeApprovalCommandHandler
     {
         $announce = $this->continuation->continueChat($approval, ChatApprovalContinuationService::OUTCOME_NOT_ACCEPTED, null);
         $approval->markFailed('not_accepted');
-        $this->approvals->save($approval);
-        $this->realtime->executed($approval, $outcome->resultText);
-        if (null !== $announce) {
-            $announce();
-        }
+        $this->settled($approval, $outcome->resultText, $announce);
     }
 
     /**
@@ -201,11 +207,7 @@ final readonly class ResumeApprovalCommandHandler
     {
         $announce = $this->continuation->continueChat($approval, ChatApprovalContinuationService::OUTCOME_ARGS_LOST, null);
         $approval->markFailed(ChatApprovalContinuationService::OUTCOME_ARGS_LOST);
-        $this->approvals->save($approval);
-        $this->realtime->executed($approval, null);
-        if (null !== $announce) {
-            $announce();
-        }
+        $this->settled($approval, null, $announce);
     }
 
     /**
@@ -248,11 +250,7 @@ final readonly class ResumeApprovalCommandHandler
         $clipped = null === $detail ? null : $this->clip($detail);
         $announce = $this->continuation->continueChat($approval, ChatApprovalContinuationService::OUTCOME_FAILED, $clipped);
         $approval->markFailed($reason);
-        $this->approvals->save($approval);
-        $this->realtime->executed($approval, $clipped);
-        if (null !== $announce) {
-            $announce();
-        }
+        $this->settled($approval, $clipped, $announce);
     }
 
     private function clip(string $text, int $limit = self::RESULT_PREVIEW_CHARS): ?string

@@ -37,7 +37,7 @@ final class TableTextReader
      */
     public function sheets(string $text, bool $separated = true): array
     {
-        if ('' === trim($text) || \strlen($text) > self::MAX_BYTES || ReadingNote::isPartial($text)) {
+        if ('' === trim($text) || \strlen($text) > self::MAX_BYTES || ReadingNote::isPartial($text) || ReadingNote::isUncalculated($text)) {
             return [];
         }
         $lines = explode("\n", str_replace(["\r\n", "\r"], "\n", $text));

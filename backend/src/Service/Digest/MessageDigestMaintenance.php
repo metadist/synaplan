@@ -17,10 +17,11 @@ use Psr\Log\LoggerInterface;
  * Two invariants are enforced here:
  *  - a user never holds more than `DIGEST.MAX_PER_USER` ACTIVE digests
  *    (oldest-by-source-date entries are deactivated first), and
- *  - deleting a chat, or a long-term memory entry, deactivates its digests
- *    so `[Message:ID]` references into it stop resolving and its vectors
+ *  - deleting a long-term memory entry deactivates its digests so
+ *    `[Message:ID]` references into it stop resolving and its vectors
  *    leave the search index. The same holds for the message a memory was
- *    taken from, once that memory is changed or deleted.
+ *    taken from, once that memory is changed or deleted, and for a chat that
+ *    passes to somebody else. The digests of a deleted chat are deleted.
  *
  * MariaDB is authoritative: the DB soft-delete always happens; the Qdrant
  * point deletes are best-effort. Search drops a hit unless BMESSAGEDIGESTS
@@ -80,6 +81,36 @@ final readonly class MessageDigestMaintenance
     }
 
     /**
+     * The chats are being deleted: their digests lose the title at once and
+     * are found no more. {@see self::deleteForgotten()} follows the commit.
+     *
+     * @param list<int> $chatIds
+     *
+     * @return array<int, int> whose digests these are, by digest id
+     */
+    public function forgetChats(array $chatIds): array
+    {
+        return $this->digestRepository->forgetTitlesOfChats($chatIds);
+    }
+
+    /**
+     * Deletes the points of forgotten digests, and then the rows. A point
+     * holds the title too, and `app:digest:reindex --all-users` finds one that
+     * could not be deleted by its row, so that row stays, without the title.
+     *
+     * @param array<int, int> $owners whose digests these are, by digest id
+     */
+    public function deleteForgotten(array $owners): void
+    {
+        foreach (array_unique($owners) as $userId) {
+            $digestIds = array_keys($owners, $userId, true);
+            if ($this->deletePoints($userId, $digestIds)) {
+                $this->digestRepository->deleteByIds($digestIds);
+            }
+        }
+    }
+
+    /**
      * Deactivates every digest of these chats. Their points are the caller's
      * to delete ({@see self::deletePoints()}), once the rows are committed.
      *
@@ -95,7 +126,7 @@ final readonly class MessageDigestMaintenance
         }
         $this->digestRepository->deactivateByIds($ids);
 
-        $this->logger->info('Message digests deactivated for deleted chats', [
+        $this->logger->info('Message digests of chats deactivated', [
             'user_id' => $userId,
             'chat_ids' => $chatIds,
             'count' => count($ids),
@@ -203,11 +234,13 @@ final readonly class MessageDigestMaintenance
      * row is not active any more.
      *
      * @param list<int> $digestIds
+     *
+     * @return bool false when the points may still be there
      */
-    public function deletePoints(int $userId, array $digestIds): void
+    public function deletePoints(int $userId, array $digestIds): bool
     {
         if ([] === $digestIds) {
-            return;
+            return true;
         }
 
         $pointIds = [];
@@ -223,6 +256,10 @@ final readonly class MessageDigestMaintenance
                 'count' => count($digestIds),
                 'error' => $e->getMessage(),
             ]);
+
+            return false;
         }
+
+        return true;
     }
 }

@@ -318,6 +318,10 @@ final class WidgetSessionService
 
             return;
         }
+        if ($session->getChatId() !== $chatId) {
+            // The chat was deleted while the model answered; the title was taken from it.
+            return;
+        }
 
         $session->setTitle($title);
         $this->em->flush();

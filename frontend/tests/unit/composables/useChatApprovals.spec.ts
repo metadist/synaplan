@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { defineComponent, reactive } from 'vue'
 import { useChatApprovals } from '@/composables/useChatApprovals'
+import { ApiError } from '@/services/api/httpClient'
 import type { StreamUpdatePayload } from '@/types/chatStream'
 
 const toast = { error: vi.fn(), success: vi.fn() }
@@ -124,6 +125,13 @@ describe('useChatApprovals', () => {
     await api.alwaysAllow(3)
     expect(approvals.approve).toHaveBeenCalledWith(3, true)
     expect(toast.error).toHaveBeenCalledWith('approvals.decideFailed')
+  })
+
+  it('says that a request is no longer open, not to try again', async () => {
+    approvals.approve.mockRejectedValueOnce(new ApiError(404, 'Not found'))
+    const { api } = setup()
+    await api.approve(3)
+    expect(toast.error).toHaveBeenLastCalledWith('approvals.notOpen')
   })
 
   it('reloads only the open chat when its thread continued elsewhere', () => {

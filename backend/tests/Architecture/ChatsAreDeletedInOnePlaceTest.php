@@ -32,6 +32,7 @@ final class ChatsAreDeletedInOnePlaceTest extends TestCase
     /** What a class that knows chats removes. None of it is a chat. */
     private const REMOVED_NEXT_TO_CHATS = [
         'src/Service/Chat/Loop/ChatLoopTurn.php' => ['$row'],
+        'src/Service/Desktop/DesktopJobStore.php' => ['$job'],
         'src/Service/Iam/Erasure/ConversationEraser.php' => ['$row'],
         'src/Service/Project/ProjectService.php' => ['$project'],
     ];
