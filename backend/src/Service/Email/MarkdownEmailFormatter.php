@@ -7,8 +7,9 @@ namespace App\Service\Email;
 /**
  * Shared Markdown → HTML conversion for outbound mail.
  *
- * Safe-mode Parsedown (no raw HTML from the model). Callers that still need
- * to append a footer use {@see toFragment()} then {@see wrapDocument()}.
+ * Safe-mode Parsedown: no raw HTML from the model, and a picture becomes a link
+ * ({@see MailMarkdown}). Callers that still need to append a footer use
+ * {@see toFragment()} then {@see wrapDocument()}.
  */
 final readonly class MarkdownEmailFormatter
 {
@@ -17,10 +18,7 @@ final readonly class MarkdownEmailFormatter
      */
     public function toFragment(string $markdown, array $literals = []): string
     {
-        $parsedown = new \Parsedown();
-        $parsedown->setSafeMode(true);
-
-        return strtr($parsedown->text($markdown), array_map(
+        return strtr((new MailMarkdown())->text($markdown), array_map(
             static fn (string $text): string => htmlspecialchars($text, \ENT_QUOTES | \ENT_SUBSTITUTE, 'UTF-8'),
             $literals,
         ));

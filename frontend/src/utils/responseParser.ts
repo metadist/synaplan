@@ -1,3 +1,4 @@
+import { isUnsafeLinkHref } from './answerAddresses'
 import { extractBTextPayload } from './jsonResponse'
 import { looksLikeJsonDocument } from './jsonResult'
 
@@ -226,6 +227,10 @@ const MARKDOWN_TABLE_SEPARATOR_REGEX = /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*
  */
 function isClusteredLinkList(text: string, links: FoundLink[]): boolean {
   if (links.length < 3) return false
+
+  // A card links to whatever it is given. The markdown renderer shows such an
+  // address as text, so the list stays with it.
+  if (links.some((l) => isUnsafeLinkHref(l.url))) return false
 
   // Markdown tables with links must stay intact: rip-out would destroy
   // the table structure (see issue #953).

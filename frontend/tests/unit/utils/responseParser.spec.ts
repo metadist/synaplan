@@ -81,6 +81,17 @@ Tell me which one to open.`
       expect(result.parts[0].content).toBe(content)
     })
 
+    it.each(['javascript:alert(1)', ' JavaScript:alert(1)', 'data:text/html,hello'])(
+      'makes no cards of a list with an address that is never a link: %s',
+      (address) => {
+        const content = `- [Example](https://example.com): The first source
+- [Docs](${address}): The documentation
+- [Blog](https://blog.example.com): The blog post`
+
+        expect(parseAIResponse(content).parts).toEqual([{ type: 'text', content }])
+      }
+    )
+
     it('starts the text after a link list behind the whole last link', () => {
       const content = `- [Example](https://example.com/a/very/long/path/to/the/first/page): The first source
 - [Docs](https://docs.example.com/a/very/long/path/to/the/documentation): The documentation
