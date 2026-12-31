@@ -40,12 +40,9 @@ final readonly class CheckJudge
         $verdicts = [];
         $unanswered = 0;
         $chars = $this->budgets->tokens('checker', $ctx->roles->checkerWindow) * 4;
-        foreach (array_chunk($this->batches->groups($ask, $chars), CheckBatches::PER_BUDGET) as $index => $groups) {
+        foreach (array_chunk($this->batches->groups($ask, $chars), CheckBatches::PER_BUDGET) as $groups) {
             if (!$ctx->state->budget->canCall() && !$ctx->stop->requested()) {
-                if (0 === $index) {
-                    $ctx->state->noteLimitHit();
-                }
-                break;
+                return $verdicts;
             }
             $first = count($groups);
             for ($next = 0; $next < count($groups); ++$next) {

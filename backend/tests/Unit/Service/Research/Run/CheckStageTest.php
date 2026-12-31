@@ -828,12 +828,28 @@ REPORT, 'test:writer', null);
         self::assertSame(['statements' => 1, 'supported' => 0, 'removed' => 1], $ctx->state->ledger->check());
     }
 
+    public function testARevisionThatNobodyCouldReadIsNotPaidAndNamesNoLimit(): void
+    {
+        [$ctx, $caller] = $this->open(false, ResearchDepth::Thorough);
+        $this->card($ctx, 'Basic costs 5 EUR.');
+        $ctx->state->ledger->setReport('Basic costs 5 EUR and includes phone support. [e1]');
+        $ctx->state->budget->spend('calls', $ctx->state->budget->callsLeft() - 2);
+        $caller->script[] = $this->verdicts([['c1', 'partial', 'includes phone support']]);
+
+        $this->stage($caller)->run($ctx);
+
+        self::assertCount(1, $caller->seen);
+        self::assertNull($ctx->state->limitHit);
+        self::assertSame(['statements' => 1, 'supported' => 0, 'removed' => 1], $ctx->state->ledger->check());
+    }
+
     public function testARevisionChecksOnlyTheSentenceThatChanged(): void
     {
         [$ctx, $caller] = $this->open(false);
         $this->card($ctx, 'The unit price is 12.40 EUR.');
         $this->card($ctx, 'The warranty is two years.');
         $ctx->state->followUp = 'revise';
+        $ctx->state->priorChecked = true;
         $ctx->state->priorReport = "The price is 12.40 EUR. [e1]\nThe warranty is two years. [e2]";
         $ctx->state->ledger->setReport("The price is 12.40 EUR. [e1]\nThe warranty is five years. [e2]");
         $caller->script[] = $this->verdicts([['c2', 'contradicted']]);
@@ -848,12 +864,28 @@ REPORT, 'test:writer', null);
         self::assertStringNotContainsString('five years', strstr($report, '## Not confirmed', true) ?: '');
     }
 
+    public function testARevisionOfAReportNobodyCheckedChecksEverySentence(): void
+    {
+        [$ctx, $caller] = $this->open(false);
+        $this->card($ctx, 'Item 1 is listed.');
+        $ctx->state->followUp = 'revise';
+        $ctx->state->priorReport = 'Item 1 is sold out. [e1]';
+        $ctx->state->ledger->setReport('Item 1 is sold out. [e1]');
+        $caller->script[] = $this->verdicts([['c1', 'contradicted']]);
+
+        $this->stage($caller)->run($ctx);
+
+        self::assertCount(1, $caller->seen);
+        self::assertStringNotContainsString('sold out', (string) $ctx->state->ledger->report());
+    }
+
     public function testARevisionChecksASentenceThatNowCitesOtherEvidence(): void
     {
         [$ctx, $caller] = $this->open(false);
         $this->card($ctx, 'The shop is in Berlin.');
         $this->card($ctx, 'The shop opens on Sundays.');
         $ctx->state->followUp = 'revise';
+        $ctx->state->priorChecked = true;
         $ctx->state->priorReport = 'The shop is in Berlin. [e1]';
         $ctx->state->ledger->setReport('The shop is in Berlin. [e2]');
         $caller->script[] = $this->verdicts([['c1', 'unsupported']]);
@@ -869,6 +901,7 @@ REPORT, 'test:writer', null);
         [$ctx, $caller] = $this->open(false);
         $this->card($ctx, 'The unit price is 12.40 EUR.');
         $ctx->state->followUp = 'revise';
+        $ctx->state->priorChecked = true;
         $ctx->state->priorReport = "The shop is open.\n\n## Not confirmed\n\n- The price is 12.40 EUR. [e1]";
         $ctx->state->ledger->setReport('The price is 12.40 EUR. [e1]');
         $caller->script[] = $this->verdicts([['c1', 'supported']]);

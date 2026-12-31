@@ -33,6 +33,9 @@ use App\Service\Research\Run\ResearchStatus;
  */
 final readonly class CheckStage implements ResearchStage
 {
+    /** One call writes the revision, one reads what it changed. */
+    private const REVISION_CALLS = 2;
+
     public function __construct(
         private StageCall $calls,
         private DraftCheck $draft,
@@ -65,8 +68,11 @@ final readonly class CheckStage implements ResearchStage
         );
         $ask = $sorted['ask'];
         $carried = [];
-        if (ResearchFollowUp::REVISE === $ctx->state->followUp) {
+        if (ResearchFollowUp::REVISE === $ctx->state->followUp && $ctx->state->priorChecked) {
             [$ask, $carried] = ChangedSentences::split($ctx->state->priorReport ?? '', $sorted['ask']);
+        }
+        if ([] !== $ask && !$ctx->state->budget->canCall()) {
+            $ctx->state->noteLimitHit();
         }
         $verdicts = $this->judge->verdicts($ctx, $ask);
         if ($verdicts instanceof StageResult) {
@@ -399,8 +405,8 @@ final readonly class CheckStage implements ResearchStage
     }
 
     /**
-     * The revised text, or null when the checker does not support a sentence
-     * the writer changed. The free comparison alone would let a figure pass
+     * The revised text, or null when the checker does not support a cited
+     * sentence the writer changed. The free comparison alone would let a figure pass
      * that the passage states about something else.
      *
      * @param array<string, string> $passages
@@ -427,7 +433,10 @@ final readonly class CheckStage implements ResearchStage
      */
     private function wantsRevision(StageContext $ctx, array $sorted, array $verdicts): bool
     {
-        if (ResearchDepth::Thorough !== $ctx->state->ref->depth || !$ctx->state->budget->canCall() || $ctx->stop->requested()) {
+        if (ResearchDepth::Thorough !== $ctx->state->ref->depth
+            || !$ctx->state->budget->canCall()
+            || $ctx->state->budget->callsLeft() < self::REVISION_CALLS
+            || $ctx->stop->requested()) {
             return false;
         }
         foreach ($sorted['ask'] as $item) {
