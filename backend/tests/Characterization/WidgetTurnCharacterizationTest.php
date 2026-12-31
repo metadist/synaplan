@@ -460,7 +460,6 @@ final class WidgetTurnCharacterizationTest extends WebTestCase
             'session' => [
                 'mode' => $session->getMode(),
                 'message_count' => $session->getMessageCount(),
-                'preview' => $session->getLastMessagePreview(),
                 'chat' => null !== $chatId,
                 'country' => $session->getCountry(),
             ],

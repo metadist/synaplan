@@ -21,9 +21,8 @@ use Doctrine\ORM\EntityManagerInterface;
  * Keeps a finished widget answer. The visitor's message takes the turn's
  * topic and language; the answer is stored with its knowledge sources and
  * generated media (attached, so the widget's history shows the player after
- * a reload); the session's preview follows it without the scratchpad, the
- * dashboard hears it live, and the chat summary, the session title and the
- * owner's usage are brought up to date.
+ * a reload); the dashboard hears it live, and the chat summary, the session
+ * title and the owner's usage are brought up to date.
  */
 final readonly class WidgetAnswerStore
 {
@@ -85,13 +84,11 @@ final readonly class WidgetAnswerStore
 
         $session = $this->sessions->getOrCreateSession($turn->widget->getWidgetId(), $turn->session->getSessionId());
         $session->setLastMessage(time());
-        $visibleAnswer = AiResponseSanitizer::stripForDisplay($answer);
-        $session->setLastMessagePreview($visibleAnswer);
         $this->em->flush();
 
         $this->broadcaster->publishSessionEvent($turn->widget->getWidgetId(), $turn->session->getSessionId(), 'message', [
             'direction' => 'OUT',
-            'text' => $visibleAnswer,
+            'text' => AiResponseSanitizer::stripForDisplay($answer),
             'messageId' => $outgoing->getId(),
             'timestamp' => $outgoing->getUnixTimestamp(),
             'sender' => 'ai',

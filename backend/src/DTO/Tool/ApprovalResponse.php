@@ -15,7 +15,7 @@ use OpenApi\Attributes as OA;
         new OA\Property(property: 'tool', type: 'string', example: 'mcp:1:create_ticket'),
         new OA\Property(property: 'sideEffect', type: 'string', enum: ['read', 'write', 'destructive']),
         new OA\Property(property: 'preview', type: 'string', nullable: true, description: 'Title and first details in one line. An ellipsis at its end says that the call was given more: fields has all of it.'),
-        new OA\Property(property: 'title', type: 'string', nullable: true, description: 'What the action is called, in the language of the account. Null where fields is null.', example: 'Send a mail'),
+        new OA\Property(property: 'title', type: 'string', nullable: true, description: 'What the action is called, in the language of the account. Null where only the preview names it.', example: 'Send a mail'),
         new OA\Property(
             property: 'fields',
             type: 'array',

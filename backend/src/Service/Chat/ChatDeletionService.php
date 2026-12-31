@@ -41,10 +41,10 @@ final readonly class ChatDeletionService
     ) {
     }
 
-    /** A chat that belongs to somebody else stays. */
-    public function deleteOwnedChat(int $userId, Chat $chat): void
+    /** @return bool false when the chat was kept, because it belongs to somebody else by now */
+    public function deleteOwnedChat(int $userId, Chat $chat): bool
     {
-        $this->delete($userId, (int) $chat->getId(), null);
+        return $this->delete($userId, (int) $chat->getId(), null);
     }
 
     /**

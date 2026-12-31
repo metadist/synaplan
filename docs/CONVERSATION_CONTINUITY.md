@@ -91,8 +91,9 @@ showed: the start of its own text. Only the person's own messages resolve.
   retrieval time too.
 - **Cap:** at most `DIGEST.MAX_PER_USER` active digests per user (default
   5000); on overflow the oldest are deactivated first.
-- **Cleanup:** deleting a chat deactivates its digests and drops their
-  vectors; account deletion purges rows and vectors. A digest the job
+- **Cleanup:** deleting a chat deletes its digests and their vectors (a row
+  whose vector could not be deleted stays without its title, so that a reindex
+  finds the vector); account deletion purges rows and vectors. A digest the job
   finishes after its message is gone (the chat was deleted while the model
   answered) is not kept, and recall ignores a digest whose message is gone.
 - **Memories come first:** the memory list in a prompt is the person's

@@ -9,12 +9,16 @@ use App\AI\Service\AiFacade;
 use App\Entity\Chat;
 use App\Entity\Message;
 use App\Entity\User;
+use App\Repository\ChatRepository;
+use App\Service\MessagesGateway\ApiSessionStates;
 use App\Service\MessagesGateway\ApiSessionSummaryService;
 use App\Service\ModelConfigService;
 use App\Service\RateLimitService;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\EntityRepository;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
@@ -46,6 +50,9 @@ final class ApiSessionSummaryServiceTest extends TestCase
     private EntityRepository&MockObject $messageRepository;
     private User $user;
     private Chat $existingChat;
+    private ChatRepository&Stub $chats;
+    /** Whether the session's chat is still there; a test deletes it in between. */
+    private bool $chatExists = true;
 
     protected function setUp(): void
     {
@@ -67,15 +74,15 @@ final class ApiSessionSummaryServiceTest extends TestCase
 
         $this->existingChat = new Chat();
         $this->existingChat->setUserId(self::USER_ID);
-        $chatRepository = $this->createMock(EntityRepository::class);
-        $chatRepository->method('find')->willReturn($this->existingChat);
+        $this->chats = $this->createStub(ChatRepository::class);
+        $this->chats->method('find')->willReturnCallback(fn (): ?Chat => $this->chatExists ? $this->existingChat : null);
+        $this->chats->method('isDeleted')->willReturnCallback(fn (): bool => !$this->chatExists);
 
         $this->messageRepository = $this->createMock(EntityRepository::class);
 
         $this->em->method('getRepository')->willReturnCallback(
             fn (string $class) => match ($class) {
                 User::class => $userRepository,
-                Chat::class => $chatRepository,
                 Message::class => $this->messageRepository,
                 default => self::fail('Unexpected repository: '.$class),
             }
@@ -86,7 +93,8 @@ final class ApiSessionSummaryServiceTest extends TestCase
             $modelConfigService,
             $this->rateLimitService,
             $this->em,
-            $this->cache,
+            new ApiSessionStates($this->cache),
+            $this->chats,
             new LockFactory(new InMemoryStore()),
             new NullLogger(),
         );
@@ -334,6 +342,75 @@ final class ApiSessionSummaryServiceTest extends TestCase
         $this->assertSame(0, $state['lastRefreshAt'], 'a failed fold must stay due for retry');
     }
 
+    /** The session goes on after its chat is deleted: a new chat, and nothing of the old one in it. */
+    public function testASessionWhoseChatIsDeletedStartsAnew(): void
+    {
+        $this->seedState($this->longState());
+        $this->chatExists = false;
+        $this->messageRepository->method('findOneBy')->willReturn(null);
+        $asked = '';
+        $this->aiFacade->expects($this->once())->method('chat')->willReturnCallback(static function (array $messages) use (&$asked): array {
+            $asked = (string) $messages[1]['content'];
+
+            return ['content' => 'Something new.', 'usage' => []];
+        });
+        $stored = [];
+        $this->em->method('persist')->willReturnCallback(static function (object $entity) use (&$stored): void {
+            self::assignId($entity);
+            $stored[] = $entity instanceof Message ? $entity->getText() : '';
+        });
+
+        $this->record('New question', 'New answer');
+
+        self::assertStringContainsString('New question', $asked);
+        self::assertStringNotContainsString('secret plan', $asked.implode(' ', $stored));
+        self::assertSame(['Something new.', 999], [$this->readState()['summary'], $this->readState()['chatId']]);
+    }
+
+    /** Another worker made the chat a moment ago, on another node of the database. */
+    public function testAChatThisNodeDoesNotSeeYetIsNotTakenForDeleted(): void
+    {
+        $this->seedState(['countSinceRefresh' => 0, 'lastRefreshAt' => time() - 1] + $this->longState());
+        $this->chatExists = false;
+
+        $this->record('Go on', 'Ok');
+
+        self::assertSame(['The secret plan.', 7, 2], [$this->readState()['summary'], $this->readState()['chatId'], \count($this->readState()['pending'])]);
+    }
+
+    /** The model had read the chat already, so nothing it wrote is kept. */
+    #[TestWith([true])]
+    #[TestWith([false])]
+    public function testAChatDeletedWhileTheModelAnswersDoesNotComeBack(bool $modelAnswers): void
+    {
+        $this->seedState($this->longState());
+        $this->aiFacade->expects($this->once())->method('chat')->willReturnCallback(function () use ($modelAnswers): array {
+            $this->chatExists = false;
+
+            return $modelAnswers ? ['content' => 'The secret plan goes on.', 'usage' => []] : throw new \RuntimeException('provider down');
+        });
+        $this->em->expects($this->never())->method('persist');
+        $this->em->expects($this->never())->method('flush');
+
+        $this->record('Go on', 'Ok');
+
+        self::assertFalse($this->cache->hasItem($this->stateKey()));
+    }
+
+    /**
+     * @return array<string, mixed> a session that is due for its next summary
+     */
+    private function longState(): array
+    {
+        return [
+            'summary' => 'The secret plan.',
+            'pending' => ["Request: more of the secret plan\nResponse: ok"],
+            'countSinceRefresh' => 4,
+            'lastRefreshAt' => time() - 3600,
+            'chatId' => 7,
+        ];
+    }
+
     /**
      * Assign a database identity in-memory, like Doctrine does on flush.
      */
@@ -508,7 +585,8 @@ final class ApiSessionSummaryServiceTest extends TestCase
             $modelConfigService,
             $this->rateLimitService,
             $this->em,
-            $this->cache,
+            new ApiSessionStates($this->cache),
+            $this->chats,
             new LockFactory(new InMemoryStore()),
             new NullLogger(),
         );

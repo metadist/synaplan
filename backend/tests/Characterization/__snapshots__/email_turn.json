@@ -1409,12 +1409,15 @@
                 {
                     "direction": "OUT",
                     "file": [
-                        0,
-                        "",
-                        ""
+                        1,
+                        "/api/v1/files/uploads/characterization-email/voice.mp3",
+                        "audio"
                     ],
                     "language": "en",
                     "meta": {
+                        "ai_audio_model": "tts",
+                        "ai_audio_model_id": "3",
+                        "ai_audio_provider": "test",
                         "ai_chat_cost": "0.001000",
                         "ai_chat_model": "test-model",
                         "ai_chat_model_id": "12",

@@ -110,6 +110,34 @@ final class MessageDigestMaintenanceTest extends TestCase
         self::assertSame([], $this->maintenance->deactivateRowsOfChats(self::USER_ID, [42]));
     }
 
+    /** A digest can belong to somebody who is not in the chat any more, so each point is deleted for its own account. */
+    public function testForgottenDigestsGoWithTheirPoints(): void
+    {
+        $this->digestRepository->expects(self::once())->method('forgetTitlesOfChats')->with([42])->willReturn([201 => 7, 202 => 8, 203 => 7]);
+        $points = [];
+        $this->qdrantClient->method('deleteDigests')->willReturnCallback(static function (array $pointIds) use (&$points): void {
+            $points[] = $pointIds;
+        });
+        $rows = [];
+        $this->digestRepository->method('deleteByIds')->willReturnCallback(static function (array $ids) use (&$rows): void {
+            $rows[] = $ids;
+        });
+
+        $this->maintenance->deleteForgotten($this->maintenance->forgetChats([42]));
+
+        self::assertSame([['dig_7_201', 'dig_7_203'], ['dig_8_202']], $points);
+        self::assertSame([[201, 203], [202]], $rows);
+    }
+
+    /** The reindex finds a point that is left only by its row. */
+    public function testARowStaysWhileItsPointCannotBeDeleted(): void
+    {
+        $this->qdrantClient->expects(self::once())->method('deleteDigests')->willThrowException(new \RuntimeException('qdrant down'));
+        $this->digestRepository->expects(self::never())->method('deleteByIds');
+
+        $this->maintenance->deleteForgotten([201 => 7]);
+    }
+
     public function testDeactivateOwnedRemovesOnlyThatPoint(): void
     {
         $this->digestRepository->method('findActiveOwnedId')->willReturn(55);

@@ -7,11 +7,13 @@ namespace App\Tests\Integration\Service\Chat\Erasure;
 use App\Entity\Chat;
 use App\Entity\File;
 use App\Entity\Message;
+use App\Entity\MessageMeta;
 use App\Entity\ProjectFile;
 use App\Entity\User;
 use App\Repository\DeletedMessageFiles;
 use App\Service\Chat\ChatDeletionService;
 use App\Service\Iam\UserDeletionService;
+use App\Service\Media\SpokenReply;
 use App\Service\Message\ConversationSummaryService;
 use App\Tests\Trait\InterceptsSqlTrait;
 use App\Tests\Trait\ProjectFixturesTrait;
@@ -246,6 +248,73 @@ final class ChatErasureOutsideTheDatabaseTest extends KernelTestCase
         );
     }
 
+    #[DataProvider('waysToDelete')]
+    public function testTheAudioOfASpokenReplyGoes(bool $withTheAccount): void
+    {
+        $this->spokenReply($this->store('tts_1.mp3'));
+
+        $withTheAccount ? $this->deleteTheAccount() : $this->delete();
+
+        self::assertFileDoesNotExist($this->path('tts_1.mp3'));
+    }
+
+    /**
+     * Audio somebody ordered has the same kind of name, the same type and the
+     * same address on its message. It is a file of the person, also when its
+     * entry in the library is missing.
+     */
+    public function testOrderedAudioWithoutAnEntryInTheLibraryStays(): void
+    {
+        $this->message('/api/v1/files/uploads/'.$this->store('tts_1.mp3'))->setFileType('audio');
+        $this->em->flush();
+
+        $this->delete();
+
+        self::assertFileExists($this->path('tts_1.mp3'));
+    }
+
+    public function testTheAudioOfASpokenReplyStaysWhileALibraryHasIt(): void
+    {
+        $this->file('tts_1.mp3', uploaded: null, sessionOnly: false, owner: $this->newUser('chat-erasure-other'));
+        $this->spokenReply($this->folder.'/tts_1.mp3');
+
+        $this->delete();
+
+        self::assertFileExists($this->path('tts_1.mp3'));
+    }
+
+    public function testTheAudioOfASpokenReplyStaysWhileAnotherMessageNamesIt(): void
+    {
+        $other = (new Chat())->setUserId((int) $this->owner->getId())->setTitle('Another')->setSource('web');
+        $this->em->persist($other);
+        $this->spokenReply($this->store('tts_1.mp3'));
+        $this->message($this->folder.'/tts_1.mp3', $other);
+
+        $this->delete();
+
+        self::assertFileExists($this->path('tts_1.mp3'));
+    }
+
+    /** After the reply was read aloud, its message can get another file: then the mark says nothing about that one. */
+    public function testOnlyAudioBelowTheUploadsIsTakenForASpokenReply(): void
+    {
+        $messageIds = [];
+        foreach ([
+            ['/api/v1/files/uploads/a/tts_1.mp3', 'audio'],
+            ['/api/v1/files/uploads/a/clip.mp4', 'video'],
+            ['/api/v1/files/uploads/../a/tts_2.mp3', 'audio'],
+            ['/api/v1/files/uploads//etc/tts_3.mp3', 'audio'],
+            ['/api/v1/files/uploads/', 'audio'],
+            ['a/voice.ogg', 'audio'],
+            ['https://sounds.example/api/v1/files/uploads/a/tts_4.mp3', 'audio'],
+        ] as [$address, $type]) {
+            $messageIds[] = (int) $this->message($address)->setFileType($type)->setMeta(MessageMeta::KEY_SPOKEN_BY, 'piper')->getId();
+        }
+        $this->em->flush();
+
+        self::assertSame(['a/tts_1.mp3'], static::getContainer()->get(DeletedMessageFiles::class)->spokenReplies($messageIds));
+    }
+
     public function testThePreviewPictureOfThePublicLinkAndTheCachedSummaryGo(): void
     {
         $chatId = (int) $this->chat->getId();
@@ -262,6 +331,7 @@ final class ChatErasureOutsideTheDatabaseTest extends KernelTestCase
     {
         $this->file('scan.png', uploaded: true, sessionOnly: true);
         $this->message($this->store('voice.ogg'));
+        $this->spokenReply($this->store('tts_1.mp3'));
         $this->chat->setOgImagePath($this->store('preview.png'));
         $this->em->flush();
         $this->refuseSqlOnce('/^DELETE FROM BCHATS /');
@@ -273,7 +343,7 @@ final class ChatErasureOutsideTheDatabaseTest extends KernelTestCase
             self::assertSame('refused', $e->getMessage());
         }
 
-        foreach (['scan.png', 'voice.ogg', 'preview.png'] as $name) {
+        foreach (['scan.png', 'voice.ogg', 'tts_1.mp3', 'preview.png'] as $name) {
             self::assertFileExists($this->path($name));
         }
         self::assertSame([], $this->evicted);
@@ -307,6 +377,13 @@ final class ChatErasureOutsideTheDatabaseTest extends KernelTestCase
         $this->em->flush();
 
         return $message;
+    }
+
+    /** As the web chat, WhatsApp and mail store it. */
+    private function spokenReply(string $path): void
+    {
+        SpokenReply::of(['relativePath' => $path, 'provider' => 'piper'])->attachTo($this->message(''));
+        $this->em->flush();
     }
 
     /**

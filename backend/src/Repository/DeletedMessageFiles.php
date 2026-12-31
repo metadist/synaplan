@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Repository;
 
+use App\Entity\MessageMeta;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 
@@ -19,6 +20,9 @@ final readonly class DeletedMessageFiles
 {
     /** The length of BFILES.BFILEPATH. What is longer was never stored under that name. */
     private const LONGEST_PATH = 255;
+
+    /** What stands before the path in the address a stored file is served at. */
+    private const SERVED_AT = '/api/v1/files/uploads/';
 
     private const TYPES = ['people' => ArrayParameterType::INTEGER, 'messages' => ArrayParameterType::INTEGER];
 
@@ -74,9 +78,11 @@ final readonly class DeletedMessageFiles
      * be asked.
      *
      * A message can also name a file by the address it is served at. Those are
-     * left out here, so a spoken answer, which has no entry in the library,
-     * stays on the disk. Left out too are a picture that is written into the
-     * column itself and a path that leads out of the uploads.
+     * left out here: what a chat generated is kept, and an old one without an
+     * entry in the library cannot be told from a lost one. Only a spoken reply
+     * says what it is ({@see self::spokenReplies()}). Left out too are a
+     * picture that is written into the column itself and a path that leads out
+     * of the uploads.
      *
      * @param list<int> $people
      * @param list<int> $messageIds
@@ -100,6 +106,52 @@ final readonly class DeletedMessageFiles
             'BFILES WHERE BUSERID IN (:people) AND BID NOT IN (:except)',
             ['people' => $people, 'except' => [0, ...$exceptFiles]],
         );
+    }
+
+    /**
+     * The audio of the replies among these messages that were read aloud, as
+     * paths below the uploads. Before one is deleted,
+     * {@see self::spokenAndNamedByNobody()} has to be asked.
+     *
+     * Audio that was ordered has the same kind of name and lies in the same
+     * folder. Without the mark of a spoken reply it is not returned.
+     *
+     * @param list<int> $messageIds
+     *
+     * @return list<string>
+     */
+    public function spokenReplies(array $messageIds): array
+    {
+        if ([] === $messageIds) {
+            return [];
+        }
+        $addresses = $this->connection->fetchFirstColumn(
+            "SELECT m.BFILEPATH FROM BMESSAGES m WHERE m.BID IN (:messages) AND m.BFILETYPE = 'audio' AND m.BFILEPATH LIKE :served"
+            .' AND EXISTS (SELECT 1 FROM BMESSAGEMETA k WHERE k.BMESSAGEID = m.BID AND k.BMETAKEY = :spoken)',
+            ['messages' => $messageIds, 'served' => self::SERVED_AT.'%', 'spoken' => MessageMeta::KEY_SPOKEN_BY],
+            ['messages' => ArrayParameterType::INTEGER],
+        );
+        $paths = array_map(static fn (string $address): string => substr($address, \strlen(self::SERVED_AT)), $addresses);
+
+        return array_values(array_unique(array_filter($paths, static fn (string $path): bool => '' !== $path && 1 !== preg_match('#^/|(?:^|/)\.\.(?:/|$)#', $path))));
+    }
+
+    /**
+     * Which of these spoken replies no file of anybody and no message of these
+     * people names any more. Asked after the deletion is committed.
+     *
+     * Unlike {@see self::namedByNobody()} it does not read all messages: the
+     * address of a spoken reply never gets into a chat of somebody else, a
+     * copied chat leaves it out.
+     *
+     * @param list<string> $paths
+     * @param list<int>    $people everybody who wrote in the chats
+     *
+     * @return list<string>
+     */
+    public function spokenAndNamedByNobody(array $paths, array $people): array
+    {
+        return $this->without($this->without($paths, 'BFILES WHERE TRUE'), "BMESSAGES WHERE BUSERID IN (:people) AND BFILEPATH <> ''", ['people' => $people]);
     }
 
     /**

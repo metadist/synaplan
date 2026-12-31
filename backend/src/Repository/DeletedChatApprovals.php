@@ -1,0 +1,102 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Repository;
+
+use App\Entity\Approval;
+use Doctrine\DBAL\ArrayParameterType;
+use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\ParameterType;
+
+/**
+ * What stays of the approvals a chat asked for when the chat is deleted: that
+ * somebody decided on a tool, when, and how it ended. What was asked for goes.
+ *
+ * An approval names who asked in one text column (`chat:<message id>`,
+ * `chat_run:<run id>`), and no index helps there. So the rows are looked up
+ * first, without a lock, and then changed by their ids: a statement that
+ * searches and changes at once would lock the approvals of everybody.
+ */
+final readonly class DeletedChatApprovals
+{
+    /** Kept on an approval that was still open when its chat was deleted. */
+    public const CHAT_DELETED = 'chat_deleted';
+
+    private const AT_ONCE = 500;
+
+    public function __construct(
+        private Connection $connection,
+    ) {
+    }
+
+    /**
+     * The approvals that messages of these chats asked for. Only the messages
+     * lead to the chat, so it is asked while they are still there.
+     *
+     * @param list<int> $chatIds
+     *
+     * @return list<int>
+     */
+    public function askedByMessagesOf(array $chatIds): array
+    {
+        if ([] === $chatIds) {
+            return [];
+        }
+
+        return array_map(intval(...), $this->connection->fetchFirstColumn(
+            "SELECT a.BID FROM BAPPROVALS a JOIN BMESSAGES m ON m.BID = CAST(SUBSTRING(a.BREQUESTEDBY, 6) AS SIGNED) WHERE a.BREQUESTEDBY LIKE 'chat:%' AND m.BCHATID IN (:chats)",
+            ['chats' => $chatIds],
+            ['chats' => ArrayParameterType::INTEGER],
+        ));
+    }
+
+    /**
+     * @param list<string> $requesters
+     *
+     * @return list<int>
+     */
+    public function askedBy(array $requesters): array
+    {
+        $ids = [];
+        foreach (array_chunk($requesters, self::AT_ONCE) as $chunk) {
+            array_push($ids, ...array_map(intval(...), $this->connection->fetchFirstColumn(
+                'SELECT BID FROM BAPPROVALS WHERE BREQUESTEDBY IN (:requesters)',
+                ['requesters' => $chunk],
+                ['requesters' => ArrayParameterType::STRING],
+            )));
+        }
+
+        return $ids;
+    }
+
+    /**
+     * Empties the approvals. One nobody answered expires, one that was
+     * approved failed, because its call will not run any more.
+     *
+     * @param list<int> $ids
+     */
+    public function forget(array $ids, int $now): void
+    {
+        foreach (array_chunk($ids, self::AT_ONCE) as $chunk) {
+            // The status last: the lines above it ask what it was.
+            $this->connection->executeStatement(
+                'UPDATE BAPPROVALS SET BARGS = NULL, BPREVIEW = NULL,
+                 BRESULTREF = CASE WHEN BSTATUS IN (:pending, :approved) THEN :reason ELSE BRESULTREF END,
+                 BDECIDEDAT = CASE WHEN BSTATUS = :pending THEN :now ELSE BDECIDEDAT END,
+                 BSTATUS = CASE BSTATUS WHEN :pending THEN :expired WHEN :approved THEN :failed ELSE BSTATUS END
+                 WHERE BID IN (:ids)',
+                [
+                    'pending' => Approval::STATUS_PENDING,
+                    'approved' => Approval::STATUS_APPROVED,
+                    'expired' => Approval::STATUS_EXPIRED,
+                    'failed' => Approval::STATUS_FAILED,
+                    'reason' => self::CHAT_DELETED,
+                    'now' => $now,
+                    'ids' => $chunk,
+                ],
+                ['now' => ParameterType::INTEGER, 'ids' => ArrayParameterType::INTEGER],
+            );
+        }
+    }
+}

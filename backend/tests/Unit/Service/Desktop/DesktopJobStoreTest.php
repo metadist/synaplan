@@ -6,6 +6,7 @@ namespace App\Tests\Unit\Service\Desktop;
 
 use App\Entity\DesktopDevice;
 use App\Entity\DesktopJob;
+use App\Repository\ChatRepository;
 use App\Repository\DesktopJobRepository;
 use App\Service\Desktop\DesktopJobStore;
 use App\Service\Desktop\Exception\ResultTooLargeException;
@@ -24,7 +25,7 @@ final class DesktopJobStoreTest extends TestCase
         $this->jobRepository = $this->createMock(DesktopJobRepository::class);
         $this->em = $this->createMock(EntityManagerInterface::class);
         $this->em->method('wrapInTransaction')->willReturnCallback(static fn (callable $fn) => $fn());
-        $this->store = new DesktopJobStore($this->jobRepository, $this->em);
+        $this->store = new DesktopJobStore($this->jobRepository, $this->em, $this->createStub(ChatRepository::class));
     }
 
     public function testEnqueueReturnsExistingJobForKnownIdempotencyKey(): void

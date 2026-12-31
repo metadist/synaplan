@@ -10,6 +10,7 @@ use App\Entity\Message;
 use App\Entity\User;
 use App\Realtime\Channel\UserChannel;
 use App\Realtime\Publisher\RealtimePublisherInterface;
+use App\Repository\ApprovalRepository;
 use App\Repository\ChatRepository;
 use App\Repository\MessageRepository;
 use App\Repository\UserRepository;
@@ -19,6 +20,8 @@ use App\Service\Tool\ChatApprovalAnswer;
 use App\Service\Tool\ChatApprovalContinuationService;
 use App\Tests\Support\ApprovalsTranslator;
 use App\Tests\Support\ChatOfOnePerson;
+use Doctrine\DBAL\Connection;
+use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
@@ -26,6 +29,63 @@ use Symfony\Contracts\Translation\TranslatorInterface;
 
 final class ChatApprovalContinuationServiceTest extends TestCase
 {
+    /** The chat the asking message is in; null when the message is deleted. */
+    private ?int $chatOfMessage = 5;
+    private bool $chatIsThere = true;
+    /** @var list<string> */
+    private array $steps = [];
+
+    /** The deletion of a chat holds the same row first, so one of the two waits for the other. */
+    public function testTheApprovalIsStoredWhileItsChatIsHeld(): void
+    {
+        self::assertTrue($this->service()[0]->save($this->approval('chat:11')));
+
+        self::assertSame(['begin', 'lock 5', 'save', 'commit'], $this->steps);
+    }
+
+    /**
+     * What the person asked for was emptied with the chat. Storing the loaded
+     * row would write it back.
+     *
+     * @param list<string> $steps
+     */
+    #[TestWith([null, ['forget what was written', 'outcome only']])]
+    #[TestWith([5, ['begin', 'lock 5', 'commit', 'forget what was written', 'outcome only']])]
+    public function testOnlyTheOutcomeIsStoredWhenTheChatWasDeletedMeanwhile(?int $chatOfMessage, array $steps): void
+    {
+        $this->chatOfMessage = $chatOfMessage;
+        $this->chatIsThere = false;
+
+        self::assertFalse($this->service()[0]->save($this->approval('chat:11')));
+
+        self::assertSame($steps, $this->steps);
+    }
+
+    #[TestWith(['chat:0'])]
+    #[TestWith(['external:1'])]
+    public function testAnApprovalNoChatAskedForIsStoredAsBefore(string $requestedBy): void
+    {
+        $this->chatOfMessage = null;
+        [$service] = $this->service();
+
+        self::assertFalse($service->isChatDeleted($this->approval($requestedBy)));
+        self::assertTrue($service->save($this->approval($requestedBy)));
+        self::assertSame(['save'], $this->steps);
+    }
+
+    /** The message is still loaded from before the tool ran. */
+    public function testNothingIsWrittenIntoAChatThatWasDeletedWhileTheToolRan(): void
+    {
+        [$service, $messages, $publisher] = $this->service();
+        $messages->method('find')->willReturn($this->trigger(userId: 7, chatId: 5));
+        $messages->expects(self::never())->method('save');
+        $publisher->expects(self::never())->method('publish');
+        $this->chatOfMessage = null;
+
+        self::assertTrue($service->isChatDeleted($this->approval('chat:11')));
+        self::assertNull($service->continueChat($this->approval('chat:11', ownerId: 7), ChatApprovalContinuationService::OUTCOME_EXECUTED, 'ok'));
+    }
+
     public function testSkipsNonChatApprovals(): void
     {
         [$service, $messages, $publisher] = $this->service();
@@ -450,9 +510,35 @@ final class ChatApprovalContinuationServiceTest extends TestCase
             }
         );
         $publisher = $this->createMock(RealtimePublisherInterface::class);
+        $chats->method('idOfMessage')->willReturnCallback(fn (): ?int => $this->chatOfMessage);
+        $chats->method('lockForWrite')->willReturnCallback(function (int $chatId): bool {
+            $this->steps[] = 'lock '.$chatId;
+
+            return $this->chatIsThere;
+        });
+        $approvals = $this->createStub(ApprovalRepository::class);
+        $approvals->method('save')->willReturnCallback(function (): void {
+            $this->steps[] = 'save';
+        });
+        $approvals->method('saveOutcome')->willReturnCallback(function (): void {
+            $this->steps[] = 'outcome only';
+        });
+        $connection = $this->createStub(Connection::class);
+        $connection->method('transactional')->willReturnCallback(function (\Closure $work): mixed {
+            $this->steps[] = 'begin';
+            $result = $work();
+            $this->steps[] = 'commit';
+
+            return $result;
+        });
+        $em = $this->createStub(EntityManagerInterface::class);
+        $em->method('getConnection')->willReturn($connection);
+        $em->method('clear')->willReturnCallback(function (): void {
+            $this->steps[] = 'forget what was written';
+        });
 
         return [
-            new ChatApprovalContinuationService($messages, $chats, $users, $translator, $publisher, $answer ?? $this->createMock(ChatApprovalAnswer::class), $shared ?? ChatOfOnePerson::shared()),
+            new ChatApprovalContinuationService($messages, $chats, $users, $translator, $publisher, $answer ?? $this->createMock(ChatApprovalAnswer::class), $shared ?? ChatOfOnePerson::shared(), $approvals, $em),
             $messages,
             $publisher,
             $chats,
