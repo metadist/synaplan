@@ -1297,6 +1297,7 @@
     "approvedToast": "Onaylandı. Devam edecek.",
     "rejectedToast": "Reddedildi.",
     "decideFailed": "Karar verilemedi. Lütfen tekrar dene.",
+    "notOpen": "Bu istek artık açık değil. Zaten karara bağlandı, süresi doldu ya da sohbeti silindi.",
     "openContext": "Nereden geldiğini aç",
     "notify": "Yeni istekleri nasıl duyarsın",
     "notifyInstant": "Bir şey bekler bekmez e-posta gönder",

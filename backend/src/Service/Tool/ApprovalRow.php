@@ -41,7 +41,8 @@ final readonly class ApprovalRow
             'sideEffect' => $approval->getSideEffect(),
             'preview' => $approval->getPreview(),
             // The two go together: the title alone would leave out what stands behind it.
-            'title' => null === $fields ? null : $this->names->ofStored($approval, $locale),
+            // An approval of a deleted chat keeps neither fields nor preview, and is still named.
+            'title' => null === $fields && null !== $approval->getPreview() ? null : $this->names->ofStored($approval, $locale),
             'fields' => $fields,
             'status' => $approval->getStatus(),
             'expiresAt' => $approval->getExpiresAt(),

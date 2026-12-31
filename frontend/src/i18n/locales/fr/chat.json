@@ -1356,6 +1356,7 @@
     "approvedToast": "Approuvé. Cela va continuer.",
     "rejectedToast": "Refusé.",
     "decideFailed": "La décision n’a pas pu être enregistrée. Réessayez.",
+    "notOpen": "Cette demande n’est plus ouverte. Elle a déjà été traitée, a expiré ou son chat a été supprimé.",
     "openContext": "Ouvrir l’origine",
     "notify": "Comment vous êtes informé des nouvelles demandes",
     "notifyInstant": "M’envoyer un e-mail dès qu’une action attend",

@@ -1356,6 +1356,7 @@
     "approvedToast": "Approved. It will continue.",
     "rejectedToast": "Rejected.",
     "decideFailed": "This could not be decided. Try again.",
+    "notOpen": "This request is no longer open. It was already decided, has expired, or its chat was deleted.",
     "openContext": "Open where this came from",
     "notify": "How you hear about new requests",
     "notifyInstant": "Email me as soon as something waits",

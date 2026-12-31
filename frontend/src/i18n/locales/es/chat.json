@@ -1297,6 +1297,7 @@
     "approvedToast": "Aprobado. Continuará.",
     "rejectedToast": "Rechazado.",
     "decideFailed": "No se pudo decidir. Inténtalo de nuevo.",
+    "notOpen": "Esta solicitud ya no está abierta. Ya se decidió, caducó o se eliminó su chat.",
     "openContext": "Abrir de dónde viene",
     "notify": "Cómo te enteras de las solicitudes nuevas",
     "notifyInstant": "Avísame por correo en cuanto algo espere",

@@ -1354,6 +1354,7 @@
     "approvedToast": "Freigegeben. Es geht weiter.",
     "rejectedToast": "Abgelehnt.",
     "decideFailed": "Das konnte nicht entschieden werden. Bitte erneut versuchen.",
+    "notOpen": "Diese Anfrage ist nicht mehr offen. Sie wurde schon entschieden, ist abgelaufen oder ihr Chat wurde gelöscht.",
     "openContext": "Öffnen, woher das kommt",
     "notify": "Wie du von neuen Anfragen erfährst",
     "notifyInstant": "Per E-Mail, sobald etwas wartet",

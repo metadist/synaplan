@@ -8,16 +8,23 @@ import { useApprovalsStore } from '@/stores/approvals'
 import { useAuthStore } from '@/stores/auth'
 import { ApiError } from '@/services/api/httpClient'
 
-const { mockList, mockGetOne, mockApprove, mockReject, mockGetNotify, mockSetNotify } = vi.hoisted(
-  () => ({
-    mockList: vi.fn(),
-    mockGetOne: vi.fn(),
-    mockApprove: vi.fn(),
-    mockReject: vi.fn(),
-    mockGetNotify: vi.fn(),
-    mockSetNotify: vi.fn(),
-  })
-)
+const {
+  mockList,
+  mockGetOne,
+  mockApprove,
+  mockReject,
+  mockGetNotify,
+  mockSetNotify,
+  mockShowError,
+} = vi.hoisted(() => ({
+  mockList: vi.fn(),
+  mockGetOne: vi.fn(),
+  mockApprove: vi.fn(),
+  mockReject: vi.fn(),
+  mockGetNotify: vi.fn(),
+  mockSetNotify: vi.fn(),
+  mockShowError: vi.fn(),
+}))
 
 vi.mock('@/services/api/approvalsApi', () => ({
   approvalsApi: {
@@ -35,7 +42,7 @@ vi.mock('@/composables/useApprovalsFeature', () => ({
 }))
 
 vi.mock('@/composables/useNotification', () => ({
-  useNotification: () => ({ success: vi.fn(), error: vi.fn() }),
+  useNotification: () => ({ success: vi.fn(), error: mockShowError }),
 }))
 
 vi.mock('@/composables/useDialog', () => ({
@@ -164,6 +171,7 @@ describe('ApprovalsInbox', () => {
             { name: 'body', label: 'Text', values: ['Hallo Ada,\n\nbis morgen'] },
           ],
         },
+        { ...row(7, 'custom:note', null), title: 'A tool', fields: null },
       ],
     })
     const router = createRouter({
@@ -191,6 +199,7 @@ describe('ApprovalsInbox', () => {
       ['search-flight — to: Berlin'],
       ['Offer helper'],
       ['E-Mail senden', 'An', 'ada@example.com', 'Text', 'Hallo Ada,\n\nbis morgen'],
+      ['A tool'],
     ])
   })
 
@@ -1310,7 +1319,7 @@ describe('ApprovalsInbox', () => {
       expect(wrapper.find('[data-testid="approvals-empty"]').exists()).toBe(true)
     })
 
-    it('drops a request that is no longer open when it is answered', async () => {
+    it('drops a request that is no longer open when it is answered, and says why', async () => {
       const wrapper = await openInbox()
       mockApprove.mockRejectedValue(new ApiError(404, 'Not found'))
       mockList.mockResolvedValue({ pendingCount: 1, approvals: [request(2)] })
@@ -1320,6 +1329,9 @@ describe('ApprovalsInbox', () => {
 
       expect(wrapper.find('[data-testid="approval-row-1"]').exists()).toBe(false)
       expect(wrapper.find('[data-testid="approval-row-2"]').exists()).toBe(true)
+      expect(mockShowError).toHaveBeenLastCalledWith(
+        'This request is no longer open. It was already decided, has expired, or its chat was deleted.'
+      )
     })
 
     it('names nobody when a request ended without an answer', async () => {
