@@ -1478,6 +1478,11 @@ final class ToolLoopHarness
         $this->mcpServer->setToolInvoker($invoker);
         $continuation = $this->double(ChatApprovalContinuationService::class);
         $continuation->method('continueChat')->willReturn(null);
+        $continuation->method('save')->willReturnCallback(static function (Approval $approval) use ($approvals): bool {
+            $approvals->save($approval);
+
+            return true;
+        });
         $this->resume = new ResumeApprovalCommandHandler(
             $approvals,
             $registry,

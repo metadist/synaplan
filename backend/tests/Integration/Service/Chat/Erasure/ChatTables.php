@@ -79,19 +79,6 @@ final class ChatTables
     ];
 
     /**
-     * Tables that still keep text of a deleted chat: table => what is left.
-     * This list only gets shorter. A new table is never put here.
-     *
-     * @var array<string, string>
-     */
-    public const OPEN = [
-        'BAPPROVALS' => 'the preview and the arguments of an action the chat asked for',
-        'BDESKTOPJOBS' => 'the task and its result',
-        'BMESSAGEDIGESTS' => 'the title of a message; the row is only switched off',
-        'BWIDGET_SESSIONS' => 'title, last message and own fields, unless the session is deleted with its chat',
-    ];
-
-    /**
      * @return list<string> the tables that hold nothing of a chat once it is deleted
      */
     public static function covered(ContainerInterface $container): array

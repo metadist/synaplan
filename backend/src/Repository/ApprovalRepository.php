@@ -30,6 +30,27 @@ class ApprovalRepository extends ServiceEntityRepository
         }
     }
 
+    /**
+     * Stores how an approval ended, and nothing else of it. Its chat may have
+     * been deleted while the call ran, and the row emptied with it: a flush
+     * would write back what this object still holds of the arguments.
+     */
+    public function saveOutcome(Approval $approval): void
+    {
+        $em = $this->getEntityManager();
+        $statement = $em->getConnection()->prepare(
+            'UPDATE BAPPROVALS SET BSTATUS = :status, BRESULTREF = :ref, BDECIDEDBY = :by, BDECIDEDAT = :at, '.self::DROP_SEALED_ARGS.' WHERE BID = :id',
+        );
+        $statement->bindValue('status', $approval->getStatus());
+        $statement->bindValue('ref', $approval->getResultRef());
+        $statement->bindValue('by', $approval->getDecidedBy());
+        $statement->bindValue('at', $approval->getDecidedAt());
+        $statement->bindValue('id', $approval->getId());
+        if ($statement->executeStatement() > 0 && $em->contains($approval)) {
+            $em->refresh($approval);
+        }
+    }
+
     public function findOneForOwner(int $id, int $ownerId): ?Approval
     {
         $row = $this->findOneBy(['id' => $id, 'ownerId' => $ownerId]);

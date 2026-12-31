@@ -16,6 +16,7 @@ use App\Service\Chat\ConversationSummaryRefreshDispatcher;
 use App\Service\Email\EmailChatService;
 use App\Service\File\FileProcessor;
 use App\Service\File\UserUploadPathBuilder;
+use App\Service\Media\GeneratedFileRegistrar;
 use App\Service\Message\ChatErrorPresenter;
 use App\Service\Message\ExternalReplyReferences;
 use App\Service\Message\MessageProcessor;
@@ -201,7 +202,7 @@ class WhatsAppServiceTest extends TestCase
     {
         return new WhatsAppReplyDelivery(
             $this->service,
-            new WhatsAppAnswerStore($this->em, $this->summaryRefreshDispatcher),
+            new WhatsAppAnswerStore($this->em, $this->summaryRefreshDispatcher, $this->createStub(GeneratedFileRegistrar::class)),
             $this->rateLimitService,
             $this->discord,
             $this->aiFacade,

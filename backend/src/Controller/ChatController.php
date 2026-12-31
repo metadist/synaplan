@@ -7,7 +7,6 @@ use App\Entity\User;
 use App\Repository\ChatRepository;
 use App\Repository\ChatTranscriptQuery;
 use App\Service\Chat\ChatActionPolicy;
-use App\Service\Chat\ChatDeletionService;
 use App\Service\Chat\ChatListing;
 use App\Service\Chat\EmptyChatTidying;
 use App\Service\Chat\Run\ChatRunService;
@@ -23,6 +22,7 @@ use App\Service\Iam\ShareService;
 use App\Service\Message\MessageApiFormatter;
 use App\Service\Multitask\InProgressTurnResolver;
 use App\Service\RAG\VectorSearchService;
+use App\Service\Widget\VisitorChatDeletion;
 use App\Service\Widget\WidgetSessionService;
 use OpenApi\Attributes as OA;
 use Psr\Log\LoggerInterface;
@@ -39,7 +39,7 @@ class ChatController extends AbstractController
 {
     public function __construct(
         private ChatRepository $chatRepository,
-        private ChatDeletionService $chatDeletionService,
+        private VisitorChatDeletion $visitorChatDeletion,
         private ChatTranscriptQuery $transcript,
         private WidgetSessionService $widgetSessionService,
         private OgImageService $ogImageService,
@@ -493,7 +493,7 @@ class ChatController extends AbstractController
     #[OA\Delete(
         path: '/api/v1/chats/{id}',
         summary: 'Delete a chat',
-        description: 'Deletes the chat with its messages. With `onlyIfEmpty=true` the chat goes only while it is empty and nobody keeps it on purpose: with a message, a file or a running answer in it, or when it is named, pinned or shared, it stays and the answer is 409. The app uses that to tidy up empty chats by itself, because its own list can be out of date.',
+        description: 'Deletes the chat with its messages. The chat of a widget visitor takes the visitor\'s session and uploads with it. With `onlyIfEmpty=true` the chat goes only while it is empty and nobody keeps it on purpose: with a message, a file or a running answer in it, or when it is named, pinned or shared, it stays and the answer is 409. The app uses that to tidy up empty chats by itself, because its own list can be out of date.',
         tags: ['Chats'],
         parameters: [
             new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'integer')),
@@ -549,7 +549,7 @@ class ChatController extends AbstractController
         }
 
         if (!$onlyIfEmpty) {
-            $this->chatDeletionService->deleteOwnedChat($user->getId(), $chat);
+            $this->visitorChatDeletion->deleteChat((int) $user->getId(), $chat);
         } elseif (!$tidying->deleteIfEmpty((int) $user->getId(), $chat)) {
             return $this->json(
                 ['error' => 'Chat was kept: it is not empty, in use, named, pinned or shared', 'code' => 'chat_not_empty'],

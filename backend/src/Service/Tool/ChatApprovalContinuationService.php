@@ -9,11 +9,13 @@ use App\Entity\Chat;
 use App\Entity\Message;
 use App\Realtime\Channel\UserChannel;
 use App\Realtime\Publisher\RealtimePublisherInterface;
+use App\Repository\ApprovalRepository;
 use App\Repository\ChatRepository;
 use App\Repository\MessageRepository;
 use App\Repository\UserRepository;
 use App\Service\Chat\Loop\ChatRunEnd;
 use App\Service\Chat\Shared\SharedChats;
+use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 /**
@@ -26,7 +28,7 @@ use Symfony\Contracts\Translation\TranslatorInterface;
  * Approving from the chat card and from the Approvals inbox behave the same
  * (J-TL-1, J-TL-2) because both paths end here.
  *
- * The message is persisted WITHOUT flushing: the caller saves the approval
+ * The message is persisted WITHOUT flushing: the caller calls {@see save()}
  * right after, and that flush persists both rows atomically. A worker retry
  * before the flush re-runs cleanly (nothing was written); after it the
  * approval is no longer APPROVED/PENDING so the caller returns early.
@@ -37,6 +39,9 @@ use Symfony\Contracts\Translation\TranslatorInterface;
  * In a chat several people write in now, the tool does not run any more, and
  * the message says no more than that: what was asked for, and what came of
  * it, is not for the others.
+ *
+ * A chat can be deleted while the tool runs. The approval then keeps how it
+ * ended, and nothing is written into the chat.
  */
 final readonly class ChatApprovalContinuationService
 {
@@ -57,7 +62,53 @@ final readonly class ChatApprovalContinuationService
         private RealtimePublisherInterface $publisher,
         private ChatApprovalAnswer $answers,
         private SharedChats $shared,
+        private ApprovalRepository $approvals,
+        private EntityManagerInterface $em,
     ) {
+    }
+
+    /**
+     * Whether the chat this approval was asked for in is deleted. `chat:0` was
+     * asked for without a message, so nothing of it can be gone.
+     */
+    public function isChatDeleted(Approval $approval): bool
+    {
+        $messageId = self::messageOf($approval);
+
+        return null !== $messageId && null === $this->chats->idOfMessage($messageId);
+    }
+
+    /**
+     * Stores the decided approval together with what {@see continueChat()}
+     * wrote. The chat's row is held first, as its deletion does it, so either
+     * the deletion waits and takes both along, or it was first.
+     *
+     * @return bool false when the chat was deleted meanwhile: only the outcome of the approval is stored then
+     */
+    public function save(Approval $approval): bool
+    {
+        $messageId = self::messageOf($approval);
+        $chatId = null === $messageId ? 0 : $this->chats->idOfMessage($messageId);
+        if (0 === $chatId) {
+            $this->approvals->save($approval);
+
+            return true;
+        }
+        $saved = null !== $chatId && $this->em->getConnection()->transactional(function () use ($approval, $chatId): bool {
+            if (!$this->chats->lockForWrite($chatId)) {
+                return false;
+            }
+            $this->approvals->save($approval);
+
+            return true;
+        });
+        if (!$saved) {
+            // Nothing written for the deleted chat may go along with a later flush.
+            $this->em->clear();
+            $this->approvals->saveOutcome($approval);
+        }
+
+        return $saved;
     }
 
     /** Whether several people write in the chat this approval was asked for in. */
@@ -73,7 +124,8 @@ final readonly class ChatApprovalContinuationService
      */
     public function continueChat(Approval $approval, string $outcome, ?string $detail, ?string $result = null): ?callable
     {
-        $trigger = $this->trigger($approval);
+        // The objects loaded before the tool ran do not know that the chat is gone.
+        $trigger = $this->isChatDeleted($approval) ? null : $this->trigger($approval);
         $chatId = $trigger?->getChatId();
         if (null === $trigger || null === $chatId || $chatId <= 0) {
             return null;
@@ -121,11 +173,16 @@ final readonly class ChatApprovalContinuationService
     /** The message whose turn asked for the approval, or null when no chat asked for it. */
     private function trigger(Approval $approval): ?Message
     {
+        $messageId = self::messageOf($approval);
+
+        return null !== $messageId ? $this->messages->find($messageId) : null;
+    }
+
+    private static function messageOf(Approval $approval): ?int
+    {
         $reference = ApprovalReference::parse($approval->getRequestedBy());
 
-        return ApprovalReference::KIND_CHAT === $reference->kind && null !== $reference->messageId && $reference->messageId > 0
-            ? $this->messages->find($reference->messageId)
-            : null;
+        return ApprovalReference::KIND_CHAT === $reference->kind && $reference->messageId > 0 ? $reference->messageId : null;
     }
 
     private function appendFollowUp(Approval $approval, Chat $chat, Message $trigger, string $text): void

@@ -452,6 +452,7 @@ final class AiPathHarness
             new GeneratedFileMetadataNormalizer(),
             $this->createStub(ConversationSummaryRefreshDispatcher::class),
             $em,
+            $this->createStub(GeneratedFileRegistrar::class),
         );
         $chat = $this->createStub(Chat::class);
         $chat->method('getId')->willReturn(5);
@@ -553,7 +554,6 @@ final class AiPathHarness
         return $this->pack($sdk, $http, [
             'chunks' => $chunks,
             'content' => $reply->content,
-            'preview' => $session->getLastMessagePreview(),
         ]);
     }
 

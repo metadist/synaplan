@@ -6,6 +6,7 @@ namespace App\Tests\Unit\Service\Email\Turn;
 
 use App\Entity\Chat;
 use App\Entity\Message;
+use App\Entity\MessageMeta;
 use App\Entity\User;
 use App\Service\Chat\ConversationSummaryRefreshDispatcher;
 use App\Service\Email\Turn\EmailAnswerStore;
@@ -13,6 +14,8 @@ use App\Service\Email\Turn\EmailThread;
 use App\Service\Email\Turn\InboundEmail;
 use App\Service\Email\Turn\StoredInboundEmail;
 use App\Service\Media\GeneratedFileMetadataNormalizer;
+use App\Service\Media\GeneratedFileRegistrar;
+use App\Service\Media\SpokenReply;
 use App\Service\RateLimitService;
 use App\Service\Usage\RecordedUsage;
 use Doctrine\ORM\EntityManagerInterface;
@@ -70,7 +73,33 @@ final class EmailAnswerStoreTest extends TestCase
         self::assertSame([['steps' => 2], ['seconds' => 3]], array_slice($extra, 1));
     }
 
-    private function store(): EmailAnswerStore
+    public function testTheStoredAnswerNamesTheSpeechTheMailCarries(): void
+    {
+        $this->store()->store($this->email(), $this->stored(), 'Hello.', [], new RecordedUsage('0', '0', 0, 0, 0), $this->spoken());
+
+        self::assertSame(
+            [1, '/api/v1/files/uploads/4/tts_1.mp3', 'audio', 'piper'],
+            [$this->answer?->getFile(), $this->answer?->getFilePath(), $this->answer?->getFileType(), $this->answer?->getMeta(MessageMeta::KEY_SPOKEN_BY)],
+        );
+    }
+
+    /** A message names one file. The speech is in the mail; what is left of it goes to the reaper. */
+    public function testAGeneratedFileIsNotReplacedByTheSpeech(): void
+    {
+        $files = $this->createMock(GeneratedFileRegistrar::class);
+        $files->expects(self::once())->method('register')->with(4, '4/tts_1.mp3', 'audio', null, 'piper', true);
+
+        $this->store($files)->store($this->email(), $this->stored(), 'Here.', ['response' => ['metadata' => ['file' => ['path' => '/api/v1/files/uploads/7/cat.png', 'type' => 'image']]]], new RecordedUsage('0', '0', 0, 0, 0), $this->spoken());
+
+        self::assertSame(['/api/v1/files/uploads/7/cat.png', null], [$this->answer?->getFilePath(), $this->answer?->getMeta(MessageMeta::KEY_SPOKEN_BY)]);
+    }
+
+    private function spoken(): SpokenReply
+    {
+        return SpokenReply::of(['relativePath' => '4/tts_1.mp3', 'provider' => 'piper']);
+    }
+
+    private function store(?GeneratedFileRegistrar $files = null): EmailAnswerStore
     {
         $limits = $this->createStub(RateLimitService::class);
         $limits->method('recordUsage')->willReturnCallback(function (User $user, string $action, array $metadata): RecordedUsage {
@@ -83,7 +112,7 @@ final class EmailAnswerStoreTest extends TestCase
             $this->answer = $entity instanceof Message ? $entity : $this->answer;
         });
 
-        return new EmailAnswerStore($limits, new GeneratedFileMetadataNormalizer(), $this->createStub(ConversationSummaryRefreshDispatcher::class), $em);
+        return new EmailAnswerStore($limits, new GeneratedFileMetadataNormalizer(), $this->createStub(ConversationSummaryRefreshDispatcher::class), $em, $files ?? $this->createStub(GeneratedFileRegistrar::class));
     }
 
     private function stored(): StoredInboundEmail

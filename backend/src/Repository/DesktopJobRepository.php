@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\Repository;
 
+use App\Entity\Chat;
 use App\Entity\DesktopJob;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
+use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\LockMode;
 use Doctrine\Persistence\ManagerRegistry;
 
@@ -14,6 +16,8 @@ use Doctrine\Persistence\ManagerRegistry;
  */
 class DesktopJobRepository extends ServiceEntityRepository
 {
+    private const DELETED_AT_ONCE = 500;
+
     public function __construct(ManagerRegistry $registry)
     {
         parent::__construct($registry, DesktopJob::class);
@@ -21,7 +25,9 @@ class DesktopJobRepository extends ServiceEntityRepository
 
     /**
      * Oldest queued job a device may lease: one targeted at that device, or an
-     * unassigned job (BDEVICEID IS NULL) owned by the same user.
+     * unassigned job (BDEVICEID IS NULL) owned by the same user. A job goes
+     * with its chat; one that was queued while the chat was being deleted is
+     * still there, and no device gets it.
      *
      * MUST be called inside a transaction — the PESSIMISTIC_WRITE lock is what
      * stops two simultaneous check-ins from leasing the same row (a second
@@ -33,6 +39,7 @@ class DesktopJobRepository extends ServiceEntityRepository
             ->where('j.ownerId = :ownerId')
             ->andWhere('j.status = :queued')
             ->andWhere('j.deviceId = :deviceId OR j.deviceId IS NULL')
+            ->andWhere(sprintf('j.chatId IS NULL OR j.chatId = 0 OR EXISTS (SELECT c.id FROM %s c WHERE c.id = j.chatId)', Chat::class))
             ->setParameter('ownerId', $ownerId)
             ->setParameter('queued', DesktopJob::STATUS_QUEUED)
             ->setParameter('deviceId', $deviceId)
@@ -197,6 +204,29 @@ class DesktopJobRepository extends ServiceEntityRepository
 
         if ($flush) {
             $this->getEntityManager()->flush();
+        }
+    }
+
+    /**
+     * The jobs of chats that are being deleted, while their messages are
+     * still there. No index leads from a chat to its jobs, so they are looked
+     * up without a lock first: a delete that searches would lock every job.
+     *
+     * @param list<int> $chatIds
+     */
+    public function deleteOfChats(array $chatIds): void
+    {
+        if ([] === $chatIds) {
+            return;
+        }
+        $connection = $this->getEntityManager()->getConnection();
+        $ids = $connection->fetchFirstColumn(
+            'SELECT j.BID FROM BDESKTOPJOBS j LEFT JOIN BMESSAGES m ON m.BID = j.BMESSAGEID WHERE j.BCHATID IN (:chats) OR m.BCHATID IN (:chats)',
+            ['chats' => $chatIds],
+            ['chats' => ArrayParameterType::INTEGER],
+        );
+        foreach (array_chunk($ids, self::DELETED_AT_ONCE) as $chunk) {
+            $connection->executeStatement('DELETE FROM BDESKTOPJOBS WHERE BID IN (:ids)', ['ids' => $chunk], ['ids' => ArrayParameterType::INTEGER]);
         }
     }
 

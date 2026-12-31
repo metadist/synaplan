@@ -85,13 +85,11 @@ final readonly class WidgetAnswerStore
 
         $session = $this->sessions->getOrCreateSession($turn->widget->getWidgetId(), $turn->session->getSessionId());
         $session->setLastMessage(time());
-        $visibleAnswer = AiResponseSanitizer::stripForDisplay($answer);
-        $session->setLastMessagePreview($visibleAnswer);
         $this->em->flush();
 
         $this->broadcaster->publishSessionEvent($turn->widget->getWidgetId(), $turn->session->getSessionId(), 'message', [
             'direction' => 'OUT',
-            'text' => $visibleAnswer,
+            'text' => AiResponseSanitizer::stripForDisplay($answer),
             'messageId' => $outgoing->getId(),
             'timestamp' => $outgoing->getUnixTimestamp(),
             'sender' => 'ai',

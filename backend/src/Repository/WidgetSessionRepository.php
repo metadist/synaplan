@@ -23,6 +23,7 @@ class WidgetSessionRepository extends ServiceEntityRepository
     private const NOT_A_TEST = 'SUBSTRING(ws.sessionId, 1, 5) <> :testPrefix';
     /** The status of a visitor message that got its answer. */
     private const ANSWERED = 'complete';
+    private const WRITTEN_AT_ONCE = 500;
 
     public function __construct(ManagerRegistry $registry)
     {
@@ -202,7 +203,7 @@ class WidgetSessionRepository extends ServiceEntityRepository
             ->where('ws.id > :after')
             ->andWhere(sprintf('NOT EXISTS (SELECT w.id FROM %s w WHERE w.widgetId = ws.widgetId)', Widget::class))
             ->andWhere('ws.chatId IS NOT NULL OR ws.messageCount <> 0 OR ws.fileCount <> 0'
-                .' OR ws.title IS NOT NULL OR ws.lastMessagePreview IS NOT NULL OR ws.customFieldValues IS NOT NULL'
+                .' OR ws.title IS NOT NULL OR ws.customFieldValues IS NOT NULL'
                 .' OR (ws.lastMessage < :emptyBefore AND ws.created < :emptyBefore)')
             ->setParameter('emptyBefore', $emptyBefore)
             ->setParameter('after', $afterId)
@@ -255,6 +256,55 @@ class WidgetSessionRepository extends ServiceEntityRepository
             ->setParameter('rowIds', $rowIds)
             ->getQuery()
             ->getSingleColumnResult());
+    }
+
+    /**
+     * @return list<WidgetSession> the sessions of this chat in the widgets of this account
+     */
+    public function ofChat(int $chatId, int $widgetOwnerId): array
+    {
+        return $this->createQueryBuilder('ws')
+            ->where('ws.chatId = :chatId')
+            ->andWhere(sprintf('EXISTS (SELECT w.id FROM %s w WHERE w.widgetId = ws.widgetId AND w.ownerId = :ownerId)', Widget::class))
+            ->setParameter('chatId', $chatId)
+            ->setParameter('ownerId', $widgetOwnerId)
+            ->getQuery()
+            ->getResult();
+    }
+
+    /**
+     * Empties the sessions of deleted chats, as
+     * {@see WidgetSession::forgetContent()} does with a loaded one, and the
+     * retired copy of the last message with it: nodes of an earlier release
+     * still write that while the installation is updated.
+     *
+     * The sessions are read first, because no index finds them by their
+     * chat: an update that searches for them would hold every row it passes.
+     *
+     * @param list<int> $chatIds
+     */
+    public function forgetSessionsOfChats(array $chatIds): void
+    {
+        if ([] === $chatIds) {
+            return;
+        }
+        $connection = $this->getEntityManager()->getConnection();
+        $ids = $connection->executeQuery(
+            'SELECT BID FROM BWIDGET_SESSIONS WHERE BCHATID IN (?)',
+            [$chatIds],
+            [ArrayParameterType::INTEGER],
+        )->fetchFirstColumn();
+
+        foreach (array_chunk($ids, self::WRITTEN_AT_ONCE) as $some) {
+            $connection->executeStatement(
+                'UPDATE BWIDGET_SESSIONS SET BCHATID = NULL, BMESSAGECOUNT = 0, BFILECOUNT = 0, BTITLE = NULL,'
+                .' BCUSTOM_FIELD_VALUES = NULL, BIS_FAVORITE = 0, BCOUNTRY = NULL, BMODE = ?, BHUMAN_OPERATOR_ID = NULL,'
+                .' BLAST_HUMAN_ACTIVITY = NULL, BLAST_MESSAGE_PREVIEW = NULL'
+                .' WHERE BID IN (?) AND BCHATID IN (?)',
+                [WidgetSession::MODE_AI, $some, $chatIds],
+                [ParameterType::STRING, ArrayParameterType::INTEGER, ArrayParameterType::INTEGER],
+            );
+        }
     }
 
     /**

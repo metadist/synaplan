@@ -11,11 +11,11 @@ use App\AI\Service\AiFacade;
 use App\Entity\Chat;
 use App\Entity\Message;
 use App\Entity\User;
+use App\Repository\ChatRepository;
 use App\Service\ModelConfigService;
 use App\Service\Prompt\LanguageDirectiveBuilder;
 use App\Service\RateLimitService;
 use Doctrine\ORM\EntityManagerInterface;
-use Psr\Cache\CacheItemPoolInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Lock\LockFactory;
 
@@ -44,6 +44,7 @@ use Symfony\Component\Lock\LockFactory;
  * Privacy: no full transcripts are persisted, only the short capped excerpts
  * ({@see self::EXCERPT_MAX_CHARS}) as turns plus the derived summary. Pending
  * excerpts live in the cache pool (capped) until folded, then are dropped.
+ * They and the summary are forgotten with the chat ({@see ApiSessionStates}).
  */
 final readonly class ApiSessionSummaryService
 {
@@ -57,7 +58,6 @@ final readonly class ApiSessionSummaryService
     private const SUMMARY_MAX_CHARS = 600;
     private const REFRESH_MIN_INTERVAL_SECONDS = 120;
     private const REFRESH_EVERY_N_REQUESTS = 5;
-    private const STATE_TTL_SECONDS = 21600;
 
     /**
      * Reasoning models (the shipped SORT default) spend budget on thinking
@@ -66,7 +66,6 @@ final readonly class ApiSessionSummaryService
      */
     private const SUMMARY_MAX_TOKENS = 1024;
 
-    private const CACHE_PREFIX = 'api_session_summary.';
     private const CHAT_SOURCE = 'api';
     private const MESSAGE_TYPE = 'API';
     private const MESSAGE_TOPIC = 'api_session';
@@ -83,7 +82,8 @@ final readonly class ApiSessionSummaryService
         private ModelConfigService $modelConfigService,
         private RateLimitService $rateLimitService,
         private EntityManagerInterface $em,
-        private CacheItemPoolInterface $cache,
+        private ApiSessionStates $states,
+        private ChatRepository $chats,
         private LockFactory $lockFactory,
         private LoggerInterface $logger,
     ) {
@@ -115,7 +115,7 @@ final readonly class ApiSessionSummaryService
             $responseExcerpt = trim($responseExcerpt."\n\n".$this->interruptedSentence($userId));
         }
 
-        $stateKey = self::CACHE_PREFIX.hash('sha256', $userId.'|'.$sessionKey);
+        $stateKey = ApiSessionStates::key($userId, $sessionKey);
 
         // Serialize concurrent worker messages for the same session so the
         // read-modify-write on the state and the chat upsert never race.
@@ -123,7 +123,11 @@ final readonly class ApiSessionSummaryService
         $lock->acquire(true);
 
         try {
-            $state = $this->readState($stateKey);
+            $state = $this->states->read($stateKey);
+            if (null !== $state['chatId'] && [] === $this->chats->findOwnerIdsByChatId([$state['chatId']])) {
+                // The session goes on, and knows nothing of the deleted chat.
+                $state = ApiSessionStates::EMPTY;
+            }
 
             $requestExcerpt = AnthropicContentText::humanText($requestExcerpt);
             $entry = trim(sprintf(
@@ -136,7 +140,7 @@ final readonly class ApiSessionSummaryService
             ++$state['countSinceRefresh'];
 
             if (!$this->isRefreshDue($state)) {
-                $this->writeState($stateKey, $state);
+                $this->states->write($stateKey, $state);
 
                 return;
             }
@@ -148,21 +152,28 @@ final readonly class ApiSessionSummaryService
 
             $language = $this->resolveSummaryLanguage($user, $state['pending']);
             $summary = $this->summarize($user, $state['summary'], $state['pending'], $client, $model, $language);
+            $chat = null !== $state['chatId'] ? $this->chats->find($state['chatId']) : null;
+            if (null !== $state['chatId'] && null === $chat) {
+                // Deleted while the model answered: what it wrote retells that chat.
+                $this->states->delete($stateKey);
+
+                return;
+            }
             if (null === $summary) {
                 // Keep the pending excerpts; the next command retries the fold.
-                $this->writeState($stateKey, $state);
+                $this->states->write($stateKey, $state);
 
                 return;
             }
 
-            $chatId = $this->upsertSessionChat($userId, $user, $state, $client, $summary, $model, $language, $state['pending']);
+            $chatId = $this->upsertSessionChat($userId, $user, $chat, $client, $summary, $model, $language, $state['pending']);
 
             $state['summary'] = $summary;
             $state['pending'] = [];
             $state['countSinceRefresh'] = 0;
             $state['lastRefreshAt'] = time();
             $state['chatId'] = $chatId;
-            $this->writeState($stateKey, $state);
+            $this->states->write($stateKey, $state);
         } finally {
             $lock->release();
         }
@@ -339,20 +350,12 @@ final readonly class ApiSessionSummaryService
      * real IN/OUT messages, then update the single labelled summary message's
      * text in place on subsequent refreshes.
      *
-     * @param array{chatId: int|null} $state
-     * @param list<string>            $turns pending "Request: …\nResponse: …" entries being folded
+     * @param Chat|null    $chat  the session's chat; null before the first refresh
+     * @param list<string> $turns pending "Request: …\nResponse: …" entries being folded
      */
-    private function upsertSessionChat(int $userId, User $user, array $state, string $client, string $summary, string $model, string $language, array $turns): int
+    private function upsertSessionChat(int $userId, User $user, ?Chat $chat, string $client, string $summary, string $model, string $language, array $turns): int
     {
-        $chat = null;
-        if (null !== $state['chatId']) {
-            $chat = $this->em->getRepository(Chat::class)->find($state['chatId']);
-            if (null !== $chat && $chat->getUserId() !== $userId) {
-                $chat = null;
-            }
-        }
-
-        if (null === $chat) {
+        if (null === $chat || $chat->getUserId() !== $userId) {
             $chat = new Chat();
             $chat->setUserId($userId);
             $chat->setSource(self::CHAT_SOURCE);
@@ -537,49 +540,6 @@ final readonly class ApiSessionSummaryService
         }
 
         return $total;
-    }
-
-    /**
-     * @return array{summary: string, pending: list<string>, countSinceRefresh: int, lastRefreshAt: int, chatId: int|null}
-     */
-    private function readState(string $stateKey): array
-    {
-        $default = [
-            'summary' => '',
-            'pending' => [],
-            'countSinceRefresh' => 0,
-            'lastRefreshAt' => 0,
-            'chatId' => null,
-        ];
-
-        $item = $this->cache->getItem($stateKey);
-        if (!$item->isHit()) {
-            return $default;
-        }
-
-        $raw = $item->get();
-        if (!\is_array($raw)) {
-            return $default;
-        }
-
-        return [
-            'summary' => \is_string($raw['summary'] ?? null) ? $raw['summary'] : '',
-            'pending' => \is_array($raw['pending'] ?? null) ? array_values(array_filter($raw['pending'], 'is_string')) : [],
-            'countSinceRefresh' => \is_int($raw['countSinceRefresh'] ?? null) ? $raw['countSinceRefresh'] : 0,
-            'lastRefreshAt' => \is_int($raw['lastRefreshAt'] ?? null) ? $raw['lastRefreshAt'] : 0,
-            'chatId' => \is_int($raw['chatId'] ?? null) ? $raw['chatId'] : null,
-        ];
-    }
-
-    /**
-     * @param array<string, mixed> $state
-     */
-    private function writeState(string $stateKey, array $state): void
-    {
-        $item = $this->cache->getItem($stateKey);
-        $item->set($state);
-        $item->expiresAfter(self::STATE_TTL_SECONDS);
-        $this->cache->save($item);
     }
 
     private function clientLabel(string $client): string

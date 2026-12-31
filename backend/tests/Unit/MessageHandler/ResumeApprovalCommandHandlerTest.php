@@ -30,6 +30,7 @@ use App\Service\Tool\ToolsConfig;
 use App\Service\Tool\ToolSource;
 use App\Tests\Support\ApprovalArgsFactory;
 use App\Tests\Support\ApprovalsTranslator;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
@@ -112,6 +113,63 @@ final class ResumeApprovalCommandHandlerTest extends TestCase
         );
 
         $handler->__invoke(new ResumeApprovalCommand(42));
+    }
+
+    public function testAnApprovedCallDoesNotRunWhenItsChatIsDeleted(): void
+    {
+        [$handler, $mocks] = $this->handler();
+        $approval = $this->approval('chat:11');
+        $mocks['approvals']->method('find')->willReturn($approval);
+        $mocks['continuation']->method('isChatDeleted')->willReturn(true);
+        $mocks['registry']->expects(self::never())->method('get');
+        $mocks['httpExecutor']->expects(self::never())->method('execute');
+
+        $approval->expects(self::once())->method('markFailed')->with('chat_deleted');
+        $mocks['continuation']->expects(self::once())->method('save')->with($approval)->willReturn(false);
+        $mocks['approvals']->expects(self::never())->method('save');
+
+        $handler->__invoke(new ResumeApprovalCommand(42));
+    }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>|\Throwable, bool}>
+     */
+    public static function endingsWhileTheChatIsDeleted(): iterable
+    {
+        yield 'the call went through' => [['status' => 200, 'summary' => 'order id 42'], true];
+        yield 'the other system refused it' => [['status' => 404, 'summary' => 'Request finished', 'fields' => []], false];
+        yield 'the call broke' => [new \RuntimeException('Connection reset'), false];
+    }
+
+    /**
+     * How the call ended is kept either way, and stored in one place that
+     * knows whether the chat is still there. The open chat hears of a new
+     * message only when there is one.
+     *
+     * @param array<string, mixed>|\Throwable $answer
+     */
+    #[DataProvider('endingsWhileTheChatIsDeleted')]
+    public function testAChatThatIsDeletedWhileTheCallRunsHearsNothing(array|\Throwable $answer, bool $executed): void
+    {
+        foreach ([false, true] as $chatIsThere) {
+            [$handler, $mocks] = $this->handler();
+            $approval = $this->approval('chat:11');
+            $mocks['approvals']->method('find')->willReturn($approval);
+            $mocks['registry']->method('get')->willReturn($this->descriptor(ToolSource::Custom));
+            $mocks['customTools']->method('find')->willReturn($this->createStub(CustomTool::class));
+            $answer instanceof \Throwable ? $mocks['httpExecutor']->method('execute')->willThrowException($answer) : $mocks['httpExecutor']->method('execute')->willReturn($answer);
+            $announced = 0;
+            $mocks['continuation']->method('continueChat')->willReturn(function () use (&$announced): void {
+                ++$announced;
+            });
+            $mocks['continuation']->expects(self::once())->method('save')->with($approval)->willReturn($chatIsThere);
+            $mocks['approvals']->expects(self::never())->method('save');
+            $approval->expects(self::once())->method($executed ? 'markExecuted' : 'markFailed');
+
+            $handler->__invoke(new ResumeApprovalCommand(42));
+
+            self::assertSame($chatIsThere ? 1 : 0, $announced);
+        }
     }
 
     /** Asked for alone, approved after somebody else came into the chat: what it reads would be for everybody. */

@@ -272,6 +272,20 @@ class ChatRepository extends ServiceEntityRepository
     }
 
     /**
+     * The chat a message stands in, as the database knows it now.
+     *
+     * @return int|null 0 when it stands in none, null when the message is gone
+     */
+    public function idOfMessage(int $messageId): ?int
+    {
+        $statement = $this->getEntityManager()->getConnection()->prepare('SELECT COALESCE(BCHATID, 0) FROM BMESSAGES WHERE BID = :id');
+        $statement->bindValue('id', $messageId);
+        $chatId = $statement->executeQuery()->fetchOne();
+
+        return false === $chatId ? null : (int) $chatId;
+    }
+
+    /**
      * {@see lockForWrite()}, and the chat as it is stored now. Where it
      * belongs and who sees it are changed only under this lock.
      *

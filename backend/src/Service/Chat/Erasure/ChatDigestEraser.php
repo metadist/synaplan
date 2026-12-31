@@ -8,13 +8,15 @@ use App\Service\Digest\MessageDigestMaintenance;
 use Symfony\Component\DependencyInjection\Attribute\AsTaggedItem;
 
 /**
- * The digests that let other chats find this one. They leave the search with
- * the chat, their points in Qdrant after the commit.
+ * The digests that let other chats find this one. With the chat they lose
+ * their titles, which quote it, and leave the search. After the commit their
+ * points in Qdrant go, and then the rows.
  *
- * The digests are taken once more after the commit. The digest job holds no
- * lock; it looks whether the message exists before and after it writes. Until
- * the commit it still sees the message, so what it wrote meanwhile stays. A
- * digest written after the commit finds the message gone and removes itself.
+ * The digests are looked up once more after the commit. The digest job holds
+ * no lock; it looks whether the message exists before and after it writes.
+ * Until the commit it still sees the message, so what it wrote meanwhile
+ * stays. A digest written after the commit finds the message gone and removes
+ * itself.
  */
 #[AsTaggedItem(priority: 50)]
 final readonly class ChatDigestEraser implements ChatDataEraserInterface
@@ -26,15 +28,12 @@ final readonly class ChatDigestEraser implements ChatDataEraserInterface
 
     public function erase(ChatErasure $erasure): void
     {
-        $ids = $this->digests->deactivateRowsOfChats($erasure->ownerId, $erasure->chatIds);
-        $erasure->afterCommit(function () use ($erasure, $ids): void {
-            $late = $this->digests->deactivateRowsOfChats($erasure->ownerId, $erasure->chatIds);
-            $this->digests->deletePoints($erasure->ownerId, [...$ids, ...$late]);
-        });
+        $this->digests->forgetChats($erasure->chatIds);
+        $erasure->afterCommit(fn () => $this->digests->deleteForgotten($this->digests->forgetChats($erasure->chatIds)));
     }
 
     public static function covers(): array
     {
-        return [];
+        return ['BMESSAGEDIGESTS'];
     }
 }

@@ -9,10 +9,12 @@ use App\Entity\Widget;
 use App\Entity\WidgetSession;
 use App\Repository\ChatRepository;
 use App\Repository\WidgetSessionRepository;
+use App\Service\Chat\ChatDeletionService;
 
 /**
  * Deletes single visitor chats of a widget that stays: the chats with their
- * messages, the files uploaded in them, and the sessions.
+ * messages, the files uploaded in them, and the sessions. The owner does it
+ * in the widget's inbox or in the list of all their chats.
  */
 final readonly class VisitorChatDeletion
 {
@@ -20,6 +22,7 @@ final readonly class VisitorChatDeletion
         private WidgetSessionRepository $sessions,
         private ChatRepository $chats,
         private WidgetSessionErasure $erasure,
+        private ChatDeletionService $chatDeletion,
     ) {
     }
 
@@ -43,6 +46,22 @@ final readonly class VisitorChatDeletion
         $this->sessions->removeAll($sessions);
 
         return \count($sessions);
+    }
+
+    /**
+     * Deletes the chat its owner picked, whoever wrote in it. Every session
+     * that names it goes too, with its uploads, or the inbox would list
+     * visitors nobody can read any more. A chat no widget of the owner uses is
+     * deleted like any other.
+     */
+    public function deleteChat(int $ownerId, Chat $chat): void
+    {
+        // Read before the chat goes: its deletion empties the sessions.
+        $sessions = $this->sessions->ofChat((int) $chat->getId(), $ownerId);
+        $this->chatDeletion->deleteOwnedChat($ownerId, $chat);
+
+        $this->erasure->deleteUploads($sessions, $ownerId);
+        $this->sessions->removeAll($sessions);
     }
 
     /**

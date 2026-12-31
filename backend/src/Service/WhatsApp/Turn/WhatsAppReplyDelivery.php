@@ -10,6 +10,7 @@ use App\Service\Disclosure\ChannelReplyNotice;
 use App\Service\File\UserUploadPathBuilder;
 use App\Service\Media\OutboundChannelMedia;
 use App\Service\Media\PublicMediaName;
+use App\Service\Media\SpokenReply;
 use App\Service\Notification\DiscordNotificationService;
 use App\Service\RateLimitService;
 use App\Service\WhatsApp\WhatsAppService;
@@ -286,7 +287,8 @@ final readonly class WhatsAppReplyDelivery
         // The speech is made and paid for, whether or not it reaches the phone.
         WhatsAppSpeechUsage::record($this->rateLimitService, $turn->user, $turn->effectiveUserId, $ttsResult, $this->logger);
 
-        $audioUrl = rtrim($this->appUrl, '/').'/api/v1/files/uploads/'.$ttsResult['relativePath'];
+        $spoken = SpokenReply::of($ttsResult);
+        $audioUrl = rtrim($this->appUrl, '/').$spoken->url();
         $this->logger->info('WhatsApp: Sending TTS response for audio/video message', [
             'to' => $dto->from,
             'audio_url' => $audioUrl,
@@ -305,12 +307,12 @@ final readonly class WhatsAppReplyDelivery
                 ['media_type' => 'audio'],
                 $turn->user->getId(),
             );
+            $this->answers->dropSpeech($spoken, $turn->effectiveUserId);
 
             return false;
         }
 
-        $ttsServePath = '/api/v1/files/uploads/'.$ttsResult['relativePath'];
-        $this->answers->store($turn->user, $dto, $answer->text, $sendResult['message_id'], $stored->chat, $answer->searchResults, ['path' => $ttsServePath, 'type' => 'audio'], $answer->metadata, $answer->classification);
+        $this->answers->store($turn->user, $dto, $answer->text, $sendResult['message_id'], $stored->chat, $answer->searchResults, null, $answer->metadata, $answer->classification, $spoken);
         $this->discord->notifyWhatsAppSuccess(
             'tts',
             $dto->from,
