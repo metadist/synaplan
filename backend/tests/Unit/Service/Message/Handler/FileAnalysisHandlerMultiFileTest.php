@@ -186,6 +186,30 @@ class FileAnalysisHandlerMultiFileTest extends TestCase
         $this->assertStringContainsString('never guess what the unread pages or slides contain', $system);
     }
 
+    public function testASpreadsheetWithUncalculatedFormulasIsNotCalledPartlyRead(): void
+    {
+        $message = $this->buildMessageWithFiles([
+            $this->buildFile(id: 1, name: 'plan.xlsx', type: 'xlsx', path: '13/000/plan.xlsx', text: ReadingNote::formulasNotCalculated()."\n\n## Sheet1\n\n| 1 | =A2*2 |"),
+        ], text: 'Summarize.');
+
+        $captured = null;
+        $this->aiFacade
+            ->expects($this->once())
+            ->method('chat')
+            ->willReturnCallback(function (array $messages) use (&$captured) {
+                $captured = $messages;
+
+                return ['content' => 'One formula without a result.', 'provider' => 'openai', 'model' => 'gpt-4'];
+            });
+
+        $this->handler->handle($message, [], []);
+
+        $this->assertNotNull($captured);
+        $system = $captured[0]['content'];
+        $this->assertStringContainsString('its formulas could not be calculated. If your answer uses a result', $system);
+        $this->assertStringNotContainsString('was read only in part', $system);
+    }
+
     public function testACompletelyReadDocumentAddsNoPartialReadRule(): void
     {
         $message = $this->buildMessageWithFiles([

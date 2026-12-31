@@ -7,6 +7,7 @@ namespace App\Service\File\Office;
 use App\Service\File\ReadingNote;
 use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
 use PhpOffice\PhpSpreadsheet\IOFactory as SpreadsheetIOFactory;
+use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -38,6 +39,7 @@ final readonly class StructuredTextExtractor
 
     public function __construct(
         private LoggerInterface $logger,
+        private FormulaProcess $formulas,
         private int $officeTextMaxRows = 500,
         private PptxTextReader $deckReader = new PptxTextReader(),
     ) {
@@ -60,7 +62,7 @@ final readonly class StructuredTextExtractor
         try {
             $ext = strtolower($extension);
             if (in_array($ext, self::SPREADSHEET_EXTENSIONS, true)) {
-                return $this->extractSpreadsheet($absolutePath, $ext);
+                return $this->formulas->text($absolutePath, $ext, $this->officeTextMaxRows);
             }
 
             return $this->extractDeck($absolutePath);
@@ -75,7 +77,10 @@ final readonly class StructuredTextExtractor
         }
     }
 
-    private function extractSpreadsheet(string $absolutePath, string $extension): string
+    /**
+     * @param FormulaEngine|null $engine calculates the formulas; without one they stand with the results that the file holds
+     */
+    public function readSpreadsheet(string $absolutePath, string $extension, ?FormulaEngine $engine = null): string
     {
         $reader = match ($extension) {
             'csv' => SpreadsheetIOFactory::createReader('Csv'),
@@ -85,13 +90,15 @@ final readonly class StructuredTextExtractor
         };
         $reader->setReadDataOnly(true);
         $spreadsheet = $reader->load($absolutePath);
+        // Before calculating: a formula that looks at an empty cell creates it.
+        $sizes = array_map(static fn (Worksheet $sheet): array => [$sheet->getHighestDataRow(), $sheet->getHighestDataColumn()], $spreadsheet->getAllSheets());
+        $engine?->calculate($spreadsheet);
 
-        $parts = [];
-        foreach ($spreadsheet->getAllSheets() as $sheet) {
+        $parts = null === $engine && FormulaEngine::hasFormulas($spreadsheet) ? [ReadingNote::formulasNotCalculated()] : [];
+        foreach ($spreadsheet->getAllSheets() as $index => $sheet) {
             $title = trim($sheet->getTitle());
             $title = '' !== $title ? $title : 'Sheet';
-            $highestRow = (int) $sheet->getHighestDataRow();
-            $highestColumn = $sheet->getHighestDataColumn();
+            [$highestRow, $highestColumn] = $sizes[$index];
             $highestColIndex = Coordinate::columnIndexFromString($highestColumn);
             if ($highestRow < 1 || $highestColIndex < 1) {
                 continue;
@@ -119,8 +126,8 @@ final readonly class StructuredTextExtractor
             for ($row = 1; $row <= $usedRows; ++$row) {
                 $cells = [(string) $row];
                 for ($col = 1; $col <= $highestColIndex; ++$col) {
-                    $coord = Coordinate::stringFromColumnIndex($col).$row;
-                    $cells[] = $this->formatCell($sheet->getCell($coord)->getValue(), $this->calculated($sheet, $coord));
+                    $cell = $sheet->getCell(Coordinate::stringFromColumnIndex($col).$row);
+                    $cells[] = $this->formatCell($cell->getValue(), $cell->getOldCalculatedValue());
                 }
                 $lines[] = '| '.implode(' | ', $cells).' |';
             }
@@ -146,7 +153,7 @@ final readonly class StructuredTextExtractor
      *
      * @return list<string>
      */
-    private function profileLines(\PhpOffice\PhpSpreadsheet\Worksheet\Worksheet $sheet, int $highestRow, int $highestColIndex, int $usedRows): array
+    private function profileLines(Worksheet $sheet, int $highestRow, int $highestColIndex, int $usedRows): array
     {
         $scanRows = min($highestRow, self::PROFILE_MAX_ROWS);
         $highestColumn = Coordinate::stringFromColumnIndex($highestColIndex);
@@ -259,22 +266,15 @@ final readonly class StructuredTextExtractor
     /**
      * @return list<list<mixed>>
      */
-    private function rangeValues(\PhpOffice\PhpSpreadsheet\Worksheet\Worksheet $sheet, string $range): array
+    private function rangeValues(Worksheet $sheet, string $range): array
     {
         try {
             /** @var list<list<mixed>> $values */
-            $values = $sheet->rangeToArray($range, null, true, false, false);
+            $values = $sheet->rangeToArray($range, null, false, false, false, oldCalculatedValue: true);
 
             return $values;
         } catch (\Throwable) {
-            try {
-                /** @var list<list<mixed>> $values */
-                $values = $sheet->rangeToArray($range, null, false, false, false);
-
-                return $values;
-            } catch (\Throwable) {
-                return [];
-            }
+            return [];
         }
     }
 
@@ -285,15 +285,6 @@ final readonly class StructuredTextExtractor
         }
 
         return rtrim(rtrim(number_format($value, 4, '.', ','), '0'), '.');
-    }
-
-    private function calculated(\PhpOffice\PhpSpreadsheet\Worksheet\Worksheet $sheet, string $coord): mixed
-    {
-        try {
-            return $sheet->getCell($coord)->getCalculatedValue();
-        } catch (\Throwable) {
-            return null;
-        }
     }
 
     private function formatCell(mixed $raw, mixed $calculated): string

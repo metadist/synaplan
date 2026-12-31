@@ -1,0 +1,95 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Unit\Service\File\Office;
+
+use App\Service\File\Office\FormulaProcess;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
+use PHPUnit\Framework\TestCase;
+use Psr\Log\LoggerInterface;
+
+final class FormulaProcessTest extends TestCase
+{
+    private string $path;
+
+    protected function setUp(): void
+    {
+        $this->path = sys_get_temp_dir().'/formulas-'.bin2hex(random_bytes(4)).'.xlsx';
+    }
+
+    protected function tearDown(): void
+    {
+        if (is_file($this->path)) {
+            unlink($this->path);
+        }
+    }
+
+    public function testEveryKindOfResultIsRead(): void
+    {
+        $text = $this->textOf(['=1+1', '=1/8', '="0"&"12"', '=1/0', '=UPPER("ä")', '=IF(1=1,"","x")', '=SUM(A1:A2'], warnings: 0);
+
+        foreach (['=1+1 → 2 |', '=1/8 → 0.125 |', '="0"&"12" → 012 |', '=1/0 → #DIV/0! |', '=UPPER("ä") → Ä |', '=IF(1=1,"","x") |', '=SUM(A1:A2 |'] as $cell) {
+            self::assertStringContainsString($cell, $text);
+        }
+    }
+
+    public function testAnInvalidFormulaDoesNotKeepTheResultInTheFile(): void
+    {
+        self::assertStringContainsString('| 1 | =SUM(A1:A2 |', $this->textOf(['=SUM(A1:A2'], warnings: 0, stored: '<v>0</v>'));
+    }
+
+    /** The library knows no AGGREGATE. The text of that formula must not become a value for others. */
+    public function testAFormulaWithoutAResultIsNoValueForOthers(): void
+    {
+        $text = $this->textOf(['=AGGREGATE(9,6,C1:C2)', '=A1&"EUR"'], warnings: 0);
+
+        self::assertStringContainsString('| 1 | =AGGREGATE(9,6,C1:C2) |', $text);
+        self::assertStringContainsString('| 2 | =A1&"EUR" → EUR |', $text);
+    }
+
+    public function testAFormulaThatBreaksTheLimitIsLoggedAndTheFileIsRead(): void
+    {
+        $text = $this->textOf(['=1+1', '=SUM(SEQUENCE(1048576,200))'], warnings: 1);
+
+        self::assertStringContainsString('| 1 | =1+1 |', $text);
+        self::assertStringContainsString('| 2 | =SUM(SEQUENCE(1048576,200)) |', $text);
+    }
+
+    public function testAFileThatCannotBeReadSaysWhy(): void
+    {
+        file_put_contents($this->path, 'no workbook');
+
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage(basename($this->path));
+
+        (new FormulaProcess($this->loggerThatExpects(0)))->text($this->path, 'xlsx', 500);
+    }
+
+    /**
+     * @param list<string> $formulas
+     */
+    private function textOf(array $formulas, int $warnings, string $stored = ''): string
+    {
+        $spreadsheet = new Spreadsheet();
+        foreach ($formulas as $index => $formula) {
+            $spreadsheet->getActiveSheet()->setCellValue('A'.($index + 1), $formula);
+        }
+        (new Xlsx($spreadsheet))->setPreCalculateFormulas(false)->save($this->path);
+        $zip = new \ZipArchive();
+        $zip->open($this->path);
+        $zip->addFromString('xl/worksheets/sheet1.xml', str_replace('</f>', '</f>'.$stored, (string) $zip->getFromName('xl/worksheets/sheet1.xml')));
+        $zip->close();
+
+        return (new FormulaProcess($this->loggerThatExpects($warnings)))->text($this->path, 'xlsx', 500);
+    }
+
+    private function loggerThatExpects(int $warnings): LoggerInterface
+    {
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects(self::exactly($warnings))->method('warning');
+
+        return $logger;
+    }
+}
