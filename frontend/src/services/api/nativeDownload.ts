@@ -64,7 +64,16 @@ async function nativePersistBlob(blob: Blob, filename: string): Promise<void> {
     recursive: true,
   })
   const { uri } = await Filesystem.getUri({ path: safeName, directory: Directory.Cache })
-  await Share.share({ title: filename, url: uri })
+  try {
+    await Share.share({ title: filename, url: uri })
+  } catch (error) {
+    if (!isShareCanceled(error)) throw error
+  }
+}
+
+/** Closing the share sheet without choosing is the person's decision, not a failed download. */
+function isShareCanceled(error: unknown): boolean {
+  return error instanceof Error && 'Share canceled' === error.message
 }
 
 type FilesystemPlugin = typeof import('@capacitor/filesystem').Filesystem

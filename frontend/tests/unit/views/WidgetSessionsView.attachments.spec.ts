@@ -242,6 +242,27 @@ describe('WidgetSessionsView attachment download', () => {
     expect(notifyError).not.toHaveBeenCalled()
   })
 
+  it('fetches a file once while it is on its way, and again after that', async () => {
+    let answer: (response: Response) => void = () => undefined
+    fetchMock.mockImplementation(() => new Promise((resolve) => (answer = resolve)))
+    const wrapper = await openSession('human', true, [message])
+    const [first, second] = wrapper.findAll('[data-testid="btn-session-file-download"]')
+
+    first.element.dispatchEvent(new MouseEvent('click'))
+    first.element.dispatchEvent(new MouseEvent('click'))
+    await flushPromises()
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(first.attributes('aria-busy')).toBe('true')
+    expect(first.attributes()).toHaveProperty('disabled')
+    expect(second.attributes()).not.toHaveProperty('disabled')
+
+    answer(new Response('text'))
+    await vi.waitFor(() => expect(first.attributes()).not.toHaveProperty('disabled'))
+    expect(saveBlob).toHaveBeenCalledTimes(1)
+    await first.trigger('click')
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2))
+  })
+
   it('says so when the file cannot be downloaded', async () => {
     fetchMock.mockImplementation(
       async () => new Response(JSON.stringify({ error: 'File not found' }), { status: 404 })

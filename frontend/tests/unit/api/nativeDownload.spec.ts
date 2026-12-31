@@ -133,6 +133,24 @@ describe('saveOrDownloadBlob', () => {
     })
   })
 
+  it('takes a closed iOS share sheet as a decision, not as a failed download', async () => {
+    runtime.native = true
+    runtime.platform = 'ios'
+    share.mockRejectedValueOnce(new Error('Share canceled'))
+
+    await expect(saveOrDownloadBlob(new Blob(['hello']), 'notes.txt')).resolves.toBeUndefined()
+  })
+
+  it('still reports an iOS share sheet that failed', async () => {
+    runtime.native = true
+    runtime.platform = 'ios'
+    share.mockRejectedValueOnce(new Error('Error sharing item'))
+
+    await expect(saveOrDownloadBlob(new Blob(['hello']), 'notes.txt')).rejects.toThrow(
+      'Error sharing item'
+    )
+  })
+
   it('strips path separators from the stored name', async () => {
     runtime.native = true
     runtime.platform = 'android'
