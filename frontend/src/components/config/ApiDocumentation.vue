@@ -242,6 +242,7 @@
 import { getErrorMessage } from '@/utils/errorMessage'
 import { ref, computed, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { httpClient } from '@/services/api/httpClient'
 import { CommandLineIcon, ChevronDownIcon, ChevronUpIcon } from '@heroicons/vue/24/outline'
 import PageHeader from '@/components/PageHeader.vue'
 
@@ -343,13 +344,7 @@ const loadApiSpec = async () => {
     error.value = null
 
     // Fetch OpenAPI JSON from backend
-    const response = await fetch('/api/doc.json', { credentials: 'include' })
-
-    if (!response.ok) {
-      throw new Error(`Failed to load API documentation: ${response.statusText}`)
-    }
-
-    const spec = (await response.json()) as OpenAPISpec
+    const spec = await httpClient<OpenAPISpec>('/api/doc.json')
 
     // Filter out excluded paths
     if (spec.paths) {

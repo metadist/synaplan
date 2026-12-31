@@ -252,8 +252,7 @@ import PhoneVerificationInstructions from '@/components/config/PhoneVerification
 import WhatsAppInboundNumberList, {
   type WhatsAppInboundNumber,
 } from '@/components/config/WhatsAppInboundNumberList.vue'
-import { useConfigStore } from '@/stores/config'
-import { refreshAccessToken } from '@/services/api/httpClient'
+import { ApiError, httpClient } from '@/services/api/httpClient'
 import { getErrorMessage as getUnknownErrorMessage } from '@/utils/errorMessage'
 
 const { success, error: showError } = useNotification()
@@ -293,9 +292,6 @@ const currentTime = ref(Math.floor(Date.now() / 1000)) // Unix timestamp in seco
 const cooldownRemaining = ref(0) // Seconds until next code can be generated
 const attemptsRemaining = ref<number | null>(null) // Remaining attempts before 5-minute lockout
 const inboundNumbers = ref<WhatsAppInboundNumber[]>([])
-
-const config = useConfigStore()
-const API_BASE = config.appBaseUrl
 
 // Computed properties
 const displayCode = computed(() => {
@@ -350,67 +346,6 @@ const applyInboundNumbers = (payload: { inbound_numbers?: WhatsAppInboundNumber[
   inboundNumbers.value = Array.isArray(payload.inbound_numbers) ? payload.inbound_numbers : []
 }
 
-const buildHeaders = (withJson = false) => {
-  const headers: Record<string, string> = {}
-  if (withJson) {
-    headers['Content-Type'] = 'application/json'
-  }
-  // No Authorization header needed - using HttpOnly cookies
-  return headers
-}
-
-const requestWithFallback = async (
-  path: string,
-  options: RequestInit = {},
-  isRetry = false
-): Promise<{ response: Response; payload: unknown }> => {
-  const url = `${API_BASE}${path}`
-  const response = await fetch(url, { ...options, credentials: 'include' })
-
-  if (response.status === 401 && !isRetry) {
-    const result = await refreshAccessToken()
-    if (result.success) {
-      return requestWithFallback(path, options, true)
-    }
-  }
-
-  const contentType = response.headers.get('content-type') ?? ''
-  const isJson = contentType.includes('application/json')
-  const payload = isJson ? await response.json() : await response.text()
-
-  return { response, payload }
-}
-
-const errorMessageFromPayload = (payload: unknown, fallback: string) => {
-  // If payload is HTML (like Symfony error pages), extract title or show generic message
-  if (typeof payload === 'string') {
-    // Check if it's HTML
-    if (payload.trim().startsWith('<!DOCTYPE') || payload.trim().startsWith('<html')) {
-      // Try to extract title from HTML
-      const titleMatch = payload.match(/<title>(.*?)<\/title>/i)
-      if (titleMatch && titleMatch[1]) {
-        // Extract just the error message part (e.g., "401 Unauthorized" from "Full authentication is required... (401 Unauthorized)")
-        const title = titleMatch[1]
-        const statusMatch = title.match(/\((\d{3})\s+([^)]+)\)/)
-        if (statusMatch) {
-          return `Authentication required (${statusMatch[1]})`
-        }
-        return title
-      }
-      // If we can't extract title, return a generic message
-      return 'Authentication required. Please log in again.'
-    }
-    // Regular string error
-    if (payload.trim() !== '') {
-      return payload
-    }
-  }
-  if (payload && typeof payload === 'object' && 'error' in payload) {
-    return String(payload.error)
-  }
-  return fallback
-}
-
 const isNetworkError = (err: unknown) => {
   if (!err) return false
   const message = getUnknownErrorMessage(err)
@@ -422,15 +357,7 @@ const loadStatus = async () => {
     loading.value = true
     error.value = null
 
-    const { response, payload } = await requestWithFallback('/api/v1/user/verify-phone/status', {
-      headers: buildHeaders(),
-    })
-
-    if (!response.ok) {
-      throw new Error(errorMessageFromPayload(payload, 'Failed to load status'))
-    }
-
-    const data = payload as PhoneVerificationStatus
+    const data = await httpClient<PhoneVerificationStatus>('/api/v1/user/verify-phone/status')
     status.value = data
     applyInboundNumbers(data)
 
@@ -457,6 +384,21 @@ const loadStatus = async () => {
   }
 }
 
+const showRateLimit = (data?: PhoneVerificationActionPayload) => {
+  if (data?.cooldown_remaining) {
+    cooldownRemaining.value = data.cooldown_remaining
+    const minutes = Math.floor(data.cooldown_remaining / 60)
+    const seconds = data.cooldown_remaining % 60
+    const timeStr = minutes > 0 ? `${minutes}m ${seconds}s` : `${seconds}s`
+    error.value = `Too many attempts. Please wait ${timeStr}.`
+    showError(error.value)
+  } else if (data?.retry_after) {
+    cooldownRemaining.value = data.retry_after
+    error.value = `Please wait ${data.retry_after} seconds before generating a new code.`
+    showError(error.value)
+  }
+}
+
 const requestVerification = async () => {
   if (!phoneNumber.value.trim()) return
 
@@ -465,34 +407,13 @@ const requestVerification = async () => {
     error.value = null
     requiresWhatsAppMessage.value = false
 
-    const { response, payload } = await requestWithFallback('/api/v1/user/verify-phone/request', {
-      method: 'POST',
-      headers: buildHeaders(true),
-      body: JSON.stringify({ phone_number: phoneNumber.value }),
-    })
-
-    const data = payload as PhoneVerificationActionPayload
-
-    // Handle rate limiting
-    if (response.status === 429) {
-      if (data?.cooldown_remaining) {
-        cooldownRemaining.value = data.cooldown_remaining
-        const minutes = Math.floor(data.cooldown_remaining / 60)
-        const seconds = data.cooldown_remaining % 60
-        const timeStr = minutes > 0 ? `${minutes}m ${seconds}s` : `${seconds}s`
-        error.value = `Too many attempts. Please wait ${timeStr}.`
-        showError(error.value)
-      } else if (data?.retry_after) {
-        cooldownRemaining.value = data.retry_after
-        error.value = `Please wait ${data.retry_after} seconds before generating a new code.`
-        showError(error.value)
+    const data = await httpClient<PhoneVerificationActionPayload>(
+      '/api/v1/user/verify-phone/request',
+      {
+        method: 'POST',
+        body: JSON.stringify({ phone_number: phoneNumber.value }),
       }
-      return
-    }
-
-    if (!response.ok) {
-      throw new Error(errorMessageFromPayload(payload, 'Failed to generate verification code'))
-    }
+    )
 
     // Update status with the new code and expiration
     if (data?.verification_code && data?.expires_at) {
@@ -518,6 +439,10 @@ const requestVerification = async () => {
       throw new Error('Invalid response from server')
     }
   } catch (err: unknown) {
+    if (err instanceof ApiError && err.status === 429) {
+      showRateLimit(err.details as PhoneVerificationActionPayload | undefined)
+      return
+    }
     console.error('Failed to request verification:', err)
     const message = isNetworkError(err)
       ? t('config.phoneVerification.errorLoading')
@@ -571,14 +496,7 @@ const removePhone = async () => {
     loading.value = true
     error.value = null
 
-    const { response, payload } = await requestWithFallback('/api/v1/user/verify-phone', {
-      method: 'DELETE',
-      headers: buildHeaders(),
-    })
-
-    if (!response.ok) {
-      throw new Error(errorMessageFromPayload(payload, 'Failed to remove phone'))
-    }
+    await httpClient('/api/v1/user/verify-phone', { method: 'DELETE' })
 
     success(t('config.phoneVerification.removedSuccess'))
     await loadStatus()

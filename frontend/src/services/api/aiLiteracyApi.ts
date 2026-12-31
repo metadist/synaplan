@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { httpClient } from './httpClient'
-import { useConfigStore } from '@/stores/config'
+import { saveOrDownloadBlob } from './nativeDownload'
 
 const meSchema = z.object({
   success: z.boolean(),
@@ -67,18 +67,6 @@ export async function setAiLiteracyRequired(required: boolean): Promise<boolean>
 }
 
 export async function downloadAiLiteracyCsv(): Promise<void> {
-  const base = useConfigStore().apiBaseUrl.replace(/\/$/, '')
-  const response = await fetch(`${base}/api/v1/admin/ai-literacy/export`, {
-    credentials: 'include',
-  })
-  if (!response.ok) {
-    throw new Error('export failed')
-  }
-  const blob = await response.blob()
-  const url = URL.createObjectURL(blob)
-  const link = document.createElement('a')
-  link.href = url
-  link.download = 'ai-literacy.csv'
-  link.click()
-  URL.revokeObjectURL(url)
+  const blob = await httpClient<Blob>('/api/v1/admin/ai-literacy/export', { responseType: 'blob' })
+  await saveOrDownloadBlob(blob, 'ai-literacy.csv')
 }
