@@ -85,6 +85,7 @@ final class ResearchFollowUpTest extends ResearchUnitCase
     {
         $parent = $this->withWarranty();
         $parent->ledger->addPoint('Delivery', '', [['q' => 'delivery time', 'language' => 'en', 'scope' => 'web']]);
+        $parent->ledger->setBrief(new ResearchBrief('Warranty', 'en', 'report', news: false));
         $this->store->save($parent);
 
         $next = $this->runs->followUp($this->user, $parent->ref->id, [
@@ -100,6 +101,7 @@ final class ResearchFollowUpTest extends ResearchUnitCase
         self::assertSame('And in Austria?', $points[2]->queries[0]['q']);
         self::assertSame([], $points[1]->queries, 'A search the parent never ran must not take the one search.');
         self::assertTrue($next->ledger->hasPlannedSearch());
+        self::assertTrue($next->ledger->brief()?->news, 'Nobody read whether the new question asks for news.');
     }
 
     public function testAQuestionWithNothingInTheLedgerBriefsAndSearchesOnce(): void

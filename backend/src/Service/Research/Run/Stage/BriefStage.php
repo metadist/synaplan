@@ -58,6 +58,7 @@ final readonly class BriefStage implements ResearchStage
                 'language' => $language,
                 'output' => $output,
                 'audience' => $data['audience'] ?? null,
+                'news' => $data['news'] ?? null,
                 'time_frame' => self::timeFrame($data['time_frame'] ?? null, $ctx->today),
                 'region' => $data['region'] ?? null,
                 'must_use' => $data['must_use'] ?? [],

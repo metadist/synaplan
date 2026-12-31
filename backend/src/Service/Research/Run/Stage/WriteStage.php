@@ -93,7 +93,7 @@ final readonly class WriteStage implements ResearchStage
                         $quote = ' quote: '.$row['text'];
                     }
                 }
-                $lines[] = '- '.$card['id'].' '.$card['fact'].$quote;
+                $lines[] = '- '.$card['id'].(EvidenceWindow::undated($ctx->state->ledger, $card) ? ' (page without a date)' : '').' '.$card['fact'].$quote;
             }
         }
         if ([] !== $gaps) {

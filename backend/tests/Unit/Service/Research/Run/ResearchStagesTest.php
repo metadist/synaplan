@@ -94,6 +94,38 @@ final class ResearchStagesTest extends TestCase
         }
     }
 
+    #[TestWith([true, true])]
+    #[TestWith([false, false])]
+    #[TestWith([null, true])]
+    public function testTheBriefSaysWhetherThePersonAsksForNews(?bool $answered, bool $kept): void
+    {
+        [$ctx, $caller] = $this->open();
+        $caller->script[] = $this->json(['goal' => 'What is new?', 'language' => 'en', 'output' => 'report', 'news' => $answered, 'time_frame' => null, 'ambiguity' => []]);
+
+        (new BriefStage(new StageCall($caller)))->run($ctx);
+
+        self::assertSame($kept, $ctx->state->ledger->brief()?->news);
+    }
+
+    public function testTheWriterSeesWhichPageHasNoDate(): void
+    {
+        [$ctx, $caller] = $this->open();
+        $ledger = $ctx->state->ledger;
+        $ledger->setBrief(new ResearchBrief('What does it cost?', 'en', 'report', null, ['from' => '2026-10-20', 'to' => '2026-10-26'], news: false));
+        foreach (['2026-10-23', null, '2 hours ago'] as $index => $published) {
+            $point = $ledger->addPoint('Unit price '.$index);
+            $source = $ledger->addSource(Source::web('https://maker'.$index.'.example/', 'Price list', $published));
+            $ledger->addEvidence(new EvidenceCard('', $source, $point, 'The unit price is 12.40 EUR.', ['§1'], []));
+        }
+        $caller->script[] = new ResearchModelReply(true, true, null, 'The unit price is 12.40 EUR [e1].', 'test:replay', null);
+
+        (new WriteStage(new StageCall($caller)))->run($ctx);
+
+        self::assertStringContainsString('- e1 The unit price is 12.40 EUR.', $caller->seen[0]['system']);
+        self::assertStringContainsString('- e2 (page without a date) The unit price is 12.40 EUR.', $caller->seen[0]['system']);
+        self::assertStringContainsString('- e3 (page without a date) The unit price is 12.40 EUR.', $caller->seen[0]['system']);
+    }
+
     /**
      * @param array{from: string, to: ?string}      $answered
      * @param array{from: string, to: ?string}|null $kept

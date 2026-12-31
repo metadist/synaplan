@@ -8,6 +8,7 @@ use App\Service\Research\Run\Ledger\EvidenceLedger;
 use App\Service\Research\Run\Ledger\Source;
 use App\Service\Research\Run\Stage\CheckReport;
 use App\Service\Research\Run\Stage\CitationMarks;
+use App\Service\Research\Run\Stage\EvidenceWindow;
 
 /**
  * The report as the person reads it in the chat. The checked report keeps
@@ -18,7 +19,9 @@ use App\Service\Research\Run\Stage\CitationMarks;
  * out, a heading the check emptied goes with them, with the dividing line
  * the writer drew under it, and every evidence id becomes the number of its
  * source in the order the sources first appear, so "[e12][e31]" reads as
- * "[1][2]" and the chat lists the sources beneath.
+ * "[1][2]" and the chat lists the sources beneath. When the question is about
+ * a period, a statement that cites a page without a date says so: the reader
+ * cannot tell how old it is.
  */
 final class ReaderReport
 {
@@ -27,6 +30,15 @@ final class ReaderReport
     private const DIVIDER = '/^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/';
     private const FENCE = '/^ {0,3}(`{3,}|~{3,})/';
     private const FENCE_END = '/^ {0,3}(`{3,}|~{3,})[ \t]*$/';
+
+    /** @var array<string, string> */
+    private const UNDATED = [
+        'de' => 'Seite ohne Datum',
+        'en' => 'page without a date',
+        'es' => 'página sin fecha',
+        'fr' => 'page sans date',
+        'tr' => 'tarihsiz sayfa',
+    ];
 
     /**
      * @return array{markdown: string, sources: list<array{title: string, url: string, host: string, description: string}>}
@@ -215,11 +227,14 @@ final class ReaderReport
                 }
             }
         }
+        $brief = $ledger->brief();
+        $mark = ' ('.(self::UNDATED[$brief->language ?? 'en'] ?? self::UNDATED['en']).')';
         $numbers = [];
         $sources = [];
-        $markdown = preg_replace_callback(self::CITATION_GROUP, static function (array $match) use ($cards, $ledger, &$numbers, &$sources): string {
+        $markdown = preg_replace_callback(self::CITATION_GROUP, static function (array $match) use ($cards, $ledger, $mark, &$numbers, &$sources): string {
             preg_match_all('/e\d+/i', $match[0], $ids);
             $cited = [];
+            $undated = false;
             foreach ($ids[0] as $id) {
                 $card = $cards[strtolower($id)] ?? null;
                 $source = null !== $card ? $ledger->source($card['source']) : null;
@@ -231,13 +246,14 @@ final class ReaderReport
                     $sources[] = self::row($source, $card['fact']);
                 }
                 $cited[$numbers[$source->id]] = true;
+                $undated = $undated || EvidenceWindow::undated($ledger, $card);
             }
             if ([] === $cited) {
                 return '';
             }
             ksort($cited);
 
-            return ' '.implode('', array_map(static fn (int $number): string => '['.$number.']', array_keys($cited)));
+            return ' '.implode('', array_map(static fn (int $number): string => '['.$number.']', array_keys($cited))).($undated ? $mark : '');
         }, $body);
 
         return ['markdown' => trim($markdown ?? $body), 'sources' => $sources];

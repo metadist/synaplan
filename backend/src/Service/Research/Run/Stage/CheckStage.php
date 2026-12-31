@@ -63,7 +63,7 @@ final readonly class CheckStage implements ResearchStage
 
         $passages = $this->passages($ctx);
         $sorted = $this->withoutPlan(
-            $this->sort(CheckReport::withoutNotConfirmed($original), $passages, EvidenceWindow::freshIds($ctx->state->ledger), $this->readerNotes($ctx)),
+            $this->sort(CheckReport::withoutNotConfirmed($original), $passages, EvidenceWindow::freshIds($ctx->state->ledger), $this->hints($ctx)),
             $prepared['plan'],
             $original,
         );
@@ -185,12 +185,12 @@ final readonly class CheckStage implements ResearchStage
 
     /**
      * @param array<string, string> $passages
-     * @param list<string>|null     $freshIds evidence inside the brief's dates, or null when the brief sets no dates
-     * @param array<string, string> $notes    what the checker is told beside the passages; the draft check never sees it
+     * @param list<string>|null     $freshIds evidence that counts for the question, or null when the brief sets no dates
+     * @param array<string, string> $hints    what the checker is told beside the passages; the draft check never sees it
      *
      * @return array{drop: list<array{sentence: string, text: string, reason: string}>, ask: list<array{id: string, sentence: string, bare: string, context: string, passages: string}>}
      */
-    private function sort(string $report, array $passages, ?array $freshIds = null, array $notes = []): array
+    private function sort(string $report, array $passages, ?array $freshIds = null, array $hints = []): array
     {
         $flagged = [];
         foreach ($this->draft->check($report, $passages) as $issue) {
@@ -220,7 +220,7 @@ final readonly class CheckStage implements ResearchStage
                 'sentence' => $sentence,
                 'bare' => $bare,
                 'context' => $context,
-                'passages' => $this->citedText($this->ids($sentence), $passages, $notes),
+                'passages' => $this->citedText($this->ids($sentence), $passages, $hints),
             ];
         }
 
@@ -414,7 +414,7 @@ final readonly class CheckStage implements ResearchStage
      */
     private function changedPartsHold(StageContext $ctx, string $original, string $revised, array $passages): string|StageResult|null
     {
-        [$changed] = ChangedSentences::split($original, $this->sort(CheckReport::withoutNotConfirmed($revised), $passages, null, $this->readerNotes($ctx))['ask']);
+        [$changed] = ChangedSentences::split($original, $this->sort(CheckReport::withoutNotConfirmed($revised), $passages, null, $this->hints($ctx))['ask']);
         $verdicts = $this->judge->verdicts($ctx, $changed);
         if ($verdicts instanceof StageResult) {
             return $verdicts;
@@ -532,21 +532,22 @@ final readonly class CheckStage implements ResearchStage
     }
 
     /**
-     * What the reader took from the passages, so the checker finds the place
-     * in a long one. The prompt says that a note proves nothing. Evidence
-     * that has only the reader's sentence gets none: there it is the passage.
+     * What the checker is told beside the passages. The reader's sentence
+     * helps to find the place in a long one; the prompt says that it proves
+     * nothing. Evidence that has only that sentence gets none: there it is
+     * the passage. A page without a date is named.
      *
      * @return array<string, string>
      */
-    private function readerNotes(StageContext $ctx): array
+    private function hints(StageContext $ctx): array
     {
+        $ledger = $ctx->state->ledger;
         $out = [];
-        foreach ($ctx->state->ledger->evidenceForWriter() as $cards) {
+        foreach ($ledger->evidenceForWriter() as $cards) {
             foreach ($cards as $card) {
                 $fact = $card['fact'] ?? null;
-                if (is_string($fact) && '' !== $fact && ([] !== $card['quotes'] || '' !== $card['cited'])) {
-                    $out[(string) $card['id']] = $fact;
-                }
+                $hint = is_string($fact) && '' !== $fact && ([] !== $card['quotes'] || '' !== $card['cited']) ? "\nREADER'S NOTE: ".$fact : '';
+                $out[(string) $card['id']] = $hint.(EvidenceWindow::undated($ledger, $card) ? "\nPAGE DATE: none" : '');
             }
         }
 
@@ -556,13 +557,13 @@ final readonly class CheckStage implements ResearchStage
     /**
      * @param list<string>          $ids
      * @param array<string, string> $passages
-     * @param array<string, string> $notes
+     * @param array<string, string> $hints
      */
-    private function citedText(array $ids, array $passages, array $notes): string
+    private function citedText(array $ids, array $passages, array $hints): string
     {
         $parts = [];
         foreach ($ids as $id) {
-            $parts[] = $id.': '.($passages[$id] ?? '').(isset($notes[$id]) ? "\nREADER'S NOTE: ".$notes[$id] : '');
+            $parts[] = $id.': '.($passages[$id] ?? '').($hints[$id] ?? '');
         }
 
         return implode("\n", $parts);

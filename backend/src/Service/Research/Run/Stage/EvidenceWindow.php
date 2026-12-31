@@ -8,10 +8,15 @@ use App\Service\Research\Run\Ledger\EvidenceLedger;
 use App\Service\Research\Run\Ledger\Source;
 
 /**
- * A card can answer the question only when its source sits inside the
- * brief's dates. A web page with no date, or a date wider than the window,
- * does not. A file the person added does. With no time frame, every card
- * is in window.
+ * Which cards can answer the question. A web page counts when its date sits
+ * inside the brief's period: one with no date, or a date wider than the
+ * period, does not. A file the person added always counts. With no time
+ * frame, every card does.
+ *
+ * A question about a state, a price or a forecast names the period it is
+ * about, not the day a page was written. A plan point with nothing that counts
+ * takes its pages without a date then. A question for news never does, nor a
+ * run whose statements no second model checks.
  */
 final class EvidenceWindow
 {
@@ -39,14 +44,18 @@ final class EvidenceWindow
      */
     public static function cards(EvidenceLedger $ledger, bool $quotesOnly): array
     {
-        $frame = $ledger->brief()?->timeFrame;
+        $brief = $ledger->brief();
         $grouped = [];
         foreach ($ledger->evidenceForWriter() as $pointId => $cards) {
-            foreach ($cards as $card) {
-                if (!self::usable($ledger, $card, $frame, $quotesOnly)) {
-                    continue;
-                }
-                $grouped[$pointId][] = $card;
+            $counted = array_filter($cards, static fn (array $card): bool => self::inside($ledger, $card, $brief?->timeFrame));
+            if ([] === $counted && false === $brief?->news && !$quotesOnly) {
+                $counted = array_filter($cards, static fn (array $card): bool => self::undated($ledger, $card));
+            }
+            if ($quotesOnly) {
+                $counted = array_filter($counted, static fn (array $card): bool => [] !== ($card['quotes'] ?? []));
+            }
+            if ([] !== $counted) {
+                $grouped[$pointId] = array_values($counted);
             }
         }
 
@@ -54,22 +63,34 @@ final class EvidenceWindow
     }
 
     /**
-     * Evidence ids inside the window, or null when the brief sets no dates.
+     * The question is about a period and the page does not say when it was
+     * written, or only in words like "today": nobody can tell whether what it
+     * states still holds.
+     *
+     * @param array<string, mixed> $card
+     */
+    public static function undated(EvidenceLedger $ledger, array $card): bool
+    {
+        $source = self::source($ledger, $card);
+
+        return null !== $source && Source::WEB === $source->kind && null === self::span($source->details->published)
+            && self::constrained($ledger->brief()?->timeFrame);
+    }
+
+    /**
+     * Ids of the evidence that counts, or null when the brief sets no dates.
      *
      * @return list<string>|null
      */
     public static function freshIds(EvidenceLedger $ledger): ?array
     {
-        $frame = $ledger->brief()?->timeFrame;
-        if (!self::constrained($frame)) {
+        if (!self::constrained($ledger->brief()?->timeFrame)) {
             return null;
         }
         $ids = [];
-        foreach ($ledger->evidenceForWriter() as $cards) {
+        foreach (self::cards($ledger, false) as $cards) {
             foreach ($cards as $card) {
-                if (self::usable($ledger, $card, $frame, false)) {
-                    $ids[] = strtolower((string) $card['id']);
-                }
+                $ids[] = strtolower((string) $card['id']);
             }
         }
 
@@ -108,18 +129,19 @@ final class EvidenceWindow
      * @param array<string, mixed>                   $card
      * @param array{from: ?string, to: ?string}|null $frame
      */
-    private static function usable(EvidenceLedger $ledger, array $card, ?array $frame, bool $quotesOnly): bool
+    private static function inside(EvidenceLedger $ledger, array $card, ?array $frame): bool
     {
-        if ($quotesOnly && [] === ($card['quotes'] ?? [])) {
-            return false;
-        }
-        $sourceId = is_string($card['source'] ?? null) ? $card['source'] : '';
-        $source = $ledger->source($sourceId);
-        if (null !== $source && Source::WEB !== $source->kind) {
-            return true;
-        }
+        $source = self::source($ledger, $card);
 
-        return self::covers($source?->details->published, $frame);
+        return (null !== $source && Source::WEB !== $source->kind) || self::covers($source?->details->published, $frame);
+    }
+
+    /**
+     * @param array<string, mixed> $card
+     */
+    private static function source(EvidenceLedger $ledger, array $card): ?Source
+    {
+        return is_string($card['source'] ?? null) ? $ledger->source($card['source']) : null;
     }
 
     /**

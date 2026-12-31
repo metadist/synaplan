@@ -27,6 +27,7 @@ final class ResearchBriefSchema
             'output' => ResearchJsonSchema::enum(['answer', 'report', 'table', 'comparison', 'list']),
             'audience' => ResearchJsonSchema::string(),
             'language' => ResearchJsonSchema::string(),
+            'news' => ['type' => 'boolean'],
             'time_frame' => [
                 'type' => ['object', 'null'],
                 'additionalProperties' => false,
@@ -45,7 +46,7 @@ final class ResearchBriefSchema
                 'options' => ResearchJsonSchema::listOf(ResearchJsonSchema::string()),
                 'allow_text' => ['type' => 'boolean'],
             ], ['id', 'text', 'options', 'allow_text']), 3),
-        ], ['goal', 'output', 'audience', 'language', 'time_frame', 'region', 'must_use', 'must_avoid', 'ambiguity']);
+        ], ['goal', 'output', 'audience', 'language', 'news', 'time_frame', 'region', 'must_use', 'must_avoid', 'ambiguity']);
     }
 
     /**
@@ -58,6 +59,7 @@ final class ResearchBriefSchema
             'output' => 'comparison',
             'audience' => 'purchasing team',
             'language' => 'de',
+            'news' => false,
             'time_frame' => ['from' => '2025-10-17', 'to' => '2026-10-17'],
             'region' => 'DE',
             'must_use' => [],

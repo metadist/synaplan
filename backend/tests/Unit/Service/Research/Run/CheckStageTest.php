@@ -7,6 +7,7 @@ namespace App\Tests\Unit\Service\Research\Run;
 use App\AI\StructuredOutput\Schema\ResearchCheckSchema;
 use App\Service\Research\Run\Ledger\EvidenceCard;
 use App\Service\Research\Run\Ledger\QuoteMatch;
+use App\Service\Research\Run\Ledger\ResearchBrief;
 use App\Service\Research\Run\Ledger\Source;
 use App\Service\Research\Run\ResearchBudget;
 use App\Service\Research\Run\ResearchBudgetConfig;
@@ -213,6 +214,30 @@ REPORT);
 
         self::assertCount(2, (new CheckBatches())->groups([$item, $item], 1000));
         self::assertCount(1, (new CheckBatches())->groups([['context' => ''] + $item, ['context' => ''] + $item], 1000));
+    }
+
+    public function testTheCheckerIsToldWhichPageHasNoDate(): void
+    {
+        [$ctx, $caller] = $this->open(false);
+        $brief = static fn (?array $frame): ResearchBrief => new ResearchBrief('What does it cost now?', 'en', 'report', null, $frame, news: false);
+        $ctx->state->ledger->setBrief($brief(['from' => '2026-10-26', 'to' => '2026-10-26']));
+        $ledger = $ctx->state->ledger;
+        $ledger->addPoint('Price');
+        foreach ([['https://a.example/', null], ['https://b.example/', '2026-10-26']] as [$url, $published]) {
+            $ledger->addEvidence(new EvidenceCard('x', $ledger->addSource(Source::web($url, 'Page', $published)), 'p'.(null === $published ? 1 : 2), 'It costs 12 EUR.', ['§1'], [new QuoteMatch('It costs 12 EUR.', '§1', true)]));
+            $ledger->addPoint('Terms');
+        }
+        $ledger->setReport("It costs 12 EUR. [e1]\n\nIt still costs 12 EUR. [e2]");
+        $caller->script = [$this->verdicts([['c1', 'supported'], ['c2', 'supported']]), $this->verdicts([['c1', 'supported'], ['c2', 'supported']])];
+
+        $this->stage($caller)->run($ctx);
+        $ctx->state->ledger->setBrief($brief(null));
+        $ledger->setReport('It costs 12 EUR. [e1]');
+        $this->stage($caller)->run($ctx);
+
+        self::assertStringContainsString("e1: It costs 12 EUR.\nREADER'S NOTE: It costs 12 EUR.\nPAGE DATE: none\n</passages>", $caller->seen[0]['user']);
+        self::assertSame(1, substr_count($caller->seen[0]['user'], 'PAGE DATE'));
+        self::assertStringNotContainsString('PAGE DATE', $caller->seen[1]['user']);
     }
 
     public function testACitedFootnoteIsNoLineAbove(): void
@@ -704,7 +729,7 @@ REPORT);
     public function testASourceOutsideTheBriefDatesCannotSupportASentence(): void
     {
         [$ctx, $caller] = $this->open(true);
-        $ctx->state->ledger->setBrief(new \App\Service\Research\Run\Ledger\ResearchBrief(
+        $ctx->state->ledger->setBrief(new ResearchBrief(
             'What is the news today?',
             'en',
             'report',
