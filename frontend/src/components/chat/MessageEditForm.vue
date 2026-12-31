@@ -7,6 +7,8 @@
       rows="3"
       :aria-label="t('chatMessage.edit')"
       data-testid="input-message-edit"
+      @paste="keepCommandOut"
+      @beforeinput="keepCommandOut"
     />
     <div class="flex gap-2">
       <button
@@ -32,6 +34,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { asksForTheWeb, insertedText, withoutSearchCommand } from '@/utils/pastedContent'
 
 const props = defineProps<{ text: string }>()
 const emit = defineEmits<{ save: [text: string]; cancel: [] }>()
@@ -47,6 +50,16 @@ onMounted(() => {
   field.value?.focus()
   field.value?.setSelectionRange(end, end)
 })
+
+/** What is pasted never asks for the web: a text that begins with /search goes in without it. */
+function keepCommandOut(event: Event): void {
+  const text = insertedText(event)
+  const area = field.value
+  if (!area || !event.cancelable || !asksForTheWeb(text)) return
+  event.preventDefault()
+  area.setRangeText(withoutSearchCommand(text), area.selectionStart, area.selectionEnd, 'end')
+  draft.value = area.value
+}
 
 function save(): void {
   const text = draft.value.trim()

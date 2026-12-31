@@ -3,6 +3,7 @@ import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { useNotification } from '@/composables/useNotification'
 import { useSmartSearchStore } from '@/stores/smartSearch'
+import { withoutSearchCommand } from '@/utils/pastedContent'
 
 /** The part of the composer other pages hand text or a tool to. */
 export interface HandoffComposer {
@@ -17,7 +18,7 @@ const isSummarizeToolQuery = (tool: unknown): boolean =>
 /**
  * `?tool=summarize` arms the summary tool and `?prefill=` puts a draft into
  * the composer; both parameters leave the URL once used. A URL can only ever
- * produce a draft, never a sent message.
+ * produce a draft, never a sent message, and its words never ask for the web.
  */
 export function useComposerQueryHandoff(composer: Ref<HandoffComposer | null>) {
   const route = useRoute()
@@ -51,7 +52,7 @@ export function useComposerQueryHandoff(composer: Ref<HandoffComposer | null>) {
         delete nextQuery.prefill
         delete nextQuery.send
         await router.replace({ path: route.path, query: nextQuery })
-        composer.value?.setInputText(prefill)
+        composer.value?.setInputText(withoutSearchCommand(prefill))
       } finally {
         deliveringPrefill = false
       }

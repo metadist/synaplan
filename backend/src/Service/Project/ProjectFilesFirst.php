@@ -114,10 +114,18 @@ final class ProjectFilesFirst
         return array_values(array_unique($named));
     }
 
-    /** What the spellings of one page have in common: the scheme and the host in small letters, no slash at the end. */
+    /**
+     * What the spellings of one page have in common: the scheme and the host
+     * in small letters, no slash at the end. The user name in front of the
+     * host stays as it is: `Alice@` is not `alice@`.
+     */
     private static function page(string $url): string
     {
-        return rtrim((string) preg_replace_callback('~^[a-z]+://[^/?#]*~i', static fn (array $start): string => strtolower($start[0]), $url), '/');
+        return rtrim((string) preg_replace_callback(
+            '~^([a-z]+://)([^/?#]*@)?([^/?#]*)~i',
+            static fn (array $start): string => strtolower($start[1]).$start[2].strtolower($start[3]),
+            $url,
+        ), '/');
     }
 
     /**

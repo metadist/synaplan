@@ -185,7 +185,7 @@ describe('member error handler', () => {
       id: 'user-3',
       role: 'user',
       parts: [
-        { type: 'pastedText', content: 'Quarterly report, page one' },
+        { type: 'pastedText', content: '/search the quarterly report' },
         { type: 'text', content: 'Summarise this' },
       ],
       timestamp: new Date(),
@@ -196,7 +196,7 @@ describe('member error handler', () => {
     memberErrorHandler({ status: 'error', code: 'server_busy' }, turn)
 
     expect(turn.outcome.busyRefused).toHaveBeenCalledWith(
-      'Quarterly report, page one\n\nSummarise this'
+      '<pasted-content>\n/search the quarterly report\n</pasted-content>\n\nSummarise this'
     )
     expect(turn.history.removeMessage).toHaveBeenCalledWith('user-3')
   })

@@ -6611,12 +6611,12 @@ planned path.
 - Without that, `web_fetch` opens only an address the person wrote in the
   message. Slashes at the end and the case of the scheme and the host do not
   count: a phone writes "Https://" at the start of a sentence. A parameter, a
-  fragment or another case of the path is another address. The page is opened
-  at the address as it is read out of the person's message, not as the model
-  wrote it (`ProjectFilesFirst::named()`): one address for each address asked
-  for, the exact one when the person wrote two spellings. The planned path
-  uses the same function now, so `UrlFetchRunner` opens the person's spelling
-  too.
+  fragment, or another case of the path or of a user name, is another address.
+  The page is opened at the address as it is read out of the person's message,
+  not as the model wrote it (`ProjectFilesFirst::named()`): one address for
+  each address asked for, the exact one when the person wrote two spellings.
+  The planned path uses the same function now, so `UrlFetchRunner` opens the
+  person's spelling too.
 - The step takes that address before it does anything with the call
   (`ChatRunToolbox::sentArgs()`), so the approval card, a repeat of the
   call and the step list go by it. The check in `run()` then opens an
@@ -6678,6 +6678,22 @@ in every project chat that the chat belongs to a project
 - `/search` typed to the end, in any case, counts like the one picked from
   the menu (`useChatSend`). The app took the command out of the text and
   sent neither it nor the toggle. A guest's question sends the choice too.
+- **What is put into a field in one go never asks for the web**
+  (`usePastedBlocks`, `asksForTheWeb()`). A short pasted text that began with
+  `/search` was the command as soon as it was sent, so a text of somebody else
+  could turn the web on. A paste, and what the keyboard of a phone inserts
+  from its clipboard, now stands beside the field as a pasted block, whatever
+  its size, and neither the app nor the server reads a block as a command.
+  This holds in every chat: the composer cannot always tell whether the chat
+  is in a project, and a project can be picked after the paste. Where there
+  are no cards the command is taken out: in the box that edits a question, in
+  the text of a `?prefill=` link, in what Enhance wrote, in the notes for a
+  plan's step. A typed `/search` works as before.
+- A question that goes out again keeps the texts pasted with it, marked as
+  pasted (`questionAsSent()`): **Again**, another model, a retry, an edit, and
+  Try again after a busy server. They were left out, or came back as typed
+  words after a busy server, and a question that held only a paste was not
+  sent again at all.
 - The note a later turn reads about the tools of an earlier answer claims
   links only for a web call that worked (`ReplayedToolUse`).
 - The single search names what an attached picture shows, a paid call, only
@@ -6693,6 +6709,9 @@ in every project chat that the chat belongs to a project
 - With the web turned on, the rule is lifted for the message, as on the
   planned path.
 - An address in a text the person pasted counts as named.
+- A keyboard that inserts its clipboard as a composition cannot be stopped
+  (`beforeinput` cannot be cancelled there): a `/search` stands in the field
+  then, in sight, until the person sends it.
 - An address is read out of a message without a closing `_`, `~`, `*` or
   full stop, in a link too (`UrlContentService::extractUrls()`, at its size
   ceiling). A page whose address ends in one is opened without it, on both

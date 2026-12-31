@@ -92,7 +92,7 @@
         @select-version="(id, kind) => emit('select-version', id, kind)"
         @edit-message="emit('edit-message', message, $event)"
         @reattach-file="emit('reattach-file', $event)"
-        @retry="emit('retry', message, $event)"
+        @retry="emit('retry', message)"
         @retry-task="emit('retry-task', $event)"
         @followup-task="emit('followup-task', $event)"
         @ask-user="emit('ask-user', message, $event)"
@@ -221,7 +221,7 @@ const emit = defineEmits<{
   'select-version': [messageId: number, kind: 'answer' | 'edit']
   'edit-message': [message: Message, text: string]
   'reattach-file': [file: MessageFile]
-  retry: [message: Message, content: string]
+  retry: [message: Message]
   'retry-task': [payload: { prompt: string; modelId: number }]
   'followup-task': [prompt: string]
   'ask-user': [message: Message, payload: { nodeId: string; answer: string; skip: boolean }]

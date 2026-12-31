@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Message } from '@/stores/history'
 import {
+  questionAsSent,
   questionText,
   attachmentIdsForEdit,
   shouldReloadTranscriptAfterVersionLink,
@@ -15,6 +16,27 @@ function message(id: string, role: Message['role'], text: string): Message {
     timestamp: new Date('2026-10-12T08:00:00Z'),
   }
 }
+
+describe('questionAsSent', () => {
+  const pasted = { type: 'pastedText' as const, content: '/search our prices' }
+
+  it('has the pasted blocks in front of the text, marked as pasted', () => {
+    const parts = [pasted, { type: 'text' as const, content: 'Is this right?' }]
+
+    expect(questionAsSent(parts)).toBe(
+      '<pasted-content>\n/search our prices\n</pasted-content>\n\nIs this right?'
+    )
+    expect(questionAsSent(parts, 'Is this wrong?')).toBe(
+      '<pasted-content>\n/search our prices\n</pasted-content>\n\nIs this wrong?'
+    )
+  })
+
+  it('is whole when nothing was typed, and only the text when nothing was pasted', () => {
+    expect(questionAsSent([pasted])).toBe('<pasted-content>\n/search our prices\n</pasted-content>')
+    expect(questionAsSent([{ type: 'text', content: 'hello' }])).toBe('hello')
+    expect(questionAsSent([{ type: 'image', imageUrl: '/files/1' }])).toBe('')
+  })
+})
 
 describe('transcriptAfterSavedEdit', () => {
   it('shows the saved question and drops the previous branch without a reload', () => {

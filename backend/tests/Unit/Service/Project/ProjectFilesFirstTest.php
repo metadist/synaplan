@@ -121,6 +121,18 @@ final class ProjectFilesFirstTest extends TestCase
         self::assertSame([], ProjectFilesFirst::named(['https://example.com?a=B'], ['Https://Example.com?a=b']), 'and so is a parameter');
     }
 
+    /** `https://alice@…` and `https://Alice@…` sign in as two people. */
+    public function testTheCaseOfTheUserNameMakesAnotherAddress(): void
+    {
+        $written = ['https://alice@example.com/rates', 'https://Alice@example.com/rates'];
+
+        self::assertSame(['https://Alice@example.com/rates'], ProjectFilesFirst::named(['https://Alice@Example.com/rates/'], $written));
+        self::assertSame(['https://alice@example.com/rates'], ProjectFilesFirst::named(['HTTPS://alice@EXAMPLE.com/rates'], $written));
+        self::assertSame(['https://Alice:Pass@Example.com'], ProjectFilesFirst::named(['https://Alice:Pass@example.com/'], ['https://Alice:Pass@Example.com']));
+        self::assertSame([], ProjectFilesFirst::named(['https://alice:pass@example.com'], ['https://Alice:Pass@Example.com']));
+        self::assertSame(['https://example.com/@Alice'], ProjectFilesFirst::named(['https://EXAMPLE.com/@Alice'], ['https://example.com/@alice', 'https://example.com/@Alice']), 'an @ in the path belongs to no host');
+    }
+
     #[TestWith(['https://example.com/rates?ceiling=35600'])]
     #[TestWith(['https://example.com/rates/35600'])]
     #[TestWith(['https://example.com/rates#35600'])]

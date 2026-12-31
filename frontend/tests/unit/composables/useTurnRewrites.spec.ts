@@ -68,6 +68,20 @@ beforeEach(() => {
   history.messages = [question('q1', 'First', [3, 0]), answer('a1', 11)]
 })
 
+const PASTED = '<pasted-content>\n/search our prices\n</pasted-content>'
+
+/** A question about a pasted mail; without a text it is the mail alone. */
+function pastedQuestion(id: string, text = ''): Message {
+  const typed = question(id, text, [3])
+  return {
+    ...typed,
+    parts: [
+      { type: 'pastedText', content: '/search our prices' },
+      ...(text === '' ? [] : typed.parts),
+    ],
+  }
+}
+
 describe('useTurnRewrites', () => {
   it('asks again with the picked model, the question files, and a version link', async () => {
     const { rewrites, options } = setup()
@@ -147,7 +161,7 @@ describe('useTurnRewrites', () => {
     const { rewrites, options } = setup({ canRewrite: false })
     await rewrites.again(11)
     await rewrites.regenerate(history.messages[1], { id: 2 } as never)
-    await rewrites.retry(history.messages[0], 'First')
+    await rewrites.retry(history.messages[0])
     await rewrites.followUpStep('More')
     await rewrites.retryStep({ prompt: 'p', modelId: 2 })
     await rewrites.editQuestion(
@@ -174,14 +188,48 @@ describe('useTurnRewrites', () => {
     const { rewrites, options } = setup()
     await rewrites.regenerate(history.messages[1], { id: 2 } as never)
     expect(options.stream).toHaveBeenCalledWith('First', { modelId: 2, isAgain: true })
-    await rewrites.retry(history.messages[0], 'First')
+    await rewrites.retry(history.messages[0])
     expect(history.clearMessageError).toHaveBeenCalledWith('q1')
     expect(options.stream).toHaveBeenLastCalledWith('First', { fileIds: [3], asksAi: true })
   })
 
+  it.each([
+    ['', PASTED],
+    ['Is this right?', `${PASTED}\n\nIs this right?`],
+  ])('asks a pasted question again as it was sent: %j', async (text, sent) => {
+    const asked = pastedQuestion('q1', text)
+    history.messages = [asked, answer('a1', 11)]
+    const { rewrites, options } = setup()
+
+    await rewrites.again(11)
+    expect(options.stream).toHaveBeenLastCalledWith(sent, expect.objectContaining({ fileIds: [3] }))
+    await rewrites.regenerate(history.messages[1], { id: 2 } as never)
+    expect(options.stream).toHaveBeenLastCalledWith(sent, { modelId: 2, isAgain: true })
+    await rewrites.retry(asked)
+    expect(options.stream).toHaveBeenLastCalledWith(sent, { fileIds: [3], asksAi: true })
+    expect(options.stream).toHaveBeenCalledTimes(3)
+  })
+
+  it('keeps what was pasted with a question whose text is edited', async () => {
+    const { rewrites, options } = setup()
+    await rewrites.editQuestion(pastedQuestion('q1', 'Is this right?'), 'Is this wrong?')
+    expect(history.applySavedEdit).toHaveBeenCalledWith('q1', 'Is this wrong?')
+    expect(options.stream).toHaveBeenCalledWith(
+      `${PASTED}\n\nIs this wrong?`,
+      expect.objectContaining({ fileIds: [3] })
+    )
+  })
+
+  it('does not retry a question without words', async () => {
+    const { rewrites, options } = setup()
+    await rewrites.retry({ ...question('q1', '', [3]) })
+    expect(history.clearMessageError).not.toHaveBeenCalled()
+    expect(options.stream).not.toHaveBeenCalled()
+  })
+
   it('retries after a limit with the files and what the composer shows', async () => {
     const { rewrites, options } = setup({ choice: { modelId: 7, includeReasoning: true } })
-    await rewrites.retry(history.messages[0], 'First')
+    await rewrites.retry(history.messages[0])
     expect(options.stream).toHaveBeenCalledWith('First', {
       modelId: 7,
       includeReasoning: true,
@@ -194,7 +242,7 @@ describe('useTurnRewrites', () => {
     const asked = { ...question('q1', 'First'), webSearch: { enabled: true } } as Message
     history.messages = [asked]
     const { rewrites, options } = setup()
-    await rewrites.retry(asked, 'First')
+    await rewrites.retry(asked)
     expect(options.stream).toHaveBeenLastCalledWith('First', {
       webSearch: true,
       fileIds: [],
@@ -214,10 +262,10 @@ describe('useTurnRewrites', () => {
       answer('a1', 11),
       question('q2', 'Now', [3]),
     ]
-    await rewrites.retry(history.messages[2], 'Now')
+    await rewrites.retry(history.messages[2])
     expect(options.stream).toHaveBeenLastCalledWith('Now', { fileIds: [3], asksAi: true })
     history.messages = [question('q1', 'Earlier', [8]), answer('a1', 11), question('q2', 'Now')]
-    await rewrites.retry(history.messages[2], 'Now')
+    await rewrites.retry(history.messages[2])
     expect(options.stream).toHaveBeenLastCalledWith('Now', { fileIds: [], asksAi: true })
   })
 
@@ -226,6 +274,8 @@ describe('useTurnRewrites', () => {
     const { rewrites, options } = setup()
     await rewrites.followUpStep('  Next  ')
     expect(options.stream).toHaveBeenCalledWith('Next', { fileIds: [5], asksAi: true })
+    await rewrites.followUpStep('/search Next')
+    expect(options.stream).toHaveBeenLastCalledWith('Next', { fileIds: [5], asksAi: true })
     const guest = setup({ guest: true })
     await guest.rewrites.followUpStep('Next')
     await guest.rewrites.retryStep({ prompt: 'p', modelId: 2 })

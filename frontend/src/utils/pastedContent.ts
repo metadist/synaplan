@@ -11,6 +11,11 @@ export const PASTED_CONTENT_CLOSE = '</pasted-content>'
 const PASTED_CONTENT_RE = /<pasted-content>([\s\S]*?)<\/pasted-content>/g
 const PASTED_TAG_RE = /<\/?pasted-content>/g
 const TYPED_SEARCH_RE = /^\s*\/search(?=\s|$)/i
+/**
+ * The web search command as the server reads it: at the start, in any case,
+ * also as `/search@name` or behind another command, with words after it.
+ */
+const SEARCH_WITH_WORDS_RE = /^[\s\0]*(?:\/[a-z]+(?:@\w+)?\s+)*\/search(?:@\w+)?\s+(?=\S)/i
 
 export interface PastedTextBlock {
   id: string
@@ -24,16 +29,43 @@ export function countLines(text: string): number {
   return text.split('\n').length
 }
 
+/**
+ * A long paste stands beside the field, not in it. So does a short one that
+ * would ask for the web: only the person's own words do that.
+ */
 export function shouldBecomeBlock(text: string): boolean {
   const chars = text.length
-  if (chars >= PASTE_BLOCK_MIN_CHARS) {
+  if (chars >= PASTE_BLOCK_MIN_CHARS || asksForTheWeb(text)) {
     return true
   }
   return chars >= PASTE_BLOCK_MIN_CHARS_FOR_LINE_RULE && countLines(text) > PASTE_BLOCK_MIN_LINES
 }
 
+/** The text without the tags of a block. Taking one out can leave another: a blank breaks that one up. */
 export function sanitizePastedBody(text: string): string {
-  return text.replace(PASTED_TAG_RE, '')
+  return text.replace(PASTED_TAG_RE, '').replace(PASTED_TAG_RE, ' ')
+}
+
+/** Whether the text, sent as a message, would turn the web on. */
+export function asksForTheWeb(text: string): boolean {
+  return SEARCH_WITH_WORDS_RE.test(sanitizePastedBody(text))
+}
+
+/**
+ * For words that are not the person's own but go into a field: what a link
+ * brings or a model wrote. A command that would ask for the web is left out.
+ */
+export function withoutSearchCommand(text: string): string {
+  return asksForTheWeb(text) ? sanitizePastedBody(text).replace(SEARCH_WITH_WORDS_RE, '') : text
+}
+
+/**
+ * What an event puts into a field in one go. The keyboard of a phone inserts
+ * its clipboard as if it were typed, without a paste event.
+ */
+export function insertedText(event: Event): string {
+  const { clipboardData, data } = event as Partial<ClipboardEvent & InputEvent>
+  return clipboardData?.getData('text/plain') ?? data ?? ''
 }
 
 /**

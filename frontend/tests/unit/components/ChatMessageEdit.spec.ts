@@ -75,6 +75,39 @@ describe('ChatMessage: editing a sent message', () => {
     expect(wrapper.find(FIELD).exists()).toBe(false)
   })
 
+  it('leaves a pasted /search out, also when a phone keyboard inserts it', async () => {
+    const wrapper = mountSent()
+    await wrapper.get(EDIT).trigger('click')
+    const field = wrapper.get<HTMLTextAreaElement>(FIELD)
+
+    field.element.setSelectionRange(0, SENT.length)
+    await field.trigger('paste', { clipboardData: { getData: () => '/search our prices' } })
+    expect(field.element.value).toBe('our prices')
+    field.element.setSelectionRange(0, 0)
+    await field.trigger('beforeinput', { data: '/SEARCH of the mail: ' })
+    expect(field.element.value).toBe('of the mail: our prices')
+
+    await wrapper.get(SAVE).trigger('click')
+    expect(wrapper.emitted('editMessage')).toEqual([['of the mail: our prices']])
+  })
+
+  it('leaves any other paste and every typed key to the browser', async () => {
+    const wrapper = mountSent()
+    await wrapper.get(EDIT).trigger('click')
+    const field = wrapper.get(FIELD).element
+    const stopped = (event: Event) => !field.dispatchEvent(event)
+    const paste = (text: string) =>
+      Object.assign(new Event('paste', { bubbles: true, cancelable: true }), {
+        clipboardData: { getData: () => text },
+      })
+    const typed = (data: string) =>
+      new InputEvent('beforeinput', { data, bubbles: true, cancelable: true })
+
+    expect(stopped(paste('our prices'))).toBe(false)
+    for (const key of '/search our') expect(stopped(typed(key))).toBe(false)
+    expect(stopped(paste('/search our prices'))).toBe(true)
+  })
+
   it('forgets a draft that was cancelled', async () => {
     const wrapper = mountSent()
     await wrapper.get(EDIT).trigger('click')

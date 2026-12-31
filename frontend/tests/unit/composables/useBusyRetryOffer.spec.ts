@@ -1,6 +1,6 @@
 import { createPinia, setActivePinia } from 'pinia'
 import { describe, expect, it, vi } from 'vitest'
-import { busyGuard, busyRefused, composerText } from '@/composables/useBusyRetryOffer'
+import { busyGuard, busyRefused } from '@/composables/useBusyRetryOffer'
 import { useNotification } from '@/composables/useNotification'
 import { useChatsStore } from '@/stores/chats'
 import { useIncognitoStore } from '@/stores/incognito'
@@ -11,16 +11,12 @@ function fakeInput(draft: string) {
   return {
     setInputText: vi.fn(),
     submitText: vi.fn(async () => true),
-    textareaRef: { value: { textareaRef: { value: { value: draft } } } },
+    draftText: () => draft,
+    takeDraftText: vi.fn(() => draft),
   }
 }
 
 describe('busy refused offer', () => {
-  it('reads the composer through the exposed textarea chain', () => {
-    expect(composerText(fakeInput('next draft'))).toBe('next draft')
-    expect(composerText(null)).toBe('')
-  })
-
   it('restores an empty composer and resends from the same chat only', async () => {
     const input = fakeInput('')
     const { notifications, remove } = useNotification()
@@ -56,10 +52,22 @@ describe('busy refused offer', () => {
     busyRefused('Hello', t, input, () => true)
     const note = notifications.value[notifications.value.length - 1]
     note.action?.onClick()
+    expect(input.takeDraftText.mock.invocationCallOrder[0]).toBeLessThan(
+      input.submitText.mock.invocationCallOrder[0]
+    )
     expect(input.submitText).toHaveBeenCalledWith('Hello')
     await vi.waitFor(() => {
       expect(input.setInputText).toHaveBeenCalledWith('next draft')
     })
+    remove(note.id)
+  })
+
+  it('says so without a composer to give the text back to', () => {
+    const { notifications, remove } = useNotification()
+
+    busyRefused('Hello', t, null, () => true)
+    const note = notifications.value[notifications.value.length - 1]
+    expect(() => note.action?.onClick()).not.toThrow()
     remove(note.id)
   })
 

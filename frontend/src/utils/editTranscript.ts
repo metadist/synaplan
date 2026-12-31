@@ -1,4 +1,5 @@
 import type { Message, Part } from '@/stores/history'
+import { wrapPastedBlocks } from '@/utils/pastedContent'
 
 /** Joined text the user bubble shows. An edit replaces this, not file parts. */
 export function questionText(parts: Part[]): string {
@@ -6,6 +7,19 @@ export function questionText(parts: Part[]): string {
     .filter((part) => part.type === 'text')
     .map((part) => part.content || '')
     .join('\n')
+}
+
+/**
+ * A question as it was sent, or as it is worded now: the text and the pasted
+ * blocks beside it, still marked as pasted. A `/search` in one of them is
+ * nobody's command, whichever way the question goes out again.
+ */
+export function questionAsSent(parts: Part[], text = questionText(parts)): string {
+  const pasted = parts.filter((part) => part.type === 'pastedText')
+  return wrapPastedBlocks(
+    text,
+    pasted.map((part) => ({ id: part.partId ?? '', content: part.content ?? '' }))
+  )
 }
 
 export function attachmentIdsForEdit(files: { id: number }[] | undefined): number[] {
