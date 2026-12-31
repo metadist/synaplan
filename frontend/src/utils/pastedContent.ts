@@ -10,6 +10,7 @@ export const PASTED_CONTENT_CLOSE = '</pasted-content>'
 
 const PASTED_CONTENT_RE = /<pasted-content>([\s\S]*?)<\/pasted-content>/g
 const PASTED_TAG_RE = /<\/?pasted-content>/g
+const TYPED_SEARCH_RE = /^\s*\/search(?=\s|$)/i
 
 export interface PastedTextBlock {
   id: string
@@ -35,22 +36,28 @@ export function sanitizePastedBody(text: string): string {
   return text.replace(PASTED_TAG_RE, '')
 }
 
+/**
+ * The pasted blocks and after them what the person typed. A command counts at
+ * the start of a message only, so a typed `/search` stays in front of the
+ * blocks, as one picked from the menu does. A block that starts with one does
+ * not: what is pasted never asks for the web.
+ */
 export function wrapPastedBlocks(typed: string, blocks: PastedTextBlock[]): string {
+  const own = sanitizePastedBody(typed)
   const wrapped = blocks
     .map((block) => {
       const body = sanitizePastedBody(block.content)
       return `${PASTED_CONTENT_OPEN}\n${body}\n${PASTED_CONTENT_CLOSE}`
     })
     .join('\n\n')
-
-  const rest = sanitizePastedBody(typed).trim()
   if (!wrapped) {
-    return sanitizePastedBody(typed)
+    return own
   }
-  if (!rest) {
-    return wrapped
-  }
-  return `${wrapped}\n\n${rest}`
+
+  const search = TYPED_SEARCH_RE.exec(own)
+  const rest = own.slice(search?.[0].length ?? 0).trim()
+  const message = rest ? `${wrapped}\n\n${rest}` : wrapped
+  return search ? `/search ${message}` : message
 }
 
 export function extractPastedBlocks(raw: string): { blocks: string[]; text: string } {

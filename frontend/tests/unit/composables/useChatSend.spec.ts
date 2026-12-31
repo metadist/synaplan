@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { reactive } from 'vue'
+import { wrapPastedBlocks } from '@/utils/pastedContent'
 
 const auth = reactive({ user: { id: 2 } as { id: number } | null })
 const chats = reactive({
@@ -207,6 +208,24 @@ describe('useChatSend', () => {
       asksAi: true,
       agentId: null,
     })
+  })
+
+  it('asks for the web with a typed /search beside a pasted block, and not with one inside it', async () => {
+    const { send, options } = setup()
+    const paste = [{ id: '1', content: '/search what the mail says' }]
+    const block = '<pasted-content>\n/search what the mail says\n</pasted-content>'
+
+    await send(wrapPastedBlocks('/search best price', paste), { webSearch: false })
+    expect(options.stream).toHaveBeenLastCalledWith(
+      `${block}\n\nbest price`,
+      expect.objectContaining({ webSearch: true })
+    )
+
+    await send(wrapPastedBlocks('Is this right?', paste), { webSearch: false })
+    expect(options.stream).toHaveBeenLastCalledWith(
+      `${block}\n\nIs this right?`,
+      expect.objectContaining({ webSearch: false })
+    )
   })
 
   it('puts a player on the question for an uploaded recording and skips a missing file', async () => {

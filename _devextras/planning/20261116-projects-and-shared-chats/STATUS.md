@@ -6594,20 +6594,23 @@ planned path.
   search of `TurnWebSearch`). A `/search` that still stands in the text
   counts too: the same question again with a chosen model skips the
   classifier that reads the command.
-- **A request in words does not count in a project chat any more**, on any
-  path. It counted since 2026-12-08 ("search the web for …" at the start or
-  the end of the message). A message can hold text of somebody else, a
-  pasted mail, and no rule can tell its sentences from the person's own.
-  The step that is held back says how web search is turned on for a message,
-  and the planner is told to say it in the reply. Outside a project words
-  count as before (`ProjectFilesFirst::asked()`).
+- **A request in words does not count in a project chat any more**,
+  whichever way the web chat makes its answer. It counted since 2026-12-08
+  ("search the web for …" at the start or the end of the message). A message
+  can hold text of somebody else, a pasted mail, and no rule can tell its
+  sentences from the person's own. A `/search` typed beside a pasted block
+  stays in front of it, so it counts (`wrapPastedBlocks()`); one inside the
+  block does not. The step that is held back says how web search is turned
+  on for a message, and the planner is told to say it in the reply. Outside a
+  project words count as before (`ProjectFilesFirst::asked()`).
 - Without that, `web_fetch` opens only an address the person wrote in the
-  message. Slashes at the end do not count. A parameter, a fragment or
-  another case is another address. The page is opened at the address as it
-  is read out of the person's message, not as the model wrote it
-  (`ProjectFilesFirst::named()`): one address for each address asked for,
-  the exact one when the person wrote two spellings. The planned path uses
-  the same function now, so `UrlFetchRunner` opens the person's spelling
+  message. Slashes at the end and the case of the scheme and the host do not
+  count: a phone writes "Https://" at the start of a sentence. A parameter, a
+  fragment or another case of the path is another address. The page is opened
+  at the address as it is read out of the person's message, not as the model
+  wrote it (`ProjectFilesFirst::named()`): one address for each address asked
+  for, the exact one when the person wrote two spellings. The planned path
+  uses the same function now, so `UrlFetchRunner` opens the person's spelling
   too.
 - The step takes that address before it does anything with the call
   (`ChatRunToolbox::sentArgs()`), so the approval card, a repeat of the

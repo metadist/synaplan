@@ -95,7 +95,7 @@ final readonly class WebFetchTool
     public function execute(array $input, User $user, WebFetchBudget $budget): array
     {
         $url = \is_string($input['url'] ?? null) ? trim($input['url']) : '';
-        if ('' === $url || (!str_starts_with($url, 'http://') && !str_starts_with($url, 'https://'))) {
+        if (1 !== preg_match('~^https?://~i', $url)) {
             return $this->error($url, 'web_fetch requires an absolute http or https URL.');
         }
 

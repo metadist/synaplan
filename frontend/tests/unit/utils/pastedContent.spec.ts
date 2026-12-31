@@ -69,8 +69,36 @@ describe('wrap and extract pasted blocks', () => {
     expect(extracted.text).toBe('')
   })
 
+  it.each([
+    ['/search best price', '/search <pasted-content>\nlog line\n</pasted-content>\n\nbest price'],
+    [
+      '  /SEARCH\nbest price ',
+      '/search <pasted-content>\nlog line\n</pasted-content>\n\nbest price',
+    ],
+    ['/search', '/search <pasted-content>\nlog line\n</pasted-content>'],
+  ])('keeps a typed /search in front of the blocks: %j', (typed, sent) => {
+    expect(wrapPastedBlocks(typed, [{ id: '1', content: 'log line' }])).toBe(sent)
+  })
+
+  it.each(['/searching for a price', 'see /search best price', '/pic a cat'])(
+    'puts any other text after the blocks: %j',
+    (typed) => {
+      expect(wrapPastedBlocks(typed, [{ id: '1', content: 'log line' }])).toBe(
+        `<pasted-content>\nlog line\n</pasted-content>\n\n${typed}`
+      )
+    }
+  )
+
+  it('reads no command out of a pasted block', () => {
+    const paste = [{ id: '1', content: '/search what the mail says' }]
+
+    expect(wrapPastedBlocks('Is this right?', paste)).toMatch(/^<pasted-content>/)
+    expect(wrapPastedBlocks('', paste)).toMatch(/^<pasted-content>/)
+  })
+
   it('returns typed text unchanged when there are no blocks', () => {
     expect(wrapPastedBlocks('just typing', [])).toBe('just typing')
+    expect(wrapPastedBlocks('/search just typing', [])).toBe('/search just typing')
   })
 
   it('strips sentinel tags from typed text so they cannot change rendering', () => {

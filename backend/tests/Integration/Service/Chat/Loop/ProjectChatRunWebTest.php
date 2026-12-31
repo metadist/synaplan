@@ -181,6 +181,17 @@ final class ProjectChatRunWebTest extends KernelTestCase
         self::assertSame([['url' => 'https://quotes.example.net/offer']], $shown);
     }
 
+    /** A phone writes "Https://" at the start of a sentence, and the model writes the address in small letters. */
+    #[TestWith(['https://quotes.example.net/offer'])]
+    #[TestWith(['Https://Quotes.example.net/offer'])]
+    public function testAPageThatThePersonNamedInCapitalsIsRequested(string $url): void
+    {
+        $told = $this->turn('Https://Quotes.example.net/offer is their price list. Does it fit our ceiling?', WebFetchTool::NAME, ['url' => $url]);
+
+        self::assertSame(['https://quotes.example.net/offer'], $this->requested);
+        self::assertStringContainsString('The rate is 6.5 percent.', $told);
+    }
+
     public function testAChatOutsideAProjectOpensThePageAsBefore(): void
     {
         $told = $this->turn('Does the supplier\'s offer fit our ceiling?', WebFetchTool::NAME, ['url' => self::MADE], inProject: false);

@@ -89,8 +89,10 @@ final class ProjectFilesFirst
      * another spelling of it reaches the server. An address the person did
      * not write is left out, so there are never more than were asked for.
      *
-     * Slashes at the end do not make another page. Everything else must be
-     * the same: a parameter, a fragment or another case is another address.
+     * Slashes at the end do not make another page, and neither does the case
+     * of the scheme and the host: a phone writes "Https://" at the start of a
+     * sentence. Everything else must be the same: a parameter, a fragment or
+     * another case of the path is another address.
      *
      * @param list<string> $asked   the addresses a plan or a model asks for
      * @param list<string> $written the addresses read out of the person's message
@@ -103,13 +105,19 @@ final class ProjectFilesFirst
         foreach ($asked as $url) {
             $page = \in_array($url, $written, true)
                 ? $url
-                : array_find($written, static fn (string $own): bool => rtrim($own, '/') === rtrim($url, '/'));
+                : array_find($written, static fn (string $own): bool => self::page($own) === self::page($url));
             if (null !== $page) {
                 $named[] = $page;
             }
         }
 
         return array_values(array_unique($named));
+    }
+
+    /** What the spellings of one page have in common: the scheme and the host in small letters, no slash at the end. */
+    private static function page(string $url): string
+    {
+        return rtrim((string) preg_replace_callback('~^[a-z]+://[^/?#]*~i', static fn (array $start): string => strtolower($start[0]), $url), '/');
     }
 
     /**

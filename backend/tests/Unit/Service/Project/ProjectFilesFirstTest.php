@@ -111,6 +111,16 @@ final class ProjectFilesFirstTest extends TestCase
         self::assertSame(['https://example.com/rates'], ProjectFilesFirst::named(['https://example.com/rates///'], $written), 'else the first one');
     }
 
+    /** A phone writes "Https://" at the start of a sentence, a model writes the address in small letters. */
+    public function testTheCaseOfTheSchemeAndTheHostMakesNoOtherPage(): void
+    {
+        self::assertSame(['Https://Example.com/Rates/'], ProjectFilesFirst::named(['https://example.com/Rates'], ['Https://Example.com/Rates/']));
+        self::assertSame(['https://example.com/rates'], ProjectFilesFirst::named(['HTTPS://EXAMPLE.COM/rates'], ['https://example.com/rates']));
+        self::assertSame(['Https://Example.com'], ProjectFilesFirst::named(['https://example.com/'], ['Https://Example.com']));
+        self::assertSame([], ProjectFilesFirst::named(['https://example.com/rates'], ['Https://Example.com/Rates']), 'the path is another one');
+        self::assertSame([], ProjectFilesFirst::named(['https://example.com?a=B'], ['Https://Example.com?a=b']), 'and so is a parameter');
+    }
+
     #[TestWith(['https://example.com/rates?ceiling=35600'])]
     #[TestWith(['https://example.com/rates/35600'])]
     #[TestWith(['https://example.com/rates#35600'])]
