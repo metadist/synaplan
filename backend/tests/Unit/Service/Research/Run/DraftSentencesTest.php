@@ -6,6 +6,7 @@ namespace App\Tests\Unit\Service\Research\Run;
 
 use App\Service\Research\Run\Stage\DraftSentences;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 
 final class DraftSentencesTest extends TestCase
@@ -83,12 +84,20 @@ final class DraftSentencesTest extends TestCase
             ['At most 5 °C. [e2]' => 'On Friday it rains.', 'It snows. [e3]' => ''],
         ];
         yield 'a bold sentence is no heading' => [
-            "**The basic plan costs 12 EUR.** [e1]\n\n**It has no limit.**\n\n**Pro** [e2]\n\nIt costs 20 EUR. [e3]",
+            "**The basic plan costs 12 EUR.** [e1]\n\n**It has no limit.**\n\nIt costs 20 EUR. [e3]",
             ['It costs 20 EUR. [e3]' => ''],
         ];
         yield 'a bold line replaces the one before it and its list' => [
             "**Friday**\n\nThe wind:\n\n- 20 km/h [e1]\n\n**Saturday:**\n\n- 5 °C [e2]",
             ['20 km/h [e1]' => "**Friday**\nThe wind:", '5 °C [e2]' => '**Saturday:**'],
+        ];
+        yield 'a bold line right above its text is a heading' => [
+            "**Friday, 1.1.**\nRain. [e1]\n\nAt most 5 °C. [e2]\n**Saturday, 2.1.**\nDry. [e3]\n\nAt most 9 °C. [e4]",
+            ['Rain. [e1]' => '**Friday, 1.1.**', 'At most 5 °C. [e2]' => '**Friday, 1.1.**', 'Dry. [e3]' => '**Saturday, 2.1.**', 'At most 9 °C. [e4]' => '**Saturday, 2.1.**'],
+        ];
+        yield 'a bold line that cites ends the heading before it' => [
+            "**Friday**\n\nRain. [e1]\n\n**Saturday** [e2]\n\nDry. [e3]",
+            ['Rain. [e1]' => '**Friday**', 'Dry. [e3]' => ''],
         ];
         yield 'the opening line ends with the section' => [
             "The wind:\n\n- 20 km/h [e1]\n\n## Rain\n\n- 3 mm [e2]",
@@ -97,6 +106,10 @@ final class DraftSentencesTest extends TestCase
         yield 'a table stands under its opening line, not under the list before it' => [
             "- Dry [e1]\n\nBy hour:\n\n| Hour | Rain |\n|---|---|\n| 20 | 3 mm [e2] |\n| 21 | 4 mm [e3] |\n\nWet. [e4]",
             ['| 20 | 3 mm [e2] |' => "By hour:\n| Hour | Rain |", '| 21 | 4 mm [e3] |' => "By hour:\n| Hour | Rain |", 'Wet. [e4]' => ''],
+        ];
+        yield 'a table inside a list item' => [
+            "- Berlin\n\n  | Hour | Rain |\n  |---|---|\n  | 20 | 3 mm [e1] |\n\n\t- At noon\n\t\t- Dry [e2]",
+            ['| 20 | 3 mm [e1] |' => "Berlin\n| Hour | Rain |", 'Dry [e2]' => "Berlin\nAt noon"],
         ];
         yield 'rows without titles do not take those of another table' => [
             "| Berlin | Rain |\n|---|---|\n| 20 | 3 mm [e1] |\n\n- Dry [e2]\n\n| 21 | 4 mm [e3] |",
@@ -107,14 +120,21 @@ final class DraftSentencesTest extends TestCase
             ['| 21 | 4 mm [e2] |' => ''],
         ];
         yield 'a line over dashes is a heading' => [
-            "Paris\n---\n\n7 °C [e1]",
-            ['7 °C [e1]' => 'Paris'],
+            "# Weather\n\nParis\n---\n\n7 °C [e1]\n\nRome\n---\n\n12 °C [e2]",
+            ['7 °C [e1]' => "Weather\nParis", '12 °C [e2]' => "Weather\nRome"],
+        ];
+        yield 'a dividing line ends the paragraph' => [
+            "On Friday it rains. [e1]\n---\nAt most 5 °C. [e2]",
+            ['At most 5 °C. [e2]' => ''],
         ];
     }
 
-    public function testACitedStatementOverADividingLineIsAStatement(): void
+    #[TestWith(['Pro costs 99 EUR. [e1]', 'Pro costs 99 EUR. [e1]'])]
+    #[TestWith(['Pro costs 99 EUR.', 'Pro costs 99 EUR.'])]
+    #[TestWith(['- Pro costs 99 EUR', 'Pro costs 99 EUR'])]
+    public function testAStatementOverADividingLineIsNoHeading(string $line, string $statement): void
     {
-        self::assertSame(['Pro costs 99 EUR. [e1]', 'It has no limit. [e2]'], DraftSentences::split("Pro costs 99 EUR. [e1]\n---\nIt has no limit. [e2]"));
+        self::assertSame([$statement, 'It has no limit. [e2]'], DraftSentences::split($line."\n---\nIt has no limit. [e2]"));
     }
 
     public function testALongParagraphKeepsWhatStandsNextToTheStatement(): void

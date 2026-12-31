@@ -86,7 +86,7 @@ final readonly class CheckStage implements ResearchStage
             return $this->deliverUnchecked($ctx, $original, $prepared['plan']);
         }
 
-        $verdicts = CheckVerdicts::onePerText($sorted['ask'], $verdicts);
+        $verdicts = CheckVerdicts::onePerStatement($sorted['ask'], $verdicts);
         CheckVerdictEvents::announce($ctx, $sorted, $verdicts);
         $counts = $this->counts($sorted, $verdicts);
         $brief = $ctx->state->ledger->brief();
@@ -278,13 +278,13 @@ final readonly class CheckStage implements ResearchStage
     {
         $text = [];
         foreach ($sorted['drop'] as $item) {
-            $text[] = $item['text'];
+            $text[] = $item['sentence'];
         }
         foreach ($sorted['ask'] as $item) {
             if ('supported' === ($verdicts[$item['id']]['verdict'] ?? 'unsupported')) {
                 continue;
             }
-            $text[] = $item['bare'];
+            $text[] = $item['sentence'];
         }
 
         return $text;

@@ -94,8 +94,8 @@ final class DraftSentences
                     $outline->columns($indent, $trimmed);
                     continue;
                 }
-                // A line over dashes is a heading. One that cites is a statement over a dividing line.
-                if (1 !== preg_match(self::MARKER, $trimmed)) {
+                // A line over dashes is a heading, a sentence or list item there stands over a dividing line.
+                if (1 !== preg_match(self::MARKER, $trimmed) && 1 !== preg_match(self::LIST_MARKER, $trimmed) && 1 !== preg_match('/[.!]$/', $trimmed)) {
                     $outline->heading(2, $trimmed);
                     continue;
                 }
@@ -104,7 +104,7 @@ final class DraftSentences
                 $outline->item($indent);
                 $trimmed = preg_replace(self::LIST_MARKER, '', $trimmed) ?? $trimmed;
             } else {
-                $outline->text($indent);
+                $outline->text($indent, $trimmed);
             }
             foreach (self::sentencesOf($trimmed) as $part) {
                 $markersOnly = '' === trim(self::withoutMarkers($part));
@@ -163,6 +163,18 @@ final class DraftSentences
     public static function withoutMarkers(string $text): string
     {
         return (string) preg_replace([self::MARKER_BRACKET, self::MARKER], '', $text);
+    }
+
+    /**
+     * Two statements are the same when their words and their evidence are.
+     */
+    public static function key(string $sentence): string
+    {
+        preg_match_all('/e\d+/i', implode(' ', 0 < preg_match_all(self::MARKER, $sentence, $markers) ? $markers[0] : []), $ids);
+        $cited = array_unique(array_map('strtolower', $ids[0]));
+        sort($cited);
+
+        return PassageText::normalise(self::bare($sentence)).'|'.implode(',', $cited);
     }
 
     /** The sentence without citation markers and the space they left before punctuation. */

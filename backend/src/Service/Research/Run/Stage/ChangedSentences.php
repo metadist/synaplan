@@ -47,27 +47,10 @@ final class ChangedSentences
      */
     private static function key(array $item): ?string
     {
-        preg_match_all('/e\d+/i', implode(' ', self::markers($item['sentence'])), $ids);
-        $cited = array_values(array_unique(array_map('strtolower', $ids[0])));
-        if ([] === $cited) {
-            return null;
-        }
-        sort($cited);
-        $bare = trim((string) preg_replace('/\s+/u', ' ', (string) preg_replace(DraftSentences::MARKER, '', $item['sentence'])));
-        if ('' === $bare) {
+        if (1 !== preg_match(DraftSentences::MARKER, $item['sentence']) || '' === DraftSentences::bare($item['sentence'])) {
             return null;
         }
 
-        return PassageText::normalise($bare).'|'.implode(',', $cited).'|'.PassageText::normalise($item['context']);
-    }
-
-    /**
-     * @return list<string>
-     */
-    private static function markers(string $sentence): array
-    {
-        preg_match_all(DraftSentences::MARKER, $sentence, $markers);
-
-        return $markers[0];
+        return DraftSentences::key($item['sentence']).'|'.PassageText::normalise($item['context']);
     }
 }

@@ -20,8 +20,9 @@ final class ReportOutline
     private const ITEM = 9;
     private const COLUMNS = PHP_INT_MAX;
 
-    /** "**Friday**" or "**Friday:**", not a bold sentence. */
-    private const BOLD_LINE = '/^(\*\*|__)(?:(?!\1).)*[^.]\1:?$/u';
+    private const BOLD_LINE = '/^(\*\*|__)(?:(?!\1).)+\1:?$/u';
+    /** "**It rains.**", but not "**Friday, 1.1.**". */
+    private const BOLD_SENTENCE = '/[^\d]\.(?:\*\*|__):?$/u';
     private const OPENS = '/:(?:\*\*|__)?$/u';
     private const MAX_CHARS = 400;
 
@@ -65,9 +66,12 @@ final class ReportOutline
         $this->drop($this->rank);
     }
 
-    /** A line of a paragraph. Right under another line it goes on with that one. */
-    public function text(int $indent): void
+    /** A line of a paragraph. Right under another line it goes on with that one, unless one of them is bold as a whole. */
+    public function text(int $indent, string $line): void
     {
+        if ($this->rank < self::ITEM && self::isBold($this->block) || self::isBold(DraftSentences::bare($line))) {
+            $this->endBlock();
+        }
         if ('' === $this->block) {
             $this->rank = $indent > 0 ? self::ITEM + $indent : self::OPENING;
             $this->drop($this->rank);
@@ -100,14 +104,22 @@ final class ReportOutline
         if ('' !== $block) {
             if ($this->rank >= self::ITEM) {
                 $this->put($this->rank, $block);
-            } elseif (!$this->cited && 1 === preg_match(self::BOLD_LINE, $block)) {
-                $this->put(self::BOLD, $block);
+            } elseif (self::isBold($block)) {
+                $this->drop(self::BOLD);
+                if (!$this->cited && 1 !== preg_match(self::BOLD_SENTENCE, $block)) {
+                    $this->put(self::BOLD, $block);
+                }
             } elseif (1 === preg_match(self::OPENS, $block)) {
                 $this->put(self::OPENING, $block);
             }
         }
         $this->block = '';
         $this->cited = false;
+    }
+
+    private static function isBold(string $line): bool
+    {
+        return 1 === preg_match(self::BOLD_LINE, $line);
     }
 
     private function put(int $rank, string $text): void
