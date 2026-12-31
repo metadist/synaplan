@@ -173,7 +173,7 @@
                     type="text"
                     maxlength="100"
                     :disabled="isUploading"
-                    class="flex-1 bg-transparent text-sm txt-primary focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed"
+                    class="min-w-0 flex-1 bg-transparent text-sm txt-primary focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed"
                     :placeholder="$t('files.newFolderInputPlaceholder')"
                     data-testid="input-new-folder-toolbar"
                     @keyup.enter="createNewFolder"

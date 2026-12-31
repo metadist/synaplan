@@ -89,13 +89,13 @@
               <input
                 v-model="customFrom"
                 type="date"
-                class="flex-1 px-3 py-2 rounded-xl surface-chip txt-primary"
+                class="min-w-0 flex-1 px-3 py-2 rounded-xl surface-chip txt-primary"
               />
               <span class="self-center txt-secondary">-</span>
               <input
                 v-model="customTo"
                 type="date"
-                class="flex-1 px-3 py-2 rounded-xl surface-chip txt-primary"
+                class="min-w-0 flex-1 px-3 py-2 rounded-xl surface-chip txt-primary"
               />
             </div>
           </div>

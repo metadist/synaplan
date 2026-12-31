@@ -155,7 +155,7 @@
                   <input
                     v-model="config.primaryColor"
                     type="text"
-                    class="flex-1 px-4 py-2.5 rounded-xl surface-card border border-light-border/30 dark:border-dark-border/20 txt-primary focus:outline-none focus:ring-2 focus:ring-[var(--brand)] font-mono text-sm"
+                    class="min-w-0 flex-1 px-4 py-2.5 rounded-xl surface-card border border-light-border/30 dark:border-dark-border/20 txt-primary focus:outline-none focus:ring-2 focus:ring-[var(--brand)] font-mono text-sm"
                   />
                 </div>
               </div>
@@ -174,7 +174,7 @@
                   <input
                     v-model="config.iconColor"
                     type="text"
-                    class="flex-1 px-4 py-2.5 rounded-xl surface-card border border-light-border/30 dark:border-dark-border/20 txt-primary focus:outline-none focus:ring-2 focus:ring-[var(--brand)] font-mono text-sm"
+                    class="min-w-0 flex-1 px-4 py-2.5 rounded-xl surface-card border border-light-border/30 dark:border-dark-border/20 txt-primary focus:outline-none focus:ring-2 focus:ring-[var(--brand)] font-mono text-sm"
                   />
                 </div>
               </div>
@@ -659,7 +659,7 @@
                       type="text"
                       maxlength="100"
                       :placeholder="$t('widgets.advancedConfig.handoff.triggerPlaceholder')"
-                      class="flex-1 px-4 py-2 rounded-xl surface-card border border-light-border/30 dark:border-dark-border/20 txt-primary focus:outline-none focus:ring-2 focus:ring-[var(--brand)]"
+                      class="min-w-0 flex-1 px-4 py-2 rounded-xl surface-card border border-light-border/30 dark:border-dark-border/20 txt-primary focus:outline-none focus:ring-2 focus:ring-[var(--brand)]"
                       data-testid="input-new-trigger"
                       @keyup.enter="addHandoffTrigger"
                     />
@@ -744,7 +744,7 @@
                   v-model="newDomain"
                   type="text"
                   placeholder="example.com"
-                  class="flex-1 px-4 py-2.5 rounded-xl surface-card border border-light-border/30 dark:border-dark-border/20 txt-primary focus:outline-none focus:ring-2 focus:ring-[var(--brand)]"
+                  class="min-w-0 flex-1 px-4 py-2.5 rounded-xl surface-card border border-light-border/30 dark:border-dark-border/20 txt-primary focus:outline-none focus:ring-2 focus:ring-[var(--brand)]"
                   data-testid="input-domain"
                   @keydown.enter.prevent="addDomain"
                 />
@@ -990,7 +990,7 @@
                     type="text"
                     :disabled="!auth.isPro || apiTestLoading"
                     :placeholder="$t('widgets.advancedConfig.userDataIntegration.testPlaceholder')"
-                    class="flex-1 px-3 py-2 rounded-xl surface-card border border-light-border/30 dark:border-dark-border/20 txt-primary text-sm focus:outline-none focus:ring-2 focus:ring-[var(--brand)] disabled:opacity-50 disabled:cursor-not-allowed font-mono"
+                    class="min-w-0 flex-1 px-3 py-2 rounded-xl surface-card border border-light-border/30 dark:border-dark-border/20 txt-primary text-sm focus:outline-none focus:ring-2 focus:ring-[var(--brand)] disabled:opacity-50 disabled:cursor-not-allowed font-mono"
                     data-testid="input-api-test-user-id"
                     @keydown.enter="testApiConnection"
                   />
@@ -1204,7 +1204,7 @@
                   <input
                     v-model="opt.value"
                     type="text"
-                    class="flex-1 px-3 py-1.5 text-sm rounded-xl surface-chip border border-light-border/30 dark:border-dark-border/20 txt-primary focus:outline-none focus:ring-2 focus:ring-[var(--brand)]"
+                    class="min-w-0 flex-1 px-3 py-1.5 text-sm rounded-xl surface-chip border border-light-border/30 dark:border-dark-border/20 txt-primary focus:outline-none focus:ring-2 focus:ring-[var(--brand)]"
                     :placeholder="
                       $t('widgets.customFields.dropdownOptionPlaceholder', { n: idx + 1 })
                     "

@@ -10,7 +10,7 @@
  * project (via @layout). Visual snapshots (Layer 3) live in visual.spec.ts.
  */
 import { test, expect, LOGGED_OUT } from '../test-setup'
-import { login, openApp } from '../helpers/auth'
+import { getAuthHeaders, login, openApp } from '../helpers/auth'
 import { CREDENTIALS } from '../config/credentials'
 import {
   NAV,
@@ -26,7 +26,7 @@ import {
 import { ChatHelper } from '../helpers/chat'
 import { withNewProject } from '../helpers/projects'
 import { selectors } from '../helpers/selectors'
-import { TIMEOUTS } from '../config/config'
+import { getApiUrl, TIMEOUTS } from '../config/config'
 import { PROMPTS } from '../config/test-data'
 
 test.describe('@ci @layout UI guard — chat surface', () => {
@@ -436,6 +436,60 @@ test.describe('@ci @layout UI guard — key pages', () => {
     })
     await expectNoHorizontalOverflow(page, 'people @320px')
     await expectInsideViewport(page, selectors.admin.userSearch, 'user search @320px')
+  })
+
+  test('a field is 16px on touch and as compact as before with a mouse', async ({ page }) => {
+    await login(page, CREDENTIALS.getAdminCredentials())
+    await page.goto('/admin/people')
+    const field = page.locator(selectors.admin.userOriginFilter)
+    await expect(field).toBeVisible({ timeout: TIMEOUTS.STANDARD })
+
+    // Safari on an iPhone zooms into a focused field below 16px. The 20px lines keep
+    // the height, so a dialog with several fields still fits above the keyboard.
+    const touch = await page.evaluate(() => matchMedia('(pointer: coarse)').matches)
+    await expect(field).toHaveCSS('font-size', touch ? '16px' : '14px')
+    await expect(field).toHaveCSS('line-height', '20px')
+  })
+
+  test('the phone menu scrolls to its active entry and leaves the page in place', async ({
+    page,
+  }) => {
+    test.skip(!isMobileViewport(page), 'the drawer exists on a phone only')
+    await login(page, CREDENTIALS.getAdminCredentials())
+    await page.goto('/admin/people')
+    await page.locator(NAV.mobileDrawerToggle).click()
+    const drawer = page.locator(NAV.mobileDrawer)
+    await expect(drawer.locator('[data-nav-active="true"]').last()).toBeInViewport({
+      timeout: TIMEOUTS.SHORT,
+    })
+    // <body> hides its overflow and still scrolls when a script asks for it.
+    expect(await page.evaluate(() => document.body.scrollTop)).toBe(0)
+  })
+
+  test('the buttons of a dialog stay inside it at 320px in a long language', async ({
+    page,
+    request,
+    credentials,
+  }) => {
+    await withNewProject(request, credentials, `Dialog ${Date.now()}`, async (projectId) => {
+      // With a chat the dialog asks for a third choice.
+      const chat = await request.post(`${getApiUrl()}/api/v1/projects/${projectId}/chats`, {
+        headers: await getAuthHeaders(request, credentials),
+        data: {},
+      })
+      expect(chat.ok()).toBeTruthy()
+
+      await openApp(page)
+      await page.setViewportSize({ width: 320, height: 700 })
+      await page.goto(`/projects/${projectId}?lang=fr`)
+      await page.locator(selectors.projects.delete).click()
+      const row = page.locator(selectors.dialog.cancelBtn).locator('..')
+      await expectApartInside(
+        row,
+        [selectors.dialog.cancelBtn, selectors.dialog.extraBtn, selectors.dialog.confirmBtn],
+        'project delete dialog @320px'
+      )
+    })
   })
 
   test('apps directory has no overflow', async ({ page }) => {

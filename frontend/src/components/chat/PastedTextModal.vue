@@ -209,7 +209,7 @@ const save = () => {
 
 @media (min-width: 640px) {
   .pasted-text-modal__editor {
-    font-size: 0.875rem;
+    font-size: var(--text-sm);
   }
 }
 </style>

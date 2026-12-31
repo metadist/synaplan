@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { nextTick } from 'vue'
 import { mount, type VueWrapper } from '@vue/test-utils'
 import Dialog from '@/components/Dialog.vue'
@@ -15,7 +15,6 @@ describe('Dialog prompt on a touch screen', () => {
   let stopKeyboardDismiss: () => void
 
   beforeEach(() => {
-    vi.stubGlobal('visualViewport', Object.assign(new EventTarget(), { height: 300, scale: 1 }))
     document.body.innerHTML = '<div id="app"></div>'
     wrapper = mount(Dialog, { attachTo: document.getElementById('app') as HTMLElement })
     stopKeyboardDismiss = initKeyboardDismiss()
@@ -25,8 +24,6 @@ describe('Dialog prompt on a touch screen', () => {
     useDialog().close()
     stopKeyboardDismiss()
     wrapper.unmount()
-    vi.unstubAllGlobals()
-    vi.restoreAllMocks()
   })
 
   function byTestId<T extends HTMLElement>(testid: string): T {
@@ -85,18 +82,6 @@ describe('Dialog prompt on a touch screen', () => {
     }
   )
 
-  // Safari on an iPhone zooms into a field with a font below 16 px. The lines stay
-  // 20 px high as on a computer: a taller field pushes the buttons out of the part
-  // of the dialog that the open keyboard leaves visible.
-  it.each([false, true])(
-    'has a 16 px font on 20 px lines on touch (multiline: %s)',
-    async (multiline) => {
-      const { field } = await openPrompt(multiline)
-
-      expect(field.className.split(' ')).toContain('pointer-coarse:text-base/5')
-    }
-  )
-
   // Five lines, a message of three lines and the keyboard do not fit an iPhone. The
   // field gives way, down to two lines, before the buttons leave the visible part.
   it('lets the five-line field shrink before the buttons leave the screen', async () => {
@@ -107,26 +92,5 @@ describe('Dialog prompt on a touch screen', () => {
     )
     expect(field.getAttribute('rows')).toBe('5')
     expect(field.className.split(' ')).toContain('min-h-15')
-  })
-
-  it('takes back the scroll behind the keyboard only while a dialog is open', async () => {
-    const scrollTo = vi.fn()
-    vi.stubGlobal('scrollTo', scrollTo)
-    const pageHeight = vi.spyOn(document.documentElement, 'clientHeight', 'get')
-    const resizePageTo = (height: number): void => {
-      pageHeight.mockReturnValue(height)
-      window.visualViewport?.dispatchEvent(new Event('resize'))
-    }
-    const composer = document.body.appendChild(document.createElement('textarea'))
-
-    resizePageTo(714)
-    composer.focus()
-    vi.stubGlobal('scrollY', 98)
-    resizePageTo(384)
-    expect(scrollTo).not.toHaveBeenCalled()
-
-    await openPrompt()
-    window.dispatchEvent(new Event('scroll'))
-    expect(scrollTo).toHaveBeenCalledExactlyOnceWith(0, 0)
   })
 })

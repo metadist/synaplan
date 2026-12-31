@@ -424,6 +424,19 @@ describe('useChatScroll', () => {
     expect(box.top).toBe(0)
   })
 
+  it('leaves an empty chat at the top when the keyboard takes a part of it', async () => {
+    const { el, box } = scrollArea(739, 565)
+    const api = useScroll(el)
+    api.scrollToBottom(true)
+    await nextTick()
+
+    for (const client of [235, 565]) {
+      box.client = client
+      resized(el)
+      expect(box.top).toBe(0)
+    }
+  })
+
   it('takes the button to the end away once the area shows the whole chat', async () => {
     const { el, box, api } = await openedChat()
     await userScrollsTo(api, box, 0)

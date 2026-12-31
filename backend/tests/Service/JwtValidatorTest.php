@@ -230,19 +230,23 @@ class JwtValidatorTest extends TestCase
     }
 
     /**
-     * @return iterable<string, array{array<string, mixed>, bool, bool}> the expiry claims, whether the
-     *                                                                   caller requires an expiry, and
-     *                                                                   whether the token is accepted
+     * The provider runs when the suite is loaded, minutes before the test in a full run. A moment is
+     * therefore given as seconds from now and becomes a timestamp in the test.
+     *
+     * @return iterable<string, array{array<string, mixed>, bool, bool, ?int}> the expiry claims, whether the
+     *                                                                         caller requires an expiry,
+     *                                                                         whether the token is accepted,
+     *                                                                         and the seconds until it expires
      */
     public static function expiries(): iterable
     {
-        yield 'a partner token without exp' => [[], true, false];
-        yield 'a partner token whose exp is a string' => [['exp' => '4102444800'], true, false];
-        yield 'a partner token whose exp is null' => [['exp' => null], true, false];
-        yield 'a partner token that has expired' => [['exp' => time() - 60], true, false];
-        yield 'a partner token that expires later' => [['exp' => time() + 300], true, true];
-        yield 'a main-provider token without exp, as before' => [[], false, true];
-        yield 'a main-provider token that has expired' => [['exp' => time() - 60], false, false];
+        yield 'a partner token without exp' => [[], true, false, null];
+        yield 'a partner token whose exp is a string' => [['exp' => '4102444800'], true, false, null];
+        yield 'a partner token whose exp is null' => [['exp' => null], true, false, null];
+        yield 'a partner token that has expired' => [[], true, false, -60];
+        yield 'a partner token that expires later' => [[], true, true, 300];
+        yield 'a main-provider token without exp, as before' => [[], false, true, null];
+        yield 'a main-provider token that has expired' => [[], false, false, -60];
     }
 
     /**
@@ -252,8 +256,11 @@ class JwtValidatorTest extends TestCase
      * @param array<string, mixed> $expiry
      */
     #[DataProvider('expiries')]
-    public function testOnlyACallerThatRequiresAnExpiryRefusesATokenWithoutOne(array $expiry, bool $requireExpiry, bool $accepted): void
+    public function testOnlyACallerThatRequiresAnExpiryRefusesATokenWithoutOne(array $expiry, bool $requireExpiry, bool $accepted, ?int $expiresIn): void
     {
+        if (null !== $expiresIn) {
+            $expiry['exp'] = time() + $expiresIn;
+        }
         [$privateKey, , $jwks] = self::signingKey();
         $token = JWT::encode($expiry + [
             'iss' => 'https://issuer.example.test',

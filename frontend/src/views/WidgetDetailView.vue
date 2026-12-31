@@ -434,7 +434,7 @@
                                 <div class="flex gap-1.5">
                                   <input
                                     v-model="wizardLabel"
-                                    class="flex-1 px-3 py-2 rounded-xl text-sm border border-light-border/30 dark:border-dark-border/20 surface-card txt-primary focus:outline-none focus:ring-2 focus:ring-[var(--brand)]/40"
+                                    class="min-w-0 flex-1 px-3 py-2 rounded-xl text-sm border border-light-border/30 dark:border-dark-border/20 surface-card txt-primary focus:outline-none focus:ring-2 focus:ring-[var(--brand)]/40"
                                   />
                                   <button
                                     type="button"
@@ -472,7 +472,7 @@
                                         `widgets.detail.wizard.detailsPlaceholder.${activeWizard.key}`
                                       )
                                     "
-                                    class="flex-1 px-3 py-2 rounded-xl text-sm border border-light-border/30 dark:border-dark-border/20 surface-card txt-primary resize-none focus:outline-none focus:ring-2 focus:ring-[var(--brand)]/40"
+                                    class="min-w-0 flex-1 px-3 py-2 rounded-xl text-sm border border-light-border/30 dark:border-dark-border/20 surface-card txt-primary resize-none focus:outline-none focus:ring-2 focus:ring-[var(--brand)]/40"
                                   />
                                   <button
                                     type="button"
@@ -737,7 +737,7 @@
                                 <div class="flex gap-1.5">
                                   <input
                                     v-model="wizardLabel"
-                                    class="flex-1 px-3 py-2 rounded-xl text-sm border border-light-border/30 dark:border-dark-border/20 surface-card txt-primary focus:outline-none focus:ring-2 focus:ring-[var(--brand)]/40"
+                                    class="min-w-0 flex-1 px-3 py-2 rounded-xl text-sm border border-light-border/30 dark:border-dark-border/20 surface-card txt-primary focus:outline-none focus:ring-2 focus:ring-[var(--brand)]/40"
                                   />
                                   <button
                                     type="button"
@@ -827,7 +827,7 @@
                                         `widgets.detail.wizard.detailsPlaceholder.${activeWizard.key}`
                                       )
                                     "
-                                    class="flex-1 px-3 py-2 rounded-xl text-sm border border-light-border/30 dark:border-dark-border/20 surface-card txt-primary resize-none focus:outline-none focus:ring-2 focus:ring-[var(--brand)]/40"
+                                    class="min-w-0 flex-1 px-3 py-2 rounded-xl text-sm border border-light-border/30 dark:border-dark-border/20 surface-card txt-primary resize-none focus:outline-none focus:ring-2 focus:ring-[var(--brand)]/40"
                                   />
                                   <button
                                     type="button"

@@ -167,7 +167,7 @@
             </div>
 
             <!-- Actions -->
-            <div class="flex items-center gap-3 pt-2">
+            <div class="flex items-center gap-3 pt-2 max-sm:flex-wrap">
               <button
                 type="button"
                 class="flex-1 btn-secondary px-4 py-2.5 rounded-xl font-medium transition-all"
@@ -298,7 +298,7 @@
             </div>
 
             <!-- Actions -->
-            <div class="flex items-center gap-3">
+            <div class="flex items-center gap-3 max-sm:flex-wrap">
               <button
                 type="button"
                 class="flex-1 btn-secondary px-4 py-2.5 rounded-xl font-medium transition-all disabled:opacity-50 disabled:cursor-not-allowed"
@@ -377,7 +377,7 @@
             </div>
 
             <!-- Actions -->
-            <div class="flex items-center gap-3 pt-4">
+            <div class="flex items-center gap-3 pt-4 max-sm:flex-wrap">
               <button
                 type="button"
                 class="flex-1 btn-secondary px-4 py-2.5 rounded-xl font-medium transition-all"

@@ -66,7 +66,7 @@
             v-model="inputValue"
             rows="5"
             :placeholder="dialog.placeholder"
-            class="w-full min-h-15 px-3 py-2 rounded-xl surface-card border border-light-border/30 dark:border-dark-border/20 txt-primary text-sm pointer-coarse:text-base/5 focus:outline-none focus:ring-2 focus:ring-[var(--brand)]"
+            class="w-full min-h-15 px-3 py-2 rounded-xl surface-card border border-light-border/30 dark:border-dark-border/20 txt-primary text-sm focus:outline-none focus:ring-2 focus:ring-[var(--brand)]"
             data-testid="input-dialog-prompt"
             @keydown.esc.prevent="handleCancel"
           />
@@ -76,7 +76,7 @@
             v-model="inputValue"
             type="text"
             :placeholder="dialog.placeholder"
-            class="w-full px-4 py-2.5 rounded-xl border border-light-border/30 dark:border-dark-border/20 surface-card txt-primary text-sm pointer-coarse:text-base/5 focus:outline-none focus:ring-2 focus:ring-[var(--brand)] transition-all"
+            class="w-full px-4 py-2.5 rounded-xl border border-light-border/30 dark:border-dark-border/20 surface-card txt-primary text-sm focus:outline-none focus:ring-2 focus:ring-[var(--brand)] transition-all"
             data-testid="input-dialog-prompt"
             @keydown.enter.prevent="handleConfirm"
             @keydown.esc.prevent="handleCancel"
@@ -106,7 +106,6 @@
 import { ref, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import { useDialog } from '@/composables/useDialog'
 import { useFullscreenTeleportTarget } from '@/composables/useFullscreenTeleportTarget'
-import { useKeyboardScrollUndo } from '@/composables/useKeyboardScrollUndo'
 import DialogAcknowledge from '@/components/DialogAcknowledge.vue'
 import DialogActions from '@/components/DialogActions.vue'
 import {
@@ -117,7 +116,6 @@ import {
 
 const { dialog, close } = useDialog()
 const { teleportTarget } = useFullscreenTeleportTarget()
-useKeyboardScrollUndo(() => dialog.value.isOpen)
 const inputValue = ref('')
 const inputRef = ref<HTMLInputElement | HTMLTextAreaElement>()
 const panelRef = ref<HTMLElement>()

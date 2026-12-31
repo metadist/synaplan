@@ -963,6 +963,8 @@ export const selectors = {
     panel: '[data-testid="modal-dialog"]',
     confirmBtn: '[data-testid="btn-dialog-confirm"]',
     cancelBtn: '[data-testid="btn-dialog-cancel"]',
+    /** The third choice of useDialog().choose() */
+    extraBtn: '[data-testid="btn-dialog-extra"]',
     /** The warning above the box to tick (useDialog `notice`) */
     notice: '[data-testid="dialog-notice"]',
     /** The box that holds confirm back (useDialog `acknowledge`) */
