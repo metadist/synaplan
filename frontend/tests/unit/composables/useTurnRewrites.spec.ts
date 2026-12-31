@@ -287,6 +287,8 @@ describe('useTurnRewrites', () => {
     await rewrites.retryStep({ prompt: 'Draw', modelId: 7 })
     expect(options.stopAudio).toHaveBeenCalled()
     expect(options.stream).toHaveBeenCalledWith('Draw', { modelId: 7, isAgain: true })
+    await rewrites.retryStep({ prompt: '/search Draw', modelId: 7 })
+    expect(options.stream).toHaveBeenLastCalledWith('Draw', { modelId: 7, isAgain: true })
   })
 
   it('edits a question as a new version of it', async () => {

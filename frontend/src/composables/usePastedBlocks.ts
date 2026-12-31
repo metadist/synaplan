@@ -3,9 +3,9 @@ import { triggerHapticImpact } from '@/services/api/nativeHaptics'
 import {
   asksForTheWeb,
   createPastedBlockId,
-  extractPastedBlocks,
   insertedText,
   shouldBecomeBlock,
+  unwrapPastedBlocks,
   wrapPastedBlocks,
   type PastedTextBlock,
 } from '@/utils/pastedContent'
@@ -107,9 +107,8 @@ export function usePastedBlocks(typed: Ref<string>, focusField: () => void) {
 
   /** Replaces what is typed. A text that brings pasted blocks along has them as cards again. */
   function setDraftText(text: string): void {
-    const draft = extractPastedBlocks(text)
-    // Without a block nothing is trimmed: "/search " waits for its words.
-    typed.value = draft.blocks.length > 0 ? draft.text : text
+    const draft = unwrapPastedBlocks(text)
+    typed.value = draft.text
     if (draft.blocks.length > 0) pastedBlocks.value = asBlocks(draft.blocks)
   }
 

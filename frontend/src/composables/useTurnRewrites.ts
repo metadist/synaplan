@@ -185,12 +185,18 @@ export function useTurnRewrites(options: TurnRewriteOptions) {
     await options.stream(text, { fileIds: savedFileIds(question), asksAi: true })
   }
 
-  /** One failed plan step again with another model; the rest of the turn stays. */
+  /**
+   * One failed plan step again with another model; the rest of the turn stays.
+   * The planner worded it, so it takes no commands either.
+   */
   async function retryStep(payload: { prompt: string; modelId: number }): Promise<void> {
     if (!options.canRewrite() || !auth.isAuthenticated || options.isGuest()) return
     if (!payload.prompt || !payload.modelId) return
     options.stopAudio()
-    await options.stream(payload.prompt, { modelId: payload.modelId, isAgain: true })
+    await options.stream(withoutSearchCommand(payload.prompt), {
+      modelId: payload.modelId,
+      isAgain: true,
+    })
   }
 
   return {

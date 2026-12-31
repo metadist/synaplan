@@ -6688,7 +6688,8 @@ in every project chat that the chat belongs to a project
   is in a project, and a project can be picked after the paste. Where there
   are no cards the command is taken out: in the box that edits a question, in
   the text of a `?prefill=` link, in what Enhance wrote, in the notes for a
-  plan's step. A typed `/search` works as before.
+  plan's step, and in a step that is tried again, whose words are the
+  planner's. A typed `/search` works as before.
 - A question that goes out again keeps the texts pasted with it, marked as
   pasted (`questionAsSent()`): **Again**, another model, a retry, an edit, and
   Try again after a busy server. They were left out, or came back as typed

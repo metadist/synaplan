@@ -10,6 +10,7 @@ import {
   sanitizePastedBody,
   shouldBecomeBlock,
   stripPastedBlocks,
+  unwrapPastedBlocks,
   withoutSearchCommand,
   wrapPastedBlocks,
 } from '@/utils/pastedContent'
@@ -201,6 +202,33 @@ describe('wrap and extract pasted blocks', () => {
     const extracted = extractPastedBlocks(wrapped)
 
     expect(extracted.blocks).toEqual(['error\n  at foo.ts:1'])
+  })
+})
+
+describe('unwrapPastedBlocks', () => {
+  it.each(['', 'Is this right?', '/search our prices', '/search', '/pic a cat\n\nin a hat'])(
+    'gives back what was typed beside the blocks: %j',
+    (typed) => {
+      const contents = ['first', '/search second']
+      const wrapped = wrapPastedBlocks(
+        typed,
+        contents.map((content) => ({ id: content, content }))
+      )
+
+      expect(unwrapPastedBlocks(wrapped)).toEqual({ blocks: contents, text: typed })
+    }
+  )
+
+  it('leaves one blank where the blocks stood behind a picked tool', () => {
+    const { text } = unwrapPastedBlocks(
+      `/pic ${wrapPastedBlocks('a cat', [{ id: 'a', content: 'x' }])}`
+    )
+
+    expect(text).toBe('/pic a cat')
+  })
+
+  it('trims nothing off a text without a block', () => {
+    expect(unwrapPastedBlocks('/search ')).toEqual({ blocks: [], text: '/search ' })
   })
 })
 

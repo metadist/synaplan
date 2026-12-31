@@ -105,6 +105,16 @@ export function extractPastedBlocks(raw: string): { blocks: string[]; text: stri
   return { blocks, text }
 }
 
+/**
+ * The reverse of `wrapPastedBlocks()`. The blocks stood between a command and
+ * its words: one blank is left there. Without a block nothing is trimmed, so
+ * a "/search " keeps waiting for its words.
+ */
+export function unwrapPastedBlocks(raw: string): { blocks: string[]; text: string } {
+  const { blocks, text } = extractPastedBlocks(raw)
+  return { blocks, text: blocks.length > 0 ? text.replace(/^(\/\w+)\s+/, '$1 ') : raw }
+}
+
 export function stripPastedBlocks(raw: string): string {
   return raw
     .replace(PASTED_CONTENT_RE, '')
