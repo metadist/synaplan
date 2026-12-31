@@ -196,6 +196,20 @@ watch(titlesReadAfterRun, () => {
   void projectChats.refresh(props.projectId).catch(() => undefined)
 })
 
+async function startElsewhere(): Promise<void> {
+  await startPage()
+  if (!unmounted && boot.ready.value && chats.activeChatId) nameInAddress(chats.activeChatId)
+}
+
+// The chat on screen cannot be opened any more. The next one is another chat of
+// this project, not the person's newest chat somewhere else.
+watch(
+  () => projectChats.dropped,
+  (dropped) => {
+    if (dropped?.projectId === props.projectId) booted = startElsewhere()
+  }
+)
+
 defineExpose({ open, openMessage })
 
 onMounted(() => {

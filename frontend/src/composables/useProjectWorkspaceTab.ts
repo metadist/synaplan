@@ -14,7 +14,9 @@ import { overviewOf } from '@/utils/projectOverview'
 export function useProjectWorkspaceTab(
   projectId: Ref<string>,
   board: Pick<ProjectItems, 'items' | 'loading' | 'failed' | 'rest'>,
-  wide: Ref<boolean>
+  wide: Ref<boolean>,
+  /** Whether the project has a tab for its people. */
+  people: Ref<boolean> = ref(false)
 ) {
   const route = useRoute()
 
@@ -30,11 +32,11 @@ export function useProjectWorkspaceTab(
   }
 
   function opening(twoPanes: boolean): WorkspaceTabId {
-    return openingWorkspaceTab(route.query.tab, twoPanes, boardFilled())
+    return openingWorkspaceTab(route.query.tab, twoPanes, boardFilled(), people.value)
   }
 
   const tab = ref<WorkspaceTabId>(opening(true))
-  const chosen = ref(asksForWorkspaceTab(route.query.tab))
+  const chosen = ref(asksForWorkspaceTab(route.query.tab, people.value))
   /** Whether the first read of this project's board is still on its way, in part or in full. */
   const reading = (): boolean => board.loading.value || board.rest.value === 'loading'
   /** Whether it has come in. */
@@ -53,9 +55,14 @@ export function useProjectWorkspaceTab(
 
   // Another project opens on its own tab.
   watch(projectId, () => {
-    chosen.value = asksForWorkspaceTab(route.query.tab)
+    chosen.value = asksForWorkspaceTab(route.query.tab, people.value)
     settled = false
     tab.value = opening(wide.value)
+  })
+
+  // Sharing was switched off: there are no people to show any more.
+  watch(people, (shown) => {
+    if (!shown && tab.value === 'people') tab.value = opening(wide.value)
   })
 
   // The first read of the board is in: a project without a plan opens on its

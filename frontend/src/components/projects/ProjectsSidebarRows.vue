@@ -20,7 +20,23 @@
           :aria-label="$t('projects.pinned')"
           role="img"
         />
-        <span class="project-row-name truncate">{{ project.name }}</span>
+        <span
+          v-if="news.unopened.has(project.id)"
+          class="mr-1.5 inline-flex flex-shrink-0"
+          data-testid="indicator-sidebar-project-new"
+        >
+          <span class="h-2 w-2 rounded-full bg-[var(--status-error)]" />
+          <span class="sr-only">{{ $t('iam.incoming.new') }}</span>
+        </span>
+        <span class="min-w-0 flex-1">
+          <span class="project-row-name block truncate">{{ project.name }}</span>
+          <span
+            v-if="projectOwnerName(project)"
+            class="block truncate text-xs font-normal txt-secondary"
+            data-testid="text-sidebar-project-from"
+            >{{ $t('projects.from', { name: projectOwnerName(project) }) }}</span
+          >
+        </span>
       </router-link>
       <ProjectRowMenu :project="project" />
     </li>
@@ -45,7 +61,9 @@ import { computed, useId } from 'vue'
 import { useRoute } from 'vue-router'
 import { Icon } from '@iconify/vue'
 import ProjectRowMenu from '@/components/projects/ProjectRowMenu.vue'
+import { useProjectNewsStore } from '@/stores/projectNews'
 import { useProjectsStore } from '@/stores/projects'
+import { projectOwnerName } from '@/utils/projectAccess'
 
 /** The rows of the Projects section: the computer's sidebar and the phone menu. */
 const props = defineProps<{
@@ -62,6 +80,7 @@ const showAll = defineModel<boolean>('showAll', { default: false })
 const listId = useId()
 const route = useRoute()
 const store = useProjectsStore()
+const news = useProjectNewsStore()
 
 /** The first rows, every pinned project, and the project on screen. */
 const firstRows = computed(() => {

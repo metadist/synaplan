@@ -1769,6 +1769,9 @@
           "read": "Darf ansehen — sie können die Widget-Einstellungen öffnen.",
           "edit": "Darf bearbeiten — sie können die Widget-Einstellungen ändern.",
           "manage": "Darf verwalten — sie können dieses Widget mit anderen teilen."
+        },
+        "project": {
+          "edit": "Sie sehen die Dateien des Projekts und was von Hand auf das Board kam, und können es ergänzen. Durch das Einladen wird kein Chat geteilt: Deine Chats und was daraus entstand bleiben privat."
         }
       },
       "find": {
@@ -1776,11 +1779,20 @@
         "knowledge_folder": "Er erscheint bei ihnen unter Quellen als geteilt.",
         "assistant": "Sie finden ihn unter Agenten → Mit mir geteilt.",
         "saved_task": "Sie können sie unter Automatisierungen als Vorlage nutzen.",
-        "widget": "Sie finden es unter Chat-Widgets."
+        "widget": "Sie finden es unter Chat-Widgets.",
+        "project": "Sie finden es unter Projekte."
       },
       "writerSeesAll": "Sie sehen dann alles, was bisher in diesem Chat steht.",
       "writeNotPossible": "Gemeinsam schreiben geht nur in einem Chat eines Projekts. Es wurde nichts geändert.",
-      "removeConfirmWriter": "{name} entfernen? Der Chat ist für diese Person dann weg. Was sie geschrieben hat, bleibt stehen."
+      "removeConfirmWriter": "{name} entfernen? Der Chat ist für diese Person dann weg. Was sie geschrieben hat, bleibt stehen.",
+      "removeConfirmProject": "{name} entfernen? Der Zugriff auf das Projekt endet. Private Chats gehen als gewöhnliche Chats mit, geteilte Chats bleiben und gehen an dich über, und Dateien verlassen das Projekt und bleiben in der Bibliothek der Person, die sie hinzugefügt hat.",
+      "inviteChats": {
+        "share": "Auch meine bisherigen Chats teilen",
+        "shareHint": "Alle Eingeladenen lesen sie dann und was daraus entstand.",
+        "failed": "Die Einladung ist raus, aber deine Chats konnten nicht geteilt werden.",
+        "retry": "Meine Chats jetzt teilen",
+        "done": "Deine bisherigen Chats sind mit dem Projekt geteilt."
+      }
     }
   },
   "modules": {

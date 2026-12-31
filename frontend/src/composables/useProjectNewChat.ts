@@ -4,6 +4,7 @@ import { newChatOpening, openNewChat } from '@/composables/useNewChatOpening'
 import { useNotification } from '@/composables/useNotification'
 import { useHistoryStore } from '@/stores/history'
 import { useProjectChatsStore } from '@/stores/projectChats'
+import { useProjectsStore } from '@/stores/projects'
 
 export interface ProjectNewChatOptions {
   projectId: () => string
@@ -29,6 +30,7 @@ export function useProjectNewChat(options: ProjectNewChatOptions) {
   const { error: showError } = useNotification()
   const history = useHistoryStore()
   const projectChats = useProjectChatsStore()
+  const projects = useProjectsStore()
 
   /** The person waits for the new chat. */
   const starting = ref(false)
@@ -55,7 +57,9 @@ export function useProjectNewChat(options: ProjectNewChatOptions) {
       await nextTick()
       history.clear()
     } catch {
-      if (!left) showError(t('projects.chats.createFailed'))
+      if (!left && (await projects.stillThere(options.projectId()))) {
+        showError(t('projects.chats.createFailed'))
+      }
     } finally {
       making = false
       starting.value = false

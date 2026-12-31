@@ -13,6 +13,7 @@ import { useChatModelPickStore } from '@/stores/chatModelPick'
 import { useIncomingStore } from '@/stores/incoming'
 import { useSharedChatStore } from '@/stores/sharedChat'
 import { useProjectChatsStore } from '@/stores/projectChats'
+import { useProjectsStore } from '@/stores/projects'
 import { isIamSharingEnabled } from '@/composables/useIamFeature'
 import { authService } from '@/services/authService'
 import { hasSessionHint } from '@/services/sessionHint'
@@ -289,9 +290,14 @@ export const useChatsStore = defineStore('chats', () => {
       return
     }
 
-    // An incoming (shared-with-me) chat is not in my own list but is a valid
-    // thing to have open. Keep it while the incoming list confirms it.
-    if (candidateId && !candidate && useIncomingStore().isOpenable(candidateId)) {
+    // An incoming (shared-with-me) chat, or one of a project others are in, is
+    // not in my own list but is a valid thing to have open. Keep it while the
+    // incoming list or the project confirms it.
+    if (
+      candidateId &&
+      !candidate &&
+      (useIncomingStore().isOpenable(candidateId) || useProjectsStore().mayHoldChat(candidateId))
+    ) {
       updateActiveChatSelection(candidateId)
       return
     }
@@ -310,9 +316,9 @@ export const useChatsStore = defineStore('chats', () => {
   // a stored id is kept while incoming is still in flight, and skipping the
   // empty list left it selected. Sharing then hides the composer for good.
   watch(
-    () => useIncomingStore().loaded,
-    (incomingLoaded) => {
-      if (incomingLoaded && chatsListLoaded) ensureValidActiveChat()
+    [() => useIncomingStore().loaded, () => useProjectsStore().loaded],
+    ([incomingLoaded, projectsLoaded]) => {
+      if ((incomingLoaded || projectsLoaded) && chatsListLoaded) ensureValidActiveChat()
     }
   )
 
@@ -1383,6 +1389,9 @@ export const useChatsStore = defineStore('chats', () => {
     if (existing) return existing
 
     const job = (async () => {
+      // Taken out of its project: the page there keeps what is typed before the composer goes.
+      const project = useProjectsStore().projectOfChat(chatId)
+      if (project) await useProjectsStore().stillThere(project.id)
       const owned = chats.value.some((chat) => chat.id === chatId)
       const reason: 'deleted' | 'unshared' = status === 404 && owned ? 'deleted' : 'unshared'
       chats.value = chats.value.filter((chat) => chat.id !== chatId)
@@ -1393,6 +1402,7 @@ export const useChatsStore = defineStore('chats', () => {
         useHistoryStore().discardMessages()
         updateActiveChatSelection(null)
       }
+      useProjectChatsStore().drop(chatId)
       useNotification().info(
         i18n.global.t(reason === 'deleted' ? 'chat.goneDeleted' : 'chat.goneUnshared')
       )

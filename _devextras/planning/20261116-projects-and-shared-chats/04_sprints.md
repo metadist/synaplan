@@ -704,6 +704,12 @@ writing into calendars (§0 #103).
   messages of the members as well (`ProjectBoardVoices`, with PJ59). A
   member who leaves keeps their files in their own library; this replaces
   "takes every file with them" above.
+- **2026-12-31 (§0 #239, #240):** the app is two pull requests. The first has
+  the People tab, finding a shared project in the list "Projects", what a
+  member sees, losing access while the page is open, and the fix for the
+  jump into the wrong chat. The second has sharing a chat and taking it
+  back, "Show to everyone" and the names on notes. There is no area "Shared
+  with me" for projects.
 
 ### PJ47 — members on the board and "Since you were here"
 

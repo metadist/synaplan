@@ -118,6 +118,20 @@ final class SharedProjectMembersTest extends WebTestCase
         self::assertFalse(static::getContainer()->get(ProjectMembers::class)->isShared($this->project));
         $this->send('GET', '/api/v1/projects');
         self::assertFalse($this->answer()['projects'][0]['shared']);
+        self::assertFalse($this->answer()['projects'][0]['sharing'], 'The page has no People tab.');
+    }
+
+    /** The People tab is there before anybody was invited, for the owner and for a member. */
+    public function testAProjectSaysThatPeopleCanBeInvited(): void
+    {
+        $this->as($this->ana);
+        $this->send('GET', $this->url(''));
+        self::assertTrue($this->answer()['project']['sharing']);
+        self::assertFalse($this->answer()['project']['shared']);
+        $this->shareProject($this->project, $this->ana, $this->ben);
+        $this->as($this->ben);
+        $this->send('GET', $this->url(''));
+        self::assertTrue($this->answer()['project']['sharing']);
     }
 
     /** §0 #237: the plan of the owner counts, not the member's. */

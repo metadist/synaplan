@@ -1,21 +1,24 @@
 <template>
   <MainLayout>
     <ProjectWorkspace
-      v-if="project && board.on"
+      v-if="project && board.onIn(project)"
+      ref="workspace"
       :project="project"
       :files="files"
       @dropped="takeDrop"
     />
     <div
       v-else
+      ref="page"
       class="relative flex h-full flex-col overflow-y-auto bg-chat px-3 py-4 sm:p-4 md:p-8 scroll-thin"
       data-testid="page-project"
       v-on="drop.handlers"
     >
       <ProjectDropOverlay v-if="drop.dragging.value && project" :name="project.name" />
       <div class="mx-auto w-full max-w-4xl">
+        <ProjectLostPanel v-if="lostName !== null" :name="lostName" :typed="typed" />
         <p
-          v-if="!store.available"
+          v-else-if="!store.available"
           class="rounded-xl surface-card px-4 py-8 text-center text-sm txt-secondary"
           data-testid="text-project-unavailable"
         >
@@ -49,6 +52,7 @@
           <div class="mt-4">
             <ProjectChatsTab v-if="tab === 'chats'" :project-id="project.id" />
             <ProjectFilesTab v-else-if="tab === 'files'" :project="project" :files="files" />
+            <ProjectPeopleTab v-else-if="tab === 'people'" :project="project" />
             <!-- Stays mounted so an unsaved draft survives a tab switch. -->
             <div v-show="tab === 'ai'" class="space-y-4">
               <ProjectMemoryRule />
@@ -82,7 +86,9 @@ import ProjectFilePreview from '@/components/projects/ProjectFilePreview.vue'
 import ProjectFilesTab from '@/components/projects/ProjectFilesTab.vue'
 import ProjectHeader from '@/components/projects/ProjectHeader.vue'
 import ProjectInstructionsTab from '@/components/projects/ProjectInstructionsTab.vue'
+import ProjectLostPanel from '@/components/projects/ProjectLostPanel.vue'
 import ProjectMemoryRule from '@/components/projects/ProjectMemoryRule.vue'
+import ProjectPeopleTab from '@/components/projects/ProjectPeopleTab.vue'
 import ProjectSearch from '@/components/projects/ProjectSearch.vue'
 import ProjectWorkspace from '@/components/projects/ProjectWorkspace.vue'
 import { useProjectsStore } from '@/stores/projects'
@@ -94,8 +100,10 @@ import { featureNotConfigured } from '@/services/api/featureNotConfigured'
 import { useNotification } from '@/composables/useNotification'
 import { usePageDrop, type PageDrop } from '@/composables/usePageDrop'
 import { useProjectFiles } from '@/composables/useProjectFiles'
+import { useProjectPresence } from '@/composables/useProjectPresence'
 import { useProjectSourceFile } from '@/composables/useProjectSourceFile'
 import { openMessageLocation } from '@/composables/useScrollToMessage'
+import { hasPeopleTab, ownsProject } from '@/utils/projectAccess'
 
 type TabId = ProjectTabId
 
@@ -114,6 +122,14 @@ const loadFailed = ref(false)
 
 const projectId = computed(() => String(route.params.id ?? ''))
 const project = computed(() => store.projectById(projectId.value))
+/** The page of a project without a board, and the one with it. */
+const page = ref<HTMLElement | null>(null)
+const workspace = ref<InstanceType<typeof ProjectWorkspace> | null>(null)
+const { lostName, typed } = useProjectPresence(
+  projectId,
+  computed(() => page.value ?? (workspace.value?.$el as HTMLElement | undefined) ?? null)
+)
+const people = computed(() => project.value !== undefined && hasPeopleTab(project.value))
 const files = useProjectFiles(projectId)
 /** A file the search found, shown over the tab the person is on. */
 const sourceFile = useProjectSourceFile(projectId, files, () => undefined)
@@ -141,6 +157,9 @@ const tabs = computed<TabNavItem[]>(() => [
     badge: files.count.value,
   },
   { id: 'ai', label: t('projects.tabs.ai'), testid: 'tab-project-ai' },
+  ...(people.value
+    ? [{ id: 'people', label: t('projects.tabs.people'), testid: 'tab-project-people' }]
+    : []),
 ])
 
 /** What was dropped becomes files of the project; a folder or an empty drop is said. */
@@ -156,12 +175,22 @@ const drop = usePageDrop(
     tab.value = 'files'
     takeDrop(dropped)
   },
-  () => project.value !== undefined
+  () => project.value !== undefined && ownsProject(project.value)
 )
 
 function openingTab(): TabId {
-  return openingProjectTab(route.query.tab, chats.chatsOf(projectId.value).length)
+  return openingProjectTab(
+    route.query.tab,
+    chats.chatsOf(projectId.value).length,
+    // A project that is still to be read may have the tab: the watch below knows then.
+    project.value === undefined || people.value
+  )
 }
+
+// Sharing was switched off: there are no people to show any more.
+watch(people, (shown) => {
+  if (!shown && project.value && tab.value === 'people') tab.value = openingTab()
+})
 
 async function load(): Promise<void> {
   notFound.value = false

@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { createPinia, setActivePinia } from 'pinia'
 import { defineComponent, h, ref, type Ref } from 'vue'
 import { flushPromises, mount } from '@vue/test-utils'
 import { useProjectFiles, type ProjectFiles } from '@/composables/useProjectFiles'
@@ -84,6 +85,7 @@ async function start(projectId: Ref<string> = ref('p1')): Promise<ProjectFiles> 
 
 describe('useProjectFiles', () => {
   beforeEach(() => {
+    setActivePinia(createPinia())
     vi.clearAllMocks()
     api.listSources.mockResolvedValue(filesPart([]))
     api.addFiles.mockImplementation(async (_id, part) => ({

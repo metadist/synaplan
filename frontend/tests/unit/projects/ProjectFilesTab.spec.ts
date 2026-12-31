@@ -423,4 +423,20 @@ describe('ProjectFilesTab', () => {
     expect(headings()).toEqual(['Photos · 1', 'Other · 1'])
     wrapper.unmount()
   })
+
+  it('is there to read for a member: nothing adds, picks, moves or removes a file', () => {
+    const wrapper = mount(ProjectFilesTab, {
+      props: { project: { ...project, role: 'member' }, files: fakeFiles([projectFile()]) },
+      global: { plugins: [englishI18n()], stubs: { Icon: true, teleport: true } },
+    })
+    expect(find(wrapper, 'text-project-files-read-only').exists()).toBe(true)
+    for (const name of [
+      'btn-project-files-new',
+      'input-project-file-select',
+      'btn-project-file-move',
+      'btn-project-file-delete',
+    ]) {
+      expect(find(wrapper, name).exists()).toBe(false)
+    }
+  })
 })

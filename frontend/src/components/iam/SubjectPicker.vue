@@ -81,10 +81,15 @@ import { computed, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { iamApi, type IamSubject } from '@/services/api/iamApi'
 
-const props = defineProps<{
-  modelValue: IamSubject | null
-  active?: boolean
-}>()
+const props = withDefaults(
+  defineProps<{
+    modelValue: IamSubject | null
+    active?: boolean
+    /** Whether "everyone" is among the suggestions. */
+    everyone?: boolean
+  }>(),
+  { everyone: true }
+)
 
 const emit = defineEmits<{
   'update:modelValue': [value: IamSubject | null]
@@ -109,7 +114,7 @@ watch(panelOpen, (open) => emit('open', open))
 const load = async () => {
   try {
     const result = await iamApi.searchSubjects(query.value)
-    subjects.value = result.subjects
+    subjects.value = result.subjects.filter((one) => props.everyone || one.type !== 'everyone')
     personScope.value = result.personScope
     searchError.value = false
   } catch {

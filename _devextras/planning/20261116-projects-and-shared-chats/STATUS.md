@@ -6506,3 +6506,44 @@ owner decided the open questions the same day: §0 #55, #56, #99, #162 and
   - Part 3: after a member wrote in the shared chat of somebody else, the
     page jumps to their own newest chat, because `ensureValidActiveChat()`
     (`stores/chats.ts`) does not know chats that a project shares.
+
+## 2026-12-31 — PJ20, the app, first pull request: the People tab
+
+Branch `feat/project-people-tab`, behind `PROJECTS.SHARING_ENABLED` (off).
+The owner decided the same day: §0 #239, #240. With the switch off nothing
+in the app looks or works differently.
+
+- **People tab** (`ProjectPeopleTab`): the owner invites through
+  `ShareDialog` with kind `project` (one level, no "everyone"), removes a
+  person or a whole group; a member leaves. Every question says first what
+  happens to chats and files. Somebody a group brings in reads which group
+  instead of a button that fails. "Share my chats so far too" stands in the
+  dialog before the first invitation only; when that part fails, the
+  invitation is out and the dialog offers it again.
+- **Finding it:** in the list "Projects", with "from Ana" and a dot that the
+  server remembers (`projectNews`). A return to the window asks at most once
+  a minute whether something new was shared.
+- **What a member sees:** no pin, rename, delete, instructions field,
+  currency choice or file change. The Files tab is there to read until the
+  files of members (part 2) are in.
+- **Losing access** (`projectListMembers`, `useProjectPresence`): the open
+  page looks once a minute and on return, and whatever fails on it asks the
+  same question. The project leaves the list and a panel says so, with what
+  was typed and not sent, to copy.
+- **The jump into the wrong chat** is fixed: `ensureValidActiveChat()` keeps a
+  chat that a shared project holds. When a chat on a project page is closed
+  to the person, the next chat of the same project opens, not their newest
+  private one.
+- **Server:** `Project.sharing` (whether people can be invited, by the plan
+  of the owner) and `sourceFileHidden`, `proposedChangeFileHidden` on an
+  item: its file exists and the reader does not see it, so the app says
+  neither its name nor that it is gone. Neither says whose file it is.
+- **Walked by hand** as owner, member, member through a group and stranger,
+  320 to 1280 px, light and dark, in English, German and French. Found and
+  fixed on the way: a chat that is closed to the person took the typed text
+  with it before the page could keep it (`releaseUnavailableChat()` asks the
+  project first now), leaving said twice what happened, and the keyboard
+  lost its place when the row it was on went away.
+- **Left for the second pull request:** share a chat and take it back, "Show
+  to everyone", who wrote a note, and typed text on the chat page (not the
+  project page) when its chat is closed to the person.

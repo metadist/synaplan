@@ -1765,6 +1765,9 @@
           "read": "Görebilir — widget ayarlarını açabilirler.",
           "edit": "Düzenleyebilir — widget ayarlarını değiştirebilirler.",
           "manage": "Yönetebilir — bu widget'ı başkalarıyla paylaşabilirler."
+        },
+        "project": {
+          "edit": "Projenin dosyalarını ve panoya elle eklenenleri görürler ve ekleme yapabilirler. Davet etmek hiçbir sohbeti paylaşmaz: sohbetleriniz ve onlardan çıkanlar özel kalır."
         }
       },
       "find": {
@@ -1772,11 +1775,20 @@
         "knowledge_folder": "Kaynaklar'da paylaşılan olarak görünür.",
         "assistant": "Ajanlar → Benimle paylaşılan altında bulacaklar.",
         "saved_task": "Otomasyonlar altında şablon olarak kullanabilirler.",
-        "widget": "Sohbet Widgetları listesinde bulurlar."
+        "widget": "Sohbet Widgetları listesinde bulurlar.",
+        "project": "Projeyi Projeler altında bulurlar."
       },
       "writerSeesAll": "Bu sohbette şimdiye kadar yazılan her şeyi görecek.",
       "writeNotPossible": "Birlikte yazmak yalnızca bir projedeki sohbette mümkündür. Hiçbir şey değiştirilmedi.",
-      "removeConfirmWriter": "{name} kaldırılsın mı? Bu sohbeti kaybeder. Yazdıkları kalır."
+      "removeConfirmWriter": "{name} kaldırılsın mı? Bu sohbeti kaybeder. Yazdıkları kalır.",
+      "removeConfirmProject": "{name} kaldırılsın mı? Projeye erişim sona erer. Özel sohbetler sıradan sohbetler olarak sahibinde kalır, paylaşılan sohbetler projede kalır ve size geçer, dosyalar projeden çıkar ve ekleyenin kitaplığında kalır.",
+      "inviteChats": {
+        "share": "Şimdiye kadarki sohbetlerimi de paylaş",
+        "shareHint": "Davet ettiğiniz herkes bunları ve onlardan çıkanları okuyabilir.",
+        "failed": "Davet gönderildi, ancak sohbetleriniz paylaşılamadı.",
+        "retry": "Sohbetlerimi şimdi paylaş",
+        "done": "Şimdiye kadarki sohbetleriniz projeyle paylaşıldı."
+      }
     }
   },
   "modules": {

@@ -1581,7 +1581,8 @@
       "chat": "Chat",
       "tasks": "Tâches",
       "calendar": "Calendrier",
-      "overview": "Aperçu"
+      "overview": "Aperçu",
+      "people": "Personnes"
     },
     "panes": {
       "chat": "Chat du projet",
@@ -1694,7 +1695,9 @@
         "cc": "Cc",
         "date": "Date",
         "subject": "Objet"
-      }
+      },
+      "readOnly": "Seul le propriétaire peut ajouter, déplacer ou retirer des fichiers ici.",
+      "emptyMember": "Pas encore de fichiers dans ce projet"
     },
     "ai": {
       "memoryRule": "Ce projet n'utilise que ce qu'il contient. Vos mémoires personnelles restent en dehors.",
@@ -1714,14 +1717,18 @@
       "leaveTitle": "Retirer la conversation du projet ?",
       "leaveMessage": "La conversation est conservée, mais ne voit plus les fichiers ni les instructions du projet.",
       "left": "Conversation retirée du projet.",
-      "leaveFailed": "La conversation n’a pas pu être retirée."
+      "leaveFailed": "La conversation n’a pas pu être retirée.",
+      "shared": "Tout le projet voit cette conversation",
+      "private": "Vous seul voyez cette conversation"
     },
     "instructions": {
       "intro": "Indiquez aux conversations de ce projet comment travailler, par exemple le ton ou le format des réponses.",
       "label": "Comment l'IA doit répondre dans ce projet",
       "placeholder": "Réponds brièvement et cite le fichier.",
       "saved": "Enregistré",
-      "saveFailed": "Les instructions n’ont pas pu être enregistrées."
+      "saveFailed": "Les instructions n’ont pas pu être enregistrées.",
+      "readOnly": "Seul le propriétaire peut modifier les instructions.",
+      "none": "Pas encore d’instructions."
     },
     "board": {
       "added": "Ajouté au projet : {items}",
@@ -2006,6 +2013,46 @@
       "offMessage": "Elle cesse aussitôt de fonctionner et ne revient pas. Les dates déjà chargées par ton calendrier peuvent y rester jusqu’à ce que tu supprimes l’abonnement dans ton application de calendrier. Tu peux créer une nouvelle adresse à tout moment.",
       "isOff": "Adresse désactivée.",
       "offFailed": "L’adresse n’a pas pu être désactivée. Elle fonctionne toujours."
-    }
+    },
+    "from": "de {name}",
+    "people": {
+      "intro": "Toutes les personnes ici voient les fichiers et le tableau du projet et peuvent y écrire.",
+      "invite": "Inviter",
+      "onlyYou": "Vous seul pour l’instant",
+      "onlyYouHint": "Invitez des personnes ou des groupes à travailler avec vous sur ce projet.",
+      "owner": "Propriétaire",
+      "member": "Membre",
+      "you": "{name} (vous)",
+      "through": "via le groupe {groups}",
+      "groups": "Groupes",
+      "groupHint": "Tous les membres du groupe sont dans le projet. Un groupe est retiré en entier.",
+      "remove": "Retirer",
+      "removeLabel": "Retirer {name}",
+      "removeTitle": "Retirer {name} ?",
+      "removeMessage": "{name} perd l’accès au projet. Ses conversations privées partent comme conversations ordinaires. Les conversations partagées restent et vous reviennent. Les fichiers ajoutés quittent le projet et restent dans sa propre bibliothèque.",
+      "removeStays": "{name} est aussi dans le projet via le groupe {groups} et y reste tant que ce groupe n’est pas retiré.",
+      "removeGroupMessage": "Les personnes présentes uniquement via ce groupe perdent l’accès. Leurs conversations privées partent comme conversations ordinaires. Les conversations partagées restent et vous reviennent. Les fichiers ajoutés quittent le projet et restent dans la bibliothèque de chacun.",
+      "removed": "{name} a été retiré.",
+      "removeFailed": "Impossible de retirer {name}.",
+      "loadFailed": "Impossible de charger les personnes de ce projet.",
+      "retry": "Réessayer",
+      "loading": "Chargement des personnes",
+      "leave": "Quitter le projet",
+      "leaveTitle": "Quitter « {name} » ?",
+      "leaveMessage": "Vous perdez l’accès au projet. Vos conversations privées partent avec vous comme conversations ordinaires. Celles que vous avez partagées avec le projet y restent et reviennent au propriétaire. Les fichiers que vous avez ajoutés quittent le projet et restent dans votre bibliothèque.",
+      "left": "Vous avez quitté « {name} ».",
+      "leaveFailed": "Impossible de quitter le projet. Veuillez réessayer.",
+      "byGroup": "Vous êtes dans ce projet via le groupe {groups}. Pour quitter le projet, quittez le groupe.",
+      "byGroupLink": "Mes groupes"
+    },
+    "lost": {
+      "title": "Vous n’avez plus accès à « {name} »",
+      "hint": "Vos propres conversations de ce projet se trouvent maintenant parmi vos conversations.",
+      "typed": "Vous n’aviez pas encore envoyé ceci :",
+      "copy": "Copier le texte",
+      "copied": "Texte copié.",
+      "toChats": "Aller à mes conversations"
+    },
+    "deleteShared": "Toutes les personnes qui y participent perdent l’accès et gardent leurs propres conversations."
   }
 }

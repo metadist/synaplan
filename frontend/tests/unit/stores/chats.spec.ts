@@ -3,6 +3,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { nextTick, ref } from 'vue'
 import { useAuthStore } from '@/stores/auth'
 import { useChatModelPickStore } from '@/stores/chatModelPick'
+import { useProjectsStore } from '@/stores/projects'
 import { useChatsStore } from '@/stores/chats'
 import { useProjectChatsStore } from '@/stores/projectChats'
 import { chatApi } from '@/services/api/chatApi'
@@ -1575,6 +1576,19 @@ describe('Chats Store', () => {
         '/api/v1/chats?limit=30&offset=1',
       ])
       expect(store.railChats.map((c) => c.id)).toEqual([6, 7])
+    })
+  })
+
+  describe('a chat of a project others are in', () => {
+    it('stays open after a message, though it is not in the own list', async () => {
+      const store = useChatsStore()
+      vi.spyOn(useProjectsStore(), 'mayHoldChat').mockImplementation((id) => id === 13)
+      store.setActiveChat(13)
+      httpClientMock.mockResolvedValueOnce({
+        chats: [{ id: 9, title: 'Mine', createdAt: '', updatedAt: '', messageCount: 1 }],
+      })
+      await store.loadChats()
+      expect(store.activeChatId).toBe(13)
     })
   })
 })

@@ -1,16 +1,13 @@
 import { defineStore } from 'pinia'
 import { ref, watch } from 'vue'
-import {
-  projectsApi,
-  type DeleteChatsMode,
-  type ProjectItem,
-  type ProjectPatch,
-} from '@/services/api/projectsApi'
+import { projectsApi, type ProjectItem, type ProjectPatch } from '@/services/api/projectsApi'
 import { featureNotConfigured } from '@/services/api/featureNotConfigured'
 import { useAuthStore } from '@/stores/auth'
 import { useProjectBoardSwitch } from '@/stores/projectBoard'
 import { useProjectExportStore } from '@/stores/projectExport'
 import { useProjectChatsStore } from '@/stores/projectChats'
+import { projectListMembers } from '@/stores/projectListMembers'
+import { useProjectNewsStore } from '@/stores/projectNews'
 
 /** Pinned projects first, then the most recently changed. */
 const newestFirst = (list: ProjectItem[]): ProjectItem[] =>
@@ -39,10 +36,10 @@ const withProject = (list: ProjectItem[], project: ProjectItem): ProjectItem[] =
   newestFirst([project, ...list.filter((p) => p.id !== project.id)])
 
 /**
- * Projects of the signed-in person. `available` is false when the module is
- * off, or off for this account: the project routes answer 404
- * `feature_not_configured`, and the UI treats that as "no projects here",
- * not as an error.
+ * Projects of the signed-in person, and those others shared with them.
+ * `available` is false when the module is off, or off for this account: the
+ * project routes answer 404 `feature_not_configured`, and the UI treats that
+ * as "no projects here", not as an error.
  *
  * `loaded` says that the list call has answered: with the list, or with
  * that 404. A call that failed has not answered, so nothing that waits for
@@ -52,21 +49,17 @@ const withProject = (list: ProjectItem[], project: ProjectItem): ProjectItem[] =
  */
 export const useProjectsStore = defineStore('projects', () => {
   const chats = useProjectChatsStore()
+  const news = useProjectNewsStore()
   const projects = ref<ProjectItem[]>([])
   const available = ref(true)
+  /** Whether the person can make a project of their own; false for somebody who only works in those of others. */
+  const canCreate = ref(true)
   const loaded = ref(false)
   const loading = ref(false)
   const loadFailed = ref(false)
   let loadSeq = 0
-
-  function projectById(projectId: string): ProjectItem | undefined {
-    return projects.value.find((p) => p.id === projectId)
-  }
-
-  function projectOfChat(chatId: number | null | undefined): ProjectItem | undefined {
-    const projectId = chatId == null ? undefined : chats.projectIdOfChat.get(chatId)
-    return projectId ? projectById(projectId) : undefined
-  }
+  const onItsWay = () => !loaded.value && (loading.value || loadFailed.value)
+  const { noteLost, ...members } = projectListMembers(projects, onItsWay)
 
   async function load(): Promise<void> {
     const seq = ++loadSeq
@@ -76,12 +69,15 @@ export const useProjectsStore = defineStore('projects', () => {
       const answer = await projectsApi.list()
       const byProject = await chats.loadAll(answer.projects.map((p) => p.id))
       if (seq !== loadSeq) return
+      noteLost(answer.projects)
       projects.value = newestFirst(answer.projects)
       chats.replaceAll(byProject)
       // Only the newest call says what is on for this person.
       useProjectBoardSwitch().take(answer)
       useProjectExportStore().on = answer.export
       available.value = true
+      canCreate.value = answer.canCreate !== false
+      void news.readFor(answer.projects)
     } catch (error) {
       if (seq !== loadSeq) return
       if (featureNotConfigured(error)) {
@@ -116,11 +112,9 @@ export const useProjectsStore = defineStore('projects', () => {
     return project
   }
 
-  async function remove(projectId: string, mode: DeleteChatsMode): Promise<void> {
-    await projectsApi.remove(projectId, mode)
-    projects.value = projects.value.filter((p) => p.id !== projectId)
-    chats.forget(projectId)
-  }
+  /** The person came back to the page: a project shared with them meanwhile joins the list. */
+  const lookForNews = async (): Promise<void> =>
+    loaded.value && !loading.value ? news.lookFor(load) : undefined
 
   onPlanChange(() => loaded.value || loading.value || loadFailed.value, load)
 
@@ -128,6 +122,9 @@ export const useProjectsStore = defineStore('projects', () => {
     loadSeq++
     projects.value = []
     chats.reset()
+    news.reset()
+    members.lost.value = {}
+    canCreate.value = true
     available.value = true
     loaded.value = false
     loading.value = false
@@ -135,18 +132,18 @@ export const useProjectsStore = defineStore('projects', () => {
   }
 
   return {
+    ...members,
     projects,
     available,
+    canCreate,
     loaded,
     loading,
     loadFailed,
-    projectById,
-    projectOfChat,
     load,
     loadOnce,
     create,
     update,
-    remove,
+    lookForNews,
     reset,
   }
 })

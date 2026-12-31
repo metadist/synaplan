@@ -1769,6 +1769,9 @@
           "read": "Can view — they can open the widget settings.",
           "edit": "Can edit — they can change the widget settings.",
           "manage": "Can manage — they can share this widget with others."
+        },
+        "project": {
+          "edit": "They see the project’s files and what was put on the board by hand, and can add to it. Inviting shares no chat: your chats and what came from them stay private."
         }
       },
       "find": {
@@ -1776,11 +1779,20 @@
         "knowledge_folder": "It appears in their Sources as shared.",
         "assistant": "They will find it under Agents → Shared with me.",
         "saved_task": "They can use it as a template under Automations.",
-        "widget": "They will find it under Chat widgets."
+        "widget": "They will find it under Chat widgets.",
+        "project": "They will find it under Projects."
       },
       "writerSeesAll": "They will see everything written in this chat so far.",
       "writeNotPossible": "Only a chat in a project can be written in together. Nothing was changed.",
-      "removeConfirmWriter": "Remove {name}? They lose this chat. What they wrote stays in it."
+      "removeConfirmWriter": "Remove {name}? They lose this chat. What they wrote stays in it.",
+      "removeConfirmProject": "Remove {name}? They lose access to the project. Private chats go along as ordinary chats, shared chats stay and pass to you, and files leave the project and stay in the library of whoever added them.",
+      "inviteChats": {
+        "share": "Share my chats so far too",
+        "shareHint": "Everyone you invite then reads them and what came from them.",
+        "failed": "The invitation went out, but your chats could not be shared.",
+        "retry": "Share my chats now",
+        "done": "Your chats so far are shared with the project."
+      }
     }
   },
   "modules": {

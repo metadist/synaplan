@@ -431,4 +431,15 @@ describe('New chat on a project page', () => {
     expect(wrapper.find('[data-testid="text-project-chat-failed"]').exists()).toBe(true)
     expect(newChatOpening.value).toBe(false)
   })
+
+  it('goes to another chat of this project when the one on screen is closed to the person', async () => {
+    await openPage()
+    list.mockImplementation(async () => [row(OTHER, '2026-12-10T08:00:00Z')])
+
+    useProjectChatsStore().drop(BEFORE)
+    await flushPromises()
+
+    expect(chatOnScreen()).toEqual({ chat: OTHER, messages: 1, address: String(OTHER) })
+    expect(waiting()).toEqual(READY)
+  })
 })
