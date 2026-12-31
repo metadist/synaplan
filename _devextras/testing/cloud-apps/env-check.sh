@@ -5,7 +5,7 @@
 #
 #   ./env-check.sh [--cloud nextcloud|opencloud|owncloud|all]... [--oidc] [--compute]
 #
-# What each group checks: _devextras/planning/20261013-cloud-file-sharing/10_local_environments.md §5
+# What each group checks: _devextras/planning/2026-archive/20261013-cloud-file-sharing/10_local_environments.md §5
 set -uo pipefail
 
 usage_error() { echo "$1 (see --help)" >&2; exit 2; }

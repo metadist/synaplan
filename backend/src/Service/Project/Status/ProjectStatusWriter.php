@@ -7,7 +7,6 @@ namespace App\Service\Project\Status;
 use App\AI\StructuredOutput\Schema\ProjectStatusSchema;
 use App\Entity\Project;
 use App\Entity\User;
-use App\Realtime\Notifier\ProjectStatusNotifier;
 use App\Repository\ProjectItemLogRepository;
 use App\Repository\ProjectItemRepository;
 use App\Repository\ProjectRepository;
@@ -15,7 +14,6 @@ use App\Repository\UserRepository;
 use App\Service\Project\Board\ProjectBoardCall;
 use App\Service\Project\Item\ProjectZone;
 use App\Service\Project\ProjectsAccess;
-use Doctrine\ORM\EntityManagerInterface;
 use Psr\Clock\ClockInterface;
 
 /**
@@ -49,8 +47,7 @@ final readonly class ProjectStatusWriter
         private ProjectsAccess $access,
         private ProjectZone $zone,
         private ProjectBoardCall $call,
-        private ProjectStatusNotifier $notifier,
-        private EntityManagerInterface $em,
+        private ProjectStatusStore $store,
         private ClockInterface $clock,
     ) {
     }
@@ -94,11 +91,12 @@ final readonly class ProjectStatusWriter
     {
         $language ??= ProjectStatusText::languageOf($project->getStatusText()) ?? $user->getLocale();
         $projectId = (int) $project->getId();
+        $wasShared = $this->store->isShared($project);
         $open = $this->items->openForStatus($projectId, self::MAX_OPEN);
         $decisions = $this->items->latestDecisions($projectId, self::DECISIONS);
         if ([] === $open) {
             // Nothing is open: there is no next step to write about.
-            $this->store($project, null);
+            $this->store->store($project, null, $wasShared);
 
             return;
         }
@@ -108,7 +106,7 @@ final readonly class ProjectStatusWriter
         $answer = $this->call->askFor($user, ProjectStatusPrompt::instruction($language), $input['prompt'], ProjectStatusSchema::build());
         $text = null === $answer ? null : $this->read($answer, $input['uuids'], $zone);
         if (null !== $text) {
-            $this->store($project, ProjectStatusText::inLanguage($text, $language));
+            $this->store->store($project, ProjectStatusText::inLanguage($text, $language), $wasShared);
         }
     }
 
@@ -123,15 +121,5 @@ final readonly class ProjectStatusWriter
         $written = \is_array($json) ? ($json['status'] ?? null) : null;
 
         return \is_string($written) ? ProjectStatusText::stored($written, $uuids, $zone) : null;
-    }
-
-    private function store(Project $project, ?string $text): void
-    {
-        if (null === $text && null === $project->getStatusText()) {
-            return;
-        }
-        $project->writeStatus($text, \DateTimeImmutable::createFromInterface($this->clock->now()));
-        $this->em->flush();
-        $this->notifier->wrote($project->getUuid(), $project->getUserId());
     }
 }

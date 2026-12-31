@@ -279,11 +279,11 @@ class MessageDigestRepository extends ServiceEntityRepository
      * digest job ran, and an active row now would bring the deleted chat
      * back as an "older conversation".
      *
-     * The message is read before and after the write. A chat delete removes
-     * the messages first and deactivates the chat's digests after that
-     * ({@see \App\Service\Chat\ChatDeletionService}). So a row written
-     * before that deactivation is deactivated by it, and a row written after
-     * it finds the message gone and removes itself. Removed, not deactivated:
+     * The message is read before and after the write. A chat delete
+     * deactivates the chat's digests once more after its commit
+     * ({@see \App\Service\Chat\Erasure\ChatDigestEraser}). So a row written
+     * before that commit is deactivated by it, and a row written after it
+     * finds the message gone and removes itself. Removed, not deactivated:
      * after an account erasure nothing of the account may stay. No lock is
      * held, so the delete never waits for this job. {@see findActiveMatches()}
      * drops a digest whose message is gone in any case.
@@ -591,20 +591,27 @@ class MessageDigestRepository extends ServiceEntityRepository
     }
 
     /**
-     * All active digests of one chat — deletion hygiene when the chat goes away.
+     * The active digests of chats that go away.
      *
-     * @return list<MessageDigest>
+     * @param list<int> $chatIds
+     *
+     * @return list<int>
      */
-    public function findActiveByChat(int $userId, int $chatId): array
+    public function findActiveIdsByChats(int $userId, array $chatIds): array
     {
-        return $this->createQueryBuilder('d')
+        if ([] === $chatIds) {
+            return [];
+        }
+
+        return array_map(intval(...), $this->createQueryBuilder('d')
+            ->select('d.id')
             ->where('d.userId = :userId')
-            ->andWhere('d.chatId = :chatId')
+            ->andWhere('d.chatId IN (:chatIds)')
             ->andWhere('d.active = true')
             ->setParameter('userId', $userId)
-            ->setParameter('chatId', $chatId)
+            ->setParameter('chatIds', $chatIds)
             ->getQuery()
-            ->getResult();
+            ->getSingleColumnResult());
     }
 
     /**

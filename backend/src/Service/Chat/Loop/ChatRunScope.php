@@ -7,6 +7,7 @@ namespace App\Service\Chat\Loop;
 use App\Entity\Chat;
 use App\Entity\File;
 use App\Entity\User;
+use App\Model\ProjectFolder;
 use App\Repository\ChatFileRepository;
 use App\Service\Chat\GuestSessionService;
 use App\Service\Project\ProjectTurnContext;
@@ -99,6 +100,12 @@ final readonly class ChatRunScope
         return (int) $this->chat?->getId();
     }
 
+    /** The folder of the chat's project, as far as the chat's readers see it. */
+    public function folder(): ?ProjectFolder
+    {
+        return null === $this->project ? null : $this->project->folder ?? new ProjectFolder($this->accountId(), $this->project->groupKey);
+    }
+
     /** A file the run may open: one of the chat's (or its project's), or of the incognito session. */
     public function file(ChatFileRepository $files, int $fileId): ?File
     {
@@ -106,6 +113,6 @@ final readonly class ChatRunScope
             return $files->findIncognito((int) $this->user->getId(), $this->incognitoFiles, $fileId);
         }
 
-        return $files->findInChat($this->accountId(), $this->chatId(), $this->project?->groupKey, $fileId);
+        return $files->findInChat($this->accountId(), $this->chatId(), $this->folder(), $fileId);
     }
 }

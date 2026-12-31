@@ -13,10 +13,14 @@ use App\Repository\UserMemoryRepository;
 use App\Repository\UserRepository;
 use App\Service\Iam\ResourceKind\ConversationKind;
 use App\Service\Memory\UserMemoryService;
+use App\Service\Project\Sharing\ProjectSharedChats;
 use Psr\Log\LoggerInterface;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
 /**
- * Withdraws feedback derived from a conversation when access to it ends.
+ * Withdraws feedback derived from a conversation when access to it ends. When
+ * the conversation itself is deleted, {@see \App\Service\Chat\Erasure\ChatFeedbackEraser}
+ * does.
  *
  * A recipient's "Not correct" / positive entry paraphrases the owner's answer
  * and is indexed under the recipient's account, so it steers their later chats.
@@ -44,6 +48,7 @@ final readonly class ConversationFeedbackCleanup
         private GroupMemberRepository $groupMemberRepository,
         private IamConfig $iamConfig,
         private LoggerInterface $logger,
+        #[Autowire(lazy: true)] private ProjectSharedChats $projectChats,
     ) {
     }
 
@@ -83,40 +88,6 @@ final readonly class ConversationFeedbackCleanup
         if ($withdrawn > 0) {
             $this->logger->info('Withdrew derived feedback after share revoke', [
                 'chat_id' => $chatId,
-                'withdrawn' => $withdrawn,
-            ]);
-        }
-
-        return $withdrawn;
-    }
-
-    /**
-     * Deletes all derived feedback for messages that are being destroyed with
-     * their conversation. Unlike the revoke path there is no access to
-     * re-check — the shares are deleted together with the chat — so every
-     * non-owner entry referencing the messages is withdrawn.
-     *
-     * MUST run before the messages are purged; afterwards there is nothing
-     * left to resolve the entries from.
-     *
-     * @param list<int> $messageIds
-     *
-     * @return int number of feedback entries withdrawn
-     */
-    public function withdrawAllDerivedFromMessages(array $messageIds, int $ownerId): int
-    {
-        if ([] === $messageIds) {
-            return 0;
-        }
-
-        $candidates = $this->memoryRepository->findFeedbackReferencingMessages($messageIds, $ownerId);
-        if ([] === $candidates) {
-            return 0;
-        }
-
-        $withdrawn = $this->deleteMemories($candidates);
-        if ($withdrawn > 0) {
-            $this->logger->info('Withdrew derived feedback with a deleted conversation', [
                 'withdrawn' => $withdrawn,
             ]);
         }
@@ -174,6 +145,6 @@ final readonly class ConversationFeedbackCleanup
             }
         }
 
-        return false;
+        return $this->projectChats->opensId($chatId, $userId);
     }
 }

@@ -4,219 +4,114 @@ declare(strict_types=1);
 
 namespace App\Service\Chat;
 
+use App\Doctrine\ReadCommitted;
 use App\Entity\Chat;
-use App\Entity\File;
-use App\Entity\Message;
-use App\Entity\MessageMeta;
-use App\Repository\ChatRepository;
-use App\Repository\ChatSummaryRepository;
-use App\Repository\DocumentRevisionRepository;
-use App\Repository\FileRepository;
-use App\Repository\MessageRepository;
-use App\Repository\ShareRepository;
-use App\Service\Digest\MessageDigestMaintenance;
-use App\Service\File\FileStorageService;
-use App\Service\File\OgImageService;
-use App\Service\Iam\ConversationFeedbackCleanup;
-use App\Service\Iam\ResourceKind\ConversationKind;
-use App\Service\RAG\VectorStorage\VectorStorageInterface;
+use App\Service\Chat\Erasure\ChatDataEraserInterface;
+use App\Service\Chat\Erasure\ChatEraser;
+use App\Service\Chat\Erasure\ChatErasure;
+use App\Service\Chat\Erasure\UnnamedStoredFiles;
+use Doctrine\DBAL\Exception\DeadlockException;
 use Doctrine\ORM\EntityManagerInterface;
+use Psr\Log\LoggerInterface;
 
 /**
- * Deletes a chat and the conversation it owned: messages, metadata, plan
- * rows, summary, digests and shares.
+ * Deletes a chat with everything that belongs to it, in one transaction: a
+ * deletion that fails leaves the chat as it was. What belongs to a chat is
+ * told by the erasers ({@see ChatDataEraserInterface}).
  *
- * Files are treated by ownership, not by where they entered (#1826): a file
- * attached to or generated in a chat is an ordinary entry in the user's file
- * manager, so it is detached (BMESSAGEID = NULL) and kept on disk. Only
- * ephemeral files — incognito sessions — belong to the conversation itself
- * and are removed together with their vectors and revisions.
+ * Redis, the vector stores and the disk follow after the commit, because a
+ * rollback cannot bring them back. A failure there is logged and does not
+ * report the deleted chat as kept.
  *
- * The BMESSAGES.BCHATID FK is ON DELETE SET NULL, so removing the chat row
- * alone detaches the conversation instead of deleting it (#1811).
+ * Other people go on using the installation meanwhile, see {@see ReadCommitted}.
  */
 final readonly class ChatDeletionService
 {
+    /**
+     * A write that crosses the deletion can end in a deadlock; on a cluster a
+     * write on another node shows up as one at the latest on commit.
+     */
+    private const ATTEMPTS = 3;
+
     public function __construct(
         private EntityManagerInterface $em,
-        private ChatRepository $chatRepository,
-        private ChatSummaryRepository $chatSummaryRepository,
-        private MessageRepository $messageRepository,
-        private FileRepository $fileRepository,
-        private FileStorageService $fileStorage,
-        private MessageDigestMaintenance $digestMaintenance,
-        private ShareRepository $shareRepository,
-        private OgImageService $ogImageService,
-        private VectorStorageInterface $vectorStorage,
-        private DocumentRevisionRepository $documentRevisions,
-        private ConversationFeedbackCleanup $feedbackCleanup,
+        private ChatEraser $eraser,
+        private UnnamedStoredFiles $storedFiles,
+        private LoggerInterface $logger,
     ) {
     }
 
+    /** A chat that belongs to somebody else stays. */
     public function deleteOwnedChat(int $userId, Chat $chat): void
     {
-        if ($chat->getUserId() !== $userId) {
-            return;
-        }
-
-        $this->purgeConversation($userId, $chat);
-        $this->em->flush();
+        $this->delete($userId, (int) $chat->getId(), null);
     }
 
     /**
-     * @param list<int> $chatIds
+     * Deletes the chat only if $stillEligible says so inside the deletion's
+     * transaction, before anything else is asked or locked there.
+     *
+     * @param \Closure(): bool $stillEligible
+     *
+     * @return bool false when the chat was kept
      */
-    public function deleteOwnedChats(int $userId, array $chatIds): void
+    public function deleteOwnedChatIf(int $userId, Chat $chat, \Closure $stillEligible): bool
     {
-        $seen = [];
-        foreach ($chatIds as $chatId) {
-            $id = (int) $chatId;
-            if (isset($seen[$id])) {
-                continue;
-            }
-            $seen[$id] = true;
-            $chat = $this->chatRepository->find($id);
-            if (!$chat instanceof Chat || $chat->getUserId() !== $userId) {
-                continue;
-            }
-            $this->purgeConversation($userId, $chat);
-        }
-        $this->em->flush();
-    }
-
-    private function purgeConversation(int $userId, Chat $chat): void
-    {
-        $chatId = (int) $chat->getId();
-        $messages = $this->messageRepository->findAllByChatId($userId, $chatId);
-        $messageIds = [];
-        foreach ($messages as $message) {
-            $id = $message->getId();
-            if (null !== $id) {
-                $messageIds[] = (int) $id;
-            }
-        }
-
-        // Derived feedback paraphrases answers from this conversation; it must
-        // not outlive the shares, which are deleted below (#2068). Runs first
-        // because afterwards neither the messages nor the shares exist.
-        $this->feedbackCleanup->withdrawAllDerivedFromMessages($messageIds, $userId);
-
-        $keptPaths = $this->releaseFiles($userId, $messageIds, $messages);
-
-        // Generated media rides the legacy path channel on the message and
-        // shares its disk file with the BFILES row that was just kept, so the
-        // legacy copy is only removed when no library file still points at it.
-        foreach ($messages as $message) {
-            $legacyPath = $message->getFilePath();
-            if ('' !== $legacyPath && !isset($keptPaths[$legacyPath])) {
-                $this->fileStorage->deleteFile($legacyPath);
-            }
-        }
-
-        // Meta goes with its messages (ChatMessagePurge); plan rows on
-        // BMESSAGE_TASKS cascade. The messages go before the digests are
-        // deactivated: a digest job stores a digest only while its message
-        // exists, so one it stored meanwhile is still deactivated here.
-        $this->messageRepository->deleteByChatIds([$chatId]);
-        $this->forgetDeleted($messages);
-
-        $this->chatSummaryRepository->deleteByChatId($chatId);
-        $this->digestMaintenance->deactivateForChat($userId, $chatId);
-        $this->shareRepository->deleteByResource(ConversationKind::KEY, (string) $chatId);
-        $this->ogImageService->deleteOgImage($chat);
-        $this->em->remove($chat);
+        return $this->delete($userId, (int) $chat->getId(), $stillEligible);
     }
 
     /**
-     * The rows are gone, the loaded objects are not. Left managed, a message
-     * would point at a chat that no longer exists, and its meta at a message
-     * that no longer exists, on the next flush of the same request (a
-     * project deleted together with its chats).
-     *
-     * @param list<Message> $messages
+     * @param (\Closure(): bool)|null $stillEligible
      */
-    private function forgetDeleted(array $messages): void
+    private function delete(int $userId, int $chatId, ?\Closure $stillEligible): bool
     {
-        $deleted = [];
-        foreach ($messages as $message) {
-            $deleted[spl_object_id($message)] = true;
+        $connection = $this->em->getConnection();
+        if ($connection->isTransactionActive()) {
+            throw new \LogicException('A chat is deleted in a transaction of its own, because files, Redis and the vector stores follow its commit. Inside another one call ChatEraser, and run its cleanups and UnnamedStoredFiles after that one.');
         }
 
-        $loadedMeta = $this->em->getUnitOfWork()->getIdentityMap()[MessageMeta::class] ?? [];
-        foreach ($loadedMeta as $meta) {
-            $of = $meta instanceof MessageMeta ? $meta->getMessage() : null;
-            if (null !== $of && isset($deleted[spl_object_id($of)])) {
-                $this->em->detach($meta);
-            }
+        $erasure = ReadCommitted::during($connection, fn (): ?ChatErasure => $this->eraseRows($userId, $chatId, $stillEligible));
+        if (null === $erasure || [] === $erasure->chatIds) {
+            return false;
         }
-        foreach ($messages as $message) {
-            $this->em->detach($message);
-        }
+        $this->runCleanups($erasure);
+
+        return true;
     }
 
     /**
-     * Detach the library files of everybody who wrote in the conversation and
-     * remove the session-only (ephemeral) ones. Each file stays in the library
-     * of the person it belongs to.
+     * @param (\Closure(): bool)|null $stillEligible
      *
-     * @param list<int>     $messageIds
-     * @param list<Message> $messages
-     *
-     * @return array<string, true> disk paths of files that stay in the library
+     * @return ChatErasure|null null when the chat was not eligible
      */
-    private function releaseFiles(int $userId, array $messageIds, array $messages): array
+    private function eraseRows(int $userId, int $chatId, ?\Closure $stillEligible): ?ChatErasure
     {
-        $files = [];
-        $people = array_unique([$userId, ...array_map(Message::personOf(...), $messages)]);
-        foreach ([] === $messageIds ? [] : $people as $person) {
-            foreach ($this->fileRepository->findAllFilesByMessageIds($person, $messageIds) as $file) {
-                $files[$this->fileIdentity($file)] = $file;
-            }
-        }
-        foreach ($messages as $message) {
-            foreach ($message->getFiles() as $file) {
-                if (\in_array($file->getUserId(), $people, true)) {
-                    $files[$this->fileIdentity($file)] = $file;
+        for ($attempt = 1;; ++$attempt) {
+            try {
+                return $this->em->getConnection()->transactional(
+                    fn (): ?ChatErasure => null === $stillEligible || $stillEligible() ? $this->eraser->erase($userId, [$chatId]) : null,
+                );
+            } catch (DeadlockException $e) {
+                if ($attempt >= self::ATTEMPTS) {
+                    throw $e;
                 }
+                $this->logger->info('Chat deletion runs again after a deadlock', ['chat_id' => $chatId, 'attempt' => $attempt]);
             }
         }
-
-        $keptPaths = [];
-        foreach ($files as $file) {
-            if ($file->isEphemeral()) {
-                $this->removeEphemeralFile($file);
-                continue;
-            }
-
-            $file->setMessageId(null);
-            $path = $file->getFilePath();
-            if ('' !== $path) {
-                $keptPaths[$path] = true;
-            }
-        }
-
-        return $keptPaths;
     }
 
-    private function fileIdentity(File $file): string
+    private function runCleanups(ChatErasure $erasure): void
     {
-        $id = $file->getId();
-
-        return null !== $id ? 'id:'.$id : 'obj:'.spl_object_id($file);
-    }
-
-    private function removeEphemeralFile(File $file): void
-    {
-        $fileId = $file->getId();
-        if (null !== $fileId) {
-            $this->documentRevisions->deleteForFile((int) $fileId);
-            $this->vectorStorage->deleteByFile($file->getUserId(), (int) $fileId);
+        foreach ([...$erasure->pendingCleanups(), fn () => $this->storedFiles->delete($erasure->storedFilesToCheck())] as $cleanup) {
+            try {
+                $cleanup();
+            } catch (\Throwable $e) {
+                $this->logger->error('Chat deletion cleanup failed after the commit', [
+                    'user_id' => $erasure->ownerId,
+                    'chat_ids' => $erasure->chatIds,
+                    'exception' => $e,
+                ]);
+            }
         }
-
-        $path = $file->getFilePath();
-        if ('' !== $path) {
-            $this->fileStorage->deleteFile($path);
-        }
-        $this->em->remove($file);
     }
 }

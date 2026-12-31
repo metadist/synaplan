@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Controller;
 
 use App\Entity\ApiKey;
+use App\Entity\Chat;
 use App\Entity\ExternalIdentity;
 use App\Entity\PlatformInstance;
 use App\Entity\User;
@@ -13,9 +14,11 @@ use App\Service\Admin\AdminUserProvisioningService;
 use App\Service\PlatformLink\PlatformLifecycleService;
 use App\Service\PlatformLink\PlatformLinksConfig;
 use App\Tests\Trait\AuthenticatedTestTrait;
+use App\Tests\Trait\InterceptsSqlTrait;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -24,6 +27,7 @@ use Symfony\Component\HttpFoundation\Response;
 final class PlatformLifecycleTest extends WebTestCase
 {
     use AuthenticatedTestTrait;
+    use InterceptsSqlTrait;
 
     private KernelBrowser $client;
 
@@ -43,15 +47,42 @@ final class PlatformLifecycleTest extends WebTestCase
     public function testASoleProvisionedAccountIsDeletedAndARepeatIsHarmless(): void
     {
         $instance = $this->register();
-        $userId = $this->provision($instance, 'sole')->getId();
+        $userId = (int) $this->provision($instance, 'sole')->getId();
+        $path = $this->previewPicture($userId);
 
         $answer = $this->post($instance, 'sole', 'deleted');
         self::assertSame('deleted', $answer['account']);
+        self::assertFileDoesNotExist($path);
         $this->em->clear();
         self::assertNull($this->em->find(User::class, $userId));
 
         $answer = $this->post($instance, 'sole', 'deleted');
         self::assertSame('absent', $answer['account']);
+    }
+
+    /**
+     * The account goes inside the transaction of the lifecycle event. What the
+     * account has on the disk follows that transaction, not the deletion in it.
+     */
+    public function testFilesFollowTheCommitOfTheWholeEvent(): void
+    {
+        $instance = $this->register();
+        $userId = (int) $this->provision($instance, 'files')->getId();
+        $path = $this->previewPicture($userId);
+        // Written after the account was deleted, in the same transaction.
+        $this->refuseSqlOnce('/^INSERT INTO BAUDITLOG /', static fn (array $parameters): bool => in_array('platform_link.account_deleted', $parameters, true));
+
+        try {
+            $this->post($instance, 'files', 'deleted');
+            self::fail('The failure is reported.');
+        } catch (\RuntimeException $e) {
+            self::assertSame('refused', $e->getMessage());
+        } finally {
+            $isKept = is_file($path);
+            (new Filesystem())->remove($path);
+        }
+
+        self::assertTrue($isKept, 'The account came back with the rollback, so its files must still be there.');
     }
 
     public function testAnUnboundKeyDoesNotKeepASoleProvisionedAccount(): void
@@ -307,6 +338,20 @@ final class PlatformLifecycleTest extends WebTestCase
         );
 
         return $result['user'];
+    }
+
+    /** A chat with a preview picture for its public link, which goes with the account. */
+    private function previewPicture(int $userId): string
+    {
+        $name = 'platform-lifecycle-'.bin2hex(random_bytes(4)).'.png';
+        $path = static::getContainer()->getParameter('app.upload_dir').'/'.$name;
+        (new Filesystem())->dumpFile($path, 'data');
+        $chat = (new Chat())->setUserId($userId)->setTitle('Holiday')->setSource('web');
+        $chat->setOgImagePath($name);
+        $this->em->persist($chat);
+        $this->em->flush();
+
+        return $path;
     }
 
     private function asPerson(int $userId): void

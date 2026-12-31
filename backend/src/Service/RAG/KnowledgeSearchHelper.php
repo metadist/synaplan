@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Service\RAG;
 
 use App\Entity\File;
+use App\Model\ProjectFolder;
 use App\Repository\FileRepository;
 use App\Service\RAG\VectorStorage\DTO\RagScope;
 use App\Service\RAG\VectorStorage\DTO\SearchResult;
@@ -105,15 +106,20 @@ final readonly class KnowledgeSearchHelper
     }
 
     /**
-     * One folder of somebody else, for a person who works with them in a chat
-     * of that folder's project. The caller has checked that they may. The
+     * One project folder, for a person who works in a chat of that project,
+     * with only the files its readers see. The caller has checked that they may. The
      * person pays for the search, and nothing of their own is searched.
      *
      * @return array{hits: list<array<string, mixed>>, error: string|null}
      */
-    public function searchFolderOf(int $ownerId, string $groupKey, int $userId, string $query, int $limit): array
+    public function searchFolderOf(ProjectFolder $folder, int $userId, string $query, int $limit): array
     {
-        return ['hits' => $this->hits($userId, $query, null, [new RagScope($ownerId, $groupKey)], self::MIN_SCORE, $limit), 'error' => null];
+        if ($folder->isEmpty()) {
+            // An empty list of files in a scope would open the whole folder.
+            return ['hits' => [], 'error' => null];
+        }
+
+        return ['hits' => $this->hits($userId, $query, null, [new RagScope($folder->ownerId, $folder->groupKey, $folder->fileIds ?? [])], self::MIN_SCORE, $limit), 'error' => null];
     }
 
     /**

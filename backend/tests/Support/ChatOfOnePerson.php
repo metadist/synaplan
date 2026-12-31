@@ -21,7 +21,8 @@ use App\Service\Chat\Shared\WriterNames;
 use App\Service\Http\LimitWindow;
 use App\Service\Iam\AccessGate;
 use App\Service\Project\Board\ProjectBoardDispatcher;
-use App\Service\Project\ProjectsAccess;
+use App\Service\Project\Board\ProjectBoardVoices;
+use App\Service\Project\Sharing\ProjectSharedChats;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
@@ -46,6 +47,7 @@ final class ChatOfOnePerson
             self::stub(ShareRepository::class),
             self::stub(ChatRepository::class),
             self::stub(WriterNames::class),
+            self::stub(ProjectSharedChats::class),
         );
     }
 
@@ -62,7 +64,7 @@ final class ChatOfOnePerson
             return $chat;
         });
 
-        return new SharedChats($rows, self::stub(ShareRepository::class), $chats, self::stub(WriterNames::class));
+        return new SharedChats($rows, self::stub(ShareRepository::class), $chats, self::stub(WriterNames::class), self::stub(ProjectSharedChats::class));
     }
 
     /** Lets the owner of a chat write in it, and nobody else. */
@@ -75,9 +77,9 @@ final class ChatOfOnePerson
     private static function talk(): TalkAmongPeople
     {
         return new TalkAmongPeople(
-            new ChatMembers(self::stub(ChatRepository::class), self::writers(), self::stub(WritableChats::class), self::stub(SharedChatRepository::class), self::stub(ShareRepository::class), self::stub(GroupMemberRepository::class), self::stub(UserRepository::class)),
+            new ChatMembers(self::stub(ChatRepository::class), self::writers(), self::stub(WritableChats::class), self::stub(SharedChatRepository::class), self::stub(ShareRepository::class), self::stub(GroupMemberRepository::class), self::stub(UserRepository::class), self::stub(ProjectSharedChats::class)),
             self::stub(EntityManagerInterface::class),
-            new ProjectBoardDispatcher(self::stub(ProjectsAccess::class), self::stub(MessageBusInterface::class), new NullLogger()),
+            new ProjectBoardDispatcher(self::stub(ProjectBoardVoices::class), self::stub(MessageBusInterface::class), new NullLogger()),
             new LimitWindow(self::stub(RateLimiterFactoryInterface::class), 0),
         );
     }

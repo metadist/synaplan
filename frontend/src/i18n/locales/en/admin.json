@@ -1383,7 +1383,8 @@
         "saved_task": "Saved task",
         "widget": "Chat widget",
         "agent": "Agent",
-        "tool": "Tool"
+        "tool": "Tool",
+        "project": "Project"
       },
       "manualHint": "Created by hand in Synaplan, not from your login.",
       "fromLoginHint": "Created from your company login.",

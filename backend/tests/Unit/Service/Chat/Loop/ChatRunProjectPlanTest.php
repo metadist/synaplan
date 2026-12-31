@@ -9,17 +9,16 @@ use App\Entity\Message;
 use App\Entity\Project;
 use App\Entity\Run;
 use App\Entity\User;
-use App\Realtime\Notifier\ProjectItemNotifier;
 use App\Repository\RunRepository;
 use App\Service\Chat\Loop\ChatRunProjectPlan;
 use App\Service\Chat\Loop\ChatRunScope;
 use App\Service\Chat\Loop\ChatRunState;
 use App\Service\Project\Board\ProjectBoardExchange;
+use App\Service\Project\Board\ProjectBoardVoices;
 use App\Service\Project\Board\ProjectPlanWriter;
 use App\Service\Project\Item\ProjectZone;
-use App\Service\Project\ProjectChatScope;
-use App\Service\Project\ProjectsAccess;
 use App\Service\Project\ProjectTurnContext;
+use App\Service\Project\Sharing\ProjectLive;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -75,10 +74,10 @@ final class ChatRunProjectPlanTest extends TestCase
         $writer->expects(self::once())->method('write')
             ->with(self::isInstanceOf(Project::class), self::USER, 501, 502, 77, $steps, self::callback(static fn (\DateTimeZone $zone): bool => 'Europe/Berlin' === $zone->getName()))
             ->willReturn(['changes' => $changes, 'skipped' => ['"Budget": amount is required for a cost']]);
-        $notifier = $this->createMock(ProjectItemNotifier::class);
-        $notifier->expects(self::once())->method('wrote')->with('project-uuid', self::USER, 502, $changes);
+        $live = $this->createMock(ProjectLive::class);
+        $live->expects(self::once())->method('wrote')->with(self::isInstanceOf(Project::class), self::USER, 502, $changes);
 
-        $result = $this->tool(writer: $writer, notifier: $notifier)->run($this->scope(), $this->state(), ['steps' => $steps, 'project' => 'another']);
+        $result = $this->tool(writer: $writer, live: $live)->run($this->scope(), $this->state(), ['steps' => $steps, 'project' => 'another']);
 
         self::assertFalse($result->failed);
         self::assertStringStartsWith('Added to the project: 2 tasks, 1 date. ', $result->text);
@@ -152,15 +151,12 @@ final class ChatRunProjectPlanTest extends TestCase
         self::assertSame(ChatRunProjectPlan::NOT_AVAILABLE, $result->text);
     }
 
-    private function tool(?ProjectPlanWriter $writer = null, ?ProjectItemNotifier $notifier = null, bool $board = true, bool $project = true, bool $exchange = true, bool $reply = true): ChatRunProjectPlan
+    private function tool(?ProjectPlanWriter $writer = null, ?ProjectLive $live = null, bool $board = true, bool $project = true, bool $exchange = true, bool $reply = true): ChatRunProjectPlan
     {
-        $access = $this->createStub(ProjectsAccess::class);
-        $access->method('allowsBoardOwner')->willReturn($board);
-
         $found = $this->createStub(Project::class);
         $found->method('getUuid')->willReturn('project-uuid');
-        $projects = $this->createStub(ProjectChatScope::class);
-        $projects->method('projectOf')->willReturn($project ? $found : null);
+        $voices = $this->createStub(ProjectBoardVoices::class);
+        $voices->method('projectOf')->willReturnCallback(static fn (?Chat $chat, int $personId): ?Project => null !== $chat && self::USER === $personId && $board && $project ? $found : null);
 
         $question = $this->createStub(Message::class);
         $question->method('getId')->willReturn(501);
@@ -182,13 +178,12 @@ final class ChatRunProjectPlanTest extends TestCase
         $runs->method('findOneForUser')->willReturn($run);
 
         return new ChatRunProjectPlan(
-            $access,
-            $projects,
+            $voices,
             $exchanges,
             $zone,
             $runs,
             $writer ?? $this->createStub(ProjectPlanWriter::class),
-            $notifier ?? $this->createStub(ProjectItemNotifier::class),
+            $live ?? $this->createStub(ProjectLive::class),
         );
     }
 

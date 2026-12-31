@@ -697,6 +697,14 @@ writing into calendars (§0 #103).
   access matrix gets its roles, and the list of ways out of a project is
   written here.
 
+- **2026-12-30 (§0 #55, #99, #162, #235–#238):** three pull requests. The
+  first is the server without the files of members: a member gets 403 on
+  every route that adds, moves or removes a source. In a member's chat a
+  file stays an attachment of the chat, and the board learns from the
+  messages of the members as well (`ProjectBoardVoices`, with PJ59). A
+  member who leaves keeps their files in their own library; this replaces
+  "takes every file with them" above.
+
 ### PJ47 — members on the board and "Since you were here"
 
 - **Goal:** §0 #56 and #94 in a shared project.
@@ -1401,7 +1409,8 @@ of PJ12, PJ13, PJ20 and PJ47 are above, each with its line of
 ### PJ62 — shared projects are on
 
 - **Release, class:** R3 · backend-only. Needs PJ12, PJ13, PJ20, PJ47
-  and PJ59, PJ60 merged.
+  and PJ59, PJ60 merged, and PJ90 done (`06` §9): the switch also changes
+  the app that is in the stores.
 - **Do:** the gates G12, G21, G38–G40 and G42 with numbers in `STATUS.md`; a
   walk of "Flat in Hamburg" and "Project Falcon" with three accounts; a
   migration sets `PROJECTS.SHARING_ENABLED` to 1.

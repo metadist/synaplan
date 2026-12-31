@@ -64,6 +64,26 @@ final class ProjectRepository extends ServiceEntityRepository
         return $project instanceof Project ? $project : null;
     }
 
+    public function findByUuid(string $uuid): ?Project
+    {
+        $project = $this->findOneBy(['uuid' => $uuid]);
+
+        return $project instanceof Project ? $project : null;
+    }
+
+    /**
+     * @param list<string> $uuids
+     *
+     * @return list<Project> the most recently changed first
+     */
+    public function findByUuids(array $uuids): array
+    {
+        /** @var list<Project> $rows */
+        $rows = [] === $uuids ? [] : $this->findBy(['uuid' => $uuids], ['updated' => 'DESC', 'id' => 'DESC']);
+
+        return $rows;
+    }
+
     public function findById(int $id): ?Project
     {
         $project = $this->find($id);

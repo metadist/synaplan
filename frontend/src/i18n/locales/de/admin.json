@@ -1383,7 +1383,8 @@
         "saved_task": "Gespeicherte Aufgabe",
         "widget": "Chat-Widget",
         "agent": "Agent",
-        "tool": "Werkzeug"
+        "tool": "Werkzeug",
+        "project": "Projekt"
       },
       "manualHint": "Von Hand in Synaplan angelegt, nicht über die Anmeldung.",
       "fromLoginHint": "Aus der Unternehmensanmeldung übernommen.",

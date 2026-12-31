@@ -928,6 +928,7 @@
           "syncDocs": "documentation sync",
           "approvalsDigest": "approval digest email",
           "computeWorkspaceExpiry": "idle workspace expiry",
+          "runsPrune": "clean-up of deleted chats",
           "syncPrices": "model price sync",
           "modelHealth": "model health check"
         }

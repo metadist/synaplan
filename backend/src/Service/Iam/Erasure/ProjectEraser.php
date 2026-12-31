@@ -12,9 +12,12 @@ use App\Entity\ProjectItem;
 use App\Entity\ProjectItemLog;
 use App\Entity\ProjectMemberFeed;
 use App\Repository\ProjectItemRepository;
+use App\Repository\ProjectLeaverRepository;
 use App\Repository\ProjectMemberFeedRepository;
 use App\Repository\ProjectRepository;
+use App\Repository\ShareRepository;
 use App\Service\Project\ProjectSideRows;
+use App\Service\Project\Sharing\ProjectMembers;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\DependencyInjection\Attribute\AsTaggedItem;
 
@@ -32,6 +35,8 @@ final readonly class ProjectEraser implements UserDataEraserInterface
         private ProjectItemRepository $items,
         private ProjectSideRows $sideRows,
         private ProjectMemberFeedRepository $feeds,
+        private ProjectLeaverRepository $others,
+        private ShareRepository $shares,
     ) {
     }
 
@@ -40,6 +45,8 @@ final readonly class ProjectEraser implements UserDataEraserInterface
         foreach ($this->projects->findBy(['userId' => $erasure->userId]) as $project) {
             $this->items->deleteByProject((int) $project->getId());
             $this->sideRows->deleteByProject((int) $project->getId());
+            $this->others->releaseChats((int) $project->getId());
+            $this->shares->deleteByResource(ProjectMembers::KIND, $project->getUuid());
             $this->em->remove($project);
         }
         // The addresses of this person for projects of others.

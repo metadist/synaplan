@@ -237,17 +237,15 @@ final class ProjectItemRepository extends ServiceEntityRepository
     /**
      * @param list<string> $states
      *
-     * @return list<string> the titles of a project's items of one kind in these states
+     * @return list<string> the titles of the items of one kind in these states the viewer sees
      */
-    public function titlesOfKind(int $projectId, string $kind, array $states): array
+    public function titlesOfKind(int $projectId, int $viewerId, string $kind, array $states): array
     {
         /** @var list<string> $titles */
-        $titles = $this->createQueryBuilder('i')
+        $titles = $this->visible($projectId, $viewerId)
             ->select('i.title')
-            ->where('i.projectId = :project')
             ->andWhere('i.kind = :kind')
             ->andWhere('i.state IN (:states)')
-            ->setParameter('project', $projectId)
             ->setParameter('kind', $kind)
             ->setParameter('states', $states)
             ->getQuery()
@@ -257,23 +255,21 @@ final class ProjectItemRepository extends ServiceEntityRepository
     }
 
     /**
-     * The titles of one kind the person turned down. An item that left the
+     * The titles of one kind that were turned down, of what the viewer sees. An item that left the
      * board because the answer that wrote it was undone is not one of them:
      * its newest log row is that undo, and nobody said no to it.
      *
      * @return list<string>
      */
-    public function turnedDownTitlesOfKind(int $projectId, string $kind): array
+    public function turnedDownTitlesOfKind(int $projectId, int $viewerId, string $kind): array
     {
         /** @var list<string> $titles */
-        $titles = $this->createQueryBuilder('i')
+        $titles = $this->visible($projectId, $viewerId)
             ->select('i.title')
-            ->where('i.projectId = :project')
             ->andWhere('i.kind = :kind')
             ->andWhere('i.state = :dropped')
             ->andWhere('NOT EXISTS (SELECT l.id FROM '.ProjectItemLog::class.' l WHERE l.itemId = i.id AND l.action = :undone'
                 .' AND l.id = (SELECT MAX(m.id) FROM '.ProjectItemLog::class.' m WHERE m.itemId = i.id))')
-            ->setParameter('project', $projectId)
             ->setParameter('kind', $kind)
             ->setParameter('dropped', ProjectItem::STATE_DROPPED)
             ->setParameter('undone', ProjectItemLog::ACTION_UNDONE)
@@ -284,21 +280,19 @@ final class ProjectItemRepository extends ServiceEntityRepository
     }
 
     /**
-     * What tells two items of one kind apart, for every item of the project
+     * What tells two items of one kind apart, for every item the viewer sees
      * in any state. Plain columns, never the texts: a project may hold
      * thousands. Of the detail only its start (`mark`), where a cost in
      * another currency than the project's names it.
      *
      * @return list<array{title: string, amount: string|null, startAt: \DateTimeImmutable|null, endAt: \DateTimeImmutable|null, mark: string|null}>
      */
-    public function factsOfKind(int $projectId, string $kind): array
+    public function factsOfKind(int $projectId, int $viewerId, string $kind): array
     {
         /** @var list<array{title: string, amount: string|null, startAt: \DateTimeImmutable|null, endAt: \DateTimeImmutable|null, mark: string|null}> $rows */
-        $rows = $this->createQueryBuilder('i')
+        $rows = $this->visible($projectId, $viewerId)
             ->select('i.title, i.amount, i.startAt, i.endAt, SUBSTRING(i.detail, 1, '.self::DETAIL_START.') AS mark')
-            ->where('i.projectId = :project')
             ->andWhere('i.kind = :kind')
-            ->setParameter('project', $projectId)
             ->setParameter('kind', $kind)
             ->getQuery()
             ->getArrayResult();
@@ -336,19 +330,17 @@ final class ProjectItemRepository extends ServiceEntityRepository
     /**
      * @param list<int> $ids
      *
-     * @return array<int, string> id => uuid, only for items of this project
+     * @return array<int, string> id => uuid, only for items of this project the viewer may see
      */
-    public function uuidsByIds(int $projectId, array $ids): array
+    public function uuidsByIds(int $projectId, array $ids, int $viewerId): array
     {
         if ([] === $ids) {
             return [];
         }
         /** @var list<array{id: int|string, uuid: string}> $rows */
-        $rows = $this->createQueryBuilder('i')
+        $rows = $this->visible($projectId, $viewerId)
             ->select('i.id, i.uuid')
-            ->where('i.projectId = :project')
             ->andWhere('i.id IN (:ids)')
-            ->setParameter('project', $projectId)
             ->setParameter('ids', $ids)
             ->getQuery()
             ->getArrayResult();
@@ -359,6 +351,42 @@ final class ProjectItemRepository extends ServiceEntityRepository
         }
 
         return $map;
+    }
+
+    /**
+     * @return list<ProjectItem> what everybody sees and a proposed change waits on, as it is stored now
+     */
+    public function sharedWithQuestion(int $projectId): array
+    {
+        /** @var list<ProjectItem> $rows */
+        $rows = $this->visible($projectId, 0)
+            ->andWhere('i.proposedChange IS NOT NULL')
+            ->getQuery()
+            ->setHint(Query::HINT_REFRESH, true)
+            ->getResult();
+
+        return $rows;
+    }
+
+    /**
+     * @param list<string> $uuids
+     *
+     * @return list<string> those of the items that everybody in the project sees
+     */
+    public function sharedAmong(int $projectId, array $uuids): array
+    {
+        if ([] === $uuids) {
+            return [];
+        }
+        /** @var list<string> $shared */
+        $shared = $this->visible($projectId, 0)
+            ->select('i.uuid')
+            ->andWhere('i.uuid IN (:uuids)')
+            ->setParameter('uuids', $uuids)
+            ->getQuery()
+            ->getSingleColumnResult();
+
+        return $shared;
     }
 
     /**

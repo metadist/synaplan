@@ -8,6 +8,7 @@ use App\Entity\Chat;
 use App\Entity\Message;
 use App\Entity\Project;
 use App\Entity\User;
+use App\Model\ProjectFileViewer;
 use App\Prompt\PromptCatalog;
 use App\Repository\ChatRepository;
 use App\Repository\MessageRepository;
@@ -16,6 +17,7 @@ use App\Repository\ProjectRepository;
 use App\Repository\UserRepository;
 use App\Service\Project\ProjectChatScope;
 use App\Service\Project\ProjectOverviewBlock;
+use App\Service\Project\Sharing\ProjectPrivacy;
 use Psr\Clock\ClockInterface;
 
 /**
@@ -52,6 +54,7 @@ final readonly class ProjectBriefUpdater
         private ProjectBriefCall $call,
         private ProjectStaleNotes $stale,
         private ClockInterface $clock,
+        private ProjectPrivacy $privacy,
     ) {
     }
 
@@ -73,7 +76,12 @@ final readonly class ProjectBriefUpdater
         $projectId = (int) $project->getId();
 
         for ($attempt = 0; $attempt < self::ATTEMPTS; ++$attempt) {
+            // The version first: a first invitation that comes after it takes the next one, and this text is not written.
             $current = $this->briefs->current($projectId);
+            if ($this->privacy->ofChat($project, $chatId, $userId)->isPrivate()) {
+                // Everybody in the project reads the brief; what this chat says is for its person alone.
+                return;
+            }
             $text = $this->ask($user, $project, $current['text'] ?? '', $exchange);
             if (null === $text || $text === ($current['text'] ?? '')) {
                 return;
@@ -97,20 +105,37 @@ final readonly class ProjectBriefUpdater
         if (!$project instanceof Project || !$user instanceof User || $project->getUserId() !== $userId) {
             return;
         }
-        if (null === $this->briefs->current($projectId)) {
-            return;
+        for ($attempt = 0; $attempt < self::ATTEMPTS; ++$attempt) {
+            $current = $this->briefs->current($projectId);
+            if (null === $current) {
+                return;
+            }
+            $parts = $this->saidInChats($project, $userId);
+            $text = [] === $parts ? null : $this->ask($user, $project, '', implode("\n\n--- next chat ---\n\n", $parts));
+            if ($this->briefs->replaceFrom($projectId, $current['version'], $text ?? '', $this->clock->now()->getTimestamp())) {
+                return;
+            }
         }
+        // Somebody wrote each time: what those versions started from may hold what has to go.
+        $this->briefs->replaceAll($projectId, '', $this->clock->now()->getTimestamp());
+    }
+
+    /**
+     * What was said in the latest chats the brief may be written from, the oldest chat first.
+     *
+     * @return list<string>
+     */
+    private function saidInChats(Project $project, int $userId): array
+    {
         $parts = [];
-        /** @var list<Chat> $chats */
-        $chats = $this->chats->findBy(['userId' => $userId, 'projectId' => $projectId], ['id' => 'DESC'], self::REBUILD_CHATS);
-        foreach (array_reverse($chats) as $chat) {
-            $exchange = $this->exchange($userId, (int) $chat->getId(), self::REBUILD_MESSAGES, self::REBUILD_CHARS);
+        foreach (array_reverse($this->chats->latestIdsInProject($userId, (int) $project->getId(), $this->privacy->isShared($project), self::REBUILD_CHATS)) as $chatId) {
+            $exchange = $this->exchange($userId, $chatId, self::REBUILD_MESSAGES, self::REBUILD_CHARS);
             if (null !== $exchange) {
                 $parts[] = $exchange;
             }
         }
-        $text = [] === $parts ? null : $this->ask($user, $project, '', implode("\n\n--- next chat ---\n\n", $parts));
-        $this->briefs->replaceAll($projectId, $text ?? '', $this->clock->now()->getTimestamp());
+
+        return $parts;
     }
 
     /**
@@ -126,7 +151,7 @@ final readonly class ProjectBriefUpdater
         if (!$project instanceof Project || !$user instanceof User || $project->getUserId() !== $userId) {
             return;
         }
-        $stale = $this->stale->of($projectId, $userId);
+        $stale = $this->stale->of($projectId, $this->readerOf($project, $userId));
         if ([] === $stale['lines'] || $stale['latest'] !== $logId) {
             return;
         }
@@ -164,9 +189,15 @@ final readonly class ProjectBriefUpdater
         return $personSpoke ? implode("\n", $lines) : null;
     }
 
+    /** Whose notes may stand behind the brief: in a shared project only what everybody sees. */
+    private function readerOf(Project $project, int $userId): int
+    {
+        return $this->privacy->isShared($project) ? ProjectFileViewer::EVERYBODY : $userId;
+    }
+
     private function ask(User $user, Project $project, string $brief, string $exchange): ?string
     {
-        $stale = $this->stale->of((int) $project->getId(), (int) $user->getId())['lines'];
+        $stale = $this->stale->of((int) $project->getId(), $this->readerOf($project, (int) $user->getId()))['lines'];
         $prompt = 'Project: "'.ProjectOverviewBlock::name($project->getName())."\"\n\n"
             ."Brief so far:\n".ProjectBriefText::OPEN."\n".('' === $brief ? '(none yet)' : ProjectBriefText::clean($brief))."\n".ProjectBriefText::CLOSE."\n\n"
             ."What was said:\n<exchange>\n".$exchange."\n</exchange>"

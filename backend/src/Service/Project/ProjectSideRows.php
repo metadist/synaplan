@@ -4,10 +4,14 @@ declare(strict_types=1);
 
 namespace App\Service\Project;
 
+use App\Entity\Project;
 use App\Repository\ProjectBoardOpensRepository;
 use App\Repository\ProjectBriefRepository;
 use App\Repository\ProjectFileRepository;
+use App\Repository\ProjectLeaverRepository;
 use App\Repository\ProjectMemberFeedRepository;
+use App\Repository\ShareRepository;
+use App\Service\Project\Sharing\ProjectMembers;
 
 /**
  * What a project leaves in the database beside itself and its items: the
@@ -21,7 +25,16 @@ final readonly class ProjectSideRows
         private ProjectBriefRepository $briefs,
         private ProjectBoardOpensRepository $opens,
         private ProjectMemberFeedRepository $feeds,
+        private ProjectLeaverRepository $others,
+        private ShareRepository $shares,
     ) {
+    }
+
+    /** Before the project goes: nobody is a member any more, and the chats of the members stay with them. */
+    public function letOthersGo(Project $project): void
+    {
+        $this->shares->deleteByResource(ProjectMembers::KIND, $project->getUuid());
+        $this->others->releaseChats((int) $project->getId());
     }
 
     public function deleteByProject(int $projectId): void

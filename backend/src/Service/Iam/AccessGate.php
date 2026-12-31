@@ -9,7 +9,10 @@ use App\Entity\User;
 use App\Repository\GroupMemberRepository;
 use App\Repository\ShareRepository;
 use App\Service\Iam\Exception\UnknownResourceKindException;
+use App\Service\Iam\ResourceKind\ConversationKind;
 use App\Service\Iam\ResourceKind\ResourceKindRegistry;
+use App\Service\Project\Sharing\ProjectSharedChats;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\RequestStack;
 
 /**
@@ -32,6 +35,7 @@ final readonly class AccessGate
         private RequestStack $requestStack,
         private ShareRepository $shareRepository,
         private GroupMemberRepository $groupMemberRepository,
+        #[Autowire(lazy: true)] private ProjectSharedChats $projectChats,
     ) {
     }
 
@@ -71,7 +75,13 @@ final readonly class AccessGate
             $this->groupMemberRepository->findByUserId($userId),
         );
 
-        return $this->shareRepository->highestPermission($userId, $groupIds, $kind, $resourceId);
+        $granted = $this->shareRepository->highestPermission($userId, $groupIds, $kind, $resourceId);
+        if (ConversationKind::KEY === $kind && true !== $granted?->implies(Permission::Edit) && $this->projectChats->opensId($resourceId, $userId)) {
+            // Shared with its project: the people of the project write in it, without a share row of its own.
+            return Permission::Edit;
+        }
+
+        return $granted;
     }
 
     public function isOwnerOf(User $user, string $kind, string $resourceId): bool

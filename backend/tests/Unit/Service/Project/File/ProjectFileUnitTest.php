@@ -21,6 +21,7 @@ use App\Service\Project\File\ProjectFileRows;
 use App\Service\Project\File\ProjectFileSorter;
 use App\Service\Project\File\ProjectFileUnit;
 use App\Service\Project\File\ProjectSortReply;
+use App\Service\Project\Sharing\ProjectPrivacy;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
@@ -215,7 +216,7 @@ final class ProjectFileUnitTest extends TestCase
             $recorder,
             $users,
             $reader ?? $this->createStub(ProjectFileReader::class),
-            new ProjectFilePlacer($sorter, $this->createStub(ProjectDropSorter::class), $rows, $files, new LockFactory(new InMemoryStore()), $this->createStub(EntityManagerInterface::class)),
+            new ProjectFilePlacer($sorter, $this->createStub(ProjectDropSorter::class), $rows, $files, new LockFactory(new InMemoryStore()), $this->createStub(EntityManagerInterface::class), $this->createStub(ProjectPrivacy::class)),
             $queue ?? $this->createStub(ProjectFileQueue::class),
             $this->createStub(EntityManagerInterface::class),
             new NullLogger(),

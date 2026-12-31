@@ -172,11 +172,13 @@ final class ProjectExportTest extends KernelTestCase
         self::assertSame([$invitation->getId()], array_column($this->projectJson($zip)['files'], 'id'));
         $items = array_column($this->projectJson($zip)['items'], null, 'title');
         self::assertSame(['My own private task', 'Oven', 'Handover', 'Bring the keys'], array_keys($items));
-        foreach (['Oven', 'Handover', 'Bring the keys'] as $title) {
+        foreach (['Oven', 'Handover'] as $title) {
             self::assertSame([null, null], [$items[$title]['sourceFile'], $items[$title]['proposedChangeFile']], $title);
         }
+        // The mail is private, the invitation is not: it is named itself.
+        self::assertSame(['invite.ics', 'invite.ics'], [$items['Bring the keys']['sourceFile']['name'], $items['Bring the keys']['proposedChangeFile']['name']]);
         self::assertSame(['title' => 'Later'], $items['Handover']['proposedChange']);
-        self::assertStringContainsString('"Bring the keys",open,,,,file,', (string) $zip->getFromName('tasks.csv'));
+        self::assertStringContainsString('"Bring the keys",open,,,,"file: invite.ics",', (string) $zip->getFromName('tasks.csv'));
     }
 
     public function testACalendarFileOutOfAMailGoesByItsMail(): void

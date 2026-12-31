@@ -8,7 +8,6 @@ use App\Entity\Chat;
 use App\Entity\WidgetSession;
 use App\Repository\VisitorUploadRepository;
 use App\Service\Chat\ChatDeletionService;
-use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
 
 /**
@@ -18,7 +17,8 @@ use Doctrine\ORM\EntityManagerInterface;
  * The emptied row stays: an answer or an upload that is still on its way
  * writes to it, so a later clean-up finds what arrived. The caller decides
  * which chat is the session's own. Every step can be repeated after an
- * interruption.
+ * interruption. An answer stored while the chat is deleted waits for the
+ * chat's row and then finds none, so nothing outlives the chat.
  */
 final readonly class WidgetSessionErasure
 {
@@ -39,7 +39,7 @@ final readonly class WidgetSessionErasure
     public function erase(WidgetSession $session, ?Chat $chat, int $ownerId): void
     {
         if (null !== $chat) {
-            $this->deleteChat($chat);
+            $this->chatDeletion->deleteOwnedChat($chat->getUserId(), $chat);
         }
         $this->deleteUploads([$session], $ownerId);
 
@@ -57,15 +57,5 @@ final readonly class WidgetSessionErasure
                 $this->uploadDeletion->delete($upload, $ownerId);
             }
         }
-    }
-
-    private function deleteChat(Chat $chat): void
-    {
-        $this->em->wrapInTransaction(function () use ($chat): void {
-            // An answer stored meanwhile waits for this lock and then finds
-            // no chat; without it, its row would outlive the chat.
-            $this->em->lock($chat, LockMode::PESSIMISTIC_WRITE);
-            $this->chatDeletion->deleteOwnedChat($chat->getUserId(), $chat);
-        });
     }
 }

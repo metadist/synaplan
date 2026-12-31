@@ -14,6 +14,7 @@ use App\Repository\ShareRepository;
 use App\Repository\UserRepository;
 use App\Service\Iam\Permission;
 use App\Service\Iam\ResourceKind\ConversationKind;
+use App\Service\Project\Sharing\ProjectSharedChats;
 
 /**
  * The people of a chat, for the names and pictures beside its messages: the
@@ -39,6 +40,7 @@ final readonly class ChatMembers
         private ShareRepository $shares,
         private GroupMemberRepository $groups,
         private UserRepository $users,
+        private ProjectSharedChats $projectChats,
     ) {
     }
 
@@ -109,14 +111,15 @@ final readonly class ChatMembers
     }
 
     /**
-     * @return list<int> everybody with "Can write", by themselves or through a group
+     * @return list<int> everybody with "Can write", by themselves, through a group or through the project
      */
     private function mayWrite(Chat $chat): array
     {
         if (!$this->writable->accepts($chat)) {
             return [];
         }
-        $people = $groups = [];
+        $people = $this->projectChats->othersIn($chat);
+        $groups = [];
         foreach ($this->shares->findForResource(ConversationKind::KEY, (string) $chat->getId()) as $share) {
             if (true !== Permission::tryFrom($share->getPermission())?->implies(Permission::Edit)) {
                 continue;

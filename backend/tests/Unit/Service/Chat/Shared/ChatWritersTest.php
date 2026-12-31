@@ -58,6 +58,15 @@ final class ChatWritersTest extends TestCase
         self::assertSame($expected, $writers->mayGoOnWith($this->question($person, begunShared: true)));
     }
 
+    #[TestWith([self::OWNER, false])]
+    #[TestWith([self::MEMBER, true])]
+    public function testWorkOfWhoLeftEndsWhenTheirChatPassesToSomebodyElse(int $person, bool $expected): void
+    {
+        $writers = $this->writers(shared: false, level: null, newOwner: self::MEMBER);
+
+        self::assertSame($expected, $writers->mayGoOn($this->chat(), $person, true));
+    }
+
     public function testWorkOfADeletedAccountEnds(): void
     {
         self::assertFalse($this->writers(shared: true, level: Permission::Edit)->mayGoOn($this->chat(), 404, true));
@@ -74,7 +83,7 @@ final class ChatWritersTest extends TestCase
         self::assertSame($expected, $this->writers(shared: true, level: $level)->stillReads($person, $chat));
     }
 
-    private function writers(bool $shared, ?Permission $level): ChatWriters
+    private function writers(bool $shared, ?Permission $level, int $newOwner = self::OWNER): ChatWriters
     {
         $writable = $this->createStub(WritableChats::class);
         $writable->method('accepts')->willReturn(true);
@@ -89,6 +98,9 @@ final class ChatWritersTest extends TestCase
         });
 
         $chats = $this->createStub(ChatRepository::class);
+        $chats->method('followOwner')->willReturnCallback(static function (Chat $chat) use ($newOwner): void {
+            $chat->setUserId($newOwner);
+        });
         $chats->method('find')->willReturnCallback(fn (int $id): ?Chat => 5 === $id ? $this->chat() : null);
 
         return new ChatWriters($writable, $gate, $users, $shared ? ChatOfOnePerson::joinedByOthers() : ChatOfOnePerson::shared(), $chats);

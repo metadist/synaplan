@@ -7,6 +7,7 @@ namespace App\Service\Chat\Loop;
 use App\AI\Messages\Tools\AnalyzeImageTool;
 use App\AI\Stream\VisibleAnswer;
 use App\Entity\File;
+use App\Model\ProjectFolder;
 use App\Repository\ChatFileRepository;
 use App\Service\File\ConversationFile;
 use App\Service\File\ConversationFileCatalog;
@@ -149,10 +150,10 @@ final readonly class ChatRunFileTools
     /** @param array<string, mixed> $args */
     private function list(ChatRunScope $scope, array $args): ChatToolResult
     {
-        [$userId, $chatId, $groupKey] = $this->where($scope);
+        [$userId, $chatId, $folder] = $this->where($scope);
         $total = $scope->isIncognito()
             ? $this->files->totalIncognito($userId, $scope->incognitoFiles)
-            : $this->files->total($userId, $chatId, $groupKey);
+            : $this->files->total($userId, $chatId, $folder);
         if (0 === $total) {
             return ChatToolResult::text('This chat has no files.');
         }
@@ -161,7 +162,7 @@ final readonly class ChatRunFileTools
         $lines = ["Files of this chat (page {$page} of {$pages}, {$total} in all):"];
         $files = $scope->isIncognito()
             ? $this->files->pageIncognito($userId, $scope->incognitoFiles, ($page - 1) * self::PAGE, self::PAGE)
-            : $this->files->page($userId, $chatId, $groupKey, ($page - 1) * self::PAGE, self::PAGE);
+            : $this->files->page($userId, $chatId, $folder, ($page - 1) * self::PAGE, self::PAGE);
         foreach ($files as $file) {
             $lines[] = $this->line($file);
         }
@@ -465,10 +466,10 @@ final readonly class ChatRunFileTools
         return \is_int($value) ? $value : null;
     }
 
-    /** @return array{int, int, ?string} */
+    /** @return array{int, int, ?ProjectFolder} */
     private function where(ChatRunScope $scope): array
     {
-        return [$scope->accountId(), $scope->chatId(), $scope->project?->groupKey];
+        return [$scope->accountId(), $scope->chatId(), $scope->folder()];
     }
 
     private function line(File $file): string

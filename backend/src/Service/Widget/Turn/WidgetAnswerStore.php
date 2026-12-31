@@ -117,15 +117,12 @@ final readonly class WidgetAnswerStore
      * and queues its preview, and both need the file row committed before
      * they let go.
      *
-     * The chat's row is held first, then the messages are written. Closing a
-     * widget test deletes the chat in that order too
-     * ({@see \App\Service\Widget\WidgetTestSessionCleanup}): taken the other
-     * way round here, an answer and the deletion of its chat could each wait
-     * for a lock the other holds. An answer that waited for a deletion finds
-     * the chat gone and is not stored. Deleting a chat in the chat list
-     * removes its messages before the chat: an answer that falls in between
-     * finds its question gone, and is not stored either. It would be left
-     * without a chat a moment later.
+     * The chat's row is held first, then the messages are written. Deleting a
+     * chat takes them in that order too
+     * ({@see \App\Service\Chat\Erasure\ChatEraser}): taken the other way
+     * round here, an answer and the deletion of its chat could each wait for
+     * a lock the other holds. An answer that waited for a deletion finds the
+     * chat gone and is not stored.
      *
      * @param array<string, mixed> $metadata
      *

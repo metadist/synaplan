@@ -1379,7 +1379,8 @@
         "saved_task": "Kayıtlı görev",
         "widget": "Sohbet widget'ı",
         "agent": "Ajan",
-        "tool": "Araç"
+        "tool": "Araç",
+        "project": "Proje"
       },
       "manualHint": "Synaplan içinde elle oluşturuldu, oturumdan gelmedi.",
       "fromLoginHint": "Şirket oturumundan oluşturuldu.",

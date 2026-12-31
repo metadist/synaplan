@@ -21,6 +21,12 @@ final class ProjectException extends \RuntimeException
     public const EXPORT_RUNNING = 'export_running';
     public const EXPORT_BUSY = 'export_busy';
 
+    /** Nobody was invited, so there is nobody to share something with. */
+    public const NOT_SHARED = 'project_not_shared';
+    /** A group brings the person in; only leaving it takes them out. */
+    public const MEMBER_BY_GROUP = 'member_by_group';
+
+    public const FORBIDDEN = 403;
     public const NOT_FOUND = 404;
     public const INVALID = 422;
     public const LIMIT = 409;
@@ -44,6 +50,12 @@ final class ProjectException extends \RuntimeException
     public static function notFound(string $what): self
     {
         return new self($what.' not found', self::NOT_FOUND);
+    }
+
+    /** Something in a shared project that only somebody else may do; said to its members alone, a stranger hears that there is no such project. */
+    public static function forbidden(string $message = 'Only the owner of this project can do this'): self
+    {
+        return new self($message, self::FORBIDDEN);
     }
 
     public static function invalid(string $message, ?string $reason = null): self

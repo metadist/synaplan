@@ -223,7 +223,7 @@ Jobs run in five lanes, so a slow job never holds up the others:
 | Every minute | each tick | unconfirmed copy clean-up, media reaper, stuck chats, desktop jobs, file-work runs, inbound mail handlers, automated budget reloads (`app:reloads:sweep`, which does nothing while `CONFIG_BILLING_AUTO_RELOAD` is off) |
 | Saved Tasks | each tick | `app:saved-tasks:tick` |
 | Hourly | once an hour | expired temporary files, expired approvals, new-model discovery, Synaplan Demo maintenance, unpaid sign-ups older than 7 days |
-| Daily | once a day at `SYNAPLAN_SCHEDULER_DAILY_AT` (UTC, default `03:30`) | update check, model availability, message digest, documentation sync, approval digest, idle file-work workspaces |
+| Daily | once a day at `SYNAPLAN_SCHEDULER_DAILY_AT` (UTC, default `03:30`) | update check, model availability, message digest, documentation sync, approval digest, idle file-work workspaces, chat runs whose chat was deleted (`app:runs:prune`, see [Leftover runs](UPGRADE_PATH.md#leftover-runs-of-deleted-chats)) |
 | Model health | every 15 minutes | `app:model:health-check` |
 
 Every job has a time limit except Saved Tasks, whose runs must not be cut off
@@ -343,7 +343,11 @@ Restore into an isolated deployment before using the procedure on the live
 instance:
 
 1. Verify the backup's timestamp, version, size, and integrity.
-2. Run `deploy/scripts/pre-restore.sh`.
+2. Run `deploy/scripts/pre-restore.sh`. It stops the scheduler, the worker,
+   the web role, and the databases. If you restore without it, stop the
+   `scheduler` service first and start it again only when every table is back:
+   its nightly jobs compare tables with each other, and one that is half loaded
+   looks as if its rows had been deleted.
 3. Restore the complete data set through the platform: MariaDB dump/data,
    uploads, and Qdrant state must come from the same recovery point.
 4. Run `deploy/scripts/post-restore.sh`. It repairs permissions, clears cache,

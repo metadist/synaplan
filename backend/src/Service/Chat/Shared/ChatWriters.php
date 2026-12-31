@@ -39,11 +39,20 @@ final readonly class ChatWriters
     /**
      * Whether work goes on that was begun in this chat: its person may still
      * write there, and nobody came in since. What was begun alone may have
-     * read what is not for the others, so it ends when they come in.
+     * read what is not for the others, so it ends when they come in. It ends
+     * as well when the chat passed to somebody else, whose person left.
      */
     public function mayGoOn(?Chat $chat, int $personId, bool $begunShared): bool
     {
-        if (null === $chat || !$this->shared->counts($chat)) {
+        if (null === $chat) {
+            return true;
+        }
+        $isOwn = $chat->getUserId() === $personId;
+        $this->chats->followOwner($chat);
+        if ($isOwn && $chat->getUserId() !== $personId) {
+            return false;
+        }
+        if (!$this->shared->counts($chat)) {
             return true;
         }
 

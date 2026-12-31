@@ -32,7 +32,7 @@ You do not have to install the releases in between: [the upgrade path](UPGRADE_P
 
 ## Roll Back
 
-Restore the backup from step 1 ([Restore](../deploy/coolify/README.md#restore): database first, then the two volumes with the resource stopped), set `SYNAPLAN_VERSION` back to the previous version, and start the resource.
+Restore the backup from step 1 ([Restore](../deploy/coolify/README.md#restore): stop the scheduler, restore the database, then stop the resource and restore the two volumes), set `SYNAPLAN_VERSION` back to the previous version, and start the resource.
 
 Setting the old version alone is not enough once the new version has migrated the database.
 

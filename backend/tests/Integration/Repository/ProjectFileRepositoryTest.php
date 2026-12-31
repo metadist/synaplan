@@ -107,9 +107,20 @@ final class ProjectFileRepositoryTest extends KernelTestCase
         $row->finishBoardRead('hash-of-the-text');
         $this->em->flush();
 
-        self::assertTrue($this->rows->wasReadForBoard($this->projectId(), 'hash-of-the-text'));
-        self::assertFalse($this->rows->wasReadForBoard($this->projectId(), 'another-text'));
-        self::assertFalse($this->rows->wasReadForBoard($this->projectId() + 1, 'hash-of-the-text'));
+        self::assertTrue($this->rows->wasReadForBoard($row, 'hash-of-the-text'));
+        self::assertFalse($this->rows->wasReadForBoard($row, 'another-text'));
+        self::assertFalse($this->rows->wasReadForBoard(new ProjectFile(1, $this->projectId() + 1, ProjectFile::ORIGIN_UPLOAD, $row->getAddedBy()), 'hash-of-the-text'));
+
+        // What came of a private reading is there for its person alone, and not for a file everybody sees.
+        $row->showTo(ProjectFile::VISIBILITY_PRIVATE);
+        $this->em->flush();
+        $same = new ProjectFile(1, $this->projectId(), ProjectFile::ORIGIN_CHAT, $row->getAddedBy());
+        self::assertFalse($this->rows->wasReadForBoard($same, 'hash-of-the-text'));
+        $same->showTo(ProjectFile::VISIBILITY_PRIVATE);
+        self::assertTrue($this->rows->wasReadForBoard($same, 'hash-of-the-text'));
+        $others = new ProjectFile(1, $this->projectId(), ProjectFile::ORIGIN_CHAT, $row->getAddedBy() + 1);
+        $others->showTo(ProjectFile::VISIBILITY_PRIVATE);
+        self::assertFalse($this->rows->wasReadForBoard($others, 'hash-of-the-text'));
     }
 
     /**

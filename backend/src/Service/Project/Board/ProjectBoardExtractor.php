@@ -9,13 +9,11 @@ use App\Entity\Project;
 use App\Entity\ProjectItem;
 use App\Entity\User;
 use App\Prompt\PromptCatalog;
-use App\Realtime\Notifier\ProjectItemNotifier;
 use App\Repository\ProjectItemLogRepository;
 use App\Repository\ProjectItemRepository;
 use App\Service\Chat\Loop\ChatRunQuestions;
 use App\Service\Project\Item\ProjectZone;
-use App\Service\Project\ProjectChatScope;
-use App\Service\Project\ProjectsAccess;
+use App\Service\Project\Sharing\ProjectLive;
 use Psr\Clock\ClockInterface;
 
 /**
@@ -25,7 +23,7 @@ use Psr\Clock\ClockInterface;
  * stage rule.
  *
  * Nothing here reaches the answer. The board off, a chat outside a
- * project, no model, no budget, a failed call or an answer that is no
+ * project, a person whose words do not count ({@see ProjectBoardVoices}), no model, no budget, a failed call or an answer that is no
  * JSON: the board stays as it is. An answer is read once; a retried job
  * writes nothing twice.
  */
@@ -43,8 +41,7 @@ final readonly class ProjectBoardExtractor
     private const TOLD_THE_OTHERS = '(No answer. The person wrote this to the other people in the chat, not to the assistant.)';
 
     public function __construct(
-        private ProjectsAccess $access,
-        private ProjectChatScope $scope,
+        private ProjectBoardVoices $voices,
         private ProjectBoardExchange $exchange,
         private ProjectItemRepository $items,
         private ProjectItemLogRepository $logs,
@@ -52,7 +49,7 @@ final readonly class ProjectBoardExtractor
         private ProjectBoardCall $call,
         private ProjectBoardWriter $writer,
         private ClockInterface $clock,
-        private ProjectItemNotifier $notifier,
+        private ProjectLive $live,
     ) {
     }
 
@@ -68,11 +65,8 @@ final readonly class ProjectBoardExtractor
      */
     public function afterAnswer(int $chatId, int $userId, string $answered = ''): array
     {
-        if (!$this->access->allowsBoardOwner($userId)) {
-            return [];
-        }
         $exchange = $this->exchange->last($chatId, $userId);
-        $project = null === $exchange ? null : $this->scope->projectOf($exchange['chat']);
+        $project = null === $exchange ? null : $this->voices->projectOf($exchange['chat'], $userId);
         if (null === $exchange || !$project instanceof Project) {
             return [];
         }
@@ -113,11 +107,8 @@ final readonly class ProjectBoardExtractor
      */
     public function whileAsking(int $chatId, int $userId, string $runId, string $asked, string $answered = ''): array
     {
-        if (!$this->access->allowsBoardOwner($userId)) {
-            return [];
-        }
         $exchange = $this->exchange->asking($chatId, $userId, $runId);
-        $project = null === $exchange ? null : $this->scope->projectOf($exchange['chat']);
+        $project = null === $exchange ? null : $this->voices->projectOf($exchange['chat'], $userId);
         if (null === $exchange || !$project instanceof Project) {
             return [];
         }
@@ -142,11 +133,8 @@ final readonly class ProjectBoardExtractor
      */
     public function afterTalk(int $chatId, int $userId, int $messageId, bool $reworded = false): array
     {
-        if (!$this->access->allowsBoardOwner($userId)) {
-            return [];
-        }
         $talk = $this->exchange->said($chatId, $userId, $messageId);
-        $project = null === $talk ? null : $this->scope->projectOf($talk['chat']);
+        $project = null === $talk ? null : $this->voices->projectOf($talk['chat'], $userId);
         if (null === $talk || !$project instanceof Project || (!$reworded && $this->logs->hasForMessage((int) $project->getId(), $messageId))) {
             return [];
         }
@@ -168,10 +156,12 @@ final readonly class ProjectBoardExtractor
         $projectId = (int) $project->getId();
         $userId = (int) $user->getId();
 
-        // What the extraction may refer to: the newest of what is open or proposed and the person may see.
-        $listed = $this->items->latestVisible($projectId, $userId, [ProjectItem::STATE_OPEN, ProjectItem::STATE_PROPOSED], ProjectBoardPrompt::ITEMS);
+        // What is written for everybody is written without a look at what is private to one of them.
+        $readerId = $this->writer->readerOf($project, (int) $question->getId(), $userId);
+        // What the extraction may refer to: the newest of what is open or proposed and may be seen.
+        $listed = $this->items->latestVisible($projectId, $readerId, [ProjectItem::STATE_OPEN, ProjectItem::STATE_PROPOSED], ProjectBoardPrompt::ITEMS);
         // Read before the model is asked: a "no" pressed meanwhile is not in it and holds.
-        $turnedDown = $this->items->latestVisible($projectId, $userId, [ProjectItem::STATE_DROPPED], ProjectBoardPrompt::TURNED_DOWN);
+        $turnedDown = $this->items->latestVisible($projectId, $readerId, [ProjectItem::STATE_DROPPED], ProjectBoardPrompt::TURNED_DOWN);
         // A project without a zone of its own: the times are the ones on the person's screen.
         $zone = $this->zone->of($project, $question->getMeta(ProjectZone::TURN_META));
         $prompt = ProjectBoardPrompt::build($project->getName(), $this->clock->now(), $zone, $listed, $said, $answer, $turnedDown, [] !== $replies);
@@ -181,7 +171,7 @@ final readonly class ProjectBoardExtractor
         }
 
         $changes = $this->writer->write($project, $userId, $own, (int) $question->getId(), $logId, ProjectBoardReply::parse($reply), $listed, $turnedDown, $zone, $replies);
-        $this->notifier->wrote($project->getUuid(), $userId, $logId, $changes);
+        $this->live->wrote($project, $userId, $logId, $changes);
 
         return $changes;
     }

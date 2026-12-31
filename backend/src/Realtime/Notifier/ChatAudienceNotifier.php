@@ -11,6 +11,7 @@ use App\Repository\ShareRepository;
 use App\Repository\UserRepository;
 use App\Service\Iam\IamConfig;
 use App\Service\Iam\ResourceKind\ConversationKind;
+use App\Service\Project\Sharing\ProjectSharedChats;
 
 /**
  * Publishes one chat.activity to the owner and to everyone the conversation is
@@ -34,12 +35,13 @@ final readonly class ChatAudienceNotifier
         private GroupMemberRepository $members,
         private UserRepository $users,
         private IamConfig $iamConfig,
+        private ProjectSharedChats $projectChats,
     ) {
     }
 
     public function publish(Chat $chat, string $direction, ?int $authorId = null): void
     {
-        $ids = [(int) $chat->getUserId()];
+        $ids = [(int) $chat->getUserId(), ...$this->projectChats->othersIn($chat)];
         $chatId = $chat->getId();
         $includeEveryone = false;
         if (null !== $chatId) {

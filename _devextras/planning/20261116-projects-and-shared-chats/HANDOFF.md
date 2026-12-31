@@ -46,14 +46,14 @@ Built, behind `PROJECTS.SHARING_ENABLED`, off. Detail: `STATUS.md`,
 - **Three places decide, each one thing.** `ProjectChatAddressing` whether
   a text names the AI (no model, no database), `TalkAmongPeople` whether a
   turn gets an answer, `ChatMembers::othersWhoMayWrite()` who else may write
-  now. PJ20 reaches the rule by extending the last one, nothing else.
+  now. PJ20 reached the rule by extending the last one, nothing else.
 - **It is asked while the chat is locked, for every message**, and never
   remembered. A message for the others does not wait for a running answer.
 - **`among_people` marks such a message** (`MessageMeta`). Whoever looks for
   "the last question" of a chat has to pass it over.
-- **Whose words fill the board** is decided in `ProjectBoardDispatcher::afterTalk()`
-  for talk and in `StreamTurnFinisher::afterReply()` for answered turns: the
-  owner's only. PJ20 has to change both, and `ProjectBoardExchange`.
+- **Whose words fill the board** is decided in `ProjectBoardVoices` and
+  nowhere else: the owner's, and in a shared project its members' too.
+  `ProjectBoardExchange` only finds what a person said.
 - **A control that asks the AI sends `asksAi=1`.** A new button that starts
   an answer needs it, or it stays silent where others may write.
 - **`TalkAmongPeople` needs the names of the others** to tell "@Ki Nguyen"
@@ -196,7 +196,10 @@ each one starts)
    costs, everywhere (§0 #227, #232, #4279). The second, the app (#4315):
    names, "Can write", waiting, the right buttons, and the others read an
    answer along (§0 #234); see `STATUS.md`, "PJ13, part 1" and "PJ13, the
-   app". Next in R3 is PJ20.
+   app". PJ20, sharing a project, is three pull requests (§0 #238). The
+   first (`feat/share-a-project`) has the server: roles, inviting, leaving,
+   and private things that stay private. Next are the files of members, then
+   the People tab. See `STATUS.md`, "PJ20, part 1".
 
 **Owner decisions of 2026-12-24** (in force)
 

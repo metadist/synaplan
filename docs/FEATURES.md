@@ -15,7 +15,7 @@ Synaplan separates everyday work from configuration and administration along fiv
 | --------- | ----------- | ---------------- |
 | **Chats** | Everyone | Everyday conversations, live voice, research reports, generated media, and the **Incoming chats** inbox for shared threads. |
 | **Library** | Everyone | Uploaded documents, knowledge folders, generated media gallery, persistent **Workspace** files from Python/Node runs, and shared folders. |
-| **Agents** | Everyone | Custom AI agents (instructions, knowledge folders, tools, triggers), **Saved Tasks** (scheduled or webhook workflows), and the **Approvals** inbox. |
+| **Agents** | Everyone | Custom AI agents (instructions, knowledge folders, tools, triggers), made from one sentence, a ready-made example or a short form, **Saved Tasks** (scheduled or webhook workflows), and the **Approvals** inbox. |
 | **Apps** | Everyone | File apps for OpenCloud, Nextcloud, and ownCloud.online, the **Hub** (one call reaches every MCP server you connected), other connections (Microsoft 365, Dropbox, WebDAV, CalDAV, IMAP, MCP servers), **Chat Widgets**, **WhatsApp**, **Email**, **Synaplan Desktop**, and **Coding Clients** (`/v1` & `/v1/messages`). |
 | **Admin** | Administrators | System overview, **System status** (`/admin/features`), **AI infrastructure** (provider keys, model health, extraction, RAG, reranking), **Users & groups**, and **System configuration**. |
 

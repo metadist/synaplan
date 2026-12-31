@@ -1,16 +1,54 @@
 # Creating an agent: describe it, don't configure it
 
+> **Archived 2026-12-30.** Every step is built, and J-C1 (§2) was walked in
+> English and German, on a desktop and on a phone, in light and dark. The text
+> below is the plan as it was written; this note says what came out.
+>
+> | Step | Landed in |
+> | ---- | --------- |
+> | S1 Examples as outcomes | [#3222](https://github.com/metadist/synaplan/pull/3222) |
+> | S4 Description and greeting, S5 Runs as | [#3224](https://github.com/metadist/synaplan/pull/3224) |
+> | S6 One sentence on the agent card | [#4098](https://github.com/metadist/synaplan/pull/4098) |
+> | S2 Describe it in one sentence | [#4392](https://github.com/metadist/synaplan/pull/4392) |
+> | S3 "Start empty" as a short form | [#4393](https://github.com/metadist/synaplan/pull/4393) |
+> | S7 Schedules live on the agent, once | [#4394](https://github.com/metadist/synaplan/pull/4394) |
+> | From row 44: Activate (AX9), the rest folded under "More settings" (part of AX10) | [#4391](https://github.com/metadist/synaplan/pull/4391) |
+>
+> **J-C1 takes three interactions:** type the sentence, **Create agent**,
+> **Activate**. The card then reads "Every day at 07:00. You get the result by
+> email."
+>
+> **The walk found defects of its own**, fixed in [#4390](https://github.com/metadist/synaplan/pull/4390): nothing read the
+> text under "Ask it to", and a scheduled agent never saw what its web search
+> had found, so it invented the news.
+>
+> **Decisions:** D1–D4 were built as recommended. Five choices were made on
+> the way:
+>
+> - S2 asks the person's default chat model through an endpoint of its own
+>   (`POST /api/v1/agents/describe`), not the setup assistant. The answer is a
+>   small description that Synaplan checks. The model never picks a mailbox.
+> - S7: deleting a task on `/tasks` always turns its schedule off on the agent,
+>   and the dialog says so first. The plan wanted to offer it as a choice, but
+>   the other answer leaves a schedule that says "on" while nothing runs.
+> - S7: a schedule removed on the agent keeps its task, turned off, with its
+>   run history. The task says that the agent no longer uses it.
+> - S2: describing an agent counts as one message of the person's plan, and is
+>   limited to 10 a minute.
+> - S7: what is changed on the tasks page counts as applied. The agent then does
+>   not ask to apply it, and a publish or a restore starts from what the tasks
+>   really do.
+
 **Status:** Plan written 2026-11-20 from the owner's request the same day
 ("mehr Beispiele, was man überhaupt alles damit machen kann", simpler
-description and user handling). No code yet. Owner decisions in §0 are
-open.
+description and user handling).
 **Owner:** product owner.
 **Commit class per step:** `feat:` — visible product change, minor bump
 (AGENTS.md). One step, one branch, one PR. Copy in all five locales in
 the same PR as the first paint.
 **Binding:** UX contract U1–U12.
 
-This plan is the layer *above* [`20261106-assistant-onboarding-ux`](../20261106-assistant-onboarding-ux/00_master_plan.md)
+This plan is the layer *above* [`20261106-assistant-onboarding-ux`](../../20261106-assistant-onboarding-ux/00_master_plan.md)
 (row 44, steps AX1–AX15, still unstarted; its §0 decisions D1–D3 are
 still open and are **not** re-decided here). Row 44 fixes the builder
 from inside. This plan changes how a person *arrives* at a working
@@ -194,7 +232,7 @@ Wants a ROADMAP row from the owner (next free number after 46). Until
 then this folder is the plan of record for "agent creation made
 simple"; row 44 remains the plan of record for the builder's insides.
 
-2026-12-08: registered in [`ROADMAP.md`](../ROADMAP.md) as row 52. Its
+2026-12-08: registered in [`ROADMAP.md`](../../ROADMAP.md) as row 52. Its
 place in the order is still the owner's call. S1 ([#3222](https://github.com/metadist/synaplan/pull/3222)),
 S4 and S5 ([#3224](https://github.com/metadist/synaplan/pull/3224)) are
 on `main`; S2, S3, S6 and S7 are open.

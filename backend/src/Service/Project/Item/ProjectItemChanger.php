@@ -102,6 +102,10 @@ final readonly class ProjectItemChanger
             if (null === $due || ProjectItem::KIND_TASK !== $child->getKind()) {
                 continue;
             }
+            if (ProjectItem::VISIBILITY_PRIVATE === $date->getVisibility() && ProjectItem::VISIBILITY_PROJECT === $child->getVisibility()) {
+                // The others see the task and not the date: nothing would tell them why it moved.
+                continue;
+            }
             $before = ProjectItemSnapshot::of($child);
             $child->setEndAt($child->isAllDay() ? $due->modify(\sprintf('%+d days', $days)) : $due->modify(\sprintf('%+d seconds', $seconds)));
             $moved[(int) $child->getId()] = $before;

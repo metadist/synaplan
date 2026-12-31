@@ -643,7 +643,8 @@ result text.
 A list of collaborators is a tag, not a constructor: runtime config
 contributors (`app.runtime_config.contributor`), `app:seed` steps
 (`SeederInterface`, `app.seeder`), account erasure
-(`UserDataEraserInterface`, `app.user_data_eraser`) and the tabs of
+(`UserDataEraserInterface`, `app.user_data_eraser`), chat erasure
+(`ChatDataEraserInterface`, `app.chat_data_eraser`) and the tabs of
 Admin → System settings (`SystemConfigTab`, `app.system_config.tab`). The
 order is the tag priority and a test pins it.
 
@@ -652,11 +653,12 @@ order is the tag priority and a test pins it.
 `UserDeletionService` runs every eraser inside one transaction, highest
 priority first, then deletes the user row and commits. Work outside the
 database is queued with `UserErasure::afterCommit()` and runs after the
-commit; a cleanup that fails there is logged and never reports the
-committed deletion as failed. `UserErasureCoverageTest` requires every
-user-owned entity to be named by an eraser's `covers()`, and
-`UserErasureLeavesNoRowTest` seeds one row in every user-owned table from
-the Doctrine mapping and proves that none is left.
+commit; what reads whole tables is queued with `afterTheOthers()` and runs
+last, so the files of the account do not wait for it. A cleanup that fails
+there is logged and never reports the committed deletion as failed.
+`UserErasureCoverageTest` requires every user-owned entity to be named by an
+eraser's `covers()`, and `UserErasureLeavesNoRowTest` seeds one row in every
+user-owned table from the Doctrine mapping and proves that none is left.
 
 | Priority | Eraser | Erases | After the commit |
 | -------- | ------ | ------ | ---------------- |
@@ -671,7 +673,7 @@ the Doctrine mapping and proves that none is left.
 | 145 | `ApprovalEraser` | approvals the user owns | — |
 | 140 | `SavedTaskEraser` | Saved Tasks and their runs | — |
 | 135 | `UrlWatchEraser` | watched pages | — |
-| 130 | `ConversationEraser` | chats, messages, conversation summaries, email verification attempts | summary copies in Redis |
+| 130 | `ConversationEraser` | chats with everything that belongs to them ([Chat erasure](#chat-erasure)), messages without a chat, conversation summaries, email verification attempts | what each chat leaves for after the commit |
 | 125 | `VoiceSessionEraser` | live voice sessions | an open session's provider slot |
 | 120 | `FileEraser` | document revisions, file rows | stored files, empty upload directories |
 | 115 | `ComputeEraser` | file-work runs and workspaces | one `DeleteComputeWorkspaceCommand` per sidecar folder |
@@ -695,6 +697,45 @@ travels on `async_index`, which retries it five times and then parks it in
 goes writes nothing back: its upsert checks the chat's owner in the same
 statement. A file-work workspace created meanwhile is either seen by
 `ComputeEraser`'s locking read or refused because its owner is gone.
+
+A caller whose own transaction is open uses `eraseUserIf()` and runs
+`finish()` after its commit; `deleteUser()` refuses to run there.
+
+### Chat erasure
+
+A chat is deleted from the chat list, with its project, its widget or its
+account, in a widget's inbox, when a widget test is closed, and when it
+stayed empty. All of these go through `ChatEraser`: it locks the chat,
+collects its messages, runs and writers once, runs every eraser, and
+deletes the chat. `ChatDeletionService` wraps that in one transaction,
+repeats the whole of it after a deadlock, and runs what was queued with
+`ChatErasure::afterCommit()` after the commit. The account deletion calls
+`ChatEraser` inside its own transaction, after `ProjectMembershipEraser`
+(priority 165): a chat the person shared with a project of somebody else
+belongs to the owner of that project by then and stays. Whether anybody still
+names a stored file is asked last and once for the whole deletion
+(`UnnamedStoredFiles`), because it reads whole tables.
+
+| Priority | Eraser | Erases | After the commit |
+| -------- | ------ | ------ | ---------------- |
+| 100 | `ChatFileEraser` | the link from a file to its message; the file stays in the library | session-only files, and stored files whose path only the deleted messages name |
+| 90 | `ChatFeedbackEraser` | feedback other people gave on answers in the chat | its Qdrant vectors |
+| 80 | `ChatRunEraser` | runs and their steps | checkpoints in Redis, open approvals of the runs |
+| 70 | `ChatMessageEraser` | messages with their meta rows, task steps, search results and attachments | — |
+| 60 | `ChatSummaryEraser` | the conversation summary | its copy in Redis |
+| 50 | `ChatDigestEraser` | deactivates the message digests | digests written meanwhile, Qdrant vectors |
+| 40 | `ChatShareEraser` | shares of the chat | the preview picture of the public link |
+| 30 | `ChatSearchEraser` | the Smart Search row | the row once more, by the worker |
+| 20 | `ChatProjectBriefEraser` | — | the project's brief is written again |
+
+`ChatErasureCoverageTest` puts every table of the database on exactly one
+list: it goes with a chat (an eraser's `covers()`), it stays (with the
+reason), or it has nothing to do with chats. A new table on none of them
+turns it red. `ChatErasureLeavesNothingTest` writes a marker into every text
+column of the tables that go, deletes the chat in each of the ways above,
+and searches the whole database for it. `ChatsAreDeletedInOnePlaceTest`
+searches the code for a second place that deletes the row of a chat: by query,
+or by `remove()` in a class that knows chats.
 
 ### System settings
 

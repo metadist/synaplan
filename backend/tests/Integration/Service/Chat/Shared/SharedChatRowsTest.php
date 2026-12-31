@@ -220,7 +220,7 @@ final class SharedChatRowsTest extends KernelTestCase
     }
 
     /** The status of the project and its suggestions are the owner's. What somebody says who only writes in one chat does not steer them. */
-    public function testTheProjectLearnsFromItsOwnerOnly(): void
+    public function testWhatTheOwnerWroteIsReadWithoutTheWordsOfTheOthers(): void
     {
         $this->said($this->chat, 'We paint it white.', $this->ana, secondsAgo: 60, track: 1);
         $this->said($this->chat, 'White it is.', $this->ana, 'OUT', 50, 1);
@@ -259,7 +259,7 @@ final class SharedChatRowsTest extends KernelTestCase
         $asking = $exchange->asking($chat, (int) $this->ana->getId(), 'run-ana');
 
         self::assertSame([$question->getId(), $reply->getId()], [$asking['question']->getId(), $asking['reply']?->getId()]);
-        self::assertNull($exchange->asking($chat, (int) $this->ben->getId(), 'run-ben'));
+        self::assertSame('Remind me to sell the flat.', $exchange->asking($chat, (int) $this->ben->getId(), 'run-ben')['question']->getText());
     }
 
     /**

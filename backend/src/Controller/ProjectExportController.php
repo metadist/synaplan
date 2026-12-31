@@ -15,7 +15,8 @@ use App\Service\Project\Export\ProjectExportTurn;
 use App\Service\Project\Export\ProjectExportZip;
 use App\Service\Project\ProjectException;
 use App\Service\Project\ProjectsAccess;
-use App\Service\Project\ProjectService;
+use App\Service\Project\Sharing\ProjectDoor;
+use App\Service\Project\Sharing\ProjectFeature;
 use OpenApi\Attributes as OA;
 use Psr\Log\LoggerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -43,7 +44,7 @@ final class ProjectExportController extends AbstractController
     private const BUSY_RETRY_SECONDS = 60;
 
     public function __construct(
-        private readonly ProjectService $projects,
+        private readonly ProjectDoor $door,
         private readonly ProjectsAccess $access,
         private readonly ProjectExport $export,
         private readonly ProjectExportZip $zip,
@@ -215,11 +216,11 @@ final class ProjectExportController extends AbstractController
         if (!$user instanceof User) {
             return $this->json(['error' => 'Not authenticated'], Response::HTTP_UNAUTHORIZED);
         }
-        if (!$this->access->allowsExport($user)) {
+        if (!$this->door->opens($user, ProjectFeature::Export, $uuid)) {
             return $this->unavailable();
         }
         try {
-            return $action($this->projects->get($uuid, (int) $user->getId()), $user);
+            return $action($this->door->enter($uuid, (int) $user->getId()), $user);
         } catch (ProjectException $e) {
             $headers = ProjectException::EXPORT_BUSY === $e->reason ? ['Retry-After' => (string) self::BUSY_RETRY_SECONDS] : [];
 

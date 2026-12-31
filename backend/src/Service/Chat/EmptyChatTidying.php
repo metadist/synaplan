@@ -11,7 +11,6 @@ use App\Service\Iam\ResourceKind\ChatDisplayTitle;
 use App\Service\Iam\ResourceKind\ConversationKind;
 use App\Service\Research\Run\ResearchStateStore;
 use Doctrine\DBAL\Exception\RetryableException;
-use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -27,7 +26,6 @@ use Psr\Log\LoggerInterface;
 final readonly class EmptyChatTidying
 {
     public function __construct(
-        private EntityManagerInterface $em,
         private EmptyChatQuery $emptyChats,
         private ChatRunService $chatRuns,
         private ResearchStateStore $research,
@@ -43,18 +41,15 @@ final readonly class EmptyChatTidying
     {
         $chatId = (int) $chat->getId();
         try {
-            return $this->em->wrapInTransaction(function () use ($userId, $chat, $chatId): bool {
-                if (!$this->emptyChats->lock($userId, $chatId)
-                    || $this->emptyChats->hasContent($userId, $chatId)
-                    || $this->isNamed($chatId)
-                    || $this->emptyChats->isKeptOnPurpose($chatId, ConversationKind::KEY)
-                    || $this->isWorkedOn($userId, $chatId)) {
-                    return false;
-                }
-                $this->deletion->deleteOwnedChat($userId, $chat);
-
-                return true;
-            });
+            return $this->deletion->deleteOwnedChatIf(
+                $userId,
+                $chat,
+                fn (): bool => $this->emptyChats->lock($userId, $chatId)
+                    && !$this->emptyChats->hasContent($userId, $chatId)
+                    && !$this->isNamed($chatId)
+                    && !$this->emptyChats->isKeptOnPurpose($chatId, ConversationKind::KEY)
+                    && !$this->isWorkedOn($userId, $chatId),
+            );
         } catch (RetryableException $e) {
             // Something of the chat changed while it was being deleted.
             $this->logger->info('Empty chat kept, it is in use', ['chat_id' => $chatId, 'user_id' => $userId, 'exception' => $e]);

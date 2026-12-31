@@ -6,13 +6,14 @@ namespace App\Service\Project\Calendar;
 
 use App\Entity\ProjectItem;
 use App\Service\Project\Item\ProjectItemRoom;
+use App\Service\Project\Sharing\ProjectPlace;
 
 /** What stays the same while the events of one file are written. */
 final readonly class CalendarWriting
 {
-    /**
-     * @param \ArrayObject<int, ProjectItem> $added the dates the file brought, to be stored together
-     */
+    /** @var \ArrayObject<int, ProjectItem> the dates the file brought, to be stored together */
+    public \ArrayObject $added;
+
     public function __construct(
         public int $projectId,
         public int $userId,
@@ -23,7 +24,8 @@ final readonly class CalendarWriting
         public CalendarItemMatches $matches,
         public CalendarProposalPlan $plan,
         public CalendarVersions $versions,
-        public \ArrayObject $added = new \ArrayObject(),
+        public ProjectPlace $place,
     ) {
+        $this->added = new \ArrayObject();
     }
 }

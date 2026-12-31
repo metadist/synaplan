@@ -13,7 +13,7 @@ use App\Security\AccountAccess;
 use App\Security\AccountStatusChecker;
 use App\Service\Project\ProjectException;
 use App\Service\Project\ProjectsAccess;
-use App\Service\Project\ProjectService;
+use App\Service\Project\Sharing\ProjectDoor;
 use Symfony\Component\Security\Core\Exception\AccountStatusException;
 
 /**
@@ -28,7 +28,7 @@ final readonly class ProjectFeedGate
         private AccountStatusChecker $accounts,
         private ProjectsAccess $access,
         private ProjectRepository $projects,
-        private ProjectService $service,
+        private ProjectDoor $door,
     ) {
     }
 
@@ -36,16 +36,16 @@ final readonly class ProjectFeedGate
     public function project(ProjectMemberFeed $feed): ?Project
     {
         $user = $this->users->find($feed->getUserId());
-        if (!$user instanceof User || !$this->isOpen($user) || !$this->access->allowsCalendar($user)) {
+        if (!$user instanceof User || !$this->isOpen($user)) {
             return null;
         }
         $project = $this->projects->findById($feed->getProjectId());
-        if (null === $project) {
+        if (null === $project || !$this->access->allowsCalendarOwner($project->getUserId())) {
             return null;
         }
         try {
             // The one check the project page uses.
-            return $this->service->get($project->getUuid(), $feed->getUserId());
+            return $this->door->enter($project->getUuid(), $feed->getUserId());
         } catch (ProjectException) {
             return null;
         }

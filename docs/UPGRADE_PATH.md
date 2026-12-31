@@ -109,6 +109,37 @@ The conditions and the mails are in [Configuration](CONFIGURATION.md#seats-and-b
 
 ---
 
+## Leftover Runs of Deleted Chats
+
+A chat run keeps the question it was asked, the notes it took, and what its tools read. It goes with its chat when the chat is deleted. Older releases left it in the database, where no page showed it any more. Since this release a nightly job, `app:runs:prune`, deletes what they left. **This cannot be undone**, so take the backup before the update.
+
+- **What goes.** Chat runs older than a day whose chat no longer exists, with their steps (`BRUNS`, `BRUNSTEPS`). An approval that still waits for such a run is closed. At most 2,000 runs go in one night, the rest in the nights after.
+- **What stays.** Every run of a chat that exists, whatever its state: also of an archived, shared, or widget chat. Research runs, messages, and all usage and costs (`BUSELOG`) stay as well.
+- **What it leaves alone when in doubt.** A run whose chat is missing while messages still name it, and a run of a chat newer than the newest one in the database. Both are signs of a backup that is being played back.
+- **When it does nothing.** For a day after the table of the chats, messages, or runs was made anew: by a restore, or by an update that changes one of them. The database takes that time from the table's file, so the day also starts again when the database starts after the owner or the rights of its files were set, as Kubernetes can do for a volume (`fsGroup`). A database that restarts this way every day never lets the job delete anything. `--dry-run` tells you: it says that the tables are less than a day old.
+- **What waits.** When the newest chat of the whole installation is the one that was deleted, its runs look like that second case. They go in the first night after somebody opened a newer chat.
+- **Count before you update**, on any release from 5.8.9 on (releases before it have no runs):
+
+  ```sql
+  SELECT COUNT(*) FROM BRUNS r
+  WHERE r.BKIND = 'chat' AND r.BCHATID > 0
+    AND r.BCHATID < (SELECT MAX(BID) FROM BCHATS)
+    AND r.BCREATED < UNIX_TIMESTAMP() - 86400
+    AND NOT EXISTS (SELECT 1 FROM BCHATS c WHERE c.BID = r.BCHATID)
+    AND NOT EXISTS (SELECT 1 FROM BMESSAGES m WHERE m.BCHATID = r.BCHATID);
+  ```
+
+  After the update the command counts the same without deleting. This release adds an index to `BRUNS`, which makes that table new, so nothing is deleted in the first 24 hours after the update. After that the job deletes the next time it runs: daily at 03:30 UTC unless you set `SYNAPLAN_SCHEDULER_DAILY_AT`, or right after the scheduler starts if the last daily run was missed:
+
+  ```bash
+  docker compose exec -T backend php bin/console app:runs:prune --dry-run
+  ```
+
+- **Stop the scheduler while you restore a backup**, and start it when every table is back. `deploy/scripts/pre-restore.sh` does that. The job looks for signs of a half-loaded database and then deletes nothing, but do not rely on it: a restored database can start the nightly jobs at once, because the time of their last run is restored with it. The steps for each platform are under [Restore](ADMIN.md#restore) and, for Coolify, [Restore](../deploy/coolify/README.md#restore).
+- **Chats deleted by hand in the database.** If they are to come back from a backup, stop the scheduler first. Then restore `BCHATS`, `BMESSAGES`, `BRUNS`, and `BRUNSTEPS` in this order and from the same backup.
+
+---
+
 ## Where the Rule Ends
 
 - **Upgrades go forward.** A database that a newer release has migrated does not run under an older one. Going back means restoring the pre-update backup and the old version pin.

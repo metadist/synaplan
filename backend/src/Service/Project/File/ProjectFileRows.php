@@ -4,14 +4,17 @@ declare(strict_types=1);
 
 namespace App\Service\Project\File;
 
+use App\Entity\Chat;
 use App\Entity\File;
 use App\Entity\Project;
 use App\Entity\ProjectFile;
 use App\Repository\ProjectFileRepository;
+use App\Repository\ProjectVisibilityRepository;
 use App\Service\File\Mail\MailFileIntake;
 use App\Service\Project\ProjectException;
 use App\Service\Project\ProjectsConfig;
 use App\Service\Project\ProjectSourceService;
+use App\Service\Project\Sharing\ProjectPrivacy;
 use Doctrine\ORM\EntityManagerInterface;
 
 /**
@@ -26,6 +29,8 @@ final readonly class ProjectFileRows
         private ProjectFileRepository $rows,
         private EntityManagerInterface $em,
         private ProjectsConfig $config,
+        private ProjectPrivacy $privacy,
+        private ProjectVisibilityRepository $visibility,
     ) {
     }
 
@@ -55,21 +60,64 @@ final readonly class ProjectFileRows
     }
 
     /**
-     * Adds the row of a file just added to the project. The caller flushes.
+     * Adds the row of a file just added to the project, and says who sees it
+     * there. It is written while the project is held, so a first invitation
+     * either finds the row or is over before it is written.
      *
      * @param string|null $origin where the file came from when the file itself
      *                            does not say (a chat attachment, a made file)
+     * @param int|null    $chatId the chat it came through
      */
-    public function record(Project $project, File $file, int $addedBy, ?string $origin = null): ProjectFile
+    public function record(Project $project, File $file, int $addedBy, ?string $origin = null, ?int $chatId = null): ProjectFile
     {
         $existing = $this->rows->findInProject((int) $project->getId(), (int) $file->getId());
         if ($existing instanceof ProjectFile) {
             return $existing;
         }
         $row = new ProjectFile((int) $file->getId(), (int) $project->getId(), $origin ?? self::originOf($file->getSource()), $addedBy, self::parentOf($file->getSource(), $file->getSourceId()));
-        $this->em->persist($row);
+        $row->cameThroughChat($chatId);
+        // What the caller changed is written first: holding the project reads it anew.
+        $this->em->flush();
+        $this->em->wrapInTransaction(function () use ($project, $file, $row): void {
+            $held = $this->privacy->hold($project);
+            if ($this->privacy->isShared($held)) {
+                $row->showTo($this->visibilityOf($held, $file, $row));
+            }
+            $this->em->persist($row);
+        });
 
         return $row;
+    }
+
+    /**
+     * A file that is already in the project was attached in this chat too.
+     * When everybody in the project reads the chat, they see the file.
+     */
+    public function attachedAgain(Project $project, File $file, Chat $chat): void
+    {
+        $this->em->wrapInTransaction(function () use ($project, $file, $chat): void {
+            $held = $this->privacy->hold($project);
+            if ($this->privacy->isShared($held) && !$this->privacy->ofChat($held, $chat->getId(), $chat->getUserId())->isPrivate()) {
+                $this->visibility->showFile((int) $held->getId(), (int) $file->getId(), $chat->getUserId());
+            }
+        });
+    }
+
+    /** A file that says nothing about where it came from is private when only a private chat has it. */
+    private function visibilityOf(Project $project, File $file, ProjectFile $row): string
+    {
+        $projectId = (int) $project->getId();
+        if (null !== $row->getParentFileId()) {
+            return $this->rows->visibilityOf($projectId, $row->getParentFileId()) ?? ProjectFile::VISIBILITY_PRIVATE;
+        }
+        if (\in_array($row->getOrigin(), [ProjectFile::ORIGIN_CHAT, ProjectFile::ORIGIN_MADE], true)) {
+            return $this->privacy->ofChat($project, $row->getChatId(), $row->getAddedBy())->visibility;
+        }
+        if (\in_array($file->getSource(), [ProjectSourceService::SOURCE_FILE, ProjectSourceService::SOURCE_LINK, ProjectSourceService::SOURCE_TEXT], true)) {
+            return ProjectFile::VISIBILITY_PROJECT;
+        }
+
+        return $this->visibility->isOnlyInPrivateChats($projectId, (int) $file->getId()) ? ProjectFile::VISIBILITY_PRIVATE : ProjectFile::VISIBILITY_PROJECT;
     }
 
     /** @param string $source `BFILES.BSOURCE` */

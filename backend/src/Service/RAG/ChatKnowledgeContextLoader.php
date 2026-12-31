@@ -83,16 +83,38 @@ final readonly class ChatKnowledgeContextLoader
      */
     public function turnScopes(?RuntimeProfile $profile, Message $message, array $options): ?array
     {
-        if (empty($options[SharedChats::TURN_OPTION])) {
-            return $this->assistantScopes($profile, Message::personOf($message));
-        }
-        $assistant = $this->assistantScopes($profile, Message::personOf($message), false);
+        $project = $options[ProjectTurnContext::CONTEXT_OPTION] ?? null;
+        $folder = $project instanceof ProjectTurnContext ? $project->folder : null;
+        $isShared = !empty($options[SharedChats::TURN_OPTION]);
+        $assistant = $this->assistantScopes($profile, Message::personOf($message), !$isShared);
         if (null !== $assistant) {
             return $assistant;
         }
-        $project = $options[ProjectTurnContext::CONTEXT_OPTION] ?? null;
+        if (null !== $folder) {
+            // No file at all is no scope: an empty list of files would open the whole folder.
+            return $folder->isEmpty() ? [] : [new RagScope($folder->ownerId, $folder->groupKey, $folder->fileIds ?? [])];
+        }
+        if (!$isShared) {
+            return null;
+        }
 
         return $project instanceof ProjectTurnContext ? [new RagScope($message->getUserId(), $project->groupKey)] : [];
+    }
+
+    /**
+     * In whose account the searched folder lies.
+     *
+     * @param list<RagScope>|null $scopes
+     */
+    private static function ownerOf(?array $scopes, ?string $groupKey, Message $message): int
+    {
+        foreach ($scopes ?? [] as $scope) {
+            if (null !== $groupKey && $scope->groupKey === $groupKey) {
+                return $scope->ownerId;
+            }
+        }
+
+        return $message->getUserId();
     }
 
     /**
@@ -149,7 +171,8 @@ final readonly class ChatKnowledgeContextLoader
         if (!empty($options['disable_knowledge'])) {
             return false;
         }
-        if ([] === $agentScopes && !empty($options[SharedChats::TURN_OPTION])) {
+        $project = $options[ProjectTurnContext::CONTEXT_OPTION] ?? null;
+        if ([] === $agentScopes && (!empty($options[SharedChats::TURN_OPTION]) || ($project instanceof ProjectTurnContext && null !== $project->folder))) {
             // Nothing to search, whatever folder the request names.
             return false;
         }
@@ -368,8 +391,9 @@ final readonly class ChatKnowledgeContextLoader
 
                 if (!empty($ragResults)) {
                     // In a project chat a short file comes whole, and the server counts its tables.
-                    $tableCounts = $this->tableCounts?->block($message->getUserId(), $ragGroupKey, $ragResults) ?? '';
-                    $ragResults = $this->wholeFiles?->complete($message->getUserId(), $ragGroupKey, $ragResults) ?? $ragResults;
+                    $folderOwner = self::ownerOf($agentScopes, $ragGroupKey, $message);
+                    $tableCounts = $this->tableCounts?->block($folderOwner, $ragGroupKey, $ragResults) ?? '';
+                    $ragResults = $this->wholeFiles?->complete($folderOwner, $ragGroupKey, $ragResults) ?? $ragResults;
                     $ragContext = $this->knowledgeContextFormatter->formatRagContext($ragResults).$tableCounts;
                     $ragSources = $this->knowledgeContextFormatter->citationRefs($ragResults);
                     $ragResultsCount = count($ragResults);

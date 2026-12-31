@@ -426,7 +426,7 @@ final class TalkAmongPeopleTest extends KernelTestCase
     public function testTheBoardReadsWhatTheOwnerOfTheProjectSays(): void
     {
         $this->say($this->ben, 'I pay 40 euros for the tiles');
-        self::assertSame([], $this->jobs(ExtractProjectItemsFromTalkCommand::class), 'a project learns from its owner only');
+        self::assertSame([], $this->jobs(ExtractProjectItemsFromTalkCommand::class), 'Ben may write here and is not in the project');
 
         $this->say($this->ana, 'The plumber comes on Friday at 9');
 
@@ -435,6 +435,26 @@ final class TalkAmongPeopleTest extends KernelTestCase
             $this->jobs(ExtractProjectItemsFromTalkCommand::class),
         );
         self::assertSame([], $this->jobs(ExtractProjectItemsCommand::class));
+    }
+
+    public function testInASharedProjectTheBoardReadsWhatItsMembersSay(): void
+    {
+        $cem = $this->newPerson('Cem Yilmaz');
+        $this->shareChat($this->chat, $cem);
+        $this->shareChat($this->chat, $this->ben, null);
+        $this->shareProject($this->kitchen, $this->ana, $this->ben);
+        $this->chat->shareWithProject(true);
+        $this->entityManager()->flush();
+
+        $this->say($cem, 'I pay 40 euros for the tiles');
+        $this->say($this->ben, 'The plumber comes on Friday at 9');
+        self::assertSame([], $this->asked, 'a member of the project is somebody else in its chats');
+        $this->say($cem, '@AI is that cheap?');
+        $this->say($this->ben, '@AI when is Friday?');
+
+        [$chat, $ben] = [(int) $this->chat->getId(), (int) $this->ben->getId()];
+        self::assertEquals([new ExtractProjectItemsFromTalkCommand($chat, $ben, $this->idOf('The plumber comes on Friday at 9'))], $this->jobs(ExtractProjectItemsFromTalkCommand::class));
+        self::assertEquals([new ExtractProjectItemsCommand($chat, $ben)], $this->jobs(ExtractProjectItemsCommand::class));
     }
 
     // --- helpers ---

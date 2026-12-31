@@ -29,11 +29,14 @@ final class TextTooLargeTest extends TestCase
 
     public function testATextThatWouldEndTheProcessIsRefusedBeforeItIsRead(): void
     {
-        ini_set('memory_limit', (string) (memory_get_usage(true) + 64 * 1024 * 1024));
+        $limit = memory_get_usage(true) + 64 * 1024 * 1024;
+        ini_set('memory_limit', (string) $limit);
+        // After many tests a process holds far more memory than it uses, and what it holds counts as left.
+        $left = $limit - memory_get_usage();
 
         try {
-            TextTooLarge::check(60 * 1024 * 1024);
-            self::fail('60 MB do not fit three times into 64 MB');
+            TextTooLarge::check(intdiv($left, 3));
+            self::fail('A third of the memory left does not hold a text and its copies');
         } catch (TextTooLarge $e) {
             self::assertSame(FileFailure::TOO_MUCH_TEXT, FileFailure::ofError($e));
         }

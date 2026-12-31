@@ -174,7 +174,9 @@ final readonly class StreamReplyPersister
 
     /**
      * The row a turn handed over to a run wrote for its answer: in this chat,
-     * in the account of its question, and an answer.
+     * for the person who asked, and an answer. The chat may have passed to
+     * somebody else in the meantime, so the account is asked only of a row
+     * that does not say whom it is for.
      *
      * @param array<string, mixed> $metadata
      */
@@ -182,11 +184,14 @@ final readonly class StreamReplyPersister
     {
         $id = $metadata[ChatLoopTurn::REPLY_ID] ?? null;
         $row = \is_int($id) ? $this->em->find(Message::class, $id) : null;
-        if (!$row instanceof Message || $row->getChatId() !== $state->chat?->getId() || $row->getUserId() !== $state->incoming()->getUserId() || 'OUT' !== $row->getDirection()) {
+        if (!$row instanceof Message || $row->getChatId() !== $state->chat?->getId() || 'OUT' !== $row->getDirection()) {
             return null;
         }
+        $isTheirs = null === $row->replyTo()
+            ? $row->getUserId() === $state->incoming()->getUserId()
+            : $row->replyTo() === Message::personOf($state->incoming());
 
-        return $row;
+        return $isTheirs ? $row : null;
     }
 
     /**

@@ -1,7 +1,42 @@
+> **Archived 2026-12-30.** The core of this plan is on `main` and all three
+> file apps have it. The step table below stopped on 2026-10-28; this note
+> replaces it.
+>
+> **Shipped in this repository:** identity (CF2.x, redesigned in November on
+> OAuth2 with signed notifications, [#3207](https://github.com/metadist/synaplan/pull/3207)),
+> copies and pickups (CF3.1–CF3.7), the searchable state (CF4.1
+> [#2820](https://github.com/metadist/synaplan/pull/2820), CF4.2
+> [#2824](https://github.com/metadist/synaplan/pull/2824)) and watches (CF5.1
+> [#2825](https://github.com/metadist/synaplan/pull/2825)). The closing check
+> found that neither choice of a watch did its work: "Keep searchable" never
+> read the file, and a task started without it.
+> [#4382](https://github.com/metadist/synaplan/pull/4382) fixes both.
+> [#4388](https://github.com/metadist/synaplan/pull/4388) switches `cloud_files` on by default (§3 row 46) and lets an
+> operator set its limits from the environment.
+>
+> **Shipped in the apps:** Nextcloud 2.1.0 (2026-11-24) and OpenCloud 1.2.0
+> (2026-11-16), both with watches. ownCloud.online has the same on its `main`
+> branch, without a release.
+>
+> **Moved to row 57**
+> ([unified storage layer](../../20261213-unified-storage-layer/00_master_plan.md)):
+> freezing the apps' protocol as contract v1 (CF5.10), because that plan still
+> adds to it, and following a WebDAV folder (CF6.1).
+>
+> **Parked, not steps of an open plan:** watch templates such as "translate"
+> and "summarize and mail me" (CF5.2, CF5.9), a Watched folders tab under
+> Tasks (CF5.3), several files or a whole folder in one run (CF5.7, refused by
+> the API since #4382), and trying a watch on one file (CF5.8). A person gets
+> the same today by watching a folder with a task of their own.
+>
+> **Left for others:** the first ownCloud.online release, with the hoster
+> (`synaplan-owncloud-online`), and a Nextcloud release with the fixes since
+> 2.1.0 (`synaplan-nextcloud`).
+
 # Status — Cloud file sharing
 
 > **2026-10-28.** Defects against `main` `fa64e4c82` are row 31,
-> [`20261028-loop-and-cloud-review/`](../2026-archive/20261028-loop-and-cloud-review/00_master_plan.md).
+> [`20261028-loop-and-cloud-review/`](../20261028-loop-and-cloud-review/00_master_plan.md).
 > RV4, RV5 and RV6 are on the platform-link path, which seeds on.
 > RV6 counts a file as sent only after the download was taken, and a
 > claimed row with no result expires on the same clock as a queued one.

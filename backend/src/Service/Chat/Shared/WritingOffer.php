@@ -30,7 +30,7 @@ final readonly class WritingOffer
         }
 
         return [
-            'possible' => $this->writable->accepts($chat),
+            'possible' => $this->writable->takesPeople($chat),
             'hasMessages' => $this->transcript->count((int) $chat->getId()) > 0,
         ];
     }

@@ -59,10 +59,12 @@ final readonly class StreamTurnFinisher
                 $this->conversationSummaryRefreshDispatcher->dispatch((int) $chat->getId(), $chat->getUserId(), $callerId);
                 // A turn handed to a chat run has no answer yet: the run
                 // queues the brief update and the board's extraction when it
-                // posts the answer. A project learns from its owner only.
-                if (!isset($metadata[ChatRunDelivery::META]) && $chat->getUserId() === $callerId) {
-                    $this->projectBrief->afterAnswer($chat);
-                    $this->projectBoard->afterAnswer($chat);
+                // posts the answer. The brief learns from the chat's owner only.
+                if (!isset($metadata[ChatRunDelivery::META])) {
+                    if ($chat->getUserId() === $callerId) {
+                        $this->projectBrief->afterAnswer($chat);
+                    }
+                    $this->projectBoard->afterAnswer($chat, $callerId);
                 }
             }
         }

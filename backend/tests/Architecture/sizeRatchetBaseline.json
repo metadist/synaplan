@@ -84,7 +84,6 @@
         "src/MessageHandler/AdvanceMediaJobCommandHandler.php::AdvanceMediaJobCommandHandler": 12,
         "src/Service/Agent/AgentCascadeCleanup.php::AgentCascadeCleanup": 11,
         "src/Service/Agent/AgentService.php::AgentService": 11,
-        "src/Service/Chat/ChatDeletionService.php::ChatDeletionService": 12,
         "src/Service/Chat/ConnectedAppProbe.php::ConnectedAppProbe": 20,
         "src/Service/Config/FeatureStatusReporter.php::FeatureStatusReporter": 11,
         "src/Service/Digest/MessageDigestService.php::MessageDigestService": 11,

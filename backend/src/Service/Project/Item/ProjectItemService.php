@@ -109,7 +109,12 @@ final readonly class ProjectItemService
     private function build(Project $project, int $userId, string $kind, array $fields): ProjectItem
     {
         $item = new ProjectItem(Uuid::v4()->toRfc4122(), (int) $project->getId(), $kind, ProjectItem::STATE_OPEN, (string) $fields['title'], ProjectItem::SOURCE_MANUAL, $userId);
-        $fields['parentId'] = $this->parent($project, $kind, $fields['parentId'] ?? null, $userId);
+        $parent = $this->parent($project, $kind, $fields['parentId'] ?? null, $userId);
+        if (null !== $parent) {
+            // What belongs to something only its author sees is theirs alone too.
+            $item->setVisibility($parent->getVisibility());
+        }
+        $fields['parentId'] = $parent?->getId();
         $this->changer->apply($item, $fields);
         $this->changer->checkTimes($item);
 
@@ -162,8 +167,13 @@ final readonly class ProjectItemService
             return null;
         }
         $action = $this->action($item, $fields['state'] ?? null);
+        if (ProjectItemLog::ACTION_DROPPED === $action && ProjectItem::KIND_NOTE === $item->getKind()
+            && !\in_array($userId, [$item->getCreatedBy(), $project->getUserId()], true)
+        ) {
+            throw ProjectException::forbidden('Only its author or the owner of the project can delete a note');
+        }
         if (\array_key_exists('parentId', $fields)) {
-            $fields['parentId'] = $this->parent($project, $item->getKind(), $fields['parentId'], $userId);
+            $fields['parentId'] = $this->parent($project, $item->getKind(), $fields['parentId'], $userId)?->getId();
         }
 
         $change = $this->write($item, $fields, $action, null);
@@ -295,7 +305,7 @@ final readonly class ProjectItemService
      * The parent must be an item of the same project that the person can
      * see, of the one kind this kind may belong to.
      */
-    private function parent(Project $project, string $kind, mixed $uuid, int $userId): ?int
+    private function parent(Project $project, string $kind, mixed $uuid, int $userId): ?ProjectItem
     {
         if (null === $uuid) {
             return null;
@@ -308,6 +318,6 @@ final readonly class ProjectItemService
             throw ProjectException::invalid('a '.$kind.' cannot belong to a '.$parent->getKind());
         }
 
-        return $parent->getId();
+        return $parent;
     }
 }

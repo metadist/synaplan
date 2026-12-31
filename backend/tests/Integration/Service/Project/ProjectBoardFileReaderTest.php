@@ -12,6 +12,7 @@ use App\Entity\ProjectItemLog;
 use App\Entity\User;
 use App\Realtime\Channel\ChannelInterface;
 use App\Realtime\Notifier\ProjectItemNotifier;
+use App\Realtime\Notifier\ProjectStatusNotifier;
 use App\Realtime\Publisher\RealtimePublisherInterface;
 use App\Repository\ConfigRepository;
 use App\Repository\FileRepository;
@@ -39,6 +40,9 @@ use App\Service\Project\ProjectCurrency;
 use App\Service\Project\ProjectsAccess;
 use App\Service\Project\ProjectsConfig;
 use App\Service\Project\ProjectSideModel;
+use App\Service\Project\Sharing\ProjectLive;
+use App\Service\Project\Sharing\ProjectMembers;
+use App\Service\Project\Sharing\ProjectPrivacy;
 use App\Service\RateLimitService;
 use App\Tests\Trait\ProjectFixturesTrait;
 use Doctrine\ORM\EntityManagerInterface;
@@ -311,10 +315,11 @@ final class ProjectBoardFileReaderTest extends KernelTestCase
             $container->get(ProjectZone::class),
             $call,
             $sections,
-            new ProjectBoardFileWriter($this->items, new ProjectItemInput(), new ProjectItemChanger($this->items), new ProjectItemLimit($this->items, new ProjectsConfig($rows)), $this->em, $container->get(ProjectCurrency::class)),
-            new ProjectItemNotifier($publisher, new NullLogger()),
+            new ProjectBoardFileWriter($this->items, new ProjectItemInput(), new ProjectItemChanger($this->items), new ProjectItemLimit($this->items, new ProjectsConfig($rows)), $this->em, $container->get(ProjectCurrency::class), $container->get(ProjectPrivacy::class)),
+            new ProjectLive(new ProjectItemNotifier($publisher, new NullLogger()), $container->get(ProjectStatusNotifier::class), $container->get(ProjectItemRepository::class), $container->get(ProjectMembers::class)),
             new MockClock('2026-12-24 10:00:00'),
             new NullLogger(),
+            $container->get(ProjectPrivacy::class),
         );
 
         return (new ProjectBoardFileReader(

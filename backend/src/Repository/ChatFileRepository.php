@@ -6,6 +6,7 @@ namespace App\Repository;
 
 use App\Entity\File;
 use App\Entity\Message;
+use App\Model\ProjectFolder;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\ORM\QueryBuilder;
@@ -35,14 +36,14 @@ final class ChatFileRepository extends ServiceEntityRepository
      *
      * @return list<File>
      */
-    public function page(int $userId, int $chatId, ?string $groupKey, int $offset, int $limit): array
+    public function page(int $userId, int $chatId, ?ProjectFolder $folder, int $offset, int $limit): array
     {
         if ($chatId <= 0 || $limit <= 0) {
             return [];
         }
 
         /** @var list<File> $files */
-        $files = $this->scoped($userId, $chatId, $groupKey)
+        $files = $this->scoped($userId, $chatId, $folder)
             ->orderBy('f.id', 'DESC')
             ->setFirstResult(max(0, $offset))
             ->setMaxResults($limit)
@@ -52,26 +53,26 @@ final class ChatFileRepository extends ServiceEntityRepository
         return $files;
     }
 
-    public function total(int $userId, int $chatId, ?string $groupKey): int
+    public function total(int $userId, int $chatId, ?ProjectFolder $folder): int
     {
         if ($chatId <= 0) {
             return 0;
         }
 
-        return (int) $this->scoped($userId, $chatId, $groupKey)
+        return (int) $this->scoped($userId, $chatId, $folder)
             ->select('COUNT(DISTINCT f.id)')
             ->getQuery()
             ->getSingleScalarResult();
     }
 
     /** The file with this ID when it belongs to the chat (or its project), else null. */
-    public function findInChat(int $userId, int $chatId, ?string $groupKey, int $fileId): ?File
+    public function findInChat(int $userId, int $chatId, ?ProjectFolder $folder, int $fileId): ?File
     {
         if ($chatId <= 0 || $fileId <= 0) {
             return null;
         }
 
-        $file = $this->scoped($userId, $chatId, $groupKey)
+        $file = $this->scoped($userId, $chatId, $folder)
             ->andWhere('f.id = :fileId')
             ->setParameter('fileId', $fileId)
             ->setMaxResults(1)
@@ -150,7 +151,7 @@ final class ChatFileRepository extends ServiceEntityRepository
             ->setParameter('ids', $fileIds, ArrayParameterType::INTEGER);
     }
 
-    private function scoped(int $userId, int $chatId, ?string $groupKey): QueryBuilder
+    private function scoped(int $userId, int $chatId, ?ProjectFolder $folder): QueryBuilder
     {
         $em = $this->getEntityManager();
         $messageIds = $em->createQueryBuilder()
@@ -167,22 +168,25 @@ final class ChatFileRepository extends ServiceEntityRepository
             ->andWhere('msg.userId = :userId')
             ->getDQL();
 
-        $inChat = 'f.messageId IN ('.$messageIds.') OR f.id IN ('.$attachedIds.')';
+        $inChat = 'f.userId IN (:people) AND (f.messageId IN ('.$messageIds.') OR f.id IN ('.$attachedIds.'))';
         $qb = $this->createQueryBuilder('f')
             ->distinct()
-            ->where('f.userId IN (:people)')
             ->setParameter('people', [$userId, ...$this->writers->otherWriters($chatId)], ArrayParameterType::INTEGER)
             ->setParameter('userId', $userId)
             ->setParameter('chatId', $chatId);
-
-        if (null !== $groupKey && '' !== $groupKey) {
-            // A project source the cloud reported deleted, or an incognito
-            // upload, is hidden from the Files list; a run does not see it either.
-            $source = 'f.userId = :userId AND f.groupKey = :groupKey AND f.sourceDeletedAt IS NULL AND f.ephemeral = false';
-
-            return $qb->andWhere('('.$inChat.' OR ('.$source.'))')->setParameter('groupKey', $groupKey);
+        if (null === $folder || '' === $folder->groupKey || $folder->isEmpty()) {
+            return $qb->where($inChat);
         }
 
-        return $qb->andWhere('('.$inChat.')');
+        // A project source the cloud reported deleted, or an incognito
+        // upload, is hidden from the Files list; a run does not see it either.
+        $source = 'f.userId = :folderOwner AND f.groupKey = :groupKey AND f.sourceDeletedAt IS NULL AND f.ephemeral = false';
+        $qb->setParameter('folderOwner', $folder->ownerId)->setParameter('groupKey', $folder->groupKey);
+        if (null !== $folder->fileIds) {
+            $source .= ' AND f.id IN (:seen)';
+            $qb->setParameter('seen', $folder->fileIds, ArrayParameterType::INTEGER);
+        }
+
+        return $qb->where('(('.$inChat.') OR ('.$source.'))');
     }
 }

@@ -9,9 +9,10 @@ use App\Entity\Project;
 use App\Entity\ProjectItem;
 use App\Entity\User;
 use App\Prompt\PromptCatalog;
-use App\Realtime\Notifier\ProjectItemNotifier;
 use App\Repository\ProjectItemRepository;
 use App\Service\Project\Item\ProjectZone;
+use App\Service\Project\Sharing\ProjectLive;
+use App\Service\Project\Sharing\ProjectPrivacy;
 use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
 
@@ -34,9 +35,10 @@ final readonly class ProjectBoardFilePart
         private ProjectBoardCall $call,
         private ProjectBoardFileSections $sections,
         private ProjectBoardFileWriter $writer,
-        private ProjectItemNotifier $notifier,
+        private ProjectLive $live,
         private ClockInterface $clock,
         private LoggerInterface $logger,
+        private ProjectPrivacy $privacy,
     ) {
     }
 
@@ -47,8 +49,9 @@ final readonly class ProjectBoardFilePart
     {
         $projectId = (int) $project->getId();
         $userId = (int) $user->getId();
-        $listed = $this->items->latestVisible($projectId, $userId, [ProjectItem::STATE_OPEN, ProjectItem::STATE_PROPOSED, ProjectItem::STATE_DONE], ProjectBoardPrompt::ITEMS);
-        $turnedDown = $this->items->latestVisible($projectId, $userId, [ProjectItem::STATE_DROPPED], ProjectBoardPrompt::TURNED_DOWN);
+        $readerId = $this->privacy->ofFile($project, (int) $file->getId(), $userId)->readerId;
+        $listed = $this->items->latestVisible($projectId, $readerId, [ProjectItem::STATE_OPEN, ProjectItem::STATE_PROPOSED, ProjectItem::STATE_DONE], ProjectBoardPrompt::ITEMS);
+        $turnedDown = $this->items->latestVisible($projectId, $readerId, [ProjectItem::STATE_DROPPED], ProjectBoardPrompt::TURNED_DOWN);
         $zone = $this->zone->of($project);
 
         $prompt = ProjectBoardFilePrompt::build($project->getName(), $this->clock->now(), $zone, $listed, $turnedDown, $file->getFileName(), $text, $part, $parts);
@@ -61,7 +64,7 @@ final readonly class ProjectBoardFilePart
         }
 
         $changes = $this->writer->propose($project, $userId, (int) $file->getId(), ProjectBoardReply::parse($reply), \count($turnedDown), $zone);
-        $this->notifier->wrote($project->getUuid(), $userId, null, $changes);
+        $this->live->wrote($project, $userId, null, $changes);
 
         return true;
     }

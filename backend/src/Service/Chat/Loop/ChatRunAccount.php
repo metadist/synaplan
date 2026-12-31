@@ -34,7 +34,7 @@ final readonly class ChatRunAccount
         return [
             ...($this->mail->offered($scope) ? [$this->mail->declaration($scope)] : []),
             $this->folders->declaration($scope),
-            $this->knowledge->declaration($scope),
+            ...($this->knowledge->offered($scope) ? [$this->knowledge->declaration($scope)] : []),
             ...($this->plan->offered($scope) ? [$this->plan->declaration()] : []),
         ];
     }

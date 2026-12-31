@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service\Iam\ResourceKind;
 
+use App\Entity\Project;
 use App\Repository\FileRepository;
 use App\Service\File\KnowledgeFolderLabels;
 use App\Service\Iam\Permission;
@@ -70,6 +71,9 @@ final readonly class KnowledgeFolderKind implements ShareableResourceKindInterfa
         $counts = $this->fileRepository->getGroupCountsByUser($userId);
         $labels = $this->folderLabels->forOwner($userId, array_map('strval', array_keys($counts)));
         foreach ($counts as $groupKey => $count) {
+            if (Project::isGroupKey((string) $groupKey)) {
+                continue;
+            }
             $id = self::resourceId($userId, (string) $groupKey);
             yield new ResourceCard($id, (string) $groupKey, 'folder', [
                 'fileCount' => $count,
@@ -98,7 +102,7 @@ final readonly class KnowledgeFolderKind implements ShareableResourceKindInterfa
     }
 
     /**
-     * @return array{0: int, 1: string}|null
+     * @return array{0: int, 1: string}|null null also for the folder of a project: that is shared as a project
      */
     public static function parseId(string $resourceId): ?array
     {
@@ -109,7 +113,7 @@ final readonly class KnowledgeFolderKind implements ShareableResourceKindInterfa
 
         $ownerRaw = substr($resourceId, 0, $pos);
         $groupKey = substr($resourceId, $pos + 1);
-        if ('' === $ownerRaw || '' === $groupKey || !ctype_digit($ownerRaw)) {
+        if ('' === $ownerRaw || '' === $groupKey || !ctype_digit($ownerRaw) || Project::isGroupKey($groupKey)) {
             return null;
         }
 

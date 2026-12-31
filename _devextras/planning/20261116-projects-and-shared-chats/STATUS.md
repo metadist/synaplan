@@ -6406,7 +6406,7 @@ The flag migration that turns projects and mails as files on is #3778.
     ends with `message_stored` (owner's yes, 2026-12-30: a new end event in
     the existing stream, no new route, no schema change).
   - **The board** learns from it, the owner's messages only (owner's
-    decision, 2026-12-30, until PJ20), with the line and Undo under the
+    decision, 2026-12-30, until PJ20; since then `ProjectBoardVoices`), with the line and Undo under the
     message.
   - **What the AI reads later:** the messages stand in the history with the
     names in front. Between two answers people can say a lot, so in a chat of
@@ -6437,3 +6437,72 @@ The flag migration that turns projects and mails as files on is #3778.
     `/tts`, `/docs`, "Summarize", a spoken reply, starter and saved prompts
     got no answer; a person called "Ki" could not be spoken to; after an edit
     of the first message the others saw both versions until a reload.
+
+## 2026-12-30 — PJ20, part 1: a project can be shared (server)
+
+Pull request #4387, behind `PROJECTS.SHARING_ENABLED` (off). The
+owner decided the open questions the same day: §0 #55, #56, #99, #162 and
+#235–#238. No change of the database.
+
+- **Kind `project`** (`ProjectKind`): people and groups, one level (`edit`),
+  never everyone. Inviting and removing goes through `/shares`.
+- **Who comes in** is asked in one place (`ProjectDoor`). A project route is
+  for the owner until it asks for `enter()` by name, so a forgotten route
+  answers a member with 403.
+- **The first invitation** makes private what the owner's chats brought, in
+  one transaction with the share (`ProjectOpening`), and empties the status
+  text and the brief, which are written anew from what everybody sees.
+- **Leaving** in every form ends in `ProjectDepartures`: left, removed, out
+  of the group, group removed or deleted, directory sync, account deleted,
+  project deleted.
+- **Files:** the folder opens for nobody. Each file says who reads it, and
+  every search is given the IDs its readers may see.
+- **Gates.** G21 and G38: `SharedProjectPrivacyTest` finds every `GET` route
+  under `/projects` in the router and reads it as a member;
+  `ProjectAccessMatrixTest` has the owner, a member, a member through a
+  group, a removed member, a member while sharing is off, a stranger and
+  nobody signed in; `SharedProjectMembersTest` has coming in and going out.
+- **Order of locks.** A board write holds the project's row, then the items,
+  and reads without a lock only after that. The other way round it ends with
+  "Record has changed since last read" when somebody clicks in the same
+  moment (`ProjectBoardConcurrencyTest`).
+- **Walked** on the running stack with a real model and four accounts:
+  inviting a person and a group, everyone and other levels refused, a word
+  that stands only in a private chat, its file, its items and the status
+  text, looked for by a member in every list, the search, the ZIP, the
+  calendar address, the file by its number and by asking the model; sharing
+  a chat and taking it back; leaving, removing, inviting again; leaving the
+  group; deleting the group, an account, the project; the switch off and on;
+  a member without a plan and an owner who loses theirs; the page of the
+  project as a member.
+- **Left for part 2:** files of members. A member gets 403 on every route
+  that adds, moves or removes a source.
+- **Left for part 3:** the app. Until then sharing a project is API only.
+- **Whose words fill the board** (owner's decision, 2026-12-30):
+  `ProjectBoardVoices` is the one place that says it. Until a project is
+  shared, its owner's messages only; then those of its members too, answered
+  or not, for as long as they are members. Somebody who may only write in a
+  single chat never changes it. It is asked when the job is queued, when it
+  runs, and once more under the project's lock before anything is written.
+  What is said in a private chat stays with its person (`ProjectPlace`). A
+  plan a run writes follows the same rule. The brief learns from the owner's
+  messages only.
+- **With PJ59:** `ChatMembers::othersWhoMayWrite()` counts the people the
+  project lets into the chat, so there the AI answers when it is asked.
+- **After the review:**
+  - What the owner had removed from the board before the first invitation is
+    private too. It was in the list of removed items and in the ZIP.
+  - Names come from `WriterNames`: an account without a name was called by its
+    mail address in the lists of members, projects and chats.
+  - `ChatRepository::holdAnew()`: where a chat belongs and who sees it change
+    under the lock of its row, read again first. A chat that moved, was shared
+    or passed to the owner in the same moment ended in the wrong project.
+  - An answer that ends after its person left is stored in the account of the
+    chat's new owner (`ProjectMessageMarkListener`), and a run of theirs ends
+    (`ChatWriters::mayGoOn()`).
+  - Two invitations of one person in the same moment are one, not an error.
+  - The list of projects asks once per owner, not once per project: 32
+    queries for 43 projects, 326 before.
+  - Part 3: after a member wrote in the shared chat of somebody else, the
+    page jumps to their own newest chat, because `ensureValidActiveChat()`
+    (`stores/chats.ts`) does not know chats that a project shares.

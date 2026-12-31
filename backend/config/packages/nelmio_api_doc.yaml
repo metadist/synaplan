@@ -43,6 +43,7 @@ nelmio_api_doc:
                 # Projects: a name, instructions and sources (ProjectPresenter).
                 Project:
                     type: object
+                    # The fields about sharing are not required: an app can be newer than the server it talks to.
                     required: [id, name, description, instructions, pinned, timezone, currency, createdAt, updatedAt]
                     properties:
                         id: {type: string, format: uuid, example: 7b0f4c1e-6a4e-4a4b-9d0e-3a5b7c9d1e2f}
@@ -54,6 +55,12 @@ nelmio_api_doc:
                         currency: {type: string, nullable: true, example: "EUR", description: "ISO 4217 code of the board's costs: the project's own, else the one the owner's account language stands for"}
                         createdAt: {type: string, format: date-time}
                         updatedAt: {type: string, format: date-time}
+                        role: {type: string, enum: [owner, member], description: "What the account is in this project"}
+                        shared: {type: boolean, description: "Other people are in the project"}
+                        owner: {type: object, nullable: true, required: [id, name], description: "Whose project it is; null for the own", properties: {id: {type: integer, example: 3}, name: {type: string, example: Ana Vogt}}}
+                        board: {type: boolean, description: "The board is on for this project, by the plan of its owner"}
+                        calendarFiles: {type: boolean, description: "The calendar is on for this project"}
+                        export: {type: boolean, description: "This project can be taken along as one ZIP"}
                 ProjectSource:
                     type: object
                     # `calendar` and `calendarOlder` are not required: an app can be newer than the server it talks to.
@@ -109,7 +116,8 @@ nelmio_api_doc:
                         state: {type: string, enum: [proposed, open, done, dropped], description: "proposed waits for a yes; an open decision is an open question; an open cost is planned, a done cost is paid"}
                         parentId: {type: string, format: uuid, nullable: true, description: "The date a task belongs to, or the decision a cost belongs to"}
                         sort: {type: integer, nullable: true, description: "Order inside a plan"}
-                        visibility: {type: string, enum: [project, private]}
+                        visibility: {type: string, enum: [project, private], description: "private: from a chat its author did not share with the project; only they see it"}
+                        mine: {type: boolean, description: "The account added the item, or it came from its chat"}
                         waitingSince: {type: string, format: date-time, nullable: true, description: "Set while a task waits on someone else"}
                         title: {type: string, example: "Measure the kitchen niche"}
                         detail: {type: string, nullable: true}
@@ -277,6 +285,21 @@ nelmio_api_doc:
                         id: {type: integer}
                         title: {type: string}
                         updatedAt: {type: string, format: date-time}
+                        shared: {type: boolean, description: "Everybody in the project sees the chat and writes in it"}
+                        owner: {type: object, nullable: true, required: [id, name], description: "Whose chat it is; null for the own", properties: {id: {type: integer, example: 3}, name: {type: string, example: Ana Vogt}}}
+                ProjectMember:
+                    type: object
+                    required: [userId, name, role, isYou, invited, groups]
+                    properties:
+                        userId: {type: integer, example: 3}
+                        name: {type: string, example: Ben Kurz}
+                        role: {type: string, enum: [owner, member]}
+                        isYou: {type: boolean}
+                        invited: {type: boolean, description: "Invited by themselves; taking this back leaves in whoever a group brings in as well"}
+                        groups:
+                            type: array
+                            description: "The groups that bring the person in; they can only be removed as a whole"
+                            items: {type: object, required: [id, name], properties: {id: {type: integer, example: 7}, name: {type: string, example: Kitchen team}}}
                 # What Synaplan's OAuth server endpoints answer when they
                 # refuse (RFC 6749 section 5.2, RFC 7591 section 3.2.2).
                 OAuthError:

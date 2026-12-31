@@ -23,6 +23,7 @@ use App\Service\Project\ProjectCurrency;
 use App\Service\Project\ProjectOverview;
 use App\Service\Project\ProjectsAccess;
 use App\Service\Project\ProjectsConfig;
+use App\Service\Project\Sharing\ProjectChatReaders;
 use App\Tests\Trait\ProjectFixturesTrait;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bridge\Doctrine\Middleware\Debug\DebugDataHolder;
@@ -304,7 +305,7 @@ final class ProjectBoardContextTest extends KernelTestCase
         $access = $this->createStub(ProjectsAccess::class);
         $access->method('allowsOwner')->willReturn(true);
 
-        return new ProjectChatScope($container->get(ProjectsConfig::class), $container->get(ProjectRepository::class), $access, $container->get(ProjectOverview::class), $container->get(ProjectBriefRepository::class), $this->context($boardOn), $this->notes($boardOn), $container->get(SharedChats::class));
+        return new ProjectChatScope($container->get(ProjectsConfig::class), $container->get(ProjectRepository::class), $access, $container->get(ProjectOverview::class), $container->get(ProjectBriefRepository::class), $this->context($boardOn), $this->notes($boardOn), $container->get(SharedChats::class), $container->get(ProjectChatReaders::class));
     }
 
     private function queries(): DebugDataHolder

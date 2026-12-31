@@ -12,6 +12,7 @@ use App\Repository\SharedChatRepository;
 use App\Repository\ShareRepository;
 use App\Service\Iam\Permission;
 use App\Service\Iam\ResourceKind\ConversationKind;
+use App\Service\Project\Sharing\ProjectSharedChats;
 
 /**
  * Whether several people write in a chat. Then nothing personal of anyone
@@ -35,6 +36,7 @@ final readonly class SharedChats
         private ShareRepository $shares,
         private ChatRepository $chats,
         private WriterNames $names,
+        private ProjectSharedChats $projectChats,
     ) {
     }
 
@@ -46,6 +48,7 @@ final readonly class SharedChats
         }
 
         return (null !== $chat->getProjectId() && $this->shares->grantsAnyone(ConversationKind::KEY, (string) $chatId, Permission::Edit))
+            || $this->projectChats->isShared($chat)
             || $this->writers->hasOtherWriter($chatId);
     }
 
