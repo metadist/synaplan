@@ -17,6 +17,14 @@ export function isIamSharingEnabled(): boolean {
   return getConfigSync().features?.iamSharing === true
 }
 
+/**
+ * Projects can be shared here (PROJECTS.SHARING_ENABLED on top of sharing
+ * itself). Whether the person may invite says each project of the list.
+ */
+export function isProjectSharingEnabled(): boolean {
+  return isIamSharingEnabled() && getConfigSync().features?.projectSharing === true
+}
+
 export function isIamImpersonationDisabled(): boolean {
   return getConfigSync().features?.iamImpersonationDisabled === true
 }

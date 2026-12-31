@@ -16,7 +16,7 @@
           data-testid="input-project-files-search"
         />
       </div>
-      <ProjectNewMenu @add="onAdd" @create="onCreate" />
+      <ProjectNewMenu v-if="owns" @add="onAdd" @create="onCreate" />
       <input
         ref="fileInput"
         type="file"
@@ -29,7 +29,10 @@
       />
     </div>
 
-    <ProjectFilesNotices :files="files" />
+    <p v-if="!owns" class="text-sm txt-secondary" data-testid="text-project-files-read-only">
+      {{ $t('projects.files.readOnly') }}
+    </p>
+    <ProjectFilesNotices v-else :files="files" />
 
     <div v-if="files.loadFailed.value" class="flex flex-col items-start gap-3">
       <p class="text-sm text-red-600 dark:text-red-400" role="alert">
@@ -49,9 +52,9 @@
     </p>
     <EmptyState
       v-else-if="files.count.value === 0 && !files.uploading.value"
-      :title="$t('projects.files.empty')"
+      :title="$t(owns ? 'projects.files.empty' : 'projects.files.emptyMember')"
       :icon="FolderOpenIcon"
-      :action-label="$t('projects.files.newMenu.upload')"
+      :action-label="owns ? $t('projects.files.newMenu.upload') : undefined"
       :action-icon="CloudArrowUpIcon"
       test-id="text-project-files-empty"
       action-test-id="btn-project-files-empty-upload"
@@ -79,6 +82,7 @@
         v-slot="{ file }"
         :name="group.name"
         :files="group.files"
+        :fixed="!owns"
         @rename="(from, to) => void renameGroup(from, to)"
       >
         <ProjectFileRow
@@ -86,6 +90,7 @@
           :mail-from="file.parentId ? mails.get(file.parentId)?.from : null"
           :mail-date="file.parentId ? mails.get(file.parentId)?.date : null"
           :selected="picked.has(file.id)"
+          :fixed="!owns"
           :busy="files.busyIds.value.has(file.id)"
           @toggle="toggle"
           @open="openId = $event"
@@ -182,6 +187,7 @@ import type { AddSourcesResult, ProjectItem, ProjectSourceItem } from '@/service
 import type { ProjectFiles } from '@/composables/useProjectFiles'
 import { useProjectFileActions } from '@/composables/useProjectFileActions'
 import { useSteadyRows } from '@/composables/useSteadyRows'
+import { ownsProject } from '@/utils/projectAccess'
 import { groupFiles, groupNames } from '@/utils/projectFiles'
 
 /**
@@ -196,6 +202,8 @@ const { download, remove, removeMany, createWithAi } = useProjectFileActions(
   props.files
 )
 
+/** Somebody else's project: its files are there to read, not to change. */
+const owns = computed(() => ownsProject(props.project))
 const query = ref('')
 const picked = ref(new Set<number>())
 const openId = ref<number | null>(null)

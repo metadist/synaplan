@@ -8,7 +8,7 @@
         v-for="source in sources"
         :key="source.key"
         role="group"
-        :aria-label="nameOf(source)"
+        :aria-label="nameOf(source) || $t('projects.items.toConfirm')"
         :data-testid="`group-project-confirm-${source.key}`"
       >
         <div class="mb-1 flex flex-wrap items-center gap-x-4">
@@ -127,6 +127,7 @@ const sources = computed(() => proposalSources(props.items))
 
 function nameOf(source: ProposalSource): string {
   if (source.file) return t('projects.items.fromFile', { name: source.file.name })
+  if (source.from === 'hiddenFile') return ''
   if (source.from === 'goneFile') return t('projects.items.fromGoneFile')
   return t(source.from === 'pasted' ? 'projects.items.fromPasted' : 'projects.items.fromChat')
 }

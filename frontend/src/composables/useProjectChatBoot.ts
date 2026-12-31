@@ -4,6 +4,7 @@ import { useAuthStore } from '@/stores/auth'
 import { useChatsStore } from '@/stores/chats'
 import { useHistoryStore } from '@/stores/history'
 import { useProjectChatsStore } from '@/stores/projectChats'
+import { useProjectsStore } from '@/stores/projects'
 import { loadBadgesInBackground, subscribeChatRealtime } from '@/composables/useChatBoot'
 import { parsePositiveQueryId } from '@/composables/useScrollToMessage'
 import { prefetchSseToken } from '@/services/api/chatApi'
@@ -33,6 +34,8 @@ export interface ProjectChatBootOptions {
   /** The pinned assistant has nothing to decide on a project page. */
   markBootstrapped: () => void
   isUnmounted: () => boolean
+  /** Right before the chat area is there, with the chat it will show. */
+  beforeShown?: (chatId: number) => void
 }
 
 /**
@@ -46,6 +49,7 @@ export function useProjectChatBoot(options: ProjectChatBootOptions) {
   const chats = useChatsStore()
   const history = useHistoryStore()
   const projectChats = useProjectChatsStore()
+  const projects = useProjectsStore()
   const ready = ref(false)
   const failed = ref(false)
   /** The chat this start made itself, because the project had none. */
@@ -80,10 +84,13 @@ export function useProjectChatBoot(options: ProjectChatBootOptions) {
       options.loads.settleBoot()
       options.markBootstrapped()
       if (existing === null) firstChat = chatId
+      options.beforeShown?.(chatId)
       ready.value = true
       prefetchSseToken()
     } catch {
-      if (!options.isUnmounted()) failed.value = true
+      // Somebody who was taken out of the project gets the page's word for it, not this one.
+      const there = await projects.stillThere(projectId)
+      if (there && !options.isUnmounted()) failed.value = true
     }
   }
 

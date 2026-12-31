@@ -7,14 +7,31 @@ import { useChatsStore } from '@/stores/chats'
 import type { DeleteChatsMode, ProjectItem } from '@/services/api/projectsApi'
 import { useDialog } from '@/composables/useDialog'
 import { useNotification } from '@/composables/useNotification'
+import { useProjectLeave } from '@/composables/useProjectLeave'
 import { useProjectExport } from '@/composables/useProjectExport'
+import { isSharedProject } from '@/utils/projectAccess'
 
 const NAME_MAX = 120
+
+/** Everything that goes with the project, that it is for good, and what is left to decide. */
+function deleteMessage(
+  t: (key: string, count?: number) => string,
+  about: { board: boolean; shared: boolean; chatCount: number }
+): string {
+  const sentences = [
+    t(about.board ? 'projects.deleteWhatBoard' : 'projects.deleteWhat'),
+    t('projects.deleteForGood'),
+  ]
+  if (about.shared) sentences.push(t('projects.deleteShared'))
+  if (about.chatCount > 0) sentences.push(t('projects.deleteChats', about.chatCount))
+  return sentences.join(' ')
+}
 
 /** Actions on one project, shared by the project page and the sidebar menu. */
 export function useProjectActions() {
   const { t } = useI18n()
   const router = useRouter()
+  const { leaveProject } = useProjectLeave()
   const store = useProjectsStore()
   const board = useProjectBoardSwitch()
   const chatsStore = useProjectChatsStore()
@@ -23,19 +40,11 @@ export function useProjectActions() {
   const { error: showError } = useNotification()
   const { exportProject } = useProjectExport()
 
-  /** Everything that goes with the project, that it is for good, and what is left to decide. */
-  function deleteMessage(chatCount: number): string {
-    const sentences = [
-      t(board.on ? 'projects.deleteWhatBoard' : 'projects.deleteWhat'),
-      t('projects.deleteForGood'),
-    ]
-    if (chatCount > 0) sentences.push(t('projects.deleteChats', chatCount))
-    return sentences.join(' ')
-  }
-
   async function chooseDeleteMode(project: ProjectItem): Promise<DeleteChatsMode | null> {
-    const chatCount = chatsStore.chatsOf(project.id).length
-    const message = deleteMessage(chatCount)
+    // The chats of others stay theirs, whatever the owner picks.
+    const chatCount = chatsStore.chatsOf(project.id).filter((chat) => !chat.owner).length
+    const shared = isSharedProject(project)
+    const message = deleteMessage(t, { board: board.onIn(project), shared, chatCount })
     const title = t('projects.deleteTitle', { name: project.name })
     if (chatCount === 0) {
       const ok = await confirm({
@@ -110,5 +119,5 @@ export function useProjectActions() {
     }
   }
 
-  return { deleteProject, exportProject, renameProject, newProjectChat, togglePin }
+  return { deleteProject, leaveProject, exportProject, renameProject, newProjectChat, togglePin }
 }

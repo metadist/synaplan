@@ -63,6 +63,7 @@ import ChatArea from '@/components/chat/ChatArea.vue'
 import ProjectChatSwitcher from './ProjectChatSwitcher.vue'
 import { createChatHistoryLoads } from '@/composables/useChatHistoryLoads'
 import { useChatWindowEvents } from '@/composables/useChatWindowEvents'
+import { moveComposerDraft } from '@/composables/useComposerDrafts'
 import { useFirstRunSetup } from '@/composables/useFirstRunSetup'
 import { usePinnedAssistantThread } from '@/composables/usePinnedAssistantThread'
 import { useProjectChatBoot } from '@/composables/useProjectChatBoot'
@@ -99,6 +100,8 @@ const loads = createChatHistoryLoads()
 const pinned = usePinnedAssistantThread(loads.skip)
 
 let unmounted = false
+/** The chat that went away under the person: what stood unsent in it goes to the next one. */
+let closedChat: number | null = null
 let booted: Promise<void> = Promise.resolve()
 const boot = useProjectChatBoot({
   projectId: () => props.projectId,
@@ -106,6 +109,10 @@ const boot = useProjectChatBoot({
   loads,
   markBootstrapped: pinned.markBootstrapped,
   isUnmounted: () => unmounted,
+  beforeShown: (chatId) => {
+    if (closedChat !== null) moveComposerDraft(closedChat, chatId)
+    closedChat = null
+  },
 })
 
 const windowEvents = useChatWindowEvents({
@@ -195,6 +202,23 @@ watch(answering, (now, before) => {
 watch(titlesReadAfterRun, () => {
   void projectChats.refresh(props.projectId).catch(() => undefined)
 })
+
+async function startElsewhere(): Promise<void> {
+  await startPage()
+  if (!unmounted && boot.ready.value && chats.activeChatId) nameInAddress(chats.activeChatId)
+}
+
+// The chat on screen cannot be opened any more, so none is. The next one is
+// another chat of this project, not the person's newest chat somewhere else.
+watch(
+  () => projectChats.dropped,
+  (dropped) => {
+    if (dropped?.projectId === props.projectId && chats.activeChatId === null) {
+      closedChat = dropped.chatId
+      booted = startElsewhere()
+    }
+  }
+)
 
 defineExpose({ open, openMessage })
 

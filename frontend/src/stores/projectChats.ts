@@ -1,19 +1,42 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
+import { ApiError } from '@/services/api/httpClient'
 import { projectsApi, type ProjectChatItem } from '@/services/api/projectsApi'
+
+/** The chats of one project of a list; none when the project went away since the list was read. */
+async function chatsInList(projectId: string): Promise<ProjectChatItem[]> {
+  try {
+    return await projectsApi.listChats(projectId)
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) return []
+    throw error
+  }
+}
+
+async function loadAll(projectIds: string[]): Promise<Record<string, ProjectChatItem[]>> {
+  const entries = await Promise.all(
+    projectIds.map(async (id) => [id, await chatsInList(id)] as const)
+  )
+  return Object.fromEntries(entries)
+}
+
+/** The project of each chat, by the chat's id. */
+function indexOf(byProject: Record<string, ProjectChatItem[]>): Map<number, string> {
+  return new Map(
+    Object.entries(byProject).flatMap(([projectId, chats]) =>
+      chats.map((chat) => [chat.id, projectId] as const)
+    )
+  )
+}
 
 /** The chats of each project, and which project a chat is in. */
 export const useProjectChatsStore = defineStore('projectChats', () => {
   const byProject = ref<Record<string, ProjectChatItem[]>>({})
   const createdHere = new Set<number>()
+  /** The chat of a project that was closed last: the person may no longer read it. */
+  const dropped = ref<{ chatId: number; projectId: string } | null>(null)
 
-  const projectIdOfChat = computed(() => {
-    const index = new Map<number, string>()
-    for (const [projectId, chats] of Object.entries(byProject.value)) {
-      for (const chat of chats) index.set(chat.id, projectId)
-    }
-    return index
-  })
+  const projectIdOfChat = computed(() => indexOf(byProject.value))
 
   function chatsOf(projectId: string): ProjectChatItem[] {
     return byProject.value[projectId] ?? []
@@ -23,11 +46,11 @@ export const useProjectChatsStore = defineStore('projectChats', () => {
     byProject.value = { ...byProject.value, [projectId]: chats }
   }
 
-  async function loadAll(projectIds: string[]): Promise<Record<string, ProjectChatItem[]>> {
-    const entries = await Promise.all(
-      projectIds.map(async (id) => [id, await projectsApi.listChats(id)] as const)
+  function without(projectId: string, chatId: number): void {
+    set(
+      projectId,
+      chatsOf(projectId).filter((chat) => chat.id !== chatId)
     )
-    return Object.fromEntries(entries)
   }
 
   function replaceAll(next: Record<string, ProjectChatItem[]>): void {
@@ -38,6 +61,14 @@ export const useProjectChatsStore = defineStore('projectChats', () => {
     byProject.value = Object.fromEntries(
       Object.entries(byProject.value).filter(([id]) => id !== projectId)
     )
+  }
+
+  /** The person can no longer open this chat: it leaves its project's list. */
+  function drop(chatId: number): void {
+    const projectId = projectIdOfChat.value.get(chatId)
+    if (projectId === undefined) return
+    without(projectId, chatId)
+    dropped.value = { chatId, projectId }
   }
 
   /** Re-read one project's chats: titles change after the first answer, chats get deleted elsewhere. */
@@ -68,19 +99,19 @@ export const useProjectChatsStore = defineStore('projectChats', () => {
 
   async function remove(projectId: string, chatId: number): Promise<void> {
     await projectsApi.leaveChat(projectId, chatId)
-    set(
-      projectId,
-      chatsOf(projectId).filter((c) => c.id !== chatId)
-    )
+    without(projectId, chatId)
   }
 
   function reset(): void {
     byProject.value = {}
+    dropped.value = null
     createdHere.clear()
   }
 
   return {
     byProject,
+    dropped,
+    drop,
     projectIdOfChat,
     chatsOf,
     set,

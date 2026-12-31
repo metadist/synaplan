@@ -1,6 +1,7 @@
 import { computed, ref, watch, type Ref } from 'vue'
 import { ApiError } from '@/services/api/httpClient'
 import { NOTE_TITLE_MAX, projectBoardApi, type BoardItem } from '@/services/api/projectBoardApi'
+import { useProjectsStore } from '@/stores/projects'
 import type { ProjectItems } from './useProjectItems'
 
 export type NoteProblem = 'tooLong' | 'projectFull' | 'failed'
@@ -22,6 +23,7 @@ export function useProjectNotes(
   projectId: Ref<string>,
   board: Pick<ProjectItems, 'items' | 'add'>
 ) {
+  const projects = useProjectsStore()
   const byProject = ref<Record<string, NoteLine>>({})
   watch(
     projectId,
@@ -64,6 +66,7 @@ export function useProjectNotes(
       if (project === projectId.value) board.add([note])
       return note
     } catch (error) {
+      if (!(await projects.stillThere(project))) return null
       const full = error instanceof ApiError && error.code === 'project_full'
       at.problem = full ? 'projectFull' : 'failed'
       return null

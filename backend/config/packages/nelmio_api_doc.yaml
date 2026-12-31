@@ -61,6 +61,7 @@ nelmio_api_doc:
                         board: {type: boolean, description: "The board is on for this project, by the plan of its owner"}
                         calendarFiles: {type: boolean, description: "The calendar is on for this project"}
                         export: {type: boolean, description: "This project can be taken along as one ZIP"}
+                        sharing: {type: boolean, description: "People can be invited to this project, by the plan of its owner"}
                         canAddSources: {type: boolean, description: "The account can add files, links and texts to this project"}
                 ProjectSource:
                     type: object
@@ -153,6 +154,7 @@ nelmio_api_doc:
                                 id: {type: integer, example: 4711}
                                 name: {type: string, example: "Offer Steinwerk.pdf"}
                         sourceFileGone: {type: boolean, example: false, description: "True when the item was read from a file that is no longer in this project. False with sourceKind file and no sourceFile: it was read from a text or a file inside a chat"}
+                        sourceFileHidden: {type: boolean, example: false, description: "True when the item was read from a file of the project that the account does not see: one from somebody's private chat"}
                         proposedChange: {type: object, nullable: true, additionalProperties: true, example: {dueAt: "2026-12-22"}, description: "A change the AI proposes to this item; the fields as ProjectBoardItemChange takes them. It waits until the person accepts or rejects it"}
                         proposedChangeFile:
                             type: object
@@ -163,6 +165,7 @@ nelmio_api_doc:
                                 id: {type: integer, example: 4712}
                                 name: {type: string, example: "invitation.ics"}
                         proposedChangeFileGone: {type: boolean, example: false, description: "True when the change came from a file that is no longer in this project"}
+                        proposedChangeFileHidden: {type: boolean, example: false, description: "True when the change comes from a file of the project that the account does not see"}
                         createdAt: {type: string, format: date-time}
                         updatedAt: {type: string, format: date-time}
                 ProjectBoardAnswerChanges:

@@ -20,7 +20,7 @@
         </h2>
       </button>
       <button
-        v-if="name !== null"
+        v-if="name !== null && !fixed"
         type="button"
         class="icon-ghost inline-flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg"
         :aria-label="$t('projects.files.renameGroupOf', { group: name })"
@@ -57,6 +57,8 @@ const props = defineProps<{
   /** `null` is the section "Other", which has no name to change. */
   name: string | null
   files: ProjectSourceItem[]
+  /** The person cannot change the project's files. */
+  fixed?: boolean
 }>()
 
 const emit = defineEmits<{ rename: [from: string, to: string] }>()

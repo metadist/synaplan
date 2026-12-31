@@ -1,5 +1,5 @@
 export type ShareKind =
-  'conversation' | 'knowledge_folder' | 'assistant' | 'agent' | 'saved_task' | 'widget'
+  'conversation' | 'knowledge_folder' | 'assistant' | 'agent' | 'saved_task' | 'widget' | 'project'
 
 export type ShareVia = { type: string; name: string }
 
@@ -10,6 +10,8 @@ export const SHARE_PERMISSIONS: Record<ShareKind, readonly string[]> = {
   agent: ['read', 'use', 'edit'],
   saved_task: ['read', 'use'],
   widget: ['read', 'edit', 'manage'],
+  // One level: whoever is in a project works in it.
+  project: ['edit'],
 }
 
 /** What the server says about writing in a chat; null while that is off, and for everything but a chat. */
@@ -55,7 +57,13 @@ export function shareFindKey(kind: ShareKind): string {
 export function shareRemoveConfirmKey(kind: ShareKind, permission?: string): string {
   if (kind === 'conversation' && permission === 'edit') return 'iam.dialog.removeConfirmWriter'
   if (kind === 'conversation') return 'iam.dialog.removeConfirmConversation'
+  if (kind === 'project') return 'iam.dialog.removeConfirmProject'
   return 'iam.dialog.removeConfirm'
+}
+
+/** Everyone at once can be given everything but a project: its members are people and groups. */
+export function sharesWithEveryone(kind: ShareKind): boolean {
+  return kind !== 'project'
 }
 
 export function shareBannerSourceKey(kind: ShareKind, viaType: string): string {

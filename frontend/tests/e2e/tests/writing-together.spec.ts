@@ -1,10 +1,11 @@
-import type { Browser, Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
 import { test, expect } from '../test-setup'
 import { selectors } from '../helpers/selectors'
 import { deleteUser, getAuthHeaders, openApp, provisionUser } from '../helpers/auth'
 import { ChatHelper } from '../helpers/chat'
 import { CREDENTIALS } from '../config/credentials'
-import { TIMEOUTS, URLS, getApiUrl } from '../config/config'
+import { TIMEOUTS, getApiUrl } from '../config/config'
+import { groupOf, nameAccount, openAs } from '../helpers/people'
 import { withNewProject } from '../helpers/projects'
 
 /**
@@ -21,55 +22,6 @@ import { withNewProject } from '../helpers/projects'
 const SHARE = selectors.share
 const TOGETHER = selectors.writingTogether
 const PASSWORD = 'WriterE2E-2026!'
-
-type Request = Parameters<typeof getAuthHeaders>[0]
-
-async function nameAccount(
-  request: Request,
-  account: { user: string; pass: string },
-  first: string
-) {
-  const headers = await getAuthHeaders(request, account)
-  const saved = await request.patch(`${getApiUrl()}/api/v1/profile`, {
-    headers,
-    data: { firstName: first, lastName: 'Tester' },
-  })
-  expect(saved.ok(), await saved.text()).toBeTruthy()
-}
-
-async function groupOf(request: Request, name: string, emails: string[]): Promise<number> {
-  const headers = await getAuthHeaders(request, CREDENTIALS.getAdminCredentials())
-  const admin = `${getApiUrl()}/api/v1/admin`
-  const created = await request.post(`${admin}/groups`, {
-    headers,
-    data: { name, description: '' },
-  })
-  expect(created.ok(), await created.text()).toBeTruthy()
-  const id = ((await created.json()) as { group: { id: number } }).group.id
-  for (const email of emails) {
-    const found = await request.get(`${admin}/users?search=${encodeURIComponent(email)}`, {
-      headers,
-    })
-    const { users } = (await found.json()) as { users: { id: number; email: string }[] }
-    const userId = users.find((user) => user.email === email)?.id
-    const joined = await request.put(`${admin}/groups/${id}/members/${userId}`, {
-      headers,
-      data: { role: 'member' },
-    })
-    expect(joined.ok(), await joined.text()).toBeTruthy()
-  }
-  return id
-}
-
-async function openAs(browser: Browser, account: { user: string; pass: string }): Promise<Page> {
-  const context = await browser.newContext({ baseURL: URLS.BASE_URL })
-  await context.addInitScript(() => localStorage.setItem('sh', '1'))
-  const signedIn = await context.request.post(`${getApiUrl()}/api/v1/auth/login`, {
-    data: { email: account.user, password: account.pass },
-  })
-  expect(signedIn.ok()).toBeTruthy()
-  return context.newPage()
-}
 
 /** The owner is a fresh account, so this chat is the only one in the list. */
 async function openShareDialog(page: Page) {
@@ -141,6 +93,8 @@ test.describe('@ci Writing together in a project chat', () => {
         await test.step('Act: the owner writes the first message', async () => {
           await openApp(owner)
           await owner.goto(`/?chat=${chatId}`)
+          // The page opens the chat of the link last, and takes it out of the address then.
+          await expect(owner).not.toHaveURL(/chat=/, { timeout: TIMEOUTS.STANDARD })
           const chat = new ChatHelper(owner)
           await chat.waitForAnswer(await chat.sendMessage(`First question ${stamp}`))
           await expect(owner.locator(TOGETHER.author)).toHaveCount(0)
@@ -153,7 +107,7 @@ test.describe('@ci Writing together in a project chat', () => {
           await dialog.locator(SHARE.iamPermissionLevel('edit')).click()
           await expect(dialog.locator(SHARE.iamConsequence)).toBeVisible()
           await dialog.locator(SHARE.iamSubjectSearch).fill(team)
-          await owner.locator(SHARE.iamSubjectGroup).first().click()
+          await owner.locator(SHARE.iamSubjectGroup, { hasText: team }).first().click()
           await dialog.locator(SHARE.iamShareConfirm).click()
           await expect(dialog.locator(SHARE.iamShareRow)).toHaveCount(1, {
             timeout: TIMEOUTS.STANDARD,

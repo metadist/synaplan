@@ -3,6 +3,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { nextTick, ref } from 'vue'
 import { useAuthStore } from '@/stores/auth'
 import { useChatModelPickStore } from '@/stores/chatModelPick'
+import { useProjectsStore } from '@/stores/projects'
 import { useChatsStore } from '@/stores/chats'
 import { useProjectChatsStore } from '@/stores/projectChats'
 import { chatApi } from '@/services/api/chatApi'
@@ -18,11 +19,13 @@ vi.mock('@/services/authService', () => ({
 
 const httpClientMock = vi.hoisted(() => vi.fn())
 const isIamSharingEnabledMock = vi.hoisted(() => vi.fn(() => true))
+const projectSharing = vi.hoisted(() => ({ on: true }))
 vi.mock('@/services/api/httpClient', () => ({
   httpClient: httpClientMock,
 }))
 vi.mock('@/composables/useIamFeature', () => ({
   isIamSharingEnabled: () => isIamSharingEnabledMock(),
+  isProjectSharingEnabled: () => projectSharing.on,
   isIamGroupsEnabled: () => false,
 }))
 
@@ -1575,6 +1578,67 @@ describe('Chats Store', () => {
         '/api/v1/chats?limit=30&offset=1',
       ])
       expect(store.railChats.map((c) => c.id)).toEqual([6, 7])
+    })
+  })
+
+  describe('a chat of a project others are in', () => {
+    it('stays open after a message, though it is not in the own list', async () => {
+      const store = useChatsStore()
+      vi.spyOn(useProjectsStore(), 'mayHoldChat').mockImplementation((id) => id === 13)
+      store.setActiveChat(13)
+      httpClientMock.mockResolvedValueOnce({
+        chats: [{ id: 9, title: 'Mine', createdAt: '', updatedAt: '', messageCount: 1 }],
+      })
+      await store.loadChats()
+      expect(store.activeChatId).toBe(13)
+    })
+
+    /** The chat list is there, the project list answers after it. */
+    async function listsWith(activeId: number | null) {
+      const store = useChatsStore()
+      const projects = useProjectsStore()
+      const mayHold = vi.spyOn(projects, 'mayHoldChat').mockReturnValue(true)
+      if (activeId !== null) store.setActiveChat(activeId)
+      httpClientMock.mockResolvedValueOnce({
+        chats: [
+          { id: 9, title: 'Newest', createdAt: '', updatedAt: '', messageCount: 1 },
+          { id: 8, title: 'Older', createdAt: '', updatedAt: '', messageCount: 1 },
+        ],
+      })
+      await store.loadChats()
+      mayHold.mockReturnValue(false)
+      return { store, projects }
+    }
+
+    it('makes room once the project list came and does not know it', async () => {
+      const { store, projects } = await listsWith(13)
+      expect(store.activeChatId).toBe(13)
+      projects.loaded = true
+      await nextTick()
+      expect(store.activeChatId).toBe(9)
+    })
+
+    it('leaves an own chat and the empty page of a new one alone when that list comes', async () => {
+      const { store, projects } = await listsWith(8)
+      projects.loaded = true
+      await nextTick()
+      expect(store.activeChatId).toBe(8)
+
+      projects.loaded = false
+      store.activeChatId = null
+      await nextTick()
+      projects.loaded = true
+      await nextTick()
+      expect(store.activeChatId).toBeNull()
+    })
+
+    it('has nothing to do with that list while projects cannot be shared here', async () => {
+      const { store, projects } = await listsWith(13)
+      projectSharing.on = false
+      projects.loaded = true
+      await nextTick()
+      projectSharing.on = true
+      expect(store.activeChatId).toBe(13)
     })
   })
 })

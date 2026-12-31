@@ -210,6 +210,9 @@ class UserRepository extends ServiceEntityRepository
      */
     public const SEARCH_MIN_LENGTH = 2;
 
+    /** The words of a search that count; a name with titles and all has fewer. */
+    private const SEARCH_MAX_WORDS = 8;
+
     /**
      * BUSERDETAILS keys that hold a person's name. Only these are searched:
      * the JSON also carries phone, address, provider subjects, Stripe ids and
@@ -219,7 +222,10 @@ class UserRepository extends ServiceEntityRepository
     private const SEARCHABLE_NAME_KEYS = ['full_name', 'first_name', 'last_name', 'firstName', 'lastName', 'display_name'];
 
     /**
-     * User picker: match the email address or one of the name fields.
+     * User picker: every word typed is in the email address or in one of the
+     * name fields, in any case, so a first and a last name find the person
+     * together. The JSON functions answer in a collation that tells cases
+     * apart, unlike the one of the email column.
      *
      * @param list<int>|null $onlyUserIds when set, only these accounts can match.
      *                                    An empty list matches nobody.
@@ -229,31 +235,38 @@ class UserRepository extends ServiceEntityRepository
     public function searchByEmailOrName(string $query, int $limit = 20, ?array $onlyUserIds = null): array
     {
         $query = trim($query);
-        if (mb_strlen($query) < self::SEARCH_MIN_LENGTH) {
+        $words = array_slice(array_unique(preg_split('/\s+/u', $query, -1, PREG_SPLIT_NO_EMPTY) ?: [$query]), 0, self::SEARCH_MAX_WORDS);
+        // Single letters with spaces between them are no lookup either.
+        if (max(array_map(mb_strlen(...), $words)) < self::SEARCH_MIN_LENGTH) {
             return [];
         }
         if (null !== $onlyUserIds && [] === $onlyUserIds) {
             return [];
         }
 
-        $pattern = '%'.$this->escapeLike($query).'%';
-        $nameMatches = [];
-        foreach (self::SEARCHABLE_NAME_KEYS as $key) {
-            $nameMatches[] = sprintf("JSON_UNQUOTE(JSON_EXTRACT(BUSERDETAILS, '$.%s')) LIKE :q ESCAPE '!'", $key);
+        $wordMatches = [];
+        foreach (array_keys($words) as $at) {
+            $fields = ["BMAIL LIKE :q{$at} ESCAPE '!'"];
+            foreach (self::SEARCHABLE_NAME_KEYS as $key) {
+                $fields[] = sprintf("JSON_UNQUOTE(JSON_EXTRACT(BUSERDETAILS, '$.%s')) COLLATE utf8mb4_unicode_ci LIKE :q%d ESCAPE '!'", $key, $at);
+            }
+            $wordMatches[] = '('.implode(' OR ', $fields).')';
         }
         $idClause = '';
         if (null !== $onlyUserIds) {
             $idClause = ' AND BID IN ('.implode(',', array_map(static fn (int $id): string => (string) $id, $onlyUserIds)).')';
         }
         $sql = sprintf(
-            "SELECT BID FROM BUSER WHERE (BMAIL LIKE :q ESCAPE '!' OR %s)%s ORDER BY BMAIL ASC LIMIT %d",
-            implode(' OR ', $nameMatches),
+            'SELECT BID FROM BUSER WHERE %s%s ORDER BY BMAIL ASC LIMIT %d',
+            implode(' AND ', $wordMatches),
             $idClause,
             max(1, $limit),
         );
 
         $stmt = $this->getEntityManager()->getConnection()->prepare($sql);
-        $stmt->bindValue('q', $pattern);
+        foreach ($words as $at => $word) {
+            $stmt->bindValue('q'.$at, '%'.$this->escapeLike($word).'%');
+        }
         $ids = array_map('intval', $stmt->executeQuery()->fetchFirstColumn());
         if ([] === $ids) {
             return [];

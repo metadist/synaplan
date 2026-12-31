@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { createPinia, setActivePinia } from 'pinia'
 import { flushPromises, mount } from '@vue/test-utils'
 import { computed, defineComponent, h, nextTick, ref } from 'vue'
 import ProjectNotes from '@/components/projects/ProjectNotes.vue'
@@ -7,7 +8,8 @@ import type { ItemsRest } from '@/composables/useProjectItemList'
 import type { ProjectItems } from '@/composables/useProjectItems'
 import { ApiError } from '@/services/api/httpClient'
 import type { BoardItem } from '@/services/api/projectBoardApi'
-import { boardItem, englishI18n } from './fixtures'
+import { useProjectsStore } from '@/stores/projects'
+import { boardItem, englishI18n, projectItem } from './fixtures'
 
 const addNote = vi.hoisted(() => vi.fn())
 vi.mock('@/services/api/projectBoardApi', async (original) => ({
@@ -70,6 +72,7 @@ const focused = () => document.activeElement?.getAttribute('data-testid')
 
 describe('the notes of a project', () => {
   beforeEach(() => {
+    setActivePinia(createPinia())
     document.body.innerHTML = ''
     addNote.mockReset()
   })
@@ -363,5 +366,19 @@ describe('the notes of a project', () => {
       ['maybe', false],
       ['budget', false],
     ])
+  })
+
+  it('has no remove button on the note of somebody else in a project of somebody else', () => {
+    useProjectsStore().projects = [projectItem({ id: KITCHEN, role: 'member' })]
+    const mine = boardItem({ id: 'mine', kind: 'note', mine: true })
+    const theirs = boardItem({ id: 'theirs', kind: 'note', mine: false })
+    const wrapper = mountNotes(boardOf([mine, theirs]))
+
+    expect(wrapper.get(row('mine')).find(id('btn-project-item-remove')).exists()).toBe(true)
+    expect(wrapper.get(row('theirs')).find(id('btn-project-item-remove')).exists()).toBe(false)
+    expect(wrapper.get(row('theirs')).get(id('text-project-note-source')).text()).not.toContain(
+      'You'
+    )
+    wrapper.unmount()
   })
 })

@@ -18,16 +18,24 @@
       <h1
         v-else
         class="h-11 truncate border border-transparent px-3 text-2xl font-semibold leading-[2.625rem] txt-primary"
-        :title="$t('projects.rename')"
+        :title="owns ? $t('projects.rename') : project.name"
         data-testid="text-project-name"
-        @dblclick="startRename"
+        @dblclick="owns && startRename()"
       >
         {{ project.name }}
       </h1>
+      <p
+        v-if="ownerName"
+        class="-mt-1 truncate px-3 text-sm txt-secondary"
+        data-testid="text-project-from"
+      >
+        {{ $t('projects.from', { name: ownerName }) }}
+      </p>
     </div>
     <div class="flex flex-shrink-0 items-center gap-1">
       <slot name="actions" />
       <button
+        v-if="owns"
         type="button"
         class="icon-ghost inline-flex h-9 w-9 items-center justify-center rounded-lg"
         :aria-label="$t('projects.rename')"
@@ -38,7 +46,7 @@
         <PencilSquareIcon class="h-5 w-5" aria-hidden="true" />
       </button>
       <button
-        v-if="exports.on"
+        v-if="exports.onIn(project)"
         type="button"
         class="icon-ghost inline-flex h-9 w-9 items-center justify-center rounded-lg"
         :aria-label="$t('projects.export.label')"
@@ -49,6 +57,7 @@
         <ArrowDownTrayIcon class="h-5 w-5" aria-hidden="true" />
       </button>
       <button
+        v-if="owns"
         type="button"
         class="icon-ghost inline-flex h-9 w-9 items-center justify-center rounded-lg"
         :aria-label="$t('projects.delete')"
@@ -63,7 +72,7 @@
 </template>
 
 <script setup lang="ts">
-import { nextTick, ref } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ArrowDownTrayIcon, PencilSquareIcon, TrashIcon } from '@heroicons/vue/24/outline'
 import { useProjectActions } from '@/composables/useProjectActions'
@@ -71,8 +80,12 @@ import { useNotification } from '@/composables/useNotification'
 import { useProjectExportStore } from '@/stores/projectExport'
 import { useProjectsStore } from '@/stores/projects'
 import type { ProjectItem } from '@/services/api/projectsApi'
+import { ownsProject, projectOwnerName } from '@/utils/projectAccess'
 
-/** A project's name with rename, export and delete; the page adds its own buttons in front. */
+/**
+ * A project's name with rename, export and delete; the page adds its own
+ * buttons in front. Of somebody else's project it says whose it is instead.
+ */
 const props = defineProps<{ project: ProjectItem }>()
 
 const { t } = useI18n()
@@ -81,6 +94,8 @@ const actions = useProjectActions()
 const exports = useProjectExportStore()
 const { error: showError } = useNotification()
 
+const owns = computed(() => ownsProject(props.project))
+const ownerName = computed(() => projectOwnerName(props.project))
 const renaming = ref(false)
 const nameDraft = ref('')
 const nameInput = ref<HTMLInputElement | null>(null)

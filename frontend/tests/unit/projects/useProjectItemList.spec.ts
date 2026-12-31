@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createPinia, setActivePinia } from 'pinia'
 import { flushPromises } from '@vue/test-utils'
 import { ref } from 'vue'
 import { useProjectItemList } from '@/composables/useProjectItemList'
@@ -23,6 +24,7 @@ describe('the items of a project, read in parts', () => {
   let asked: Asked[] = []
 
   beforeEach(() => {
+    setActivePinia(createPinia())
     asked = []
     api.items.mockReset().mockImplementation(
       (project: string, after: string | null, signal: AbortSignal) =>

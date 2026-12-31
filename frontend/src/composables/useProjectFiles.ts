@@ -8,6 +8,7 @@ import {
 } from '@/services/api/projectsApi'
 import { ApiError } from '@/services/api/httpClient'
 import { useNotification } from '@/composables/useNotification'
+import { useProjectsStore } from '@/stores/projects'
 import { useSourceRefusal, type SourceRefusal } from '@/composables/useSourceRefusal'
 import { UPLOAD_BATCH, chunk, commonGroup } from '@/utils/projectFiles'
 
@@ -104,6 +105,7 @@ function createPoller(open: () => boolean, run: () => void, parts: () => number)
 
 /** The list of one project's files and the polling that keeps it current. */
 function createFileList(projectId: Ref<string>) {
+  const projects = useProjectsStore()
   const files = ref<ProjectSourceItem[]>([])
   const loaded = ref(false)
   const loadFailed = ref(false)
@@ -164,7 +166,7 @@ function createFileList(projectId: Ref<string>) {
       files.value = list.files
       for (const run of afterLoad) run()
     } catch {
-      if (!current()) return
+      if (!(await projects.stillThere(id)) || !current()) return
       loadFailed.value = !loaded.value
     } finally {
       if (current()) {

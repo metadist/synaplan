@@ -1765,6 +1765,9 @@
           "read": "Puede ver — pueden abrir la configuración del widget.",
           "edit": "Puede editar — pueden cambiar la configuración del widget.",
           "manage": "Puede gestionar — pueden compartir este widget con otros."
+        },
+        "project": {
+          "edit": "Verán los archivos del proyecto, lo que se puso a mano en el tablero y los chats ya compartidos con el proyecto, y podrán añadir cosas. Al invitar no se comparte ningún otro chat: tus demás chats y lo que salió de ellos siguen siendo privados."
         }
       },
       "find": {
@@ -1772,11 +1775,20 @@
         "knowledge_folder": "Aparece en sus Fuentes como compartido.",
         "assistant": "Lo encontrarán en Agentes → Compartido conmigo.",
         "saved_task": "Pueden usarlo como plantilla en Automatizaciones.",
-        "widget": "Lo encontrarán en Widgets de Chat."
+        "widget": "Lo encontrarán en Widgets de Chat.",
+        "project": "Lo encontrarán en Proyectos."
       },
       "writerSeesAll": "Verá todo lo escrito en este chat hasta ahora.",
       "writeNotPossible": "Solo se puede escribir en común en un chat de un proyecto. No se cambió nada.",
-      "removeConfirmWriter": "¿Quitar a {name}? Perderá este chat. Lo que escribió se queda."
+      "removeConfirmWriter": "¿Quitar a {name}? Perderá este chat. Lo que escribió se queda.",
+      "removeConfirmProject": "¿Quitar a {name}? Se pierde el acceso al proyecto. Los chats privados se van como chats normales, los compartidos se quedan y pasan a ti, y los archivos salen del proyecto y se quedan en la biblioteca de quien los añadió. Quien también esté en él a través de un grupo sigue dentro hasta que quites ese grupo.",
+      "inviteChats": {
+        "share": "Compartir también mis chats hasta ahora",
+        "shareHint": "Todos los invitados podrán leerlos, y también lo que salió de ellos.",
+        "failed": "La invitación se ha enviado, pero no se han podido compartir tus chats.",
+        "retry": "Compartir mis chats ahora",
+        "done": "Tus chats hasta ahora están compartidos con el proyecto."
+      }
     }
   },
   "modules": {

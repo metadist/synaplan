@@ -46,9 +46,11 @@
               v-model="subject"
               class="sm:flex-1"
               :active="isOpen"
+              :everyone="sharesWithEveryone(kind)"
               @open="suggestionsOpen = $event"
             />
             <PermissionSelect
+              v-if="hasLevels"
               v-model="permission"
               class="sm:w-44 shrink-0"
               :allowed="allowedFor(subject?.type)"
@@ -88,6 +90,14 @@
           <p v-show="!suggestionsOpen" class="text-sm txt-secondary" data-testid="iam-share-find">
             {{ $t(shareFindKey(kind)) }}
           </p>
+          <ProjectInviteChats
+            v-if="kind === 'project'"
+            v-show="!suggestionsOpen"
+            ref="inviteChats"
+            :project-id="resourceId"
+            :first="offersChats && loaded && shares.length === 0"
+            @retried="emit('changed')"
+          />
 
           <div class="mt-6 pt-4 border-t border-light-border/20 dark:border-dark-border/8">
             <h3 class="text-sm font-medium txt-primary mb-2">{{ $t('iam.dialog.sharedWith') }}</h3>
@@ -103,7 +113,7 @@
               </button>
             </div>
             <p
-              v-else-if="shares.length === 0"
+              v-else-if="loaded && shares.length === 0"
               class="text-sm txt-secondary"
               data-testid="iam-share-empty"
             >
@@ -137,6 +147,7 @@
                   so the only offered action is Remove.
                 -->
                 <PermissionSelect
+                  v-if="hasLevels"
                   class="sm:w-40 shrink-0"
                   :model-value="row.permission"
                   :allowed="allowedFor(row.subjectType)"
@@ -178,7 +189,7 @@
 </template>
 
 <script setup lang="ts">
-import { nextTick, onUnmounted, ref, toRef, useId, watch } from 'vue'
+import { computed, nextTick, onUnmounted, ref, toRef, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useDialog } from '@/composables/useDialog'
 import { useModalFocus } from '@/composables/useModalFocus'
@@ -194,11 +205,14 @@ import {
   shareConsequenceKey,
   shareFindKey,
   sharePermissions,
+  SHARE_PERMISSIONS,
+  sharesWithEveryone,
   shareRemoveConfirmKey,
   type ShareKind,
   type WritingOffer,
 } from '@/utils/shareCopy'
 import ContentBlockedNotice from '@/components/feedback/ContentBlockedNotice.vue'
+import ProjectInviteChats from '@/components/projects/ProjectInviteChats.vue'
 import PermissionSelect from './PermissionSelect.vue'
 import SubjectPicker from './SubjectPicker.vue'
 
@@ -209,13 +223,17 @@ const props = withDefaults(
     resourceId: string
     resourceName: string
     ownerName?: string
+    /** For a project: the owner has chats in it that the first invitation can bring along. */
+    offersChats?: boolean
   }>(),
-  { ownerName: '' }
+  { ownerName: '', offersChats: false }
 )
 
 const emit = defineEmits<{
   close: []
   publicLink: []
+  /** Somebody was added or removed. */
+  changed: []
 }>()
 
 const { t } = useI18n()
@@ -227,6 +245,10 @@ const permission = ref(defaultSharePermission(props.kind))
 const shares = ref<IamShare[]>([])
 const saving = ref(false)
 const loadError = ref(false)
+/** Who it is shared with was read. */
+const loaded = ref(false)
+const hasLevels = computed(() => SHARE_PERMISSIONS[props.kind].length > 1)
+const inviteChats = ref<InstanceType<typeof ProjectInviteChats> | null>(null)
 const blocked = ref(false)
 const highlightedShareKey = ref('')
 const picker = ref<{ resetQuery: () => void } | null>(null)
@@ -268,6 +290,7 @@ const load = async () => {
     blocked.value = result.shareBlocked
     writing.value = result.writing
     loadError.value = false
+    loaded.value = true
   } catch {
     shares.value = []
     writing.value = null
@@ -283,6 +306,7 @@ watch(
     // Clear the flag here so a later open does not keep the explanations hidden.
     suggestionsOpen.value = false
     if (!props.isOpen) return
+    loaded.value = false
     subject.value = null
     permission.value = defaultSharePermission(props.kind)
     picker.value?.resetQuery()
@@ -336,6 +360,8 @@ const grant = async () => {
   if (!subject.value) return
   const who = subjectLabel(subject.value)
   const key = `${subject.value.type}:${subject.value.id}`
+  // Held now: the dialog may be closed before the server answers, and the tick still counts.
+  const bringing = inviteChats.value
   saving.value = true
   try {
     await iamApi.grantShare({
@@ -351,6 +377,8 @@ const grant = async () => {
     noteChatShared()
     markHighlighted(key)
     showSuccess(t('iam.dialog.sharedFind', { name: who, find: t(shareFindKey(props.kind)) }))
+    emit('changed')
+    if (await bringing?.invited()) emit('changed')
   } catch (err) {
     if (err instanceof ApiError && err.code === CONTENT_BLOCKED) {
       blocked.value = true
@@ -397,6 +425,7 @@ const remove = async (row: IamShare) => {
     await iamApi.revokeShare(props.kind, props.resourceId, row.subjectType, row.subjectId)
     await load()
     noteChatShared()
+    emit('changed')
     showSuccess(t('iam.dialog.removed', { name: rowLabel(row) }))
   } catch {
     showError(t('iam.dialog.removeFailed'))
