@@ -7,7 +7,8 @@ Checked 2026-12-31 against `main` (`8b610a0f1`). The sidecar, PHP client,
 run card, workspaces, egress proxy, reapers, T1 hardening and the public
 docs are on `main`. Local `make up` starts the sidecar and turns file work
 and workspaces on. Website fetches stay off until an operator turns
-`COMPUTE.EGRESS_ENABLED` on. The leftover is operations: CI signing of the
+`COMPUTE.EGRESS_ENABLED` on together with the sidecar's
+`COMPUTE_EGRESS_ENABLED`. The leftover is operations: CI signing of the
 compute images (CP29), T2 evidence, the staging rehearsal, and a platform
 runbook correction.
 
@@ -21,7 +22,7 @@ runbook correction.
 | A3 Freeze | `main` (#1860) | done | Protocol 1 fixtures vendored + checksums; compose profile `compute`. |
 | B1 Client & capability | `main` (#1860) | done | FeatureModule `compute`, `ComputeClient`, `code_run`, run card, artefacts as `BFILES` `source=compute`. |
 | B2 Tools & policy | `main` (#1860) | done | `code_execution` is offered only with `compute:run`. Write-class / unattended default `approve`. |
-| B3 Workspaces & egress | `main` (#1870, later B4) | done | Workspaces and egress flags exist. The egress proxy shipped with B4. `COMPUTE.EGRESS_ENABLED` stays off by default. |
+| B3 Workspaces & egress | `main` (#1870, later B4) | done | Workspaces and egress flags exist. The egress proxy shipped with B4. A default sidecar still reports `features.egress: false` until `COMPUTE_EGRESS_ENABLED` is on. `COMPUTE.EGRESS_ENABLED` stays off by default. |
 | B4 Hardening & GA | `main` (#2015, #2016, #2017, #2021, #2022) | code done | Status card, reapers, `REQUIRE_TIER` gate, egress proxy, nightly T1 load, published 1.0.0 run-image digests (#2021), local compose starts file work (#2022). |
 | CP29 — sign and release compute images in CI | — | open | CI change. Images were published once by hand. |
 | T2 gVisor node + nightly evidence | operations | open | Platform has a compute-node runbook. The T2 nightly leg stays off until `COMPUTE_T2_NIGHTLY_ENABLED=true` and a self-hosted gVisor runner exists. Hostile corpus on T2 is not filed. |

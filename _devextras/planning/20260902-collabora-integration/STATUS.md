@@ -56,7 +56,7 @@ Re-verify on every Collabora bump.
 | WOPI `CheckFileInfo` keys used | `BaseFileName`, `Size`, `OwnerId`, `UserId`, `UserFriendlyName`, `UserCanWrite`, `ReadOnly`, `LastModifiedTime`, `Version`, `PostMessageOrigin`, `EnableInsertRemoteImage`, `SupportsLocks`, `SupportsGetLock`, `SupportsUpdate`, `UserCanNotWriteRelative`. `UserPrivateInfo` waits for Epic 1. |
 | `coolwsd.xml` keys used | `aliasgroup1=http://backend:80`, `ssl.enable=false`, `ssl.termination=false`, `net.frame_ancestors` for the dev frontend origin |
 | `cool.js` surface used | `cool.callRemote`, `cool.document.on*` (Epic 2, not called yet) |
-| MCP endpoint | `/cool/mcp` on CODE 26.04.7.1; off unless `ai.mcp.enable` and `ai.mcp.api_key`. Tools named in the 26.04.7 notes: convert, transform, build. Spike still open. |
+| MCP endpoint | `/cool/mcp` on CODE 26.04.7.1; off unless `ai.mcp.enable` and `ai.mcp.api_key`. Tools named in the 26.04.7 notes: convert, extract, transform, build. Spike still open. |
 
 ## Investigation baseline (2026-12-31)
 

@@ -44,8 +44,8 @@ the separate-node rule and the `REQUIRE_TIER=gvisor` seed.
 ## 4. Platform ops gaps
 
 - `synaplan-platform/compute/install.sh` creates `scratch/` + `workspaces/`
-  without a chown the nonroot sidecar can write. Confirm ownership on the
-  node before the first run.
+  as root. The nonroot sidecar cannot write those directories until they
+  are chowned. Confirm ownership on the node before the first run.
 - Schedule the two reaper commands in the platform cron:
   `app:compute:reap-runs` (every ~5 min) and
   `app:compute:expire-workspaces` (daily).
