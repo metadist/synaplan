@@ -94,7 +94,7 @@ final readonly class WatchUpload
                 ? $this->store->searchable($watch, $user, $instance, $upload, $sourceId, $version, $name, $this->text($fields, 'path'), $instanceWatchIds)
                 : $this->store->workingCopy($user, $instance, $upload, $sourceId, $version, $name);
         } catch (\Throwable $e) {
-            $this->items->dropClaim($claimed);
+            $this->items->forget($claimed);
             throw $e;
         }
         $item = $claimed;
@@ -145,12 +145,28 @@ final readonly class WatchUpload
     }
 
     /**
+     * The app says which version each file has now. That also tells which of two
+     * versions is the older one when they came in the wrong order: one that was
+     * handled, but whose file holds another version by now, is sent again.
+     *
      * @param list<array{id: string, version: string}> $rows
+     * @param list<int>                                $instanceWatchIds every watch of this cloud
      *
      * @return array{process: list<string>, forget: list<string>}
      */
-    public function reconcile(CloudWatch $watch, array $rows): array
+    public function reconcile(CloudWatch $watch, array $rows, array $instanceWatchIds): array
     {
+        $current = array_column($rows, 'version', 'id');
+        foreach ($watch->isSearchable() ? $this->items->overtaken($instanceWatchIds, array_map(strval(...), array_keys($current))) : [] as $item) {
+            if ($item->getVersion() !== $current[$item->getSourceId()]) {
+                continue;
+            }
+            // From every watch: the first time a version came decides which one is older.
+            $this->items->forget($item);
+            if (CloudWatchItem::STATE_DONE === $item->getState()) {
+                $this->watches->tally($item->getWatchId(), 'done', -1);
+            }
+        }
         $process = [];
         $forget = [];
         foreach ($rows as $row) {

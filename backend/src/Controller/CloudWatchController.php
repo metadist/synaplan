@@ -195,7 +195,7 @@ final class CloudWatchController extends AbstractController
         \assert($user instanceof User);
 
         return $this->answer(function () use ($user, $request, $id): array {
-            $this->watches->identity($user, $request);
+            $identity = $this->watches->identity($user, $request);
             $body = $this->body($request);
             $rows = [];
             foreach (is_array($body['items'] ?? null) ? $body['items'] : [] as $item) {
@@ -207,7 +207,7 @@ final class CloudWatchController extends AbstractController
                 throw new CloudWatchException(400, 'Send between 1 and 500 files.');
             }
 
-            return $this->uploads->reconcile($this->watches->open($user, $request, $id), $rows);
+            return $this->uploads->reconcile($this->watches->open($user, $request, $id), $rows, $this->watches->instanceWatchIds($identity));
         });
     }
 

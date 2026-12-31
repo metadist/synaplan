@@ -512,6 +512,42 @@ final class CloudWatchTest extends WebTestCase
         self::assertStringContainsString('until June', $file->getFileText());
     }
 
+    /** Nothing in the upload says which version is older. The cloud says every hour which one is current. */
+    public function testANewVersionThatALateOlderOneReplacedIsSentAgain(): void
+    {
+        $this->enable();
+        $cloud = $this->cloud('wrongorder');
+        $new = 'The contract runs until June.';
+        $first = $this->searchableWatch($cloud['server'], 'Contracts');
+        $second = $this->searchableWatch($cloud['server'], 'Contracts', 'second');
+        $this->sendWatchFile($first, $cloud['server'], 'doc-1', 'v2', $this->notes($new));
+        $this->sendWatchFile($second, $cloud['server'], 'doc-1', 'v2', $this->notes($new));
+        $this->settle($first);
+        $this->settle($second);
+        $this->sweep();
+        $fileId = (int) $this->itemOf($first, 'doc-1', 'v2')->getFileId();
+        self::assertSame(1, $this->countsOf($first)['done']);
+        self::assertSame(['process' => [], 'forget' => ['doc-1']], $this->reconcile($first, $cloud['server'], 'doc-1', 'v2'));
+
+        $this->sendWatchFile($second, $cloud['server'], 'doc-1', 'v1', $this->notes());
+        $this->em->clear();
+        self::assertSame('v1', $this->em->find(File::class, $fileId)?->getSourceEtag());
+
+        self::assertSame(['process' => ['doc-1'], 'forget' => []], $this->reconcile($first, $cloud['server'], 'doc-1', 'v2'));
+        self::assertSame(0, $this->countsOf($first)['done']);
+        $this->sendWatchFile($first, $cloud['server'], 'doc-1', 'v2', $this->notes($new));
+        self::assertSame('waiting', $this->json()['state'], 'The current version counts as the older one.');
+        $this->settle($first);
+        $this->settle($second);
+        $this->sweep();
+
+        $file = $this->em->find(File::class, $fileId);
+        self::assertInstanceOf(File::class, $file);
+        self::assertSame(['v2', File::VECTOR_STATE_VECTORIZED], [$file->getSourceEtag(), $file->getVectorState()]);
+        self::assertStringContainsString('until June', $file->getFileText());
+        self::assertSame(['process' => [], 'forget' => ['doc-1']], $this->reconcile($first, $cloud['server'], 'doc-1', 'v2'));
+    }
+
     public function testAMessageOfAnEarlierTryDoesNotStartALaterOne(): void
     {
         $this->enable();
@@ -2470,6 +2506,19 @@ final class CloudWatchTest extends WebTestCase
             ['file' => new UploadedFile($path, 'notes.txt', 'text/plain', null, true)],
             $server,
         );
+    }
+
+    /**
+     * @param array<string, string> $server
+     *
+     * @return array<string, mixed>
+     */
+    private function reconcile(int $watchId, array $server, string $remoteId, string $version): array
+    {
+        $this->client->request('POST', '/api/v1/cloud/watches/'.$watchId.'/reconcile', server: $server + ['CONTENT_TYPE' => 'application/json'], content: json_encode(['items' => [['id' => $remoteId, 'version' => $version]]], JSON_THROW_ON_ERROR));
+        self::assertResponseIsSuccessful((string) $this->client->getResponse()->getContent());
+
+        return $this->json();
     }
 
     private function recordCopyOut(int $ownerId, int $identityId, string $remoteId): void

@@ -6,6 +6,7 @@ namespace App\Repository;
 
 use App\Entity\CloudWatch;
 use App\Entity\CloudWatchItem;
+use App\Entity\File;
 use App\Model\WatchTry;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\DBAL\ArrayParameterType;
@@ -114,14 +115,44 @@ class CloudWatchItemRepository extends ServiceEntityRepository
     }
 
     /**
-     * The file could not be stored, so the cloud may send this version again.
-     * Written past the entities: after a database error they cannot be saved
-     * any more.
+     * Takes the row away, so the cloud may send this version again. Written
+     * past the entities: after a database error they cannot be saved any more.
      */
-    public function dropClaim(CloudWatchItem $item): void
+    public function forget(CloudWatchItem $item): void
     {
-        $this->getEntityManager()->getConnection()->executeStatement('DELETE FROM BCLOUDWATCHITEMS WHERE BID = ? AND BFILEID IS NULL', [$item->getId()]);
+        $this->getEntityManager()->getConnection()->executeStatement('DELETE FROM BCLOUDWATCHITEMS WHERE BID = ?', [$item->getId()]);
         $this->getEntityManager()->detach($item);
+    }
+
+    /**
+     * Versions that were handled, while the file they were stored in holds
+     * another version by now.
+     *
+     * @param list<int>    $watchIds
+     * @param list<string> $sourceIds
+     *
+     * @return list<CloudWatchItem>
+     */
+    public function overtaken(array $watchIds, array $sourceIds): array
+    {
+        if ([] === $watchIds || [] === $sourceIds) {
+            return [];
+        }
+        /** @var list<CloudWatchItem> $rows */
+        $rows = $this->createQueryBuilder('i')
+            ->innerJoin(File::class, 'f', 'WITH', 'f.id = i.fileId')
+            ->where('i.watchId IN (:watches)')
+            ->andWhere('i.sourceId IN (:sources)')
+            ->andWhere('i.state IN (:handled)')
+            ->andWhere('f.ephemeral = false')
+            ->andWhere('f.sourceEtag <> i.version')
+            ->setParameter('watches', $watchIds)
+            ->setParameter('sources', $sourceIds)
+            ->setParameter('handled', [CloudWatchItem::STATE_DONE, CloudWatchItem::STATE_SKIPPED])
+            ->getQuery()
+            ->getResult();
+
+        return $rows;
     }
 
     /** Files nobody has started on: for the person, one handed to the worker still waits. */
