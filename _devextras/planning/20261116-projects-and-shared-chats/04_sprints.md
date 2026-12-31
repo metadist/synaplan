@@ -1409,7 +1409,8 @@ of PJ12, PJ13, PJ20 and PJ47 are above, each with its line of
 ### PJ62 — shared projects are on
 
 - **Release, class:** R3 · backend-only. Needs PJ12, PJ13, PJ20, PJ47
-  and PJ59, PJ60 merged.
+  and PJ59, PJ60 merged, and PJ90 done (`06` §9): the switch also changes
+  the app that is in the stores.
 - **Do:** the gates G12, G21, G38–G40 and G42 with numbers in `STATUS.md`; a
   walk of "Flat in Hamburg" and "Project Falcon" with three accounts; a
   migration sets `PROJECTS.SHARING_ENABLED` to 1.

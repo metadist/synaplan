@@ -290,7 +290,8 @@ A step never ships by being merged: its flag turns on in PJ55 or PJ58.
 | PJ59 | `feat(projects): the AI answers when it is asked` | ota-candidate | PJ12, PJ31, #141 | G39 |
 | PJ60 🔒 | `feat(projects): one model for a project` | ota-candidate | PJ20, #140, #149 | G40 |
 | PJ47 | `feat(projects): members on the board and "Since you were here"` | ota-candidate | PJ20 | G38 |
-| PJ62 | `feat(projects): shared projects are on` | backend-only | G12, G21, G38–G40, G42 green | — |
+| PJ90 | The answers in the app stores, for chats between people (§9) | no-app-impact, by hand; what it finds missing becomes steps of its own | PJ20, PJ59 | the list of §9 ticked by the owner |
+| PJ62 | `feat(projects): shared projects are on` | backend-only | G12, G21, G38–G40, G42 green; PJ90 done | — |
 
 Every step of R3 is behind `PROJECTS.SHARING_ENABLED`, which turns on in
 PJ62.
@@ -462,3 +463,77 @@ step's row in `STATUS.md` and the "next step" of `HANDOFF.md`.
 | #150 | Dependency: `sabre/vobject` | PJ56 |
 | #151, #152 | Calendar files; the export ZIP | PJ56, PJ57 |
 | #139, #142, #144, #148, #155–#158 | Notes under AI; one AI; own group chat; photos and people; mutation tests; project tools for other programs; lane B; the board corpus | their steps |
+
+## 9. Before sharing is on: the app stores (PJ90)
+
+Owner, 2026-12-31. Until now a person wrote with the AI. With writing
+together and shared projects, people write to **each other** in the app. The
+stores ask about exactly that, so every answer in App Store Connect and in
+the Play Console is gone through once more **before**
+`PROJECTS.SHARING_ENABLED` is on for people who use the store app. The
+switch is on the server and works in the installed app without an update, so
+no store review stops us by itself. The rules below were read on 2026-12-31;
+read them again on the day.
+
+**App Store Connect**
+
+- [ ] **Age rating, "Messaging and Chat": Yes.** Apple means any way for
+  people to communicate with one another in the app, group messages too.
+- [ ] **Age rating, "User-Generated Content"** stays Yes. **"Social Media"**
+  stays No while there is no feed that spreads what others wrote.
+- [ ] **Age rating, "Shared Location" and "Dating and Relationships"**: new
+  questions since 2026-11-19, asked of every app **by 2027-01-12**, with or
+  without shared chats. Expected answer: No to both.
+- [ ] Compare the rating before and after, the regional ones too. By Apple's
+  tables of today messages alone ask for less than our rating (4+
+  worldwide, "All" in Korea, A12 in Brazil).
+- [ ] **App privacy:** check "Emails or Text Messages" and "Other User
+  Content", linked to the person, for app functionality. What somebody
+  writes is stored and shown to other people. The privacy policy says the
+  same.
+- [ ] **Notes for review:** describe sharing in plain words (guideline
+  2.3.1) and give the reviewer two accounts that already share a project,
+  so that they can try writing, reporting and leaving.
+- [ ] Description, "What's New" and pictures, when sharing is announced.
+
+**What the app must be able to do** (App Review guideline 1.2; Google asks
+for nearly the same)
+
+| Asked for | There today | To check or decide |
+| --- | --- | --- |
+| Report content, with an answer in good time | Messages of a shared chat, public chats, files with a public link; the operator decides under Admin → Users → Moderation | Each place where one person sees what another wrote in a **project**: files, notes, tasks, project and group names, account names. Found and used on a phone |
+| Block people | The operator suspends an account or takes content out of sharing; an owner removes a member, a member leaves | Google asks for a block **by the person** where people can address each other (a mention, a direct message). Decide what it does here: no invitations from that person, and what of a project both are in |
+| Filter objectionable content before it is posted | Nothing between people; the AI providers filter their own answers | Decide what is enough for invited people who know each other, and write the reason down for the review |
+| Contact information | Support address and links in the store and in the app | Reachable, answered, and the address for reports is set on synaplan.com |
+| Accept the terms before writing | The line under the sign-up form | People who come in through Apple, Google or a company sign-in, and invited people, see it too. The terms name what is not allowed |
+
+**Google Play Console**
+
+- [ ] **Content rating:** answer the questionnaire again (people interact,
+  content is shared between them). Google wants that with every update that
+  changes an answer.
+- [ ] **Data safety:** "Other in-app messages" and "Other user-generated
+  content".
+- [ ] **User Generated Content policy:** the table above.
+
+**How**
+
+- The owner answers and submits; an agent may read and prepare, never
+  change or submit anything in a store.
+- What is missing in the app is a step of its own, before PJ62. A block
+  between people needs a table: ask first.
+- Accounts, answers as given and the reviewer's sign-in never go into this
+  repository.
+- When sharing goes live, its pull request carries
+  `mobile-impact:store-required`, because it changes what the app is for
+  (root `AGENTS.md`, "Mobile delivery").
+- A self-hosted server used with the store app has the same switch. Say in
+  `docs/PROJECTS.md` that its operator answers for reports there.
+
+**Read:** [App Review Guidelines](https://developer.apple.com/app-store/review/guidelines/)
+1.2, 2.3.1 and 2.3.6 ·
+[Age rating values and definitions](https://developer.apple.com/help/app-store-connect/reference/app-information/age-ratings-values-and-definitions/) ·
+[App Store Connect release notes](https://developer.apple.com/help/app-store-connect/release-notes/) ·
+[App privacy details](https://developer.apple.com/app-store/app-privacy-details/) ·
+[Google Play, User Generated Content](https://support.google.com/googleplay/android-developer/answer/9876937) ·
+[Google Play, Data safety](https://support.google.com/googleplay/android-developer/answer/10787469)
