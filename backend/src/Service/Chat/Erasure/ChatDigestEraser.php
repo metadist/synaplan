@@ -29,7 +29,9 @@ final readonly class ChatDigestEraser implements ChatDataEraserInterface
     public function erase(ChatErasure $erasure): void
     {
         $this->digests->forgetChats($erasure->chatIds);
-        $erasure->afterCommit(fn () => $this->digests->deleteForgotten($this->digests->forgetChats($erasure->chatIds)));
+        $erasure->afterCommit(function () use ($erasure): void {
+            $this->digests->deleteForgotten($this->digests->forgetChats($erasure->chatIds));
+        });
     }
 
     public static function covers(): array

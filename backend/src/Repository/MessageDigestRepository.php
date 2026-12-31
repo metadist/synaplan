@@ -620,7 +620,7 @@ class MessageDigestRepository extends ServiceEntityRepository
      * Takes the titles off the digests of chats that go away, whoever they
      * belong to and also those that are inactive, and takes them out of the
      * search. A chat that changed hands can have some of an earlier owner. The
-     * rows stay until their points are gone ({@see self::deleteByIds()}). No
+     * rows stay until their points are gone ({@see self::deleteForgotten()}). No
      * index leads from a chat to them, so they are looked up without a lock.
      *
      * @param list<int> $chatIds
@@ -641,9 +641,7 @@ class MessageDigestRepository extends ServiceEntityRepository
         ) as $id => $userId) {
             $owners[(int) $id] = (int) $userId;
         }
-        foreach (array_chunk(array_keys($owners), self::WRITTEN_AT_ONCE) as $ids) {
-            $connection->executeStatement("UPDATE BMESSAGEDIGESTS SET BTITLE = '', BACTIVE = 0 WHERE BID IN (:ids)", ['ids' => $ids], ['ids' => ArrayParameterType::INTEGER]);
-        }
+        $this->forgetTitles(array_keys($owners));
 
         return $owners;
     }
@@ -651,11 +649,29 @@ class MessageDigestRepository extends ServiceEntityRepository
     /**
      * @param list<int> $digestIds
      */
-    public function deleteByIds(array $digestIds): void
+    public function forgetTitles(array $digestIds): void
     {
         foreach (array_chunk($digestIds, self::WRITTEN_AT_ONCE) as $ids) {
-            $this->getEntityManager()->getConnection()->executeStatement('DELETE FROM BMESSAGEDIGESTS WHERE BID IN (:ids)', ['ids' => $ids], ['ids' => ArrayParameterType::INTEGER]);
+            $this->getEntityManager()->getConnection()->executeStatement("UPDATE BMESSAGEDIGESTS SET BTITLE = '', BACTIVE = 0 WHERE BID IN (:ids)", ['ids' => $ids], ['ids' => ArrayParameterType::INTEGER]);
         }
+    }
+
+    /**
+     * Deletes those of these digests that are forgotten ({@see self::forgetTitles()}).
+     * One with a title is another one by now: a restore can have brought it back.
+     *
+     * @param list<int> $digestIds
+     *
+     * @return int how many went
+     */
+    public function deleteForgotten(array $digestIds): int
+    {
+        $deleted = 0;
+        foreach (array_chunk($digestIds, self::WRITTEN_AT_ONCE) as $ids) {
+            $deleted += (int) $this->getEntityManager()->getConnection()->executeStatement("DELETE FROM BMESSAGEDIGESTS WHERE BID IN (:ids) AND BTITLE = '' AND BACTIVE = 0", ['ids' => $ids], ['ids' => ArrayParameterType::INTEGER]);
+        }
+
+        return $deleted;
     }
 
     /**
