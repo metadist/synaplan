@@ -123,7 +123,8 @@ trait BuildsAllModules
                 new ResearchQueueWait($researchStore, new MockClock()),
             ),
             $this->disabledFreeApi(),
-            new CloudFilesModule(new CloudFilesConfig($this->createStub(ConfigRepository::class), '')),
+            // '0' turns cloud files off; unset means on.
+            new CloudFilesModule(new CloudFilesConfig($this->createStub(ConfigRepository::class), '0')),
             // '0' is the one value that turns the watchdog off; unset means on.
             new CapacityModule($this->createStub(CapacityService::class), '0'),
             new ReferralAttributionModule(new DubClient(new MockHttpClient(), '')),

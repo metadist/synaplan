@@ -43,8 +43,9 @@ final class CloudFileStatusTest extends WebTestCase
         $this->em = static::getContainer()->get('doctrine')->getManager();
     }
 
-    public function testTheStatusCallIsAbsentUntilTheFeatureIsOn(): void
+    public function testTheStatusCallIsAbsentWhileTheFeatureIsOff(): void
     {
+        $this->switchCloudFiles('0');
         $user = (new User())
             ->setMail('off-'.bin2hex(random_bytes(3)).'@synaplan.internal')
             ->setType('WEB')
@@ -183,6 +184,10 @@ final class CloudFileStatusTest extends WebTestCase
         $this->em->flush();
         $this->client->request('GET', '/.well-known/synaplan-configuration');
         self::assertResponseStatusCodeSame(Response::HTTP_OK);
+        self::assertContains('cloud_status', $this->json()['capabilities'], 'On without a stored row.');
+
+        $this->switchCloudFiles('0');
+        $this->client->request('GET', '/.well-known/synaplan-configuration');
         self::assertNotContains('cloud_status', $this->json()['capabilities']);
 
         $this->enable();
@@ -193,7 +198,12 @@ final class CloudFileStatusTest extends WebTestCase
 
     private function enable(): void
     {
-        static::getContainer()->get(ConfigRepository::class)->setValue(0, CloudFilesConfig::GROUP, CloudFilesConfig::ENABLED, '1');
+        $this->switchCloudFiles('1');
+    }
+
+    private function switchCloudFiles(string $value): void
+    {
+        static::getContainer()->get(ConfigRepository::class)->setValue(0, CloudFilesConfig::GROUP, CloudFilesConfig::ENABLED, $value);
         $this->em->flush();
     }
 
