@@ -15,7 +15,7 @@
       <template #chrome="{ blocked }">
         <div
           v-if="authStore.isAuthenticated && !blocked"
-          class="v2-desktop-chrome items-center gap-2 absolute top-3 right-3 z-30"
+          class="v2-desktop-chrome edge-offset-right items-center gap-2 absolute top-3 right-3 z-30"
           data-testid="section-incognito-toggle-desktop"
         >
           <ServiceReadinessPill />

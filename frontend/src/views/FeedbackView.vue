@@ -328,7 +328,7 @@
       <Transition name="fade">
         <div
           v-if="deleteConfirmOpen"
-          class="fixed inset-0 bg-black/50 z-[10000] flex items-center justify-center p-4"
+          class="edge-safe fixed inset-0 bg-black/50 z-[10000] flex items-center justify-center p-4"
           @click.self="closeDeleteConfirm"
         >
           <div class="surface-card rounded-2xl shadow-2xl max-w-md w-full p-6" @click.stop>

@@ -1,6 +1,10 @@
 <template>
   <Teleport to="#app">
-    <TransitionGroup name="toast-slide" tag="div" class="fixed bottom-4 right-4 z-50 space-y-2">
+    <TransitionGroup
+      name="toast-slide"
+      tag="div"
+      class="edge-offset-right fixed bottom-4 right-4 z-50 space-y-2"
+    >
       <div
         v-for="memory in memories"
         :key="memory.toastId"

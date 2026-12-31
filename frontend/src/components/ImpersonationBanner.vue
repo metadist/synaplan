@@ -39,7 +39,7 @@
   >
     <div
       v-if="active"
-      class="fixed top-[calc(env(safe-area-inset-top,0px)+0.75rem)] left-1/2 z-[9999] flex max-w-[calc(100vw-1.5rem)] -translate-x-1/2 items-center gap-2 rounded-full bg-amber-500 px-3 py-1.5 text-amber-950 shadow-lg dark:bg-amber-600 dark:text-amber-50"
+      class="fixed top-[calc(env(safe-area-inset-top,0px)+0.75rem)] left-[calc(50%+(var(--edge-bar-left)-var(--edge-bar-right))/2)] z-[9999] flex max-w-[calc(100vw-1.5rem-var(--edge-bar-left)-var(--edge-bar-right))] -translate-x-1/2 items-center gap-2 rounded-full bg-amber-500 px-3 py-1.5 text-amber-950 shadow-lg dark:bg-amber-600 dark:text-amber-50"
       role="alert"
       aria-live="polite"
       data-testid="banner-impersonation"

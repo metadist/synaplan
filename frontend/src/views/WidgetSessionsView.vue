@@ -916,7 +916,7 @@
           >
             <div
               v-if="showSummaryPanel"
-              class="xl:hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-sm"
+              class="edge-safe xl:hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-sm"
               @click.self="showSummaryPanel = false"
             >
               <div

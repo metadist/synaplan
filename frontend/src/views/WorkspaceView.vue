@@ -90,7 +90,7 @@
 
     <div
       v-if="preview"
-      class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+      class="edge-safe fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
       data-testid="workspace-preview"
       @click.self="closePreview"
     >

@@ -12,7 +12,7 @@
     -->
     <div
       v-if="show"
-      class="fixed inset-0 z-[10050] flex flex-col items-center justify-center gap-8 bg-app px-6"
+      class="edge-safe fixed inset-0 z-[10050] flex flex-col items-center justify-center gap-8 bg-app px-6"
       data-testid="force-update"
       role="alertdialog"
       aria-modal="true"

@@ -1,6 +1,6 @@
 <template>
   <div
-    class="pointer-events-none fixed inset-0 z-[90] flex items-center justify-center bg-[var(--brand-alpha-light)] p-6 backdrop-blur-sm"
+    class="edge-safe pointer-events-none fixed inset-0 z-[90] flex items-center justify-center bg-[var(--brand-alpha-light)] p-6 backdrop-blur-sm"
     data-testid="overlay-project-drop"
   >
     <div

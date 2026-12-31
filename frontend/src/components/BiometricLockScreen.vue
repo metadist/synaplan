@@ -13,7 +13,7 @@
     -->
     <div
       v-if="locked"
-      class="fixed inset-0 z-[10040] flex flex-col items-center justify-center gap-8 bg-app px-6"
+      class="edge-safe fixed inset-0 z-[10040] flex flex-col items-center justify-center gap-8 bg-app px-6"
       data-testid="biometric-lock"
     >
       <div class="flex flex-col items-center gap-3 text-center">

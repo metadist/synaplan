@@ -1,4 +1,5 @@
 import { nextTick, onBeforeUnmount, onMounted, ref, type Ref, watch } from 'vue'
+import { usableSpan } from '@/utils/usableSpan'
 
 const GAP = 8
 const PAD = 8
@@ -114,12 +115,23 @@ function edgeInsets(panel: HTMLElement): { leading: number; trailing: number } {
   }
 }
 
+/** The visible part of the page, left to right, without a vertical system bar. */
+function usableView(): { left: number; width: number } {
+  const viewport = window.visualViewport
+  const span = usableSpan()
+  const covered = window.innerWidth - (span.right - span.left)
+  return {
+    left: (viewport?.offsetLeft ?? 0) + span.left,
+    width: (viewport?.width ?? window.innerWidth) - covered,
+  }
+}
+
 export function applyBesidePlacement(panel: HTMLElement, box: HTMLElement): BesidePlacement {
   const viewport = window.visualViewport
   const boxRect = box.getBoundingClientRect()
   const anchor = panel.parentElement?.querySelector('[data-beside-row]')
   const anchorRect = anchor instanceof HTMLElement ? anchor.getBoundingClientRect() : boxRect
-  const viewWidth = viewport?.width ?? window.innerWidth
+  const { left: viewLeft, width: viewWidth } = usableView()
   panel.style.position = 'absolute'
   panel.style.width = `${Math.min(MAX_WIDTH, Math.max(0, viewWidth - PAD * 2))}px`
   panel.style.minHeight = '0px'
@@ -135,9 +147,9 @@ export function applyBesidePlacement(panel: HTMLElement, box: HTMLElement): Besi
     leadingInset: insets.leading,
     trailingInset: insets.trailing,
     contentHeight: naturalHeight(panel),
-    viewLeft: viewport?.offsetLeft ?? 0,
+    viewLeft,
     viewTop: viewport?.offsetTop ?? 0,
-    viewWidth: viewport?.width ?? window.innerWidth,
+    viewWidth,
     viewHeight: viewport?.height ?? window.innerHeight,
   })
   const origin = panel.offsetParent instanceof HTMLElement ? panel.offsetParent : box
@@ -181,9 +193,7 @@ function readOpensLeft(root: Ref<HTMLElement | null>): boolean {
   const host = toolsBox(root)
   if (!host) return false
   const rect = host.getBoundingClientRect()
-  const viewport = window.visualViewport
-  const viewLeft = viewport?.offsetLeft ?? 0
-  const viewWidth = viewport?.width ?? window.innerWidth
+  const { left: viewLeft, width: viewWidth } = usableView()
   return rect.left - viewLeft - GAP > viewLeft + viewWidth - rect.right - GAP
 }
 
