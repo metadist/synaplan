@@ -14,8 +14,9 @@ import { describe, expect, it } from 'vitest'
  */
 const src = fileURLToPath(new URL('../../../src/', import.meta.url))
 
-const COMMENT = /<!--[\s\S]*?-->|\/\*[\s\S]*?\*\//g
-const FIELD = /<(?:input|textarea|select)\b(?:"[^"]*"|'[^']*'|[^>"'])*>/g
+const CSS_COMMENT = /\/\*[\s\S]*?\*\//g
+/** A comment is a match of its own, so a field inside it is not read as a field. */
+const COMMENT_OR_FIELD = /<!--[\s\S]*?-->|<(?:input|textarea|select)\b(?:"[^"]*"|'[^']*'|[^>"'])*>/g
 const CLASSES = /(?<![:\w-])class="([^"]*)"/
 /** These show no keyboard and no text, so Safari does not zoom into them. */
 const NO_TEXT = /(?<![:\w-])type="(?:checkbox|radio|range|file|color|hidden)"/
@@ -31,10 +32,9 @@ const isSmall = (size: string): boolean => (pixels(size) ?? MIN_PX) < MIN_PX
 
 /** The fixed small font sizes that reach a field of this component on touch. */
 function smallFieldFonts(source: string): string[] {
-  const text = source.replace(COMMENT, '')
-  const fields = [...text.matchAll(FIELD)]
+  const fields = [...source.matchAll(COMMENT_OR_FIELD)]
     .map(([tag]) => tag)
-    .filter((tag) => !NO_TEXT.test(tag))
+    .filter((tag) => !tag.startsWith('<!--') && !NO_TEXT.test(tag))
     .map((tag) => (CLASSES.exec(tag)?.[1] ?? '').split(/\s+/))
 
   const utilities = fields
@@ -42,8 +42,13 @@ function smallFieldFonts(source: string): string[] {
     .flat()
     .filter((name) => isSmall(/(?:^|:)text-\[([^\]]+)\]/.exec(name)?.[1] ?? ''))
 
-  const styles = [...text.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/g)].map(([, css]) => css)
-  const rules = [...styles.join('\n').matchAll(/([^{};]+)\{([^{}]*)\}/g)]
+  const styles = [...source.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/g)].map(([, css]) => css)
+  const rules = [
+    ...styles
+      .join('\n')
+      .replace(CSS_COMMENT, '')
+      .matchAll(/([^{};]+)\{([^{}]*)\}/g),
+  ]
     .filter(([, , body]) => isSmall(/(?:^|[;\s])font-size:\s*([^;}]+)/.exec(body)?.[1] ?? ''))
     .map(([, selector]) => selector.trim())
     .filter((selector) =>
@@ -55,7 +60,7 @@ function smallFieldFonts(source: string): string[] {
 
 describe('fields on a touch screen', () => {
   it('get a 16px font on 20px lines from the shared style', () => {
-    const css = readFileSync(join(src, 'style.css'), 'utf8').replace(COMMENT, '')
+    const css = readFileSync(join(src, 'style.css'), 'utf8').replace(CSS_COMMENT, '')
     const rule = /@media \(pointer: coarse\) \{\s*(input[^{]+)\{([^}]*)\}/.exec(css)
 
     expect(rule?.[1].replace(/\s+/g, ' ').trim()).toMatch(/, textarea, select$/)
@@ -82,6 +87,7 @@ describe('fields on a touch screen', () => {
     ['<input class="md:text-[0.8rem]" />', ['md:text-[0.8rem]']],
     ['<input class="text-[13px] pointer-coarse:text-base/5" />', []],
     ['<input class="text-[17px] text-sm" />', []],
+    ['<!-- <input class="text-[13px]" /> -->', []],
     ['<input type="checkbox" class="text-[13px]" />', []],
     ['<input class="f" /><style scoped>.f { font-size: 0.875rem; }</style>', ['.f']],
     ['<input class="f" /><style scoped>.f { font-size: var(--text-sm); }</style>', []],
