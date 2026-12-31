@@ -90,6 +90,17 @@ final readonly class OpenAiGatewayModels
     }
 
     /**
+     * The model a chat completion runs on. The default chat model and the
+     * default for sorting both win on identity.
+     *
+     * @throws OpenAiGatewayException as {@see resolve()}
+     */
+    public function ofChat(?string $requested, int $userId): Model
+    {
+        return $this->resolve('chat', 'CHAT', $requested, $userId, ['CHAT', 'SORT']);
+    }
+
+    /**
      * The chat model of a published assistant, for the caller who names
      * the assistant as the `model`. The assistant picked the model, the
      * caller runs it, so the seat of the caller has to reach it.

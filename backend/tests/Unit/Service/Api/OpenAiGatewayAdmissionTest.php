@@ -9,6 +9,7 @@ use App\Entity\Model;
 use App\Entity\User;
 use App\Security\FreeApiGatewayGuard;
 use App\Service\Api\OpenAiChatCaller;
+use App\Service\Api\OpenAiChatCompletionRequest;
 use App\Service\Api\OpenAiGatewayAdmission;
 use App\Service\Api\OpenAiGatewayException;
 use App\Service\Exception\RateLimitExceededException;
@@ -171,5 +172,39 @@ final class OpenAiGatewayAdmissionTest extends TestCase
         } catch (OpenAiGatewayException $e) {
             self::assertSame('insufficient_quota', $e->errorCode);
         }
+    }
+
+    /**
+     * @param list<string>         $scopes
+     * @param array<string, mixed> $fields
+     */
+    #[DataProvider('coverage')]
+    public function testAKeyForTheModelsAsksForNothingElse(array $scopes, array $fields, ?string $refusal): void
+    {
+        $request = new Request(attributes: ['api_key' => (new ApiKey())->setScopes($scopes)]);
+        $body = ['messages' => [['role' => 'user', 'content' => 'Fix the test']], ...$fields];
+        try {
+            OpenAiGatewayAdmission::assertCovered($request, OpenAiChatCompletionRequest::fromJson((string) json_encode($body)));
+            $code = null;
+        } catch (OpenAiGatewayException $e) {
+            self::assertSame(403, $e->httpStatus);
+            $code = $e->errorCode;
+        }
+
+        self::assertSame($refusal, $code);
+    }
+
+    /** @return iterable<string, array{list<string>, array<string, mixed>, ?string}> */
+    public static function coverage(): iterable
+    {
+        $ownTools = [['type' => 'function', 'function' => ['name' => 'read_file']]];
+        yield 'a model with the tools of the client' => [['models'], ['model' => 'z-ai/glm-5.3', 'tools' => $ownTools], null];
+        yield 'the default model' => [['models'], [], null];
+        yield 'an empty list of Synaplan tools' => [['models'], ['synaplan_tools' => []], null];
+        yield 'connected services' => [['models'], ['synaplan_tools' => ['mcp']], 'insufficient_scope'];
+        yield 'the web search' => [['models'], ['synaplan_tools' => ['web_search']], 'insufficient_scope'];
+        yield 'an assistant' => [['models'], ['model' => 'assistant:contract-review'], 'insufficient_scope'];
+        yield 'connected services with API access' => [['api'], ['synaplan_tools' => ['mcp']], null];
+        yield 'an assistant with API access' => [['api'], ['model' => 'assistant:contract-review'], null];
     }
 }

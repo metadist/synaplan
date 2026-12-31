@@ -7,8 +7,10 @@ namespace App\Tests\Unit;
 use App\AI\OpenAI\OpenAiGatewayToolLoop;
 use App\AI\Service\AiFacade;
 use App\Controller\OpenAICompatibleController;
+use App\Entity\ApiKey;
 use App\Entity\User;
 use App\Repository\ModelRepository;
+use App\Security\ApiKeyScope;
 use App\Service\Agent\AssistantAliasResolver;
 use App\Service\Api\OpenAiChatProviderOptions;
 use App\Service\Api\OpenAiToolCallingGate;
@@ -18,6 +20,7 @@ use App\Service\RateLimitService;
 use App\Tests\Support\OpenAiGatewayDoubles;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
+use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Messenger\MessageBusInterface;
 
 final class OpenAICompatibleControllerAliasTest extends TestCase
@@ -54,9 +57,12 @@ final class OpenAICompatibleControllerAliasTest extends TestCase
             $aliases,
         );
 
-        $response = $controller->listModels($user);
+        $response = $controller->listModels(new Request(), $user);
         $data = json_decode((string) $response->getContent(), true);
         self::assertSame(200, $response->getStatusCode());
         self::assertSame('assistant:contract-review', $data['data'][0]['id']);
+
+        $byAKeyForModels = new Request(attributes: ['api_key' => (new ApiKey())->setScopes([ApiKeyScope::MODELS])]);
+        self::assertSame([], json_decode((string) $controller->listModels($byAKeyForModels, $user)->getContent(), true)['data']);
     }
 }

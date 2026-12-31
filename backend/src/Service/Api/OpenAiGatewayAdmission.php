@@ -7,6 +7,8 @@ namespace App\Service\Api;
 use App\Entity\Model;
 use App\Entity\User;
 use App\Security\FreeApiGatewayGuard;
+use App\Security\ModelsOnlyKey;
+use App\Service\Agent\AssistantAliasResolver;
 use App\Service\Exception\BudgetExhaustedException;
 use App\Service\Exception\RateLimitExceededException;
 use App\Service\RateLimitService;
@@ -27,6 +29,20 @@ final class OpenAiGatewayAdmission
     public static function admit(RateLimitService $rateLimitService, Request $request, User $user, string $action): void
     {
         self::check($rateLimitService, $user, $action, FreeApiGatewayGuard::isGated($request));
+    }
+
+    /**
+     * Refuses what the key of the request does not cover: one made for the
+     * models alone names no assistant and uses none of Synaplan's tools.
+     *
+     * @throws OpenAiGatewayException 403 `insufficient_scope`
+     */
+    public static function assertCovered(Request $request, OpenAiChatCompletionRequest $parsed): void
+    {
+        $asksForMore = [] !== $parsed->flags->serverTools || str_starts_with((string) $parsed->model, AssistantAliasResolver::PREFIX);
+        if ($asksForMore && ModelsOnlyKey::sent($request)) {
+            throw OpenAiGatewayException::insufficientScope();
+        }
     }
 
     /**

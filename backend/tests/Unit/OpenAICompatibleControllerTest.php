@@ -205,7 +205,7 @@ class OpenAICompatibleControllerTest extends TestCase
 
     public function testListModelsRequiresAuth(): void
     {
-        $response = $this->controller->listModels(null);
+        $response = $this->controller->listModels(new Request(), null);
 
         $this->assertSame(401, $response->getStatusCode());
 
@@ -227,7 +227,7 @@ class OpenAICompatibleControllerTest extends TestCase
         $this->modelRepository->method('findActiveByTag')
             ->willReturnCallback(static fn (string $tag): array => 'chat' === $tag ? [$model] : []);
 
-        $response = $this->controller->listModels($user);
+        $response = $this->controller->listModels(new Request(), $user);
 
         $this->assertSame(200, $response->getStatusCode());
 

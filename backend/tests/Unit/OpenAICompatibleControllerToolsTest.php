@@ -271,7 +271,7 @@ final class OpenAICompatibleControllerToolsTest extends TestCase
             static fn (Model $model): bool => 'test-model' === $model->getProviderId()
         );
 
-        $response = $this->controller()->listModels($this->user());
+        $response = $this->controller()->listModels(new Request(), $this->user());
         $data = json_decode((string) $response->getContent(), true);
         self::assertIsArray($data);
         self::assertSame(['synaplan:tool_use'], $data['data'][0]['capabilities']);

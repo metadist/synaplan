@@ -57,6 +57,9 @@ final class ApiKeyScope
         '/v1/coding/config',
     ];
 
+    /** Chat models without assistants and Synaplan's tools ({@see ModelsOnlyKey}). */
+    public const MODELS = 'models';
+
     /** Inbound webhooks: `webhooks:*` reaches every `/api/v1/webhooks` route. */
     public const WEBHOOKS_ALL = 'webhooks:*';
     public const WEBHOOKS_EMAIL = 'webhooks:email';
@@ -391,7 +394,9 @@ final class ApiKeyScope
      *   /v1/free/                → freeapi
      *   /v1/chat/completions, /v1/embeddings, /v1/images/generations,
      *   /v1/models               → api OR freeapi OR desktop:messages
-     *   /v1/messages, /v1/messages/count_tokens → api OR desktop:messages
+     *   /v1/messages, /v1/messages/count_tokens,
+     *   /v1/coding/config        → api OR desktop:messages
+     *   /v1/chat/completions, /v1/models, /v1/coding/config → also models
      *   /v1/                     → desktop:messages
      *   /mcp                     → desktop:mcp OR hub:read OR hub:write
      *   /api/v1/hub              → hub:read OR hub:write (not /sharing: session only)
@@ -485,6 +490,9 @@ final class ApiKeyScope
     {
         $scopes = self::prefixScopes($path, $method);
         $route = self::PLATFORM_ROUTES[strtoupper($method).' '.$path] ?? [];
+        if (\in_array($path, ModelsOnlyKey::PATHS, true)) {
+            $route[] = self::MODELS;
+        }
 
         return [] === $route ? $scopes : array_values(array_unique([...$scopes, ...$route]));
     }
