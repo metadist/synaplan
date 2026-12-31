@@ -224,6 +224,20 @@ describe('research event handler', () => {
     ])
   })
 
+  it('adds what a second look at a page gave to the first', () => {
+    const source = (data: string) => `event: source\ndata: ${data}\n\n`
+    const progress = applyResearchSse(
+      emptyProgress('run-8', 7, 'Visa fee?'),
+      source('{"id":"s1","title":"Embassy","status":"read","findings":6}') +
+        source('{"id":"s1","title":"Embassy","status":"reading"}') +
+        source('{"id":"s1","title":"Embassy","status":"read","findings":1}')
+    )
+
+    expect(progress.steps).toEqual([
+      { kind: 'source', text: 'Embassy', status: 'read', ref: 's1', count: 7 },
+    ])
+  })
+
   it('grows the lead’s note while it writes it and swaps it for the finished note', () => {
     const writing = applyResearchSse(
       emptyProgress('run-6', 7, 'Visa fee?'),

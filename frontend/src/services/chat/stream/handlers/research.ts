@@ -439,7 +439,8 @@ function appendStep(steps: ResearchStep[], step: ResearchStep | null): ResearchS
       const kept = steps[index]
       steps[index] = { ...kept, status: step.status, text: step.text || kept.text }
       if (step.note !== undefined) steps[index].note = step.note
-      if (step.count !== undefined) steps[index].count = step.count
+      // A page that is read again reports only what the second look added.
+      if (step.count !== undefined) steps[index].count = (kept.count ?? 0) + step.count
       return steps
     }
   }

@@ -115,6 +115,37 @@ describe('research store · a run the chat started on its own', () => {
     expect(research.answerNowAccepted).toBe(true)
   })
 
+  it('answer now goes on from the events it followed and shows no step twice', async () => {
+    const events = [
+      'id: 1\nevent: search\ndata: {"query":"visa fee","results":3}\n\n',
+      'id: 2\nevent: finding\ndata: {"source":"s1","point":"p1","fact":"The fee is 30 EUR."}\n\n',
+      'id: 3\nevent: finding\ndata: {"source":"s1","point":"p1","fact":"Children pay nothing."}\n\n',
+      'id: 4\nevent: writing\ndata: {"section":"Answer"}\n\n',
+    ]
+    let reached = 3
+    vi.mocked(fetchResearchEvents).mockImplementation(async (_id, after) =>
+      events.slice(after ?? 0, reached).join('')
+    )
+    vi.mocked(answerNowResearch).mockResolvedValue(run('writing', { write_requested: true }))
+    const research = useResearchStore()
+    research.attachChat(CHAT_ID)
+    research.adopt(CHAT_ID, 'rr_0123456789abcdef', 'Which visa do I need?')
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(research.progress?.steps).toHaveLength(3)
+
+    await research.answerNow()
+    reached = 4
+    await vi.advanceTimersByTimeAsync(5000)
+
+    expect(research.progress?.status).toBe('writing')
+    expect(research.progress?.steps.map((step) => step.text)).toEqual([
+      'visa fee',
+      'The fee is 30 EUR.',
+      'Children pay nothing.',
+      'Answer',
+    ])
+  })
+
   it('look deeper starts an automatic run told the person wants more', async () => {
     const research = useResearchStore()
     useChatsStore().activeChatId = CHAT_ID

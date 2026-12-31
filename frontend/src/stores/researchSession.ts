@@ -162,9 +162,14 @@ async function endRun(
   try {
     const run = await send(current.id)
     if (bag.progress.value?.id === current.id) {
-      bag.progress.value = withSteps(progressFromRun(current.chatId, run), bag.progress.value)
-      if (isTerminalStatus(run.status)) stopPoll(bag)
-      else startPoll(bag)
+      if (isTerminalStatus(run.status)) {
+        bag.progress.value = withSteps(progressFromRun(current.chatId, run), bag.progress.value)
+        stopPoll(bag)
+      } else {
+        // The run goes on, and so does what was followed so far: the next events continue it.
+        bag.progress.value = { ...bag.progress.value, status: run.status }
+        startPoll(bag)
+      }
     }
     if (isTerminalStatus(run.status)) await reloadChat(current.chatId)
     return true
