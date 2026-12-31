@@ -1,40 +1,27 @@
 <template>
-  <!-- Mobile Backdrop -->
-  <Transition
-    enter-active-class="transition-opacity duration-200"
-    enter-from-class="opacity-0"
-    enter-to-class="opacity-100"
-    leave-active-class="transition-opacity duration-150"
-    leave-from-class="opacity-100"
-    leave-to-class="opacity-0"
-  >
-    <div
-      v-if="visible"
-      class="fixed inset-0 bg-black/30 z-[59] md:hidden"
-      data-testid="backdrop-file-mention"
-      @click="emit('close')"
-    />
-  </Transition>
-
   <!-- File Mention Palette -->
   <Transition
     enter-active-class="transition-all duration-200 ease-out"
-    enter-from-class="md:opacity-0 md:scale-95 translate-y-full md:translate-y-0"
-    enter-to-class="md:opacity-100 md:scale-100 translate-y-0"
+    enter-from-class="opacity-0 scale-95"
+    enter-to-class="opacity-100 scale-100"
     leave-active-class="transition-all duration-150 ease-in"
-    leave-from-class="md:opacity-100 md:scale-100 translate-y-0"
-    leave-to-class="md:opacity-0 md:scale-95 translate-y-full md:translate-y-0"
+    leave-from-class="opacity-100 scale-100"
+    leave-to-class="opacity-0 scale-95"
   >
     <div
       v-if="visible"
-      class="file-mention-palette fixed bottom-0 left-0 right-0 md:absolute md:bottom-full md:left-0 md:right-0 md:mb-2 bg-white dark:bg-gray-900 border-t md:border border-gray-200 dark:border-gray-700 md:rounded-xl md:shadow-xl z-[60] max-h-[50vh] md:max-h-[300px] flex flex-col"
+      ref="listRef"
+      :style="{ maxHeight: room === null ? '300px' : `min(300px, ${room}px)` }"
+      class="absolute bottom-full inset-x-0 mb-2 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-xl shadow-xl z-[60] flex flex-col overflow-hidden"
       role="listbox"
+      data-composer-list
       data-testid="comp-file-mention-palette"
       @click.stop
     >
       <!-- Header -->
       <div
-        class="flex-shrink-0 px-4 py-2.5 border-b border-gray-100 dark:border-gray-700/50 bg-gray-50/60 dark:bg-white/[0.03] md:rounded-t-xl"
+        data-composer-list-hint
+        class="flex-shrink-0 px-4 py-2.5 border-b border-gray-100 dark:border-gray-700/50 bg-gray-50/60 dark:bg-white/[0.03]"
       >
         <p class="text-xs txt-secondary flex items-center gap-2">
           <Icon icon="heroicons:at-symbol" class="w-3.5 h-3.5" />
@@ -51,6 +38,7 @@
       </div>
       <div
         v-else-if="count === 0"
+        data-composer-list-empty
         class="flex-1 flex items-center justify-center px-4 py-6 text-sm txt-secondary"
       >
         {{ $t(callsPeople ? 'chat.together.mentionNothing' : 'fileMention.noResults') }}
@@ -132,6 +120,7 @@ import { Icon } from '@iconify/vue'
 import filesService, { type FileItem } from '@/services/filesService'
 import MentionTargetRow from '@/components/chat/together/MentionTargetRow.vue'
 import { useMentionTargets } from '@/composables/useMentionTargets'
+import { useRoomAbove } from '@/composables/useRoomAbove'
 import { useAuthStore } from '@/stores/auth'
 
 const ROW =
@@ -156,6 +145,13 @@ const emit = defineEmits<{
   mention: [handle: string]
   close: []
 }>()
+
+const listRef = ref<HTMLElement | null>(null)
+const room = useRoomAbove(
+  listRef,
+  () => props.visible,
+  () => emit('close')
+)
 
 const selectedIndex = ref(0)
 const itemRefs = ref<Array<HTMLElement | null>>([])
@@ -243,6 +239,12 @@ const pickSelected = () => {
 
 const handleKeyDown = (e: KeyboardEvent) => {
   if (!props.visible) return
+  if (e.key === 'Escape') {
+    e.preventDefault()
+    e.stopPropagation()
+    emit('close')
+    return
+  }
   if (count.value === 0) {
     // Whoever is called here may be somebody the list does not know: the message can still go out.
     if (callsPeople.value && e.key !== 'ArrowDown' && e.key !== 'ArrowUp') emit('close')
@@ -263,10 +265,6 @@ const handleKeyDown = (e: KeyboardEvent) => {
     e.preventDefault()
     e.stopPropagation()
     pickSelected()
-  } else if (e.key === 'Escape') {
-    e.preventDefault()
-    e.stopPropagation()
-    emit('close')
   }
 }
 
@@ -300,15 +298,3 @@ const getFileIcon = (fileType: string): string => {
 
 defineExpose({ handleKeyDown })
 </script>
-
-<style scoped>
-@media (max-width: 767px) {
-  .file-mention-palette {
-    bottom: var(--keyboard-inset-height, 0px);
-    max-height: min(
-      50dvh,
-      calc(100dvh - var(--keyboard-inset-height, 0px) - var(--app-top-inset) - 3.5rem)
-    );
-  }
-}
-</style>

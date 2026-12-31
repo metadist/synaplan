@@ -15,12 +15,10 @@ const css = readFileSync(join(src, 'style.css'), 'utf8')
 
 /**
  * Layers with nothing to read or tap at the edge: a click catcher, a dimmer, a
- * picture. The two palettes open inside the composer card, which is clear.
+ * picture.
  */
 const NO_CONTENT = [
   'components/AmbientBackground.vue',
-  'components/CommandPalette.vue',
-  'components/FileMentionPalette.vue',
   'components/ImpersonationBanner.vue',
   'components/MobileNav.vue',
   'components/SidebarNavFlyout.vue',

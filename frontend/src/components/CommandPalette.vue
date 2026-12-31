@@ -1,40 +1,27 @@
 <template>
-  <!-- Mobile Backdrop -->
-  <Transition
-    enter-active-class="transition-opacity duration-200"
-    enter-from-class="opacity-0"
-    enter-to-class="opacity-100"
-    leave-active-class="transition-opacity duration-150"
-    leave-from-class="opacity-100"
-    leave-to-class="opacity-0"
-  >
-    <div
-      v-if="visible"
-      class="fixed inset-0 bg-black/30 z-[59] md:hidden"
-      data-testid="backdrop-command-palette"
-      @click="emit('close')"
-    />
-  </Transition>
-
   <!-- Command Palette -->
   <Transition
     enter-active-class="transition-all duration-200 ease-out"
-    enter-from-class="md:opacity-0 md:scale-95 translate-y-full md:translate-y-0"
-    enter-to-class="md:opacity-100 md:scale-100 translate-y-0"
+    enter-from-class="opacity-0 scale-95"
+    enter-to-class="opacity-100 scale-100"
     leave-active-class="transition-all duration-150 ease-in"
-    leave-from-class="md:opacity-100 md:scale-100 translate-y-0"
-    leave-to-class="md:opacity-0 md:scale-95 translate-y-full md:translate-y-0"
+    leave-from-class="opacity-100 scale-100"
+    leave-to-class="opacity-0 scale-95"
   >
     <div
       v-if="visible"
-      class="command-palette fixed bottom-0 left-0 right-0 md:bottom-32 md:left-1/2 md:-translate-x-1/2 md:w-[720px] md:max-w-[92vw] surface-card border-t md:border border-light-border/30 dark:border-dark-border/30 md:!rounded-xl z-[60] h-[85vh] md:h-auto md:max-h-[70vh] flex flex-col"
+      ref="listRef"
+      :style="{ maxHeight: room === null ? '70dvh' : `min(70dvh, ${room}px)` }"
+      class="absolute bottom-full inset-x-0 mx-auto mb-2 max-w-[720px] surface-card border border-light-border/30 dark:border-dark-border/30 !rounded-xl z-[60] flex flex-col overflow-hidden"
       role="menu"
+      data-composer-list
       data-testid="comp-command-palette"
       @click.stop
     >
-      <!-- Header -->
+      <!-- Header: keys that a touch keyboard does not have -->
       <div
-        class="flex-shrink-0 px-4 py-3 border-b border-light-border/20 dark:border-dark-border/20 bg-black/5 dark:bg-white/5"
+        data-composer-list-hint
+        class="pointer-coarse:hidden flex-shrink-0 px-4 py-3 border-b border-light-border/20 dark:border-dark-border/20 bg-black/5 dark:bg-white/5"
       >
         <p class="text-xs txt-secondary flex flex-wrap gap-x-3 gap-y-1.5">
           <span class="flex items-center gap-1.5">
@@ -64,6 +51,7 @@
       <!-- Content -->
       <div
         v-if="filteredCommands.length === 0"
+        data-composer-list-empty
         class="flex-1 flex items-center justify-center px-4 py-6 text-sm txt-secondary"
       >
         {{ $t('commands.noResults') }}
@@ -80,7 +68,7 @@
           role="menuitem"
           type="button"
           @click="selectCommand(cmd)"
-          @mouseenter="selectedIndex = index"
+          @mousemove="selectedIndex = index"
         >
           <div class="flex items-start gap-3 min-w-0">
             <Icon :icon="cmd.icon" class="w-5 h-5 flex-shrink-0 text-[var(--brand)]" />
@@ -93,13 +81,19 @@
       </div>
     </div>
   </Transition>
+
+  <!-- The cursor stays in the message field, so a screen reader hears the marked row from here. -->
+  <p class="sr-only" role="status" data-testid="text-command-spoken">{{ spoken }}</p>
 </template>
 
 <script setup lang="ts">
 import { ref, computed, watch, nextTick, type ComponentPublicInstance } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { Icon } from '@iconify/vue'
 import { useCommandsStore, type Command } from '@/stores/commands'
+import { useRoomAbove } from '@/composables/useRoomAbove'
 
+const { t } = useI18n()
 const commandsStore = useCommandsStore()
 
 interface Props {
@@ -113,6 +107,13 @@ const emit = defineEmits<{
   select: [command: Command]
   close: []
 }>()
+
+const listRef = ref<HTMLElement | null>(null)
+const room = useRoomAbove(
+  listRef,
+  () => props.visible,
+  () => emit('close')
+)
 
 const selectedIndex = ref(0)
 const itemRefs = ref<Array<HTMLElement | null>>([])
@@ -140,6 +141,12 @@ const filteredCommands = computed(() => {
   )
 })
 
+const spoken = computed(() => {
+  if (!props.visible) return ''
+  const command = filteredCommands.value[selectedIndex.value]
+  return command ? `${command.usage}, ${command.description}` : t('commands.noResults')
+})
+
 watch(
   () => props.visible,
   (visible) => {
@@ -159,7 +166,14 @@ const selectCommand = (cmd: Command) => {
 }
 
 const handleKeyDown = (e: KeyboardEvent) => {
-  if (!props.visible || filteredCommands.value.length === 0) return
+  if (!props.visible) return
+  if (e.key === 'Escape') {
+    e.preventDefault()
+    e.stopPropagation()
+    emit('close')
+    return
+  }
+  if (filteredCommands.value.length === 0) return
 
   if (e.key === 'ArrowDown') {
     e.preventDefault()
@@ -177,10 +191,6 @@ const handleKeyDown = (e: KeyboardEvent) => {
     if (filteredCommands.value[selectedIndex.value]) {
       selectCommand(filteredCommands.value[selectedIndex.value])
     }
-  } else if (e.key === 'Escape') {
-    e.preventDefault()
-    e.stopPropagation()
-    emit('close')
   } else if (e.key === 'Tab') {
     e.preventDefault()
     e.stopPropagation()
@@ -201,18 +211,3 @@ const scrollToSelected = () => {
 
 defineExpose({ handleKeyDown })
 </script>
-
-<style scoped>
-/* Native soft keyboard (shrink model): the WebView stays at full height, so a
-   fixed bottom sheet must sit above --keyboard-inset-height and shrink its
-   available height accordingly. */
-@media (max-width: 767px) {
-  .command-palette {
-    bottom: var(--keyboard-inset-height, 0px);
-    height: min(
-      85dvh,
-      calc(100dvh - var(--keyboard-inset-height, 0px) - var(--app-top-inset) - 3.5rem)
-    );
-  }
-}
-</style>

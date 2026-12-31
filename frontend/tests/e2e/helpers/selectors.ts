@@ -182,6 +182,8 @@ export const selectors = {
     sendBtn: '[data-testid="btn-chat-send"]',
     /** Slash-command menu, open while the composer text starts with "/" */
     commandPalette: '[data-testid="comp-command-palette"]',
+    fileMentionPalette: '[data-testid="comp-file-mention-palette"]',
+    composerCard: '[data-testid="comp-chat-input-shell"]',
     /** "+" menu trigger in the composer (holds attach, tools and knowledge) */
     plusToggle: '[data-testid="btn-chat-plus"]',
     /** "+" menu panel (opens upward) */
