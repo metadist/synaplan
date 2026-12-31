@@ -1375,7 +1375,7 @@
 import { getErrorMessage } from '@/utils/errorMessage'
 import { fileDisplayName, vectorPillOf } from '@/utils/fileDisplayName'
 import { folderLabel } from '@/utils/folderLabel'
-import { loadPendingFolders, savePendingFolders } from '@/utils/pendingFolders'
+import { usePendingFolders } from '@/composables/usePendingFolders'
 import { ref, computed, nextTick, onMounted, onUnmounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import MainLayout from '@/components/MainLayout.vue'
@@ -1605,7 +1605,7 @@ const folderDropTarget = ref<string | null>(null)
 // Folder picker modal
 const folderPickerOpen = ref(false)
 
-const pendingFolders = ref<string[]>(loadPendingFolders())
+const { pendingFolders, setPendingFolders } = usePendingFolders()
 
 const displayedFolders = computed<DisplayedFolder[]>(() => {
   const realNames = new Set(fileGroups.value.map((f) => f.name))
@@ -1669,8 +1669,7 @@ watch(
     const realNames = new Set(groupNames)
     const remaining = pendingFolders.value.filter((name) => !realNames.has(name))
     if (remaining.length !== pendingFolders.value.length) {
-      pendingFolders.value = remaining
-      savePendingFolders(remaining)
+      setPendingFolders(remaining)
     }
   }
 )
@@ -1710,9 +1709,7 @@ const createNewFolder = () => {
     return
   }
 
-  const next = [...pendingFolders.value, name]
-  pendingFolders.value = next
-  savePendingFolders(next)
+  setPendingFolders([...pendingFolders.value, name])
 
   selectedGroup.value = name
   groupKeyword.value = ''
@@ -2544,8 +2541,7 @@ const cancelDeleteFolder = () => {
 const removePendingFolder = (name: string) => {
   const remaining = pendingFolders.value.filter((f) => f !== name)
   if (remaining.length !== pendingFolders.value.length) {
-    pendingFolders.value = remaining
-    savePendingFolders(remaining)
+    setPendingFolders(remaining)
   }
 }
 
