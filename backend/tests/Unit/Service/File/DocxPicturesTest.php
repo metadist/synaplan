@@ -74,7 +74,7 @@ final class DocxPicturesTest extends TestCase
 
             return self::png();
         });
-        $before = glob(sys_get_temp_dir().'/ooxml_image_*') ?: [];
+        $before = glob(sys_get_temp_dir().'/word_picture_*') ?: [];
 
         [$document, , $media] = $this->word("**Bericht**\n\n".$picture, $pictures);
 
@@ -82,7 +82,7 @@ final class DocxPicturesTest extends TestCase
         self::assertSame([], RecordedHttpStream::$requested, 'the library itself loads nothing');
         self::assertCount(1, $media);
         self::assertStringNotContainsString('**', $document);
-        self::assertSame([], array_diff(glob(sys_get_temp_dir().'/ooxml_image_*') ?: [], $before), 'no copy is left behind');
+        self::assertSame([], array_diff(glob(sys_get_temp_dir().'/word_picture_*') ?: [], $before), 'no copy is left behind');
     }
 
     public function testAFileOfThisServerIsNeverPutIn(): void

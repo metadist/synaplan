@@ -173,7 +173,7 @@ final class DocxMarkdown
     private function loaded(string $address): ?string
     {
         $bytes = $this->pictures->bytes($address);
-        $path = null === $bytes ? false : tempnam(sys_get_temp_dir(), 'ooxml_image_');
+        $path = null === $bytes ? false : tempnam(sys_get_temp_dir(), 'word_picture_');
         if (null === $bytes || false === $path) {
             return null;
         }
