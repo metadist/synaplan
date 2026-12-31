@@ -12,20 +12,24 @@ use App\Service\Research\Run\ResearchStatus;
 /**
  * Checks the report. The free check runs first and costs nothing. The
  * checker model then judges every cited statement that passed it, a few per
- * call. A statement that is not supported is
- * removed and listed. When a thorough run has a partial statement, it
- * tries one revision that keeps the supported part, and the checker reads
- * what changed. If that revision adds a fact, keeps a rejected statement or
- * is not supported, the removal stands. Without a
- * partial statement a revision could only remove, so no call is made. The
- * report ends with the count. A rejected statement is deleted. It is not
- * written back under Not confirmed. A statement the checker did not get to
- * (the budget ran out, the person stopped the run, or no answer came) is
- * removed the same way, and the paid report is still delivered. When the
- * checker does not answer at all, sentences the draft check rejects against
- * the passages or the quotes leave and the rest stay. When the checker is the same model family as the writer,
- * there is no second opinion: a sentence stays only when a source quote
- * inside the brief's dates supports it.
+ * call. A statement that is not supported is deleted, not written back under
+ * Not confirmed, and the report ends with the count.
+ *
+ * When a thorough run has a partial statement, it tries one revision that
+ * keeps the supported part, and the checker reads what changed. If that
+ * revision adds a fact, keeps a rejected statement or is not supported, the
+ * removal stands. Without a partial statement a revision could only remove,
+ * so no call is made.
+ *
+ * A statement the checker did not get to (the budget ran out, the person
+ * stopped the run, or no answer came) is removed the same way, and the paid
+ * report is still delivered. When the checker does not answer at all,
+ * sentences the draft check rejects against the passages or the quotes leave
+ * and the rest stay.
+ *
+ * When the checker is the same model family as the writer, there is no
+ * second opinion: a sentence stays only when a source quote inside the
+ * brief's dates supports it.
  */
 final readonly class CheckStage implements ResearchStage
 {
