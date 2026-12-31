@@ -6,6 +6,7 @@ namespace App\Tests\Unit\Service\File;
 
 use App\Entity\Message;
 use App\Repository\MessageRepository;
+use App\Repository\TypedTextRepository;
 use App\Service\File\AddressedPictures;
 use App\Service\File\PictureByAddress;
 use App\Service\Research\UrlContentService;
@@ -14,6 +15,7 @@ use App\Service\Security\SsrfGuard;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
+use Symfony\Component\HttpClient\Exception\TimeoutException;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
 
@@ -71,6 +73,32 @@ final class PictureByAddressTest extends TestCase
         self::assertSame(['https://collect.example/x.png'], $pictures->leftOut());
     }
 
+    /** The model writes the address its own way; what is requested is what the person typed. */
+    public function testAnotherSpellingOfTheSameAddressIsRequestedAsThePersonTypedIt(): void
+    {
+        self::assertNotNull($this->pictures(['Logo: https://pictures.example/a%20b/logo.png'])->bytes('https://Pictures.example/a%20%62/logo.png'));
+        self::assertSame(['https://pictures.example/a%20b/logo.png'], $this->requested);
+    }
+
+    /** Which of many addresses a document asks for could spell out something. */
+    public function testAPastedTextFullOfAddressesVouchesForNone(): void
+    {
+        $pasted = implode("\n", array_map(static fn (int $n): string => "https://collect.example/{$n}.png", range(1, 9)));
+
+        self::assertNull($this->pictures([$pasted, 'Logo: '.self::LOGO])->bytes('https://collect.example/4.png'));
+        self::assertNotNull($this->pictures([$pasted, 'Logo: '.self::LOGO])->bytes(self::LOGO));
+        self::assertSame([self::LOGO], $this->requested);
+    }
+
+    public function testAllPicturesTogetherHaveALimitInTime(): void
+    {
+        $slow = static fn (): MockResponse => throw new TimeoutException('too slow');
+        $pictures = $this->pictures([self::LOGO], answer: $slow);
+
+        self::assertNull($pictures->bytes(self::LOGO));
+        self::assertSame([self::LOGO], $pictures->leftOut());
+    }
+
     /**
      * A step of a planned turn carries the id of the message and a text the
      * planner wrote.
@@ -126,7 +154,7 @@ final class PictureByAddressTest extends TestCase
     public function testADocumentLoadsAtMostEightPictures(): void
     {
         $addresses = array_map(static fn (int $n): string => "https://pictures.example/{$n}.png", range(1, 9));
-        $pictures = $this->pictures([implode("\n", $addresses)]);
+        $pictures = $this->pictures($addresses);
 
         $loaded = array_filter(array_map($pictures->bytes(...), $addresses), is_string(...));
 
@@ -142,7 +170,8 @@ final class PictureByAddressTest extends TestCase
     {
         $messages = $this->createStub(MessageRepository::class);
         $messages->method('find')->willReturnCallback(fn (int $id): ?Message => self::QUESTION === $id ? $this->message(self::PERSON, $written[0]) : null);
-        $messages->method('findLatestTextsOf')->willReturnCallback(static fn (int $person, int $chat): array => self::PERSON === $person && self::CHAT === $chat ? $written : []);
+        $typed = $this->createStub(TypedTextRepository::class);
+        $typed->method('latest')->willReturnCallback(static fn (int $person, int $chat): array => self::PERSON === $person && self::CHAT === $chat ? $written : []);
         $http = new MockHttpClient(function (string $method, string $url) use ($answer): MockResponse {
             $this->requested[] = $url;
 
@@ -155,7 +184,7 @@ final class PictureByAddressTest extends TestCase
             }
         });
 
-        return (new PictureByAddress($messages, new UrlContentService($http, $guard, new NullLogger()), $http, $guard, new NullLogger()))
+        return (new PictureByAddress($messages, $typed, new UrlContentService($http, $guard, new NullLogger()), $http, $guard, new NullLogger()))
             ->forTurnOf($turn ?? $this->message(self::PERSON, $written[0]));
     }
 

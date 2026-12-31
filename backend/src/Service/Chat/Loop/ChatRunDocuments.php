@@ -35,12 +35,12 @@ final readonly class ChatRunDocuments
     public const NO_PDF = 'A PDF copy could not be made here; only the file above exists.';
     public const NOT_A_PICTURE = 'file_id %d is not a picture in this chat. Use the file_id of a picture listed in this chat or one you made in this run. Nothing was created.';
     public const PICTURES_ONLY_IN_OFFICE = 'Pictures go only into docx or pptx. Remove the {{IMAGE:…}} lines or choose docx or pptx. Nothing was created.';
-    public const PICTURES_LEFT_OUT = 'Not in the file, only linked there: %s. A picture from the web goes in when the person wrote its address in this chat and it can be loaded. Say so in your answer; the person can also attach the picture.';
-    public const PICTURE_BY_ID = 'Name a picture as {{IMAGE:file:<file_id>}}. Nothing was created.';
+    public const PICTURES_LEFT_OUT = 'The file does NOT show this picture, it only holds a link to it: %s. Your answer must say that it is a link and no picture. It becomes a picture when the person attaches it here or writes the address of the image itself.';
+    public const PICTURE_BY_ID = 'Name a picture of this chat by its number, as {{IMAGE:file:<file_id>}}, and one the person gave as a web address as ![name](address). Nothing was created.';
 
     /** The formats a picture can be placed in. */
     private const PICTURE_FORMATS = ['docx', 'pptx'];
-    private const PICTURE_MARKER = '/\{\{IMAGE:([a-z]+):(\d+)}}/i';
+    private const PICTURE_MARKER = '/\{\{IMAGE:(?:file:(\d+)}})?/i';
 
     /** What a new document can take the place of: an earlier one or its PDF copy, never a picture that stands in it. */
     private const DRAFT_FORMATS = [...self::FORMATS, 'pdf'];
@@ -76,7 +76,7 @@ final readonly class ChatRunDocuments
                     .'Write "content" as Markdown for docx, txt and md (headings, lists, tables, bold), as CSV text with a header row for xlsx and csv, '
                     .'and as Markdown for pptx where every "# " heading starts a new slide. Pass the whole text; nothing is added to it. '
                     .'To place a picture of this chat in a docx or pptx (one you made with create_image too), write {{IMAGE:file:<file_id>}} on its own line where it goes. '
-                    .'A picture whose web address the person wrote goes into a docx as ![name](address). '
+                    .'A picture the person gave as a web address goes into a docx as ![name](address), never as {{IMAGE:…}}. '
                     .'The file is attached to your answer by itself: do not paste the whole file there, but still answer a question the person asked in a few sentences. Returns the file_id, which other tools take. '
                     .'When you write a file of this same answer anew, name the earlier one in "replaces_file_ids": it is removed and only the new one shows.',
                 'parameters' => [
@@ -197,8 +197,9 @@ final readonly class ChatRunDocuments
         if (!\in_array($format, self::PICTURE_FORMATS, true)) {
             return self::PICTURES_ONLY_IN_OFFICE;
         }
-        foreach ($markers as [$marker, , $id]) {
-            if ('{{IMAGE:file:'.$id.'}}' !== $marker) {
+        foreach ($markers as $match) {
+            $id = $match[1] ?? '';
+            if ('{{IMAGE:file:'.$id.'}}' !== $match[0]) {
                 return self::PICTURE_BY_ID;
             }
             $file = $scope->file($this->files, (int) $id);

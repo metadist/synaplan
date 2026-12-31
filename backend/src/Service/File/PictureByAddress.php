@@ -6,10 +6,12 @@ namespace App\Service\File;
 
 use App\Entity\Message;
 use App\Repository\MessageRepository;
+use App\Repository\TypedTextRepository;
 use App\Service\Research\UrlContentService;
 use App\Service\Security\GuardedHttpFetch;
 use App\Service\Security\SsrfGuard;
 use Psr\Log\LoggerInterface;
+use Symfony\Component\HttpClient\Exception\TransportException;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 /**
@@ -17,26 +19,29 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
  *
  * A model writes the document and every address in it, and such an address can
  * hold what the model read in a file or a mail. So only an address the person
- * wrote in this chat is requested, as they wrote it. Every other picture stays
- * a link in the document, which the reader opens or not.
+ * typed in this chat is requested, spelled as they typed it. Every other
+ * picture stays a link in the document, which the reader opens or not.
  */
 final readonly class PictureByAddress
 {
+    /**
+     * Pictures of one document, and addresses of one message: a message with
+     * more of them is a text somebody pasted, and which of its addresses a
+     * document asks for could spell out something.
+     */
     private const MAX_PICTURES = 8;
     private const MAX_BYTES = 10 * 1024 * 1024;
-    /** A 24 megapixel photo passes. */
-    private const MAX_PIXELS = 25_000_000;
     private const MAX_REDIRECTS = 3;
     /** For all pictures of one document together: the person waits for the file. */
     private const SECONDS = 20.0;
     /** The newest messages of the person that are read for addresses. */
     private const MESSAGES = 40;
-    private const FORMATS = [ImageSignature::JPEG, ImageSignature::PNG, ImageSignature::GIF, ImageSignature::WEBP];
 
     private GuardedHttpFetch $fetch;
 
     public function __construct(
         private MessageRepository $messages,
+        private TypedTextRepository $typed,
         private UrlContentService $pages,
         private HttpClientInterface $http,
         SsrfGuard $ssrfGuard,
@@ -48,55 +53,70 @@ final readonly class PictureByAddress
     /** The pictures the document of this turn may load. */
     public function forTurnOf(Message $message): AddressedPictures
     {
-        $written = null;
+        $typed = null;
         $requested = 0;
         $deadline = null;
 
-        return new AddressedPictures(function (string $address) use ($message, &$written, &$requested, &$deadline): ?string {
+        return new AddressedPictures(function (string $address) use ($message, &$typed, &$requested, &$deadline): ?string {
             $meant = $this->pages->extractUrls($address);
-            if (1 !== \count($meant)) {
+            $typed ??= $this->typedBy($message);
+            $url = 1 === \count($meant) ? $typed[self::key($meant[0])] ?? null : null;
+            if (null === $url || ++$requested > self::MAX_PICTURES) {
                 return null;
             }
-            $written ??= $this->writtenByPerson($message);
-            if (!\in_array($meant[0], $written, true) || ++$requested > self::MAX_PICTURES) {
-                return null;
-            }
-            $deadline ??= microtime(true) + self::SECONDS;
 
-            return $this->load($meant[0], $deadline - microtime(true));
+            return $this->load($url, $deadline ??= microtime(true) + self::SECONDS);
         });
     }
 
     /**
-     * Read from the stored messages. A step of a planned turn works on a copy
-     * of the message whose text the planner wrote.
+     * The addresses the person of this turn typed in its chat. Which chat is
+     * read from the stored message: a step of a planned turn works on a copy
+     * of it that knows no chat and holds a text the planner wrote.
      *
-     * @return list<string>
+     * @return array<string, string> the address as it was typed, by its {@see key()}
      */
-    private function writtenByPerson(Message $message): array
+    private function typedBy(Message $message): array
     {
         $id = $message->getId();
         $stored = null === $id ? null : $this->messages->find($id);
         $person = Message::personOf($message);
-        if (!$stored instanceof Message || Message::personOf($stored) !== $person) {
+        if (!$stored instanceof Message || Message::personOf($stored) !== $person || (int) $stored->getChatId() <= 0) {
             return [];
         }
-        $chatId = (int) $stored->getChatId();
-        $texts = $chatId > 0 ? $this->messages->findLatestTextsOf($person, $chatId, self::MESSAGES) : [$stored->getText()];
+        $typed = [];
+        foreach ($this->typed->latest($person, (int) $stored->getChatId(), self::MESSAGES) as $text) {
+            $addresses = $this->pages->extractUrls($text);
+            foreach (\count($addresses) > self::MAX_PICTURES ? [] : $addresses as $address) {
+                $typed[self::key($address)] ??= $address;
+            }
+        }
 
-        return array_values(array_unique(array_merge(...array_map($this->pages->extractUrls(...), $texts))));
+        return $typed;
     }
 
-    private function load(string $url, float $seconds): ?string
+    /** A model spells an address its own way: the host in small letters, "%C3%A4" for "ä". */
+    private static function key(string $address): string
     {
-        if ($seconds <= 0) {
-            return null;
-        }
+        $parts = explode('/', $address, 4);
+
+        return strtolower($parts[0].'//'.($parts[2] ?? '')).'/'.rawurldecode($parts[3] ?? '');
+    }
+
+    private function load(string $url, float $deadline): ?string
+    {
+        // Each redirect is a request of its own, so the limit of one request is not the limit of all.
+        $inTime = static function () use ($deadline): void {
+            if (microtime(true) > $deadline) {
+                throw new TransportException('The time for the pictures of this document is used up');
+            }
+        };
         try {
+            $inTime();
             $response = $this->fetch->request('GET', $url, [
                 'headers' => ['Accept' => 'image/png, image/jpeg, image/gif, image/webp', 'User-Agent' => 'Synaplan/1.0 (+https://www.synaplan.com)'],
-                'timeout' => $seconds,
-                'max_duration' => $seconds,
+                'timeout' => self::SECONDS,
+                'on_progress' => $inTime,
             ], self::MAX_REDIRECTS);
             if (200 !== $response->getStatusCode()) {
                 return null;
@@ -110,6 +130,8 @@ final readonly class PictureByAddress
                     return null;
                 }
             }
+
+            return $bytes;
         } catch (\Throwable $e) {
             $this->logger->info('PictureByAddress: a picture for a document could not be loaded', [
                 'url' => FileHelper::redactUrlForLogging($url),
@@ -118,17 +140,5 @@ final readonly class PictureByAddress
 
             return null;
         }
-
-        return self::isPicture($bytes) ? $bytes : null;
-    }
-
-    private static function isPicture(string $bytes): bool
-    {
-        if (!\in_array(ImageSignature::of($bytes), self::FORMATS, true)) {
-            return false;
-        }
-        $size = @getimagesizefromstring($bytes);
-
-        return false !== $size && $size[0] > 0 && $size[1] > 0 && $size[0] * $size[1] <= self::MAX_PIXELS;
     }
 }

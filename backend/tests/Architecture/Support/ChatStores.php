@@ -96,7 +96,7 @@ final class ChatStores
             'Service/File/FileProcessor',
             'Service/File/HeicConverter',
             'Service/File/Mail/MailFileReader',
-            'Service/File/Office/DocxHtml',
+            'Service/File/Office/DocxMarkdown',
             'Service/File/Office/OfficeConverterClient',
             'Service/File/PdfRasterizer',
             'Service/File/TikaClient',

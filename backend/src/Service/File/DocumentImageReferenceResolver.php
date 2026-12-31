@@ -144,7 +144,7 @@ final readonly class DocumentImageReferenceResolver
     {
         $dropped = [];
         $cleaned = preg_replace_callback(
-            '/\{\{IMAGE:([a-z]+:\d+)}}/',
+            '/\{\{IMAGE:([^{}]*)}}/',
             static function (array $matches) use ($images, &$dropped): string {
                 if (isset($images[$matches[1]])) {
                     return $matches[0];

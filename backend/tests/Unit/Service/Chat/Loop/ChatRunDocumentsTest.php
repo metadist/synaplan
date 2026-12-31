@@ -295,6 +295,9 @@ final class ChatRunDocumentsTest extends TestCase
         foreach ([
             '{{IMAGE:file:32}}' => \sprintf(ChatRunDocuments::NOT_A_PICTURE, 32),
             '{{IMAGE:attached:1}}' => ChatRunDocuments::PICTURE_BY_ID,
+            '{{IMAGE:file:logo}}' => ChatRunDocuments::PICTURE_BY_ID,
+            '{{IMAGE:https://example.com/a.png}}' => ChatRunDocuments::PICTURE_BY_ID,
+            '{{IMAGE:file:31' => ChatRunDocuments::PICTURE_BY_ID,
         ] as $marker => $refusal) {
             $result = $tool->run($this->scope(), $this->state(), ['filename' => 'a', 'format' => 'docx', 'content' => "Text\n".$marker]);
 

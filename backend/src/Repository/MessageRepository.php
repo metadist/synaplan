@@ -1014,29 +1014,6 @@ class MessageRepository extends ServiceEntityRepository
     }
 
     /**
-     * The newest texts one person wrote in a chat, newest first.
-     *
-     * @return list<string>
-     */
-    public function findLatestTextsOf(int $personId, int $chatId, int $limit): array
-    {
-        $rows = $this->createQueryBuilder('m')
-            ->select('m.text')
-            ->where('m.chatId = :chatId')
-            ->andWhere('m.direction = :direction')
-            ->andWhere('COALESCE(m.authorId, m.userId) = :person')
-            ->setParameter('chatId', $chatId)
-            ->setParameter('direction', 'IN')
-            ->setParameter('person', $personId)
-            ->orderBy('m.id', 'DESC')
-            ->setMaxResults($limit)
-            ->getQuery()
-            ->getSingleColumnResult();
-
-        return array_values(array_map(strval(...), $rows));
-    }
-
-    /**
      * {@see findFirstInboundTexts()} for many chats in one query per chunk
      * (a full Smart Search re-index would otherwise ask once per chat).
      *

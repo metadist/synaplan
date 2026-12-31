@@ -102,11 +102,37 @@ final class DocxPicturesTest extends TestCase
 
     public function testALinkedPictureKeepsTheLinkOfTheDocument(): void
     {
-        [$document, $links] = $this->word('[![Logo]('.self::ADDRESS.')](https://example.com/start)');
+        foreach ([[AddressedPictures::none(), 0], [new AddressedPictures(static fn (): string => self::png()), 1]] as [$pictures, $expected]) {
+            [$document, $links, $media] = $this->word('[![Logo]('.self::ADDRESS.')](https://example.com/start)', $pictures);
 
-        self::assertStringContainsString('Logo', $document);
-        self::assertStringContainsString('https://example.com/start', $links);
-        self::assertStringNotContainsString('pictures.example', $links);
+            self::assertCount($expected, $media);
+            self::assertStringContainsString('Logo', $document, 'the link has words to click on');
+            self::assertStringContainsString('https://example.com/start', $links);
+            self::assertStringNotContainsString('pictures.example', $links);
+        }
+    }
+
+    /** "<Name>" is no tag that closes; one of them used to cost the whole document its look. */
+    public function testAPlaceholderInAngleBracketsLeavesTheRestAsItIs(): void
+    {
+        $pictures = new AddressedPictures(static fn (): string => self::png());
+        [$document, , $media] = $this->word("**Sehr** geehrte <Name>,\n\n![Logo](".self::ADDRESS.")\n\n| a | b |\n|---|---|\n| eins<br>zwei | 2 |", $pictures);
+
+        self::assertStringContainsString('geehrte &lt;Name&gt;,', $document);
+        self::assertStringNotContainsString('**', $document);
+        self::assertStringNotContainsString('&lt;br', $document);
+        self::assertStringContainsString('<w:tbl>', $document);
+        self::assertCount(1, $media);
+    }
+
+    public function testAPictureThatStandsInTheTextItselfIsKept(): void
+    {
+        [, , $media] = $this->word('![Logo](data:image/png;base64,'.base64_encode(self::png()).')');
+        self::assertCount(1, $media);
+
+        [$document, , $media] = $this->word('**Bericht** ![Logo](data:image/png;base64,'.base64_encode('no picture').')');
+        self::assertSame([], $media);
+        self::assertStringNotContainsString('**', $document);
     }
 
     public function testTextThatOnlyTalksAboutATagStaysText(): void
@@ -117,12 +143,22 @@ final class DocxPicturesTest extends TestCase
         self::assertStringContainsString('&lt;b&gt; &amp; mehr: Größe 5 &lt; 6.', $document);
     }
 
-    public function testAWidePictureFitsThePage(): void
+    /** @return iterable<string, array{string, float, float}> */
+    public static function sizes(): iterable
     {
-        [$document] = $this->word('![Logo]('.self::ADDRESS.')', new AddressedPictures(static fn (): string => self::png(2400, 1200)));
+        yield 'wider than the page' => ['', 600.0, 300.0];
+        yield 'a width' => ['width="200"', 200.0, 100.0];
+        yield 'a height' => ['height="50px"', 100.0, 50.0];
+        yield 'a width beyond the page' => ['width="5000"', 600.0, 300.0];
+    }
+
+    #[DataProvider('sizes')]
+    public function testAPictureKeepsItsShapeAndFitsThePage(string $asked, float $width, float $height): void
+    {
+        [$document] = $this->word('<img src="'.self::ADDRESS.'" '.$asked.'>', new AddressedPictures(static fn (): string => self::png(2400, 1200)));
 
         self::assertSame(1, preg_match('/width:([\d.]+)px; ?height:([\d.]+)px/', $document, $size), $document);
-        self::assertSame([600.0, 300.0], [(float) $size[1], (float) $size[2]]);
+        self::assertSame([$width, $height], [(float) $size[1], (float) $size[2]]);
     }
 
     /** @return array{string, string, list<string>} the document's text, its links, its pictures */

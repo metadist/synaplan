@@ -6,16 +6,17 @@ namespace App\Tests\Integration\Repository;
 
 use App\Entity\Chat;
 use App\Entity\Message;
+use App\Entity\MessageMeta;
 use App\Entity\User;
-use App\Repository\MessageRepository;
+use App\Repository\TypedTextRepository;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 
 /**
- * What one person wrote in a chat: not the answers, not what others wrote
- * there, not another chat.
+ * What one person typed in a chat: not the answers, not what others wrote
+ * there, not another chat, and not a text that only came in under their name.
  */
-final class MessageLatestTextsTest extends KernelTestCase
+final class TypedTextRepositoryTest extends KernelTestCase
 {
     private EntityManagerInterface $em;
 
@@ -45,10 +46,29 @@ final class MessageLatestTextsTest extends KernelTestCase
         $this->write($this->chat($owner), $owner, 'another chat');
         $this->em->flush();
 
-        $messages = static::getContainer()->get(MessageRepository::class);
-        self::assertSame(['second', 'first'], $messages->findLatestTextsOf((int) $owner->getId(), (int) $chat->getId(), 10));
-        self::assertSame(['second'], $messages->findLatestTextsOf((int) $owner->getId(), (int) $chat->getId(), 1));
-        self::assertSame(['from a colleague'], $messages->findLatestTextsOf((int) $guest->getId(), (int) $chat->getId(), 10));
+        $texts = static::getContainer()->get(TypedTextRepository::class);
+        self::assertSame(['second', 'first'], $texts->latest((int) $owner->getId(), (int) $chat->getId(), 10));
+        self::assertSame(['second'], $texts->latest((int) $owner->getId(), (int) $chat->getId(), 1));
+        self::assertSame(['from a colleague'], $texts->latest((int) $guest->getId(), (int) $chat->getId(), 10));
+    }
+
+    public function testATextThatCameInUnderThePersonsNameIsNotTheirs(): void
+    {
+        $owner = $this->person();
+        $chat = $this->chat($owner);
+        foreach (['MAIL', 'API'] as $type) {
+            $this->write($chat, $owner, 'came by '.$type)->setMessageType($type);
+        }
+        $this->write($chat, $owner, 'a mail that started a task')->setMeta(MessageMeta::KEY_BROUGHT_TEXT, '1');
+        foreach (['WEB', 'WDGT', 'WTSP', 'TGRM'] as $type) {
+            $this->write($chat, $owner, 'typed in '.$type)->setMessageType($type);
+        }
+        $this->em->flush();
+
+        self::assertSame(
+            ['typed in TGRM', 'typed in WTSP', 'typed in WDGT', 'typed in WEB'],
+            static::getContainer()->get(TypedTextRepository::class)->latest((int) $owner->getId(), (int) $chat->getId(), 10),
+        );
     }
 
     private function write(Chat $chat, User $author, string $text, string $direction = 'IN'): Message

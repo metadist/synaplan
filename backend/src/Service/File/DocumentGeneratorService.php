@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service\File;
 
-use App\Service\File\Office\DocxHtml;
+use App\Service\File\Office\DocxMarkdown;
 use App\Service\File\Office\DocxStyleSheet;
 use App\Service\File\Presentation\PptxRenderer;
 use App\Service\File\Presentation\SlideMarkdownParser;
@@ -74,7 +74,7 @@ final readonly class DocumentGeneratorService
     {
         switch (strtolower($extension)) {
             case 'docx':
-                $this->writeDocx($this->stripPresentationDirective($content), $absolutePath, $images, new DocxHtml($pictures ?? AddressedPictures::none()));
+                $this->writeDocx($this->stripPresentationDirective($content), $absolutePath, $images, new DocxMarkdown($pictures ?? AddressedPictures::none()));
                 break;
             case 'xlsx':
                 $this->writeXlsx($this->stripMarkers($content), $absolutePath);
@@ -102,7 +102,7 @@ final readonly class DocumentGeneratorService
      *
      * @param array<string, string> $images
      */
-    private function writeDocx(string $content, string $absolutePath, array $images, DocxHtml $html): void
+    private function writeDocx(string $content, string $absolutePath, array $images, DocxMarkdown $text): void
     {
         if ('' === trim($content)) {
             throw new \RuntimeException('Cannot generate DOCX from empty content');
@@ -131,7 +131,7 @@ final readonly class DocumentGeneratorService
                 DocxStyleSheet::apply($phpWord);
                 $section = $phpWord->addSection(DocxStyleSheet::sectionSettings());
                 DocxStyleSheet::decorateSection($section);
-                $this->addDocxContent($section, $content, $images, $html, $withToc);
+                $this->addDocxContent($section, $content, $images, $text, $withToc);
             } catch (\Throwable $e) {
                 $this->logger->warning('DocumentGeneratorService: DOCX HTML parsing failed, using plain text fallback', [
                     'error' => $e->getMessage(),
@@ -155,7 +155,7 @@ final readonly class DocumentGeneratorService
                 WordIOFactory::createWriter($this->buildPlainTextDocx($content, $images), 'Word2007')->save($absolutePath);
             }
         } finally {
-            $html->cleanUp();
+            $text->cleanUp();
             foreach ($temporaryImages as $temporaryImage) {
                 @unlink($temporaryImage);
             }
@@ -209,7 +209,7 @@ final readonly class DocumentGeneratorService
      *
      * @param array<string, string> $images
      */
-    private function addDocxContent(\PhpOffice\PhpWord\Element\Section $section, string $content, array $images, DocxHtml $html, bool $withToc = false): void
+    private function addDocxContent(\PhpOffice\PhpWord\Element\Section $section, string $content, array $images, DocxMarkdown $text, bool $withToc = false): void
     {
         $tocPending = $withToc;
 
@@ -229,11 +229,11 @@ final readonly class DocumentGeneratorService
             }
 
             if ($withToc) {
-                $this->addMarkdownWithTitles($section, $part['value'], $html, $tocPending);
+                $this->addMarkdownWithTitles($section, $part['value'], $text, $tocPending);
                 continue;
             }
 
-            $html->addTo($section, (new \Parsedown())->text($part['value']));
+            $text->addTo($section, $part['value']);
         }
     }
 
@@ -242,7 +242,7 @@ final readonly class DocumentGeneratorService
      * marker becomes the TOC field (first occurrence only), everything in
      * between keeps the normal markdown→HTML path.
      */
-    private function addMarkdownWithTitles(\PhpOffice\PhpWord\Element\Section $section, string $markdown, DocxHtml $html, bool &$tocPending): void
+    private function addMarkdownWithTitles(\PhpOffice\PhpWord\Element\Section $section, string $markdown, DocxMarkdown $text, bool &$tocPending): void
     {
         $segments = preg_split(
             '/^([ \t]*\{\{TOC}}[ \t]*|#{1,6}[ \t]+.+)$/mi',
@@ -251,7 +251,7 @@ final readonly class DocumentGeneratorService
             PREG_SPLIT_DELIM_CAPTURE | PREG_SPLIT_NO_EMPTY,
         );
         if (false === $segments) {
-            $html->addTo($section, (new \Parsedown())->text($this->stripTocMarker($markdown)));
+            $text->addTo($section, $this->stripTocMarker($markdown));
 
             return;
         }
@@ -275,7 +275,7 @@ final readonly class DocumentGeneratorService
                 continue;
             }
 
-            $html->addTo($section, (new \Parsedown())->text($segment));
+            $text->addTo($section, $segment);
         }
     }
 

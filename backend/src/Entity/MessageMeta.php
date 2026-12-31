@@ -20,6 +20,9 @@ class MessageMeta
     /** Set on what a person said to the others in a chat several people write in: the AI was not asked and gave no answer. */
     public const KEY_AMONG_PEOPLE = 'among_people';
 
+    /** Set on an incoming message whose person did not type its text, or not all of it: a mail or a page that started a task brought it, or it came with the copy of somebody's chat. */
+    public const KEY_BROUGHT_TEXT = 'brought_text';
+
     /** Set once per chat, on the message whose file found the chat's project full. */
     public const KEY_PROJECT_FULL = 'project_full';
 

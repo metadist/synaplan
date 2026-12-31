@@ -8,6 +8,7 @@ use App\Entity\Agent;
 use App\Entity\Chat;
 use App\Entity\File;
 use App\Entity\Message;
+use App\Entity\MessageMeta;
 use App\Entity\Prompt;
 use App\Entity\SavedTask;
 use App\Entity\SavedTaskRun;
@@ -117,6 +118,9 @@ final readonly class SavedTaskRunner
         try {
             $chat = $this->ensureChat($task, $user);
             $message = $this->instruction($ownerId, $chat, $text, $files);
+            if (SavedTaskInstruction::holdsBroughtText($messageText, $trigger)) {
+                $message->setMeta(MessageMeta::KEY_BROUGHT_TEXT, '1');
+            }
             $this->em->persist($message);
             $this->em->flush();
             $messageId = $message->getId();

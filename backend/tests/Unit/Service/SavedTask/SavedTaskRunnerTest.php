@@ -6,6 +6,7 @@ namespace App\Tests\Unit\Service\SavedTask;
 
 use App\Entity\Chat;
 use App\Entity\Message;
+use App\Entity\MessageMeta;
 use App\Entity\Prompt;
 use App\Entity\SavedTask;
 use App\Entity\User;
@@ -495,9 +496,11 @@ final class SavedTaskRunnerTest extends TestCase
         $rateLimits->method('checkLimit')->willReturn(['allowed' => true]);
 
         $capturedOptions = null;
+        $brought = null;
         $processor = $this->createMock(MessageProcessor::class);
-        $processor->method('process')->willReturnCallback(function (Message $message, array $options) use (&$capturedOptions): array {
+        $processor->method('process')->willReturnCallback(function (Message $message, array $options) use (&$capturedOptions, &$brought): array {
             $capturedOptions = $options;
+            $brought = $message->getMeta(MessageMeta::KEY_BROUGHT_TEXT);
 
             return ['success' => true, 'response' => ['content' => '', 'metadata' => []], 'classification' => []];
         });
@@ -526,6 +529,7 @@ final class SavedTaskRunnerTest extends TestCase
         $this->assertSame('completed', $result['run']->getStatus(), 'run error: '.(string) $result['run']->getError());
         $this->assertArrayNotHasKey('schedule_search', $capturedOptions);
         $this->assertSame(8, $capturedOptions['agentId'] ?? null);
+        $this->assertSame('1', $brought, 'the text of a mail is not one the owner typed');
     }
 
     private function setId(SavedTask $task, int $id): void
