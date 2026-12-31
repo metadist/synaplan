@@ -25,6 +25,7 @@ final readonly class ProjectFileRelease
     public function __construct(
         private ProjectLeaverRepository $rows,
         private ProjectRepository $projects,
+        private ProjectMembers $members,
         private VectorStorageFacade $vectors,
         private EntityManagerInterface $em,
         private LoggerInterface $logger,
@@ -34,10 +35,30 @@ final readonly class ProjectFileRelease
     /** One file, when the owner of the project removes it. */
     public function file(Project $project, File $file): void
     {
-        $after = ReadCommitted::during($this->em->getConnection(), fn (): \Closure => $this->em->wrapInTransaction(function () use ($project, $file): \Closure {
+        $this->now($project, $file, fn (): array => [(int) $file->getId() => $file->getUserId()]);
+    }
+
+    /**
+     * A file that was stored while its person left the project. Whatever else
+     * the same upload brought, such as the attachments of a mail, goes with it.
+     */
+    public function late(Project $project, File $file): void
+    {
+        $person = $file->getUserId();
+        $this->now($project, $file, fn (): array => [(int) $file->getId() => $person] + (
+            $person === $project->getUserId() || \in_array($person, $this->members->invitedTo($project), true)
+                ? []
+                : $this->rows->filesInFolder($project->getGroupKey(), $project->getUserId(), $person)
+        ));
+    }
+
+    /** @param \Closure(): array<int, int> $files */
+    private function now(Project $project, File $file, \Closure $files): void
+    {
+        $after = ReadCommitted::during($this->em->getConnection(), fn (): \Closure => $this->em->wrapInTransaction(function () use ($project, $files): \Closure {
             $this->projects->held((int) $project->getId());
 
-            return $this->release($project, [(int) $file->getId() => $file->getUserId()]);
+            return $this->release($project, $files());
         }));
         $after();
         $this->em->refresh($file);

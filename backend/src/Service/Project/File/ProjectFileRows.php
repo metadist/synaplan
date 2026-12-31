@@ -99,7 +99,7 @@ final readonly class ProjectFileRows
             return true;
         });
         if (!$isIn) {
-            $this->release->file($project, $file);
+            $this->release->late($project, $file);
 
             throw ProjectException::notFound('Project');
         }

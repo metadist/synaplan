@@ -7,6 +7,7 @@ namespace App\Tests\Integration\Service\Project;
 use App\Entity\Project;
 use App\Entity\User;
 use App\Service\Project\File\ProjectFileRows;
+use App\Service\Project\File\ProjectSourceRemoval;
 use App\Service\Project\ProjectException;
 use App\Tests\Trait\ProjectFixturesTrait;
 use App\Tests\Trait\SharedChatFixturesTrait;
@@ -121,6 +122,21 @@ final class ProjectMemberFileConcurrencyTest extends KernelTestCase
         self::assertSame(1, $this->rows());
 
         $this->shareProject($this->project, $this->ana, $this->ben, false);
+        self::assertSame(0, $this->rows());
+    }
+
+    /** The owner removes a file while its person deletes it: both are done, nobody gets an error. */
+    public function testRemovingAFileThatIsDeletedInTheSameMomentEndsQuietly(): void
+    {
+        $file = $this->newProjectFile($this->project, 'tiles.txt', by: $this->ben);
+        $fileId = (int) $file->getId();
+        $this->before('/^DELETE FROM BPROJECTFILES/', function () use ($fileId): void {
+            $this->other->delete('BFILES', ['BID' => $fileId]);
+        });
+
+        static::getContainer()->get(ProjectSourceRemoval::class)->remove($this->project, $fileId, (int) $this->ana->getId());
+
+        self::assertTrue($this->isDone);
         self::assertSame(0, $this->rows());
     }
 

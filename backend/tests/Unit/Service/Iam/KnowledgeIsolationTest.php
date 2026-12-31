@@ -15,13 +15,13 @@ use App\Repository\ChatRepository;
 use App\Repository\FileRepository;
 use App\Repository\GroupMemberRepository;
 use App\Repository\MessageRepository;
-use App\Repository\ProjectRepository;
 use App\Repository\PromptRepository;
 use App\Repository\ShareRepository;
 use App\Service\Iam\IamConfig;
 use App\Service\Iam\ResourceKind\AssistantKind;
 use App\Service\Iam\ResourceKind\ConversationKind;
 use App\Service\Iam\ResourceKind\KnowledgeFolderKind;
+use App\Service\Project\Sharing\ProjectKnowledge;
 use App\Service\RAG\RagScopeResolver;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
@@ -108,8 +108,8 @@ final class KnowledgeIsolationTest extends TestCase
     {
         $members = $this->createMock(GroupMemberRepository::class);
         $members->method('findByUserId')->willReturn([]);
-        $projects = $this->createMock(ProjectRepository::class);
-        $projects->method('folderKeysInAccount')->with(3)->willReturn($projectFolders);
+        $projects = $this->createMock(ProjectKnowledge::class);
+        $projects->method('foldersInAccount')->with(3)->willReturn($projectFolders);
 
         return new RagScopeResolver(
             $this->iamConfig,

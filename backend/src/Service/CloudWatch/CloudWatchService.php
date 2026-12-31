@@ -8,6 +8,7 @@ use App\Entity\ApiKey;
 use App\Entity\CloudWatch;
 use App\Entity\ExternalIdentity;
 use App\Entity\PlatformInstance;
+use App\Entity\Project;
 use App\Entity\User;
 use App\Repository\CloudWatchItemRepository;
 use App\Repository\CloudWatchRepository;
@@ -260,7 +261,11 @@ final readonly class CloudWatchService
             $watch->setPreset($preset);
             $watch->setEvents(['created', 'changed']);
             $path = '' !== $watch->getTargetPath() ? $watch->getTargetPath() : 'Folder';
-            $watch->setGroupKey(substr($this->text($body, 'group_key') ?: 'Nextcloud · '.$path, 0, 64));
+            $folder = substr($this->text($body, 'group_key') ?: 'Nextcloud · '.$path, 0, 64);
+            if (Project::isGroupKey($folder)) {
+                throw new CloudWatchException(400, 'This folder belongs to a project');
+            }
+            $watch->setGroupKey($folder);
 
             return;
         }

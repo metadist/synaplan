@@ -16,7 +16,6 @@ use App\Repository\ChatRepository;
 use App\Repository\FileRepository;
 use App\Repository\GroupMemberRepository;
 use App\Repository\MessageRepository;
-use App\Repository\ProjectRepository;
 use App\Repository\PromptRepository;
 use App\Repository\ShareRepository;
 use App\Service\Agent\AgentKnowledgeFolders;
@@ -27,6 +26,7 @@ use App\Service\Iam\ResourceKind\AgentKind;
 use App\Service\Iam\ResourceKind\AssistantKind;
 use App\Service\Iam\ResourceKind\ConversationKind;
 use App\Service\Iam\ResourceKind\KnowledgeFolderKind;
+use App\Service\Project\Sharing\ProjectKnowledge;
 use App\Service\RAG\VectorStorage\DTO\RagScope;
 
 /**
@@ -51,7 +51,7 @@ final readonly class RagScopeResolver
         private PromptRepository $promptRepository,
         private AgentRepository $agentRepository,
         private AgentVersionRepository $agentVersionRepository,
-        private ?ProjectRepository $projectRepository = null,
+        private ?ProjectKnowledge $projects = null,
     ) {
     }
 
@@ -69,6 +69,11 @@ final readonly class RagScopeResolver
             }
 
             return [new RagScope($picker[0], $picker[1])];
+        }
+
+        $project = null === $groupKey ? null : $this->projects?->scopes($userId, $groupKey);
+        if (null !== $project) {
+            return $project;
         }
 
         $own = null === $groupKey ? $this->ownLibrary($userId) : new RagScope($userId, $groupKey);
@@ -95,7 +100,29 @@ final readonly class RagScopeResolver
      */
     public function ownLibrary(int $userId): RagScope
     {
-        return new RagScope($userId, null, [], $this->projectRepository?->folderKeysInAccount($userId) ?? []);
+        return new RagScope($userId, null, [], $this->projects?->foldersInAccount($userId) ?? []);
+    }
+
+    /**
+     * Whether a live share, or a project both are in, still opens this file
+     * of somebody else for the person.
+     */
+    public function reaches(int $userId, int $ownerId, ?string $groupKey, int $fileId): bool
+    {
+        $scopes = [
+            ...$this->resolve($userId, null),
+            ...(null === $groupKey ? [] : $this->projects?->scopes($userId, $groupKey) ?? []),
+        ];
+        foreach ($scopes as $scope) {
+            if ($scope->ownerId === $ownerId
+                && (null === $scope->groupKey || $scope->groupKey === $groupKey)
+                && ([] === $scope->fileIds || \in_array($fileId, $scope->fileIds, true))
+            ) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

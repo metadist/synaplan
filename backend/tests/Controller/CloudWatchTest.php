@@ -187,6 +187,15 @@ final class CloudWatchTest extends WebTestCase
         self::assertStringContainsString('the most allowed', $this->json()['message']);
     }
 
+    public function testAWatchDoesNotKeepFilesInTheFolderOfAProject(): void
+    {
+        $this->enable();
+        $cloud = $this->cloud('project');
+        $body = json_encode(['target_kind' => 'folder', 'target_id' => '1', 'target_path' => 'A', 'preset' => 'keep_searchable', 'group_key' => 'project:11111111-1111-1111-1111-111111111111'], JSON_THROW_ON_ERROR);
+        $this->client->request('POST', '/api/v1/cloud/watches', server: $cloud['server'] + ['CONTENT_TYPE' => 'application/json'], content: $body);
+        self::assertResponseStatusCodeSame(Response::HTTP_BAD_REQUEST);
+    }
+
     public function testAFileKeyCannotWatch(): void
     {
         $this->enable();

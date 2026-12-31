@@ -91,6 +91,10 @@ final readonly class VectorSearchService
             // (owner folders it may still use); otherwise expand the viewer's
             // own IAM grants. The two are never mixed.
             $scopes = $explicitScopes ?? $this->ragScopeResolver->resolve($userId, $groupKey);
+            if ([] === $scopes) {
+                // A shared project without a file this person sees.
+                return [];
+            }
             $storageLimit = $this->rerankStage->storageLimit($limit, $queryText);
             $searchQuery = new SearchQuery(
                 userId: $userId,
@@ -547,27 +551,9 @@ final readonly class VectorSearchService
     private function mayReadChunk(int $userId, VectorStorage\DTO\SearchResult $chunk): bool
     {
         $ownerId = $chunk->ownerId ?? 0;
-        if ($ownerId === $userId) {
-            return true;
-        }
-        if ($ownerId <= 0) {
-            return false;
-        }
-        foreach ($this->ragScopeResolver->resolve($userId, null) as $scope) {
-            if ($scope->ownerId !== $ownerId) {
-                continue;
-            }
-            if (null !== $scope->groupKey && $scope->groupKey !== $chunk->groupKey) {
-                continue;
-            }
-            if ([] !== $scope->fileIds && !in_array($chunk->fileId, $scope->fileIds, true)) {
-                continue;
-            }
 
-            return true;
-        }
-
-        return false;
+        return $ownerId === $userId
+            || ($ownerId > 0 && $this->ragScopeResolver->reaches($userId, $ownerId, $chunk->groupKey, $chunk->fileId));
     }
 
     /**

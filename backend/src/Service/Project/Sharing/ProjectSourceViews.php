@@ -43,17 +43,20 @@ final readonly class ProjectSourceViews
     public function of(Project $project, int $viewerId, array $sources): array
     {
         $known = $this->files->accountsAndVisibility((int) $project->getId(), array_column($sources, 'id'));
+        $isShared = null !== $this->sight->of($project, $viewerId);
         $names = $this->names->byId(array_values(array_diff(array_unique(array_column($known, 'account')), [$viewerId])));
 
-        return array_map(static function (ProjectSource $source) use ($project, $viewerId, $known, $names): array {
+        return array_map(static function (ProjectSource $source) use ($project, $viewerId, $known, $names, $isShared): array {
             // A source that was deleted a moment ago is nobody's any more.
             $account = $known[$source->id]['account'] ?? $viewerId;
+            // Without a row only the person it lies with sees it, once anybody else is in the project.
+            $withoutRow = $isShared ? ProjectFile::VISIBILITY_PRIVATE : ProjectFile::VISIBILITY_PROJECT;
 
             return [
                 ...$source->toArray(),
                 'addedBy' => $account === $viewerId ? null : ['id' => $account, 'name' => $names[$account]],
                 'canManage' => ProjectFolderFiles::manages($project, $account, $viewerId),
-                'visibility' => $known[$source->id]['visibility'] ?? ProjectFile::VISIBILITY_PROJECT,
+                'visibility' => $known[$source->id]['visibility'] ?? $withoutRow,
             ];
         }, $sources);
     }
