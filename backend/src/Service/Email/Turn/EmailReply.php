@@ -54,10 +54,12 @@ final readonly class EmailReply
         unset($metadata['chat_error_debug'], $metadata['errorDebug'], $metadata['error_debug']);
         $attachmentPath = $this->files->primary($metadata);
         $usage = $this->answers->recordUsage($email, $stored, $answer, $metadata, $processingTime);
+        $spoken = null;
         if (null === $attachmentPath && '1' === $stored->message->getMeta('voice_reply')) {
-            $attachmentPath = $this->voice->attachment($email, $stored->message, $answer, $result);
+            $spoken = $this->voice->attachment($email, $stored->message, $answer, $result);
+            $attachmentPath = null !== $spoken ? $this->files->uploaded($spoken->relativePath) : null;
         }
-        $this->answers->store($email, $stored, $answer, $result, $usage);
+        $this->answers->store($email, $stored, $answer, $result, $usage, $spoken);
         $this->send($email, $stored, $answer, $metadata, $processingTime, $attachmentPath);
 
         if ($email->reportsToDiscord()) {

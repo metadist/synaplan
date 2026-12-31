@@ -13,6 +13,9 @@ use App\Entity\User;
 use App\Service\Message\Chat\ChatModelChoice;
 use App\Service\Message\Chat\ChatReply;
 use App\Service\Message\Chat\ChatTurn;
+use App\Service\Message\Processing\PromptToolFlag;
+use App\Service\Message\Processing\TurnWebSearch;
+use App\Service\Message\WebSearchTopicPolicy;
 use App\Service\Project\ProjectFilesFirst;
 use App\Service\Project\Table\TableFileCounts;
 use App\Service\Prompt\ChatPromptBlocks;
@@ -25,7 +28,9 @@ use Doctrine\ORM\EntityManagerInterface;
  *
  * The first model call stays in the request, streaming, with the tools
  * declared. An answer without a tool call is the turn's answer, as today,
- * and no run exists. A tool call hands over: the answer's message is written
+ * and no run exists. Only when the message needs the web is it none: such a
+ * reply often just says that it will search, and hands over like a tool call
+ * ({@see ChatLoopCall::$searchDue}). A tool call hands over: the answer's message is written
  * first, then the run opens with the call's answer, and the stream follows
  * the run until it ends, waits for the person, or has followed it long
  * enough, showing the run's text as it is written. The run posts its answer into that message itself, so a closed
@@ -96,7 +101,8 @@ final readonly class ChatLoopTurn
         if (ChatRunSearchResults::offersWeb($aiOptions['tools'])) {
             $messages = $citation->onto($messages);
         }
-        if (self::searchAsked($turn, $options, $scope, $aiOptions['tools'])) {
+        $asked = self::searchAsked($turn, $options, $scope, $aiOptions['tools']);
+        if ($asked) {
             $messages = ChatLoopPrompt::withSearchOrder($messages, $citation->claude);
             if ($citation->claude) {
                 $aiOptions[PromptCacheKey::LAST_BLOCK_ONCE] = true;
@@ -105,7 +111,7 @@ final readonly class ChatLoopTurn
         // The run sends the whole transcript; a stored provider response would skip it.
         unset($aiOptions['previous_response_id']);
 
-        return new ChatLoopCall($messages, $aiOptions, $basePrompt, $transcript, $scope);
+        return new ChatLoopCall($messages, $aiOptions, $basePrompt, $transcript, $scope, self::searchDue($turn, $options, $scope, $aiOptions['tools'], $asked));
     }
 
     /**
@@ -121,6 +127,12 @@ final readonly class ChatLoopTurn
         return \is_int($limit) && $limit > 0 ? $limit : null;
     }
 
+    /** @param list<array<string, mixed>> $tools */
+    private static function offersSearch(array $tools): bool
+    {
+        return \in_array(self::SEARCH_TOOL, array_map(static fn (array $tool): mixed => $tool['function']['name'] ?? null, $tools), true);
+    }
+
     /**
      * Whether the person asked for a web search for this message and the
      * turn has the tool for it. In a project chat only what opens the web for
@@ -132,13 +144,39 @@ final readonly class ChatLoopTurn
      */
     private static function searchAsked(ChatTurn $turn, array $options, ChatRunScope $scope, array $tools): bool
     {
-        if (!\in_array(self::SEARCH_TOOL, array_map(static fn (array $tool): mixed => $tool['function']['name'] ?? null, $tools), true)) {
+        if (!self::offersSearch($tools)) {
             return false;
         }
 
         return null === $scope->project
             ? ProjectFilesFirst::asked($options, $turn->classification, $turn->message->getText())
             : ProjectFilesFirst::turnedOn($options, $turn->classification, $turn->message->getText());
+    }
+
+    /**
+     * Whether the message needs the web: the person asked for a search, or
+     * the sorter voted for one. It is the decision a turn off the loop
+     * searches by ({@see TurnWebSearch}). There the search runs before the
+     * model writes; here the model searches, so its first reply is held to
+     * it. In a project chat the files come first: there only the web switch
+     * and `/search` count, neither the vote nor a request in words. No run is
+     * started for a search that would be held back in it.
+     *
+     * @param array<string, mixed>       $options
+     * @param list<array<string, mixed>> $tools
+     * @param bool                       $asked   what {@see searchAsked()} says
+     */
+    private static function searchDue(ChatTurn $turn, array $options, ChatRunScope $scope, array $tools, bool $asked): bool
+    {
+        return self::offersSearch($tools)
+            && ($asked || !self::readsAProject($options, $scope))
+            && WebSearchTopicPolicy::shouldSearch(
+                $turn->topic(),
+                $asked,
+                PromptToolFlag::read($turn->promptMetadata(), 'tool_internet'),
+                true === ($turn->classification['web_search'] ?? null),
+                $turn->message->getText(),
+            );
     }
 
     /**
@@ -167,7 +205,8 @@ final readonly class ChatLoopTurn
     }
 
     /**
-     * Hands a first answer with tool calls to a new run and follows it.
+     * Hands a first answer with tool calls, or one that owes the search the
+     * message needs, to a new run and follows it.
      *
      * @param bool $remembers whether the turn's answer would queue the memory step; the run runs it once it has answered
      *
@@ -193,7 +232,7 @@ final readonly class ChatLoopTurn
                 new ChatRunPrompt($model->provider, $model->modelName, $turn->language(), $call->basePrompt, $call->transcript, $this->gate->rates($model->model), new ChatRunTokenLimits($model->model?->getContextWindowTokens(), self::maxOutput($call->aiOptions), ChatRunThinkingLevel::of($call->aiOptions)), $remembers && !$scope->isAccountFree(), self::incognito($scope), $scope->shared),
                 $scope->isIncognito() ? '' : mb_substr($message->getText(), 0, 500),
                 self::idempotencyKey($message, $turn, $scope),
-                new ChatRunReply($preamble, ChatRunCalls::read($this->parser, $reply->toolCalls), FacadeChatRunModel::micro($reply->metadata['facade_charged_cost'] ?? null), $reply->thought, $reply->thoughtMs, FacadeChatRunModel::tokens($reply->metadata['usage'] ?? null), FacadeChatRunModel::promptTokens($reply->metadata['usage'] ?? null), self::readAProject($turn, $scope)),
+                new ChatRunReply($preamble, ChatRunCalls::read($this->parser, $reply->toolCalls), FacadeChatRunModel::micro($reply->metadata['facade_charged_cost'] ?? null), $reply->thought, $reply->thoughtMs, FacadeChatRunModel::tokens($reply->metadata['usage'] ?? null), FacadeChatRunModel::promptTokens($reply->metadata['usage'] ?? null), self::readsAProject($turn->options, $scope)),
                 $row?->getId(),
             ));
         } catch (\Throwable $e) {
@@ -211,6 +250,10 @@ final readonly class ChatLoopTurn
             $this->em->flush();
         }
 
+        if ([] === $reply->toolCalls) {
+            // The run's text starts anew ({@see ChatRunAnswer::seed()}); in this stream it stands below the reply.
+            $streamCallback("\n\n");
+        }
         // The tail replays the run's log from the start, its `started` event included.
         $state = empty($turn->options[self::UNFOLLOWED])
             ? $this->tail->follow($start->runId, (int) $scope->user->getId(), (string) ($turn->options['track_id'] ?? ''), $streamCallback, $progressCallback)
@@ -241,14 +284,16 @@ final readonly class ChatLoopTurn
     }
 
     /**
-     * Whether the first call read a project. Its prompt was filled when the
+     * Whether the first call reads a project. Its prompt was filled when the
      * turn was prepared, its tools come from the scope that was read just
      * before the call: the chat, or the person's access, may have left the
      * project between the two, and what the prompt held is in the answer.
+     *
+     * @param array<string, mixed> $options
      */
-    private static function readAProject(ChatTurn $turn, ChatRunScope $scope): bool
+    private static function readsAProject(array $options, ChatRunScope $scope): bool
     {
-        return null !== $scope->project || ProjectFilesFirst::inProject($turn->options);
+        return null !== $scope->project || ProjectFilesFirst::inProject($options);
     }
 
     /** An incognito run belongs to the tab's session and keeps the turn's "Use saved memories and knowledge". */

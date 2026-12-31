@@ -99,6 +99,8 @@ import {
   reloadNativeApp,
 } from '@/services/api/nativeServer'
 import { clearAllNativeTokens } from '@/services/api/nativeAuth'
+import { forgetDrafts } from '@/services/draftStorage'
+import { forgetPendingFolders } from '@/utils/pendingFolders'
 
 const { t } = useI18n()
 const { confirm } = useDialog()
@@ -126,6 +128,9 @@ onMounted(() => {
  * Only then does the WebView reload against the newly persisted URL.
  */
 async function signOutAndSwitchOver() {
+  // Chats and accounts of another server have numbers of their own.
+  forgetDrafts()
+  forgetPendingFolders()
   await authStore.logout(true)
   await clearAllNativeTokens()
   reloadNativeApp()

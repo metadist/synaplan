@@ -14,6 +14,7 @@ import { ApiError } from '@/services/api/httpClient'
 import { useDateFormat } from '@/composables/useDateFormat'
 import { isApprovalsEnabled } from '@/composables/useApprovalsFeature'
 import { useFocusedApproval } from '@/composables/useFocusedApproval'
+import { approvalDecisionErrorKey } from '@/utils/approvalDecisionError'
 
 const { t, te } = useI18n()
 const { formatDateTime } = useDateFormat()
@@ -108,7 +109,7 @@ const onApprove = async (id: number, alwaysAllow = false) => {
         ? t('approvals.sharingOff')
         : err instanceof ApiError && err.status === 403
           ? t('approvals.waitingForAnotherAdmin')
-          : t('approvals.decideFailed')
+          : t(approvalDecisionErrorKey(err))
     )
   }
 }
@@ -128,7 +129,7 @@ const onReject = async (id: number, reason?: string) => {
     showError(
       err instanceof ApiError && err.status === 403
         ? t('approvals.waitingForAnotherAdmin')
-        : t('approvals.decideFailed')
+        : t(approvalDecisionErrorKey(err))
     )
   }
 }

@@ -37,7 +37,7 @@ final readonly class WidgetSessionResolver
         $ownerMatch = $user instanceof User && $user->getId() === $widget->getOwnerId();
 
         $isTestMode = $this->testAccess->isGranted($request, $widget);
-        $isInternalMode = !$isTestMode && $ownerMatch && 'true' === $request->headers->get('X-Widget-Internal-Mode');
+        $isInternalMode = !$isTestMode && $ownerMatch && WidgetInternalChat::isRequested($request);
 
         $session = $this->sessions->getOrCreateSession($widget->getWidgetId(), $sessionId, $isTestMode);
 

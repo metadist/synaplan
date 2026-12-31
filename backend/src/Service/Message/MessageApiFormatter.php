@@ -286,7 +286,7 @@ final readonly class MessageApiFormatter
             // Surfaced separately from `chat` so a page reload also shows
             // the actual TTS model under the "Audio Model" badge — see
             // issue #583.
-            $audioProvider = $m->getMeta('ai_audio_provider');
+            $audioProvider = $m->getMeta(MessageMeta::KEY_SPOKEN_BY);
             $audioModel = $m->getMeta('ai_audio_model');
             $audioModelId = $m->getMeta('ai_audio_model_id');
             if ($audioProvider || $audioModel) {

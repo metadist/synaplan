@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Service\Chat\Loop;
 
 use App\Service\Chat\Loop\ChatLoopTools;
+use App\Service\Chat\Loop\ChatRunAnswer;
 use App\Service\Chat\Loop\ChatRunContinuation;
 use App\Service\Chat\Loop\ChatRunDelivery;
 use App\Service\Chat\Loop\ChatRunEnd;
@@ -324,6 +325,20 @@ final class ChatRunFinishTest extends ChatLoopCase
 
         self::assertNull(ChatRunFinish::written($state));
         self::assertSame(ChatRunFinish::REQUEST, ChatRunFinish::request($state));
+    }
+
+    /** A first reply that owed a search is no answer, and does not hide the one the run writes. */
+    public function testWhatStoodBeforeTheRequestToSearchIsNotTheAnswer(): void
+    {
+        $state = $this->open();
+        $state->head = 1;
+        $state->messages[] = ['role' => 'assistant', 'content' => 'From memory: '.self::ANSWER];
+        $state->messages[] = ['role' => 'user', 'content' => ChatRunAnswer::NOT_SEARCHED];
+        self::assertNull(ChatRunFinish::written($state));
+
+        $state->messages[] = ['role' => 'assistant', 'content' => self::ANSWER];
+        $state->said = self::ANSWER;
+        self::assertSame(self::ANSWER, ChatRunFinish::written($state));
     }
 
     /** What was written but never reached the person cannot stand for the answer. */

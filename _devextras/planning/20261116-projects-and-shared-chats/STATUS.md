@@ -6594,6 +6594,11 @@ planned path.
   search of `TurnWebSearch`). A `/search` that still stands in the text
   counts too: the same question again with a chosen model skips the
   classifier that reads the command.
+- A first reply that calls no tool although the message needs the web goes
+  on in a run that searches (`ChatLoopTurn::searchDue()`). In a project chat
+  the same question decides: with the web turned on, that run starts, else
+  the reply is the answer. Neither the sorter's vote nor a request in words
+  starts a run for a search that it would have to hold back.
 - **A request in words does not count in a project chat any more**,
   whichever way the web chat makes its answer. It counted since 2026-12-08
   ("search the web for …" at the start or the end of the message). A message

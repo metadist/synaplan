@@ -4,20 +4,21 @@ import { httpClient } from './httpClient'
 type WidgetHeaders = Record<string, string> | undefined
 type WidgetFetch = (url: string, init: RequestInit) => Promise<Response>
 
-const isTestMode = (headers: WidgetHeaders): boolean => headers?.['X-Widget-Test-Mode'] === 'true'
+const isDashboardMode = (headers: WidgetHeaders): boolean =>
+  headers?.['X-Widget-Test-Mode'] === 'true' || headers?.['X-Widget-Internal-Mode'] === 'true'
 
 /** The dashboard's test and internal chat send the session, an embedded widget never does. */
 export function widgetCredentials(headers: WidgetHeaders): RequestCredentials {
-  return isTestMode(headers) || headers?.['X-Widget-Internal-Mode'] === 'true' ? 'include' : 'omit'
+  return isDashboardMode(headers) ? 'include' : 'omit'
 }
 
 /**
- * The fetch for a widget request. A test belongs to a signed-in person: when
- * the sign-in ran out while they typed, the server refuses with a 401, and the
- * request is sent again with a renewed one.
+ * The fetch for a widget request. The test and the internal chat belong to a
+ * signed-in person: the native app sends its access token, and a request the
+ * server refuses with a 401 is sent again with a renewed sign-in.
  */
 export function widgetFetch(headers: WidgetHeaders): WidgetFetch {
-  return isTestMode(headers) ? authedFetch : (url, init) => fetch(url, init)
+  return isDashboardMode(headers) ? authedFetch : (url, init) => fetch(url, init)
 }
 
 /**

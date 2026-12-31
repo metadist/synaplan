@@ -67,6 +67,7 @@ import { useNotification } from '@/composables/useNotification'
 import { ApiError } from '@/services/api/httpClient'
 import type { RunCardState } from '@/services/chat/run/runCard'
 import { useChatRunsStore } from '@/stores/chatRuns'
+import { RUN_ANSWERS_PREFIX } from '@/services/draftStorage'
 
 /**
  * What a chat run asks its person before it goes on: one question at a
@@ -83,7 +84,7 @@ const { t } = useI18n()
 const runs = useChatRunsStore()
 const { error: showError } = useNotification()
 
-const key = computed(() => `synaplan.runAnswers.${props.run.id}`)
+const key = computed(() => `${RUN_ANSWERS_PREFIX}${props.run.id}`)
 const drafts = ref<Record<string, AskUserAnswer>>({})
 const at = ref(0)
 const sending = ref(false)

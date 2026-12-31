@@ -11,6 +11,7 @@ use App\Entity\User;
 use App\Repository\FileRepository;
 use App\Repository\MessageRepository;
 use App\Service\Iam\ConversationCopyService;
+use App\Service\Media\SpokenReply;
 use App\Service\RAG\RagScopeResolver;
 use App\Tests\Support\ChatOfOnePerson;
 use Doctrine\ORM\EntityManagerInterface;
@@ -60,6 +61,34 @@ final class ConversationCopyServiceTest extends TestCase
         self::assertSame(7, $copied->getUserId());
         self::assertSame('hello', $copied->getText());
         self::assertNull($copied->getMeta(RagScopeResolver::SHARED_FILE_REF));
+    }
+
+    /**
+     * The copy belongs to somebody else. A stored file it named would stay
+     * when the original is deleted, and go when the copy is.
+     */
+    public function testACopyNamesNoStoredFileOfTheOriginal(): void
+    {
+        $spoken = (new Message())->setUserId(1)->setTrackingId(10)->setDirection('OUT')->setText('Two metres.');
+        SpokenReply::of(['relativePath' => '1/tts_1.mp3', 'provider' => 'piper'])->attachTo($spoken);
+        $uploaded = (new Message())->setUserId(1)->setTrackingId(11)->setDirection('IN')->setText('Here.')->setFile(1)->setFilePath('1/plan.pdf')->setFileType('pdf');
+        $messages = $this->createStub(MessageRepository::class);
+        $messages->method('findBy')->willReturn([$spoken, $uploaded]);
+        $files = $this->createStub(FileRepository::class);
+        $files->method('findBy')->willReturn([]);
+        $copied = [];
+        $em = $this->createStub(EntityManagerInterface::class);
+        $em->method('persist')->willReturnCallback(static function (object $entity) use (&$copied): void {
+            if ($entity instanceof Message) {
+                $copied[] = [$entity->getFilePath(), $entity->getMeta(MessageMeta::KEY_SPOKEN_BY)];
+            }
+        });
+        $member = $this->createStub(User::class);
+        $member->method('getId')->willReturn(7);
+
+        (new ConversationCopyService($em, $messages, $files, ChatOfOnePerson::shared()))->copyForUser((new Chat())->setUserId(1)->setTitle('Measures'), $member);
+
+        self::assertSame([['', null], ['', null]], $copied);
     }
 
     public function testACopyIsWrittenByNobodyButItsNewAccount(): void

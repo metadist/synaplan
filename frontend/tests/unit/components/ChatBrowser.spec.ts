@@ -12,6 +12,8 @@ vi.mock('@/services/api/httpClient', () => ({
 }))
 
 import ChatBrowser from '@/components/ChatBrowser.vue'
+import { useDialog } from '@/composables/useDialog'
+import en from '@/i18n/locales/en/chat.json'
 import { useChatsStore } from '@/stores/chats'
 import { useIncomingStore } from '@/stores/incoming'
 
@@ -70,5 +72,38 @@ describe('ChatBrowser', () => {
     expect(order()).toBeLessThan(0)
     await wrapper.get('[data-testid="select-sort"]').setValue('oldest')
     expect(order()).toBeGreaterThan(0)
+  })
+
+  it('says that the uploads of a visitor go with the chat, and only then', async () => {
+    const wrapper = await mountBrowser()
+    useChatsStore().chats[1].widgetSession = {
+      widgetId: 'wdg_1',
+      widgetName: 'Shop',
+      sessionId: 'sess_1',
+      messageCount: 2,
+      lastMessage: null,
+      created: 0,
+      expires: 0,
+    }
+    await flushPromises()
+    const { dialog } = useDialog()
+    const asked = async (click: () => Promise<void>) => {
+      await click()
+      const { message } = dialog.value
+      ;(dialog.value.resolve as (value: boolean) => void)(false)
+      await flushPromises()
+      return message
+    }
+
+    // The newest chat, the visitor's, is on top.
+    const [visitor, own] = wrapper.findAll('[data-testid="btn-chat-delete"]')
+    expect(await asked(() => visitor.trigger('click'))).toBe(en.chat.deleteVisitorConfirm)
+    expect(await asked(() => own.trigger('click'))).toBe(en.chat.deleteConfirm)
+
+    await wrapper.findAll('[data-testid="checkbox-chat-select"]')[1].setValue(true)
+    const bulk = () => wrapper.get('[data-testid="btn-bulk-delete"]').trigger('click')
+    expect(await asked(bulk)).not.toContain(en.chat.browser.deleteMultipleVisitorFiles)
+    await wrapper.findAll('[data-testid="checkbox-chat-select"]')[0].setValue(true)
+    expect(await asked(bulk)).toContain(en.chat.browser.deleteMultipleVisitorFiles)
   })
 })

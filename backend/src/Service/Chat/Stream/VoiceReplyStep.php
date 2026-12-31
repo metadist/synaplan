@@ -9,8 +9,10 @@ use App\AI\Service\AiFacade;
 use App\Entity\Message;
 use App\Entity\User;
 use App\Model\SpeechTokenUsage;
+use App\Repository\ChatRepository;
 use App\Service\Media\GeneratedFileRegistrar;
 use App\Service\Media\MediaCancellationStore;
+use App\Service\Media\SpokenReply;
 use App\Service\Media\TtsTextSanitizer;
 use App\Service\RateLimitService;
 use App\Service\Realtime\SseWriter;
@@ -41,6 +43,7 @@ final readonly class VoiceReplyStep
         private StreamUsageRecorder $usage,
         private LoggerInterface $logger,
         private MediaCancellationStore $stops,
+        private ChatRepository $chats,
     ) {
     }
 
@@ -111,37 +114,23 @@ final readonly class VoiceReplyStep
                 'format' => 'mp3',
             ]);
 
-            // Stopped while the audio was made: the provider was paid, so the
-            // usage counts, but the reply stays silent. The audio joins no
-            // message; as an ephemeral file it stays out of the file list and
-            // the reaper deletes it.
-            $audioUrl = '/api/v1/files/uploads/'.$ttsResult['relativePath'];
+            // Stopped, or the chat deleted, while the audio was made: the
+            // provider was paid, so the usage counts, but the reply stays
+            // silent. The audio joins no message; as an ephemeral file it
+            // stays out of the file list and the reaper deletes it.
+            $spoken = SpokenReply::of($ttsResult);
+            $audioUrl = $spoken->url();
             $speech = self::speech($audioUrl, $ttsResult, $ttsText);
-            if ($this->stops->isCancelled((int) $user->getId(), $trackId)) {
-                $this->generatedFileRegistrar->register($user->getId(), $ttsResult['relativePath'], 'audio', null, \is_string($speech['provider']) ? $speech['provider'] : null, ephemeral: true);
+            if ($this->stops->isCancelled((int) $user->getId(), $trackId) || (!$incognito && $this->chats->isDeleted((int) $outgoing->getChatId()))) {
+                $spoken->keepForTheReaper($this->generatedFileRegistrar, (int) $user->getId());
                 $this->recordUsage($event, $outgoing, $user, $speech);
 
                 return null;
             }
 
-            $outgoing->setFile(1);
-            $outgoing->setFilePath($audioUrl);
-            $outgoing->setFileType('audio');
-
-            // The TTS model, so the "Audio Model" badge names it live and
+            // With the TTS model, so the "Audio Model" badge names it live and
             // after a reload — not the chat model (#583).
-            $ttsProvider = $ttsResult['provider'] ?? null;
-            $ttsModelName = $ttsResult['model'] ?? null;
-            $ttsModelId = $ttsResult['model_id'] ?? null;
-            if (null !== $ttsProvider) {
-                $outgoing->setMeta('ai_audio_provider', (string) $ttsProvider);
-            }
-            if (null !== $ttsModelName) {
-                $outgoing->setMeta('ai_audio_model', (string) $ttsModelName);
-            }
-            if (null !== $ttsModelId && '' !== (string) $ttsModelId) {
-                $outgoing->setMeta('ai_audio_model_id', (string) $ttsModelId);
-            }
+            $spoken->attachTo($outgoing);
 
             // Incognito: synthesize() wrote the audio without a DB row; an
             // EPHEMERAL row lets the session cleanup and the reaper delete it.
@@ -149,14 +138,7 @@ final readonly class VoiceReplyStep
             if (!$incognito) {
                 $this->em->flush();
             } else {
-                $ttsEphemeralFile = $this->generatedFileRegistrar->register(
-                    $user->getId(),
-                    $ttsResult['relativePath'],
-                    'audio',
-                    null,
-                    $ttsProvider,
-                    ephemeral: true,
-                );
+                $ttsEphemeralFile = $spoken->keepForTheReaper($this->generatedFileRegistrar, (int) $user->getId());
             }
 
             // The badges were built before TTS ran.
@@ -164,9 +146,9 @@ final readonly class VoiceReplyStep
 
             $audioEvent = [
                 'url' => $audioUrl,
-                'provider' => $ttsProvider,
-                'model' => $ttsModelName,
-                'model_id' => $this->meta->normalizeModelId($ttsModelId, 'sse_audio_event'),
+                'provider' => $ttsResult['provider'] ?? null,
+                'model' => $ttsResult['model'] ?? null,
+                'model_id' => $this->meta->normalizeModelId($ttsResult['model_id'] ?? null, 'sse_audio_event'),
             ];
             if (null !== $ttsEphemeralFile?->getId()) {
                 $audioEvent['file_id'] = $ttsEphemeralFile->getId();

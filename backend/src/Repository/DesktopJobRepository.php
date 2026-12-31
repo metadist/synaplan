@@ -6,6 +6,7 @@ namespace App\Repository;
 
 use App\Entity\DesktopJob;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
+use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\LockMode;
 use Doctrine\Persistence\ManagerRegistry;
 
@@ -14,6 +15,8 @@ use Doctrine\Persistence\ManagerRegistry;
  */
 class DesktopJobRepository extends ServiceEntityRepository
 {
+    private const DELETED_AT_ONCE = 500;
+
     public function __construct(ManagerRegistry $registry)
     {
         parent::__construct($registry, DesktopJob::class);
@@ -25,7 +28,9 @@ class DesktopJobRepository extends ServiceEntityRepository
      *
      * MUST be called inside a transaction — the PESSIMISTIC_WRITE lock is what
      * stops two simultaneous check-ins from leasing the same row (a second
-     * check-in blocks, then sees `leased` and moves on).
+     * check-in blocks, then sees `leased` and moves on). It asks no other
+     * table: what a locking query reads without a lock fixes the moment it
+     * sees, and a job that changes after that ends it with error 1020.
      */
     public function findNextLeasable(int $ownerId, int $deviceId): ?DesktopJob
     {
@@ -197,6 +202,30 @@ class DesktopJobRepository extends ServiceEntityRepository
 
         if ($flush) {
             $this->getEntityManager()->flush();
+        }
+    }
+
+    /**
+     * The jobs of chats that are being deleted, while their messages are
+     * still there. No index leads from a chat to its jobs, so they are looked
+     * up without a lock first: a delete that searches would lock every job.
+     *
+     * @param list<int> $chatIds
+     */
+    public function deleteOfChats(array $chatIds): void
+    {
+        if ([] === $chatIds) {
+            return;
+        }
+        $connection = $this->getEntityManager()->getConnection();
+        $ids = $connection->fetchFirstColumn(
+            'SELECT BID FROM BDESKTOPJOBS WHERE BCHATID IN (:chats)'
+            .' UNION SELECT j.BID FROM BDESKTOPJOBS j JOIN BMESSAGES m ON m.BID = j.BMESSAGEID WHERE m.BCHATID IN (:chats)',
+            ['chats' => $chatIds],
+            ['chats' => ArrayParameterType::INTEGER],
+        );
+        foreach (array_chunk($ids, self::DELETED_AT_ONCE) as $chunk) {
+            $connection->executeStatement('DELETE FROM BDESKTOPJOBS WHERE BID IN (:ids)', ['ids' => $chunk], ['ids' => ArrayParameterType::INTEGER]);
         }
     }
 

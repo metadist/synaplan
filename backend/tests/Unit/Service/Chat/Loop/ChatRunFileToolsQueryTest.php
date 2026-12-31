@@ -65,6 +65,16 @@ final class ChatRunFileToolsQueryTest extends TestCase
         self::assertSame(ChatRunFileTools::ONLY_PART, $result->text);
     }
 
+    public function testAFileWithUncalculatedFormulasIsNotComputed(): void
+    {
+        $text = ReadingNote::formulasNotCalculated()."\n\n## Guests\n\n|   | A | B |\n| --- | --- | --- |\n| 1 | Name | Fee |\n| 2 | Anna | =C2*2 |\n| 3 | Ben | =C3*2 |";
+
+        $result = $this->query($this->file(32, 'guests.xlsx', $text, 'xlsx'), []);
+
+        self::assertTrue($result->failed);
+        self::assertSame(ChatRunFileTools::NOT_CALCULATED, $result->text);
+    }
+
     public function testACutSheetIsNotComputed(): void
     {
         $text = "## Guests\n\n|   | A | B |\n| --- | --- | --- |\n| 1 | Name | Status |\n| 2 | Anna | yes |\n| 3 | Ben | no |\n\n_4500 more rows_";

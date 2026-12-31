@@ -72,7 +72,6 @@ final class McpToolPermissionsEnforcedTest extends WebTestCase
     private int $ownerId;
     private int $serverId;
     private string $topic;
-    private int $messageIds = 0;
 
     /** @var \ArrayObject<int, string> the tools the server ran, in order */
     private \ArrayObject $calls;
@@ -453,13 +452,31 @@ final class McpToolPermissionsEnforcedTest extends WebTestCase
     /** One step of the plan of a chat turn, as the turn runs it. */
     private function viaChatStep(Capability $capability, string $tool): NodeResult
     {
-        $message = new Message();
-        $message->setUserId($this->ownerId);
-        $message->setText('Please take a note in Notes.');
-        (new \ReflectionProperty(Message::class, 'id'))->setValue($message, 2_000_000_000 + ++$this->messageIds);
+        $message = $this->storedQuestion();
         $runner = static::getContainer()->get(Capability::McpFetch === $capability ? McpFetchRunner::class : McpActionRunner::class);
 
         return $runner->run($this->step($capability, $tool), new NodeContext($message, [], $this->ownerId, ['topic' => $this->topic]));
+    }
+
+    /** An approval runs only while the message it was asked for is there. */
+    private function storedQuestion(): Message
+    {
+        $chat = (new Chat())->setUserId($this->ownerId)->setTitle('Notes')->setSource('web');
+        $message = (new Message())
+            ->setUserId($this->ownerId)
+            ->setChat($chat)
+            ->setTrackingId(time())
+            ->setProviderIndex('WEB')
+            ->setUnixTimestamp(time())
+            ->setDateTime(date('YmdHis'))
+            ->setDirection('IN')
+            ->setStatus('complete')
+            ->setText('Please take a note in Notes.');
+        $this->em->persist($chat);
+        $this->em->persist($message);
+        $this->em->flush();
+
+        return $message;
     }
 
     /** A Saved Task whose one step calls the tool, run the way "Run now" runs it. */

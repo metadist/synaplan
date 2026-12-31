@@ -33,11 +33,13 @@ The short answers:
   own models sits on a part of VS Code that is removed by February 2027
   (D4).
 
-Evidence is in [`01_findings.md`](./01_findings.md), cited as F1–F12 and
+Evidence is in [`01_findings.md`](./01_findings.md), cited as F1–F18 and
 by section. Step cards are in [`02_steps.md`](./02_steps.md). The step log
-is [`STATUS.md`](./STATUS.md). Paths are relative to `backend/src/` unless
-they start with `frontend/`, `docs/` or `_devextras/`. Code facts are from
-`main` at `1d6bf23fe`.
+is [`STATUS.md`](./STATUS.md). The next agent starts at
+[`03_handoff.md`](./03_handoff.md). Paths are relative to `backend/src/`
+unless they start with `frontend/`, `docs/` or `_devextras/`. Code facts
+are from `main` at `1d6bf23fe`, except CA1 and the Kilo walk of
+2026-12-31.
 
 ## Words
 
@@ -95,12 +97,16 @@ step.
   web search and page reads can run on Synaplan's side, usage is counted
   per request, and a budget is enforced on the installation's key
   (findings §1.1).
-- **It is off until an administrator clicks**, and no environment
-  variable can switch it on (F1). A partner on the Helm chart cannot
-  offer it.
+- **Kilo Code already works as a custom provider** on Chat Completions,
+  and on Messages once Coding clients and a provider key are on
+  (findings §11). That is a lab setup, not the first-class five things.
+- **Coding clients is off by default.** CA1 made every switch of that
+  group settable from the environment (F1, closed). Chat Completions
+  does not ask that master switch (F13).
 - **A session leaves an excerpt and a summary**, not a record (F2).
-- **Every client is called "Claude Code"** in the session title (F3), and
-  a subagent's turns are mixed into its parent's (F4).
+- **A Messages client is called "Claude Code"** in the session title; a
+  Chat Completions client is called "API client (OpenAI-compatible)"
+  (F3). A subagent's turns are mixed into its parent's (F4).
 - **The setup help is three lines for Claude Code** (F10). There is no
   policy file.
 - **The Hub is already the one door to a person's services** for any MCP
@@ -426,6 +432,10 @@ CA7 closes.
 
 Paste this into a new session in the repository, with N set:
 
-> Read `_devextras/planning/20261222-coding-agents/00_master_plan.md`:
+> Read `_devextras/planning/20261222-coding-agents/03_handoff.md`, then
+> `_devextras/planning/20261222-coding-agents/00_master_plan.md`:
 > "Words", sections 0 to 2 and 5, and the card of step CAN in
 > `02_steps.md`. Do step CAN only, following the root `AGENTS.md`.
+
+Until CA2 is done, N is 2. The Kilo walk of 2026-12-31 is already in
+findings §11; finish the rest of CA2 before CA3.

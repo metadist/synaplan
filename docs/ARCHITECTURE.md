@@ -718,20 +718,41 @@ names a stored file is asked last and once for the whole deletion
 
 | Priority | Eraser | Erases | After the commit |
 | -------- | ------ | ------ | ---------------- |
-| 100 | `ChatFileEraser` | the link from a file to its message; the file stays in the library | session-only files, and stored files whose path only the deleted messages name |
+| 100 | `ChatFileEraser` | the link from a file to its message; the file stays in the library | session-only files, the audio of replies that were read aloud, and stored files whose path only the deleted messages name |
 | 90 | `ChatFeedbackEraser` | feedback other people gave on answers in the chat | its Qdrant vectors |
 | 80 | `ChatRunEraser` | runs and their steps | checkpoints in Redis, open approvals of the runs |
+| 75 | `ChatApprovalEraser` | the preview and the arguments of the approvals the chat asked for; who decided on which tool, and how it ended, stays | approvals a run asked for meanwhile |
+| 74 | `ChatDesktopJobEraser` | jobs for the person's computer, with their results | — |
 | 70 | `ChatMessageEraser` | messages with their meta rows, task steps, search results and attachments | — |
 | 60 | `ChatSummaryEraser` | the conversation summary | its copy in Redis |
-| 50 | `ChatDigestEraser` | deactivates the message digests | digests written meanwhile, Qdrant vectors |
+| 55 | `ChatApiSessionEraser` | — | what Redis remembers of the API session that wrote the chat |
+| 50 | `ChatDigestEraser` | the titles of the message digests | digests written meanwhile, Qdrant vectors, and the row once its vector is gone |
 | 40 | `ChatShareEraser` | shares of the chat | the preview picture of the public link |
+| 35 | `ChatWidgetSessionEraser` | what a visitor's session says about the chat; the emptied row stays | — |
 | 30 | `ChatSearchEraser` | the Smart Search row | the row once more, by the worker |
 | 20 | `ChatProjectBriefEraser` | — | the project's brief is written again |
+
+The chat of a widget visitor takes the whole session and the visitor's
+uploads with it when the owner deletes it, in the inbox or in the chat list
+(`VisitorChatDeletion`).
+
+Work that is on its way finds the chat gone. An approved call does not run,
+no computer gets a waiting job, the end of a call that ran meanwhile is
+stored without its arguments (`ChatApprovalContinuationService::save()`),
+and the audio of a reply that was being read aloud is left to
+`app:files:reap-ephemeral`.
+
+A reply that was read aloud carries `MessageMeta::KEY_SPOKEN_BY`, on every
+channel (`SpokenReply`). Only by that mark can its audio be told from audio
+somebody ordered, which stays as every file does. Spoken replies from before
+the mark (WhatsApp and mail) keep their audio.
 
 `ChatErasureCoverageTest` puts every table of the database on exactly one
 list: it goes with a chat (an eraser's `covers()`), it stays (with the
 reason), or it has nothing to do with chats. A new table on none of them
-turns it red. `ChatErasureLeavesNothingTest` writes a marker into every text
+turns it red. `ChatStoresAreListedTest` asks the same of every class that
+gets Redis or the cache or writes files, and of every collection of Qdrant;
+the answers stand in `ChatStores`. `ChatErasureLeavesNothingTest` writes a marker into every text
 column of the tables that go, deletes the chat in each of the ways above,
 and searches the whole database for it. `ChatsAreDeletedInOnePlaceTest`
 searches the code for a second place that deletes the row of a chat: by query,

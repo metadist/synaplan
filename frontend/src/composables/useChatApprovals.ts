@@ -9,6 +9,7 @@ import { useChatsStore } from '@/stores/chats'
 import { useHistoryStore, type Message } from '@/stores/history'
 import { useRealtimeStore } from '@/stores/realtime'
 import type { StreamUpdatePayload } from '@/types/chatStream'
+import { approvalDecisionErrorKey } from '@/utils/approvalDecisionError'
 import { placeApprovals } from '@/utils/approvalPlacement'
 
 /** The approval a `waiting_approval` task update carries, or null for any other update. */
@@ -106,8 +107,8 @@ export function useChatApprovals() {
       await send()
       showSuccessToast(t(toastKey))
       void settle(id)
-    } catch {
-      showErrorToast(t('approvals.decideFailed'))
+    } catch (err) {
+      showErrorToast(t(approvalDecisionErrorKey(err)))
     }
   }
 

@@ -213,7 +213,7 @@ final readonly class DocumentAnalysis
         ] + $doc, $documents);
         $prompt = $this->documentsPrompt($shown);
 
-        return $prompt.($asData ? FileAsData::rule($prompt) : '').$this->partialReadRule($documents);
+        return $prompt.($asData ? FileAsData::rule($prompt) : '').$this->readingNoteRule($documents);
     }
 
     /**
@@ -256,19 +256,25 @@ final readonly class DocumentAnalysis
     /**
      * A document read only in part says so in its first line. The model then
      * has to say it too: an answer that sounds complete about a third of a
-     * business plan is the failure this rule exists for.
+     * business plan is the failure this rule exists for. The same holds for a
+     * spreadsheet whose formulas could not be calculated.
      *
      * @param list<array<string, mixed>> $documents
      */
-    private function partialReadRule(array $documents): string
+    private function readingNoteRule(array $documents): string
     {
+        $partial = $uncalculated = '';
         foreach ($documents as $doc) {
-            if (ReadingNote::isPartial((string) ($doc['text'] ?? ''))) {
-                return "\n\nA content block that starts with \"[Reading note:\" was read only in part. Tell the user plainly, in one sentence at the start of your answer, how much of that file could be read. Answer from the text you have and never guess what the unread pages or slides contain.";
+            $text = (string) ($doc['text'] ?? '');
+            if (ReadingNote::isPartial($text)) {
+                $partial = "\n\nA content block that starts with \"[Reading note:\" was read only in part. Tell the user plainly, in one sentence at the start of your answer, how much of that file could be read. Answer from the text you have and never guess what the unread pages or slides contain.";
+            }
+            if (ReadingNote::isUncalculated($text)) {
+                $uncalculated = "\n\nA content block that starts with \"[Reading note: the formulas\" was read as a whole, but its formulas could not be calculated. If your answer uses a result of them, tell the user plainly that it may be missing or wrong.";
             }
         }
 
-        return '';
+        return $partial.$uncalculated;
     }
 
     /**

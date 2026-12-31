@@ -41,6 +41,9 @@ class MessageMeta
     /** Set on the answer of a chat run that was sent to the channel its chat comes from: the run, and how many characters of the answer a run that goes on starts with. */
     public const KEY_FORWARDED = 'forwarded';
 
+    /** Set on a reply that was read aloud, whatever the channel: the provider that spoke. Only then is the audio on the message its own and goes with the chat; audio somebody asked for is a file of the person. */
+    public const KEY_SPOKEN_BY = 'ai_audio_provider';
+
     #[ORM\Id]
     #[ORM\GeneratedValue]
     #[ORM\Column(name: 'BID', type: 'bigint')]
