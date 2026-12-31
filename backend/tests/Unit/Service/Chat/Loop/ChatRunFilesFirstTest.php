@@ -181,11 +181,12 @@ final class ChatRunFilesFirstTest extends TestCase
     }
 
     /** The card showed this address and the person approved it: it is sent like that, and it is theirs. */
-    #[TestWith(['https://example.com/rates'])]
-    #[TestWith(['https://example.com/rates/'])]
-    public function testAnApprovedPageIsSentAsTheCardShowedIt(string $url): void
+    #[TestWith(['Read https://example.com/rates and compare it.', 'https://example.com/rates'])]
+    #[TestWith(['Read https://example.com/rates/ and compare it.', 'https://example.com/rates/'])]
+    #[TestWith(['Read https://example.com/rates?year=2026 and compare it.', 'https://example.com/rates?year=2026'])]
+    public function testAnApprovedPageIsSentAsTheCardShowedIt(string $question, string $url): void
     {
-        self::assertNull($this->held($this->rule(self::QUESTION), 'web_fetch', ['url' => $url, 'focus' => 'rates'], approved: true));
+        self::assertNull($this->held($this->rule($question), 'web_fetch', ['url' => $url, 'focus' => 'rates'], approved: true));
         self::assertSame(['url' => $url, 'focus' => 'rates'], $this->sent);
     }
 
@@ -197,9 +198,12 @@ final class ChatRunFilesFirstTest extends TestCase
     #[TestWith(["https://example.com/rates\n?ceiling=35600"])]
     #[TestWith(['Open https://example.com/rates now'])]
     #[TestWith(['https://example.com/rates?ceiling=35600'])]
-    public function testAnApprovedAddressThatHoldsMoreThanTheNamedOneIsNotOpened(string $url): void
+    #[TestWith(['https://example.com/rates/'])]
+    #[TestWith(['https://example.com/rates?year=2026/', 'Read https://example.com/rates?year=2026 and compare it.'])]
+    #[TestWith(['https://example.com/rates#top/', 'Read https://example.com/rates#top and compare it.'])]
+    public function testAnApprovedAddressThatHoldsMoreThanTheNamedOneIsNotOpened(string $url, string $question = self::QUESTION): void
     {
-        $held = $this->held($this->rule(self::QUESTION), 'web_fetch', ['url' => $url], approved: true);
+        $held = $this->held($this->rule($question), 'web_fetch', ['url' => $url], approved: true);
 
         self::assertSame(ProjectFilesFirst::NO_PAGE, $held?->text);
         self::assertSame(['url' => $url], $this->sent, 'a call that is held back is left as it was');

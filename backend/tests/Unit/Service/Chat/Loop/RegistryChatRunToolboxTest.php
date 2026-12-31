@@ -342,12 +342,12 @@ final class RegistryChatRunToolboxTest extends TestCase
         self::assertSame(Approval::STATUS_FAILED, $approval->getStatus());
     }
 
-    /** The person approved the address on the card. With a slash more it is another address, so the approval does not carry over to it. */
+    /** A card of a project chat shows the address at the person's spelling, so that one runs, whatever the call of the model said. */
     public function testAnApprovedPageOfAProjectChatIsOpenedAsItWasApproved(): void
     {
         $this->question = 'Read https://example.com/rates and compare it with our file.';
         $approval = new Approval(7, 'chat_run:'.self::RUN_ID, WebFetchTool::NAME, 'read', time() + 3600);
-        $approval->setArgs(['url' => 'https://example.com/rates/']);
+        $approval->setArgs(['url' => 'https://example.com/rates']);
         $approval->markApproved(7);
         $sent = null;
         $invoker = $this->createMock(ToolInvoker::class);
@@ -358,10 +358,10 @@ final class RegistryChatRunToolboxTest extends TestCase
         });
         $toolbox = $this->toolbox(registry: true, invoker: $invoker, approvals: $this->holding($approval), extra: [self::descriptor(WebFetchTool::NAME, ToolSource::Builtin)]);
 
-        $result = $toolbox->run($this->scope(new ProjectTurnContext('project-key', 'Launch', null)), $this->state(), ['id' => 'c1', 'name' => WebFetchTool::NAME, 'args' => ['url' => 'https://example.com/rates']], 77);
+        $result = $toolbox->run($this->scope(new ProjectTurnContext('project-key', 'Launch', null)), $this->state(), ['id' => 'c1', 'name' => WebFetchTool::NAME, 'args' => ['url' => 'https://example.com/rates///']], 77);
 
         self::assertSame('page', $result->text);
-        self::assertSame(['url' => 'https://example.com/rates/'], $sent);
+        self::assertSame(['url' => 'https://example.com/rates'], $sent);
         self::assertSame(Approval::STATUS_EXECUTED, $approval->getStatus());
     }
 

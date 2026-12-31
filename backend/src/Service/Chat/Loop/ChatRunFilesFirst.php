@@ -51,7 +51,8 @@ final readonly class ChatRunFilesFirst
      * A page the person named is opened at the address as the person wrote
      * it: `$args` is changed to that address, so nothing of the model's own
      * spelling of it reaches the server. A call the person approved stays as
-     * its card showed it, and runs only when that is the person's address.
+     * its card showed it, and runs only when that is the person's address to
+     * the letter.
      *
      * @param string               $tool     the web tool of the registry that is called: reading a page, or a search
      * @param array<string, mixed> $args
@@ -107,17 +108,14 @@ final readonly class ChatRunFilesFirst
 
     /**
      * The address the call is sent with, or null when the person wrote no
-     * such address. What was read out of an approved address is not what is
-     * sent, so the whole of it must be the person's, but for slashes at the end.
+     * such address. An approved call is not rewritten, so its address must be
+     * the person's as it stands. A card of a project chat shows that one.
      */
     private function page(Message $question, mixed $url, bool $approved): ?string
     {
         $written = $this->written($question, $url);
-        if (!$approved || null === $written || !\is_string($url)) {
-            return $written;
-        }
 
-        return rtrim($written, '/') === rtrim($url, '/') ? $url : null;
+        return $approved && $written !== $url ? null : $written;
     }
 
     /**

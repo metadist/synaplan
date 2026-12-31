@@ -6601,8 +6601,9 @@ planned path.
   the same function now, so `UrlFetchRunner` opens the person's spelling
   too.
 - A call the person approved is asked the same question when it runs. It
-  runs as its card showed it, in no other spelling, so the whole approved
-  address must be the person's.
+  runs as its card showed it, in no other spelling, so the approved address
+  must be the person's to the letter. A card of a project chat shows that
+  one; a card made before the chat came into the project may show another.
 - A call that is held back gets the sentences of the planned path
   (`ProjectFilesFirst::NO_SEARCH`, `NO_PAGE`) as a failed step: the step
   list does not say that a page was read. The person reads why in their
