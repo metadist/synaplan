@@ -427,10 +427,10 @@ watch(currentLevel, (level, previous) => {
   padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 .paywall-native-insets .paywall-close {
-  top: calc(env(safe-area-inset-top, 0px) + 0.75rem);
+  top: calc(var(--app-top-inset) + 0.75rem);
 }
 .paywall-native-insets .paywall-scroll {
-  padding-top: calc(env(safe-area-inset-top, 0px) + 2.5rem);
+  padding-top: calc(var(--app-top-inset) + 2.5rem);
 }
 
 .paywall-fade-enter-active,

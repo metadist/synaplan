@@ -558,6 +558,7 @@ export const useAuthStore = defineStore('auth', () => {
       if (!result.success) {
         return { success: false, error: result.error }
       }
+      if (result.data) authService.adoptSwappedAccount(result.data.user, result.data.impersonator)
 
       // Drop any chat / message state the admin had loaded before we swap the
       // principal. The persisted `activeChatId` belongs to the admin and would
@@ -633,6 +634,7 @@ export const useAuthStore = defineStore('auth', () => {
       if (!result.success) {
         return { success: false, error: result.error }
       }
+      if (result.data) authService.adoptSwappedAccount(result.data.user, null)
 
       // Symmetric to startImpersonation: the chat state currently in memory
       // belongs to the impersonated user and must not bleed back into the

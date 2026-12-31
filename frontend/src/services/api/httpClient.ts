@@ -15,9 +15,14 @@ import { readResponseBody, type ResponseType } from '@/services/api/responseBody
 import {
   getNativeAccessToken,
   getNativeRefreshToken,
-  setNativeTokens,
   clearNativeTokens,
 } from '@/services/api/nativeAuth'
+import {
+  keepRenewedTokens,
+  refreshRequest,
+  stillHolds,
+  tokensToRenew,
+} from '@/services/api/nativeRefresh'
 
 /**
  * Credentials mode for backend requests.
@@ -481,27 +486,22 @@ async function refreshAccessToken(
   isRefreshing = true
   refreshPromise = (async (): Promise<RefreshResult> => {
     try {
-      const sent = native ? getNativeRefreshToken() : null
+      const sent = native ? tokensToRenew() : null
       const response = await fetch(`${getApiBaseUrl()}/api/v1/auth/refresh`, {
         method: 'POST',
         credentials: getCredentialsMode(),
-        // Native has no refresh cookie → send the stored refresh token in the body.
-        ...(native
-          ? {
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ refreshToken: sent }),
-            }
-          : {}),
+        ...(sent ? refreshRequest(sent) : {}),
       })
-      // Signed out, or in anew, while this was on its way: the answer belongs to nobody.
-      if (native && sent !== getNativeRefreshToken()) {
+      // Signed out, in anew, or changed to or from viewing another account
+      // while this was on its way: the answer belongs to nobody.
+      if (sent && !stillHolds(sent)) {
         return { success: null !== getNativeRefreshToken() }
       }
 
       if (response.ok) {
         // Reset failure counter on success
         authFailureCount = 0
-        if (native) await keepNativeTokens(response, sent)
+        if (sent) await keepRenewedTokens(response, sent)
         return { success: true }
       }
 
@@ -521,7 +521,7 @@ async function refreshAccessToken(
       // write (or just wrote) a new hint, and wiping it makes /auth/me look empty.
       if (!isAuthMutationInProgress()) {
         clearSessionHint()
-        if (native && sent === getNativeRefreshToken()) {
+        if (sent && stillHolds(sent)) {
           await clearNativeTokens()
         }
       }
@@ -542,22 +542,6 @@ async function refreshAccessToken(
   })()
 
   return refreshPromise as Promise<RefreshResult>
-}
-
-/**
- * The app receives its renewed tokens in the refresh body and keeps them. A
- * missing or non-JSON body must not fail the refresh (web ignores it).
- */
-async function keepNativeTokens(response: Response, sent: string | null): Promise<void> {
-  try {
-    const data = await response.json()
-    // Signed out, or in anew, while the body arrived: the tokens belong to nobody.
-    if (sent === getNativeRefreshToken()) {
-      await setNativeTokens(data?.tokens)
-    }
-  } catch {
-    // The tokens the app holds stay as they are.
-  }
 }
 
 /**

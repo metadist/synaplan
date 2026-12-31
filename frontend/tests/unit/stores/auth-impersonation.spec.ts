@@ -55,6 +55,13 @@ vi.mock('@/services/authService', async () => {
     authService: {
       getUser: () => userRef,
       getImpersonator: () => impersonatorRef,
+      adoptSwappedAccount: (
+        account: { id: number; email: string; level: string },
+        viewer: { id: number; email: string; level: string } | null
+      ) => {
+        userRef.value = account
+        impersonatorRef.value = viewer
+      },
       // The store re-fetches /me through this hook on impersonation start/stop.
       // We script its return value per-test via __setNextUser / __setNextImpersonator.
       getCurrentUser: vi.fn().mockImplementation(async () => {
@@ -184,6 +191,32 @@ describe('useAuthStore — impersonation', () => {
     expect(store.canSeeAdminDiagnostics).toBe(true)
     // /auth/me must have been called as part of the post-swap refresh.
     expect(refreshUserMock).toHaveBeenCalled()
+  })
+
+  it('names both accounts from the answer, so a lost /auth/me cannot hide the banner', async () => {
+    const authServiceModule = (await import('@/services/authService')) as unknown as {
+      __setUser: (u: unknown) => void
+      __setImpersonator: (i: unknown) => void
+    }
+    const admin = { id: 1, email: 'admin@example.com', level: 'ADMIN' }
+    const target = { id: 99, email: 'target@example.com', level: 'PRO' }
+    // The mocked getCurrentUser answers with whoever is known, as it does offline.
+    authServiceModule.__setUser(admin)
+    authServiceModule.__setImpersonator(null)
+    const store = useAuthStore()
+
+    startApiMock.mockResolvedValueOnce({
+      success: true,
+      data: { success: true, user: target, impersonator: admin },
+    })
+    await store.startImpersonation(99)
+    expect(store.user?.id).toBe(99)
+    expect(store.impersonator?.id).toBe(1)
+
+    stopApiMock.mockResolvedValueOnce({ success: true, data: { success: true, user: admin } })
+    await store.stopImpersonation()
+    expect(store.user?.id).toBe(1)
+    expect(store.isImpersonating).toBe(false)
   })
 
   it('startImpersonation hands no guest chat to the account the admin looks into', async () => {

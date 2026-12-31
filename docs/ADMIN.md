@@ -1061,6 +1061,16 @@ them. **Admin → Users** has **View as user** for audited
 impersonation (`IAM.ADMIN_IMPERSONATION` = `audited`). Set it to `disabled`
 to hide that action.
 
+It works in the browser and in the mobile app. In both, the administrator's
+own session stays stored and comes back with **Exit**; no refresh token is
+ever made for the viewed account. In-app purchases and restores are refused
+meanwhile, because the store account on the phone is the administrator's.
+
+A running view ends at once when the administrator is demoted, suspended or
+banned. Setting `IAM.ADMIN_IMPERSONATION` to `disabled` ends it within five
+minutes, when its access token would be renewed. In both cases the person has
+to sign in again.
+
 ### Group policies and locked defaults
 
 **Group policies** is switched under **Admin → System configuration →

@@ -3,7 +3,7 @@
     <div
       class="fixed z-[9999] flex flex-col gap-3 pointer-events-none"
       :style="{
-        top: 'calc(env(safe-area-inset-top, 0px) + 1rem)',
+        top: 'calc(env(safe-area-inset-top, 0px) + var(--viewing-pill-space) + 1rem)',
         right: 'calc(env(safe-area-inset-right, 0px) + 1rem)',
       }"
       aria-live="polite"

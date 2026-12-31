@@ -12,10 +12,13 @@ import {
   isNativeIapAvailable,
   purchaseProduct,
   restoreNativePurchases,
+  type IapPurchaseOutcome,
 } from '@/services/nativeIap'
 import { usePlanBenefits } from '@/composables/usePlanBenefits'
 import { hasPaidOrAdminLevel, planRank } from '@/utils/accountLevels'
 import { formatPlanPrice } from '@/utils/formatPrice'
+
+type PurchaseError = Extract<IapPurchaseOutcome, { status: 'error' }>['code']
 
 interface UseSubscriptionPurchaseOptions {
   /**
@@ -24,6 +27,20 @@ interface UseSubscriptionPurchaseOptions {
    * the subscription status.
    */
   onEntitlementChange?: () => Promise<void> | void
+}
+
+/** What the person reads when the store purchase did not go through. */
+function purchaseErrorKey(code: PurchaseError): string {
+  switch (code) {
+    case 'impersonating':
+      return 'subscription.native.purchaseImpersonating'
+    case 'ownership_conflict':
+      return 'subscription.native.purchaseConflict'
+    case 'not_available':
+      return 'subscription.native.purchaseUnavailable'
+    default:
+      return 'subscription.native.purchaseFailed'
+  }
 }
 
 /**
@@ -212,19 +229,12 @@ export function useSubscriptionPurchase(options: UseSubscriptionPurchaseOptions 
         case 'cancelled':
           // The user closed the store sheet — no message needed.
           break
-        case 'error': {
-          const messageKey =
-            'ownership_conflict' === outcome.code
-              ? 'subscription.native.purchaseConflict'
-              : 'not_available' === outcome.code
-                ? 'subscription.native.purchaseUnavailable'
-                : 'subscription.native.purchaseFailed'
+        case 'error':
           await dialog.alert({
             title: t('subscription.native.purchaseTitle'),
-            message: t(messageKey),
+            message: t(purchaseErrorKey(outcome.code)),
           })
           break
-        }
       }
     } finally {
       isProcessing.value = false
@@ -244,7 +254,9 @@ export function useSubscriptionPurchase(options: UseSubscriptionPurchaseOptions 
       if (!ran) {
         await dialog.alert({
           title: t('subscription.native.restoreTitle'),
-          message: t('subscription.native.purchaseUnavailable'),
+          message: t(
+            purchaseErrorKey(authStore.isImpersonating ? 'impersonating' : 'not_available')
+          ),
         })
         return
       }

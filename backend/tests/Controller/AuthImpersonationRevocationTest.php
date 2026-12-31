@@ -112,6 +112,55 @@ final class AuthImpersonationRevocationTest extends WebTestCase
         $this->deleteUser($em, $targetId);
     }
 
+    public function testRevokeAllAfterTheAdminsSessionEndedElsewhereSparesTheTarget(): void
+    {
+        self::ensureKernelShutdown();
+        $client = static::createClient();
+        $em = static::getContainer()->get(EntityManagerInterface::class);
+        $adminId = (int) $this->createUser($em, 'revoke-all-admin@example.com', 'ADMIN')->getId();
+        $target = $this->createUser($em, 'revoke-all-target@example.com', 'USER');
+        $targetId = (int) $target->getId();
+        $targetRefreshValue = static::getContainer()->get(TokenService::class)->generateRefreshToken($target);
+        $adminRefreshValue = $this->login($client, 'revoke-all-admin@example.com');
+        $client->request('POST', '/api/v1/admin/impersonate/'.$targetId);
+        $this->assertResponseIsSuccessful();
+        static::getContainer()->get(TokenService::class)->revokeRefreshToken($adminRefreshValue);
+
+        $client->request('POST', '/api/v1/auth/revoke-all');
+
+        self::assertResponseStatusCodeSame(403);
+        self::assertNotNull(static::getContainer()->get(TokenService::class)->validateRefreshToken($targetRefreshValue));
+
+        $this->deleteUser($em, $adminId);
+        $this->deleteUser($em, $targetId);
+    }
+
+    public function testABrowserViewEndsAtOnceWhenTheAdminIsDemoted(): void
+    {
+        self::ensureKernelShutdown();
+        $client = static::createClient();
+        $em = static::getContainer()->get(EntityManagerInterface::class);
+        $adminId = (int) $this->createUser($em, 'revoke-all-admin@example.com', 'ADMIN')->getId();
+        $targetId = (int) $this->createUser($em, 'revoke-all-target@example.com', 'USER')->getId();
+        $this->login($client, 'revoke-all-admin@example.com');
+        $client->request('POST', '/api/v1/admin/impersonate/'.$targetId);
+        $client->request('GET', '/api/v1/auth/me');
+        $this->assertResponseIsSuccessful();
+
+        $manager = static::getContainer()->get(EntityManagerInterface::class);
+        $manager->getRepository(User::class)->find($adminId)?->setUserLevel('PRO');
+        $manager->flush();
+
+        $client->request('GET', '/api/v1/auth/me');
+        self::assertResponseStatusCodeSame(401);
+        $client->request('POST', '/api/v1/auth/refresh');
+        self::assertResponseStatusCodeSame(401);
+        self::assertNull($client->getCookieJar()->get('admin_refresh_token'), 'the stash is gone too');
+
+        $this->deleteUser($em, $adminId);
+        $this->deleteUser($em, $targetId);
+    }
+
     private function createUser(EntityManagerInterface $em, string $email, string $level): User
     {
         $user = new User();

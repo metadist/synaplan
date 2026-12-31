@@ -173,6 +173,16 @@ final readonly class TokenService
     }
 
     /**
+     * An access token as the native app receives it in a JSON body.
+     *
+     * @return array{accessToken: string, tokenType: string, expiresIn: int}
+     */
+    public static function bearerPayload(string $accessToken): array
+    {
+        return ['accessToken' => $accessToken, 'tokenType' => 'Bearer', 'expiresIn' => self::ACCESS_TOKEN_TTL];
+    }
+
+    /**
      * Generate Refresh Token (long-lived, stored in DB).
      */
     public function generateRefreshToken(User $user, ?string $ipAddress = null): string
@@ -222,7 +232,23 @@ final readonly class TokenService
             return null;
         }
 
+        if (isset($payload['impersonator_id']) && !$this->mayStillImpersonate($payload['impersonator_id'])) {
+            return null;
+        }
+
         return $payload;
+    }
+
+    /**
+     * An impersonation token opens somebody else's account on the word of an
+     * administrator. It is worth nothing from the moment that person is no
+     * administrator any more, not only once it expires.
+     */
+    private function mayStillImpersonate(mixed $adminId): bool
+    {
+        $admin = is_int($adminId) ? $this->userRepository->find($adminId) : null;
+
+        return $admin instanceof User && $admin->isAdmin() && $admin->isActive() && $this->partners->admits($admin);
     }
 
     /**
