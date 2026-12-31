@@ -167,6 +167,18 @@ describe('useChatSend', () => {
     })
   })
 
+  // Typed to the end instead of picked from the menu, the composer sends no web flag with it.
+  it('searches the web for a /search that was typed out', async () => {
+    const { send, options } = setup()
+    await send('/search weather Hamburg', { webSearch: false })
+    expect(question()[8]).toEqual({ enabled: true })
+    expect(options.stream).toHaveBeenCalledWith('weather Hamburg', {
+      webSearch: true,
+      asksAi: true,
+      agentId: null,
+    })
+  })
+
   it('puts a player on the question for an uploaded recording and skips a missing file', async () => {
     getFileContent
       .mockResolvedValueOnce({

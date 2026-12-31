@@ -6594,8 +6594,12 @@ planned path.
   message. Slashes at the end do not count. A parameter, a fragment or
   another case is another address. The page is opened at the address as it
   is read out of the person's message, not as the model wrote it
-  (`ProjectFilesFirst::named()`). The planned path uses the same function
-  now, so `UrlFetchRunner` opens the person's spelling too.
+  (`ProjectFilesFirst::named()`): one address for each address asked for,
+  the exact one when the person wrote two spellings. The planned path uses
+  the same function now, so `UrlFetchRunner` opens the person's spelling
+  too.
+- A call the person approved is asked the same question when it runs, and
+  then runs as its card showed it, in no other spelling.
 - A call that is held back gets the sentences of the planned path
   (`ProjectFilesFirst::NO_SEARCH`, `NO_PAGE`) as a failed step: the step
   list does not say that a page was read. The person reads why in their
@@ -6611,6 +6615,11 @@ answer and the question are rows of the run's own chat. A run without an
 answer row, or whose message is gone, counts as not asked and not named. A
 run that is continued keeps both messages, so it keeps the rule.
 
+That a run worked in a project stands in its state from its first call on
+(`ChatRunState::$filesFirst`), and "Keep going" takes it over. A chat can
+leave its project while the run works, and what the run read there is still
+in it. So the run keeps to the rule until it ends.
+
 **What had to follow the rule.**
 
 - A read that failed is not kept in the run's memo of reads
@@ -6623,6 +6632,14 @@ run that is continued keeps both messages, so it keeps the rule.
   (`useTurnRewrites`): **Again**, another model, a retry and an edit. The
   question is stored without its `/search` and shows its web search badge,
   so sending it again asked without the web while the badge said otherwise.
+- The choice is stored with the question before the model runs
+  (`MessageMeta::KEY_WEB_SEARCH`, set by `StreamTurnPreparer`, and by
+  `SlashCommandRoute` for a command that came in the text). It was stored
+  with the finished answer, so a question whose answer failed or was stopped
+  lost it when the page was loaded again.
+- `/search` typed to the end counts like the one picked from the menu
+  (`useChatSend`). The app took the command out of the text and sent
+  neither it nor the toggle.
 - The note a later turn reads about the tools of an earlier answer claims
   links only for a web call that worked (`ReplayedToolUse`).
 
@@ -6650,14 +6667,19 @@ run that is continued keeps both messages, so it keeps the rule.
   it, an assistant chat, a writer who is not the chat's owner) keeps the
   behaviour of 2026-12-08: the answering model may ask for one search
   (`FreshInfoRequest`), held by its instruction only. Open for the owner.
-- A chat outside a project is not held to it.
+- A chat outside a project is not held to it. A chat that left its project
+  is one from its next message on, although its earlier answers still stand
+  in it.
 
 **Checked.** `ProjectChatRunWebTest` drives the real step and the real
 tools with a scripted model and an HTTP client that notes every address.
 On the code before the change the address and the search phrase the model
-made left the server; now nothing is requested, and the page the person
-named still opens. Unit tests for the rule, the toolbox and the hand-over;
-each part of the fix was broken on purpose once and a test failed. The
+made left the server; now nothing is requested, also when the chat leaves
+its project between two steps, and the page the person named still opens.
+`QuestionKeepsItsWebSearchTest` runs a whole turn and reads the question
+back after an answer that was written, failed or was stopped. Unit tests
+for the rule, the toolbox, the hand-over and "Keep going"; each part of the
+fix was broken on purpose once and a test failed. The
 real toolbox from the test kernel's container against the test database:
 an address the model made, a named address with a parameter added, and a
 search are held back; the named address is read; with the mark, and in a

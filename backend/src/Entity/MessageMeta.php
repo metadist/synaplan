@@ -26,6 +26,9 @@ class MessageMeta
     /** Set on an answer that stopped at the model's output limit, until a continuation finishes it. */
     public const KEY_TRUNCATED = 'truncated';
 
+    /** "true" on a question asked with the web search: the chat's toggle, or `/search`, which its stored text does not show. Asked again, it is asked with it. */
+    public const KEY_WEB_SEARCH = 'web_search_enabled';
+
     /** Set on an answer in a chat several people write in that a new run writes on in ("Keep going"): it stood there before, so it stays when that run is dropped. */
     public const KEY_STOOD_BEFORE = 'stood_before';
 

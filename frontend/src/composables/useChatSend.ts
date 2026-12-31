@@ -281,13 +281,15 @@ export function useChatSend(options: ChatSendOptions) {
       t('chat.voiceMessageDefaultMessage')
     )
     const { tool, display, backend } = toolCommandOf(turn.display, turn.backend)
+    // Typed out instead of picked, /search asks for the web all the same: the text goes without it.
+    const webSearch = sendOptions?.webSearch || tool?.command === 'search'
 
     // Read before the question is added: an unstamped question reads as
     // "not an assistant chat" and would drop the ?agentId= pin on the first send.
     const agentId = sendOptions?.agentId ?? options.captureAgentId()
     addQuestion(history, questionParts(display, files), agentId, {
       files,
-      webSearch: sendOptions?.webSearch ? { enabled: true } : null,
+      webSearch: webSearch ? { enabled: true } : null,
       tool,
       quotedText: sendOptions?.quotedText,
       quotedMessageId: sendOptions?.quotedMessageId,
@@ -300,7 +302,12 @@ export function useChatSend(options: ChatSendOptions) {
     }
     options.noteSent()
     // A tool is something only the AI can use, also where other people read along.
-    await options.stream(backend, { ...sendOptions, ...(tool ? { asksAi: true } : {}), agentId })
+    await options.stream(backend, {
+      ...sendOptions,
+      ...(webSearch ? { webSearch: true } : {}),
+      ...(tool ? { asksAi: true } : {}),
+      agentId,
+    })
   }
 
   return { send }

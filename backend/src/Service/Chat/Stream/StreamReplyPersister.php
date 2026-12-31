@@ -77,7 +77,7 @@ final readonly class StreamReplyPersister
 
         $this->recordModels($turn, $outgoing, $classification, $metadata);
         $this->recordMediaAndPlan($outgoing, $classification, $metadata);
-        $searchResults = $this->recordSearch($turn, $state, $outgoing, $result, $metadata);
+        $searchResults = $this->recordSearch($state, $outgoing, $result, $metadata);
         $ragSources = $this->meta->persistRagSources($outgoing, $metadata);
 
         $state->closeRequest($classification);
@@ -501,20 +501,14 @@ final readonly class StreamReplyPersister
      *
      * @return array<string, mixed>|null
      */
-    private function recordSearch(StreamTurnRequest $turn, StreamTurnState $state, Message $outgoing, array $result, array $metadata): ?array
+    private function recordSearch(StreamTurnState $state, Message $outgoing, array $result, array $metadata): ?array
     {
-        $incoming = $state->incoming();
-        if ($turn->options->webSearch) {
-            $incoming->setMeta('web_search_enabled', 'true');
-            $this->logger->info('StreamController: Web search was enabled for this message');
-        }
-
         $searchResults = $result['search_results'] ?? ($metadata['search_results'] ?? null);
         if (!is_array($searchResults)) {
             return null;
         }
 
-        $stored = $this->meta->persistWebSearch($incoming, $outgoing, $searchResults);
+        $stored = $this->meta->persistWebSearch($state->incoming(), $outgoing, $searchResults);
         if (null !== $stored) {
             $this->logger->info('StreamController: Stored search results metadata', $stored);
         }
