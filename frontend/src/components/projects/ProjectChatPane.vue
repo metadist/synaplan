@@ -201,12 +201,14 @@ async function startElsewhere(): Promise<void> {
   if (!unmounted && boot.ready.value && chats.activeChatId) nameInAddress(chats.activeChatId)
 }
 
-// The chat on screen cannot be opened any more. The next one is another chat of
-// this project, not the person's newest chat somewhere else.
+// The chat on screen cannot be opened any more, so none is. The next one is
+// another chat of this project, not the person's newest chat somewhere else.
 watch(
   () => projectChats.dropped,
   (dropped) => {
-    if (dropped?.projectId === props.projectId) booted = startElsewhere()
+    if (dropped?.projectId === props.projectId && chats.activeChatId === null) {
+      booted = startElsewhere()
+    }
   }
 )
 

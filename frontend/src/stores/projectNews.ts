@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
-import { isIamSharingEnabled } from '@/composables/useIamFeature'
+import { isProjectSharingEnabled } from '@/composables/useIamFeature'
 import { iamApi } from '@/services/api/iamApi'
 import type { ProjectItem } from '@/services/api/projectsApi'
 import { ownsProject } from '@/utils/projectAccess'
@@ -21,7 +21,7 @@ export const useProjectNewsStore = defineStore('projectNews', () => {
 
   async function readFor(projects: ProjectItem[]): Promise<void> {
     const mine = ++asked
-    if (!isIamSharingEnabled() || projects.every(ownsProject)) {
+    if (!isProjectSharingEnabled() || projects.every(ownsProject)) {
       unopened.value = new Set()
       return
     }
@@ -47,7 +47,7 @@ export const useProjectNewsStore = defineStore('projectNews', () => {
 
   /** Reads the list again when somebody shared a project since. Asks at most once a minute. */
   async function lookFor(load: () => Promise<void>): Promise<void> {
-    if (!isIamSharingEnabled() || Date.now() - lookedAt < LOOK_MS) return
+    if (!isProjectSharingEnabled() || Date.now() - lookedAt < LOOK_MS) return
     lookedAt = Date.now()
     const waiting = await iamApi.countUnseenShared(KIND).catch(() => 0)
     if (waiting > unopened.value.size) await load()

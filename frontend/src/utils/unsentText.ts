@@ -3,8 +3,9 @@ const WRITTEN = 'textarea, input[type="text"], [contenteditable="true"]'
 
 /**
  * What stands typed in the fields of a part of the page and was not sent,
- * in the order of the page. Text that only shows what is stored, in a field
- * that cannot be changed or that still says the same, is not counted.
+ * in the order of the page. A field that cannot be changed is not counted. One
+ * opened to change what is stored is: whether its text was changed only the
+ * component around it knows, and a text too many is better than one lost.
  */
 export function unsentTextIn(root: HTMLElement | null): string[] {
   if (!root) return []

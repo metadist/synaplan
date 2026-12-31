@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { useNotification } from '@/composables/useNotification'
 import { i18n } from '@/i18n/instance'
-import { ref, computed, watch } from 'vue'
+import { ref, computed } from 'vue'
 import { httpClient } from '@/services/api/httpClient'
 import { PutApiChatsTagsResponseSchema } from '@/generated/api-schemas'
 import { chatApi } from '@/services/api/chatApi'
@@ -9,6 +9,7 @@ import { isRecoverableStreamError } from '@/utils/streamError'
 import { GetApiChatsListResponseSchema } from '@/generated/api-schemas'
 import { useIncognitoStore } from '@/stores/incognito'
 import { useHistoryStore } from '@/stores/history'
+import { recheckWhenListsArrive } from '@/stores/activeChatRecheck'
 import { useChatModelPickStore } from '@/stores/chatModelPick'
 import { useIncomingStore } from '@/stores/incoming'
 import { useSharedChatStore } from '@/stores/sharedChat'
@@ -310,17 +311,11 @@ export const useChatsStore = defineStore('chats', () => {
     updateActiveChatSelection(firstRegularChat ? firstRegularChat.id : null)
   }
 
-  // Once the incoming list has arrived, an active chat that is neither mine nor
-  // shared with me (revoked share, stale storage) falls back like before.
-  // Wait until the own list has loaded too, including when that list is empty:
-  // a stored id is kept while incoming is still in flight, and skipping the
-  // empty list left it selected. Sharing then hides the composer for good.
-  watch(
-    [() => useIncomingStore().loaded, () => useProjectsStore().loaded],
-    ([incomingLoaded, projectsLoaded]) => {
-      if ((incomingLoaded || projectsLoaded) && chatsListLoaded) ensureValidActiveChat()
-    }
-  )
+  recheckWhenListsArrive({
+    ready: () => chatsListLoaded,
+    notOwn: () => activeChatId.value !== null && !activeChat.value,
+    recheck: ensureValidActiveChat,
+  })
 
   function invalidateInFlightChatsLoad() {
     chatsLoadSeq += 1

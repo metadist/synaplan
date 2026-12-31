@@ -1,5 +1,5 @@
 import { ref, type Ref } from 'vue'
-import { isIamSharingEnabled } from '@/composables/useIamFeature'
+import { isProjectSharingEnabled } from '@/composables/useIamFeature'
 import { ApiError } from '@/services/api/httpClient'
 import { projectsApi, type DeleteChatsMode, type ProjectItem } from '@/services/api/projectsApi'
 import { useProjectChatsStore } from '@/stores/projectChats'
@@ -48,7 +48,7 @@ export function projectListMembers(projects: Ref<ProjectItem[]>, onItsWay: () =>
   function mayHoldChat(chatId: number): boolean {
     const project = projectOfChat(chatId)
     if (project) return isSharedProject(project)
-    return isIamSharingEnabled() && onItsWay()
+    return isProjectSharingEnabled() && onItsWay()
   }
 
   function forget(projectId: string): void {

@@ -40,9 +40,10 @@ export function useProjectPresence(
     onReturn: () => undefined,
   })
 
-  // Before the page is drawn anew: the fields are still there.
-  watch(lostName, (name) => {
-    typed.value = name === null ? [] : unsentTextIn(root.value)
+  // Before the page is drawn anew: the fields are still there. On the way to a
+  // project that was lost before, they are those of the project left behind.
+  watch([lostName, projectId], ([name, id], [, idBefore]) => {
+    typed.value = name === null || id !== idBefore ? [] : unsentTextIn(root.value)
   })
 
   watch(

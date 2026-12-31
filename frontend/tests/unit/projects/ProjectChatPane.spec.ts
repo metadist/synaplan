@@ -436,10 +436,21 @@ describe('New chat on a project page', () => {
     await openPage()
     list.mockImplementation(async () => [row(OTHER, '2026-12-10T08:00:00Z')])
 
+    useChatsStore().activeChatId = null
     useProjectChatsStore().drop(BEFORE)
     await flushPromises()
 
     expect(chatOnScreen()).toEqual({ chat: OTHER, messages: 1, address: String(OTHER) })
     expect(waiting()).toEqual(READY)
+  })
+
+  it('stays with the chat on screen when another one is closed to the person', async () => {
+    await openPage()
+    const before = chatOnScreen()
+
+    useProjectChatsStore().drop(OTHER)
+    await flushPromises()
+
+    expect(chatOnScreen()).toEqual(before)
   })
 })

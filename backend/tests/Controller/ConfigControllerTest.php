@@ -16,6 +16,7 @@ use App\Service\Feature\FeatureFlagEnv;
 use App\Service\File\Mail\MailFilesConfig;
 use App\Service\Iam\IamConfig;
 use App\Service\PlatformLink\PlatformLinksConfig;
+use App\Service\Project\ProjectsConfig;
 use App\Service\SavedTask\SavedTaskConfig;
 use App\Service\SavedTask\WorkflowsConfig;
 use App\Service\Tool\ToolsConfig;
@@ -101,6 +102,7 @@ final class ConfigControllerTest extends WebTestCase
         yield 'bundles' => ['bundleEnabled', BundleConfig::CONFIG_GROUP, BundleConfig::KEY_ENABLED, []];
         yield 'groups' => ['iamGroups', IamConfig::CONFIG_GROUP, IamConfig::KEY_GROUPS_ENABLED, []];
         yield 'sharing' => ['iamSharing', IamConfig::CONFIG_GROUP, IamConfig::KEY_SHARING_ENABLED, $groupsOn];
+        yield 'project sharing' => ['projectSharing', ProjectsConfig::GROUP, ProjectsConfig::SHARING_ENABLED, []];
         yield 'group policies' => ['iamPolicies', IamConfig::CONFIG_GROUP, IamConfig::KEY_GROUP_POLICIES_ENABLED, $groupsOn];
         yield 'document tools' => ['documentToolsEnabled', DocumentToolsConfig::CONFIG_GROUP, DocumentToolsConfig::KEY_ENABLED, []];
         yield 'tool registry' => ['toolsRegistryEnabled', ToolsConfig::CONFIG_GROUP, ToolsConfig::KEY_REGISTRY_ENABLED, []];

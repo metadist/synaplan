@@ -1988,7 +1988,7 @@
     },
     "lost": {
       "title": "Ya no tienes acceso a «{name}»",
-      "hint": "Tus propios chats de este proyecto están ahora entre tus chats.",
+      "hint": "Tus chats privados de este proyecto están ahora entre tus chats.",
       "typed": "Todavía no habías enviado esto:",
       "copy": "Copiar texto",
       "copied": "Texto copiado.",

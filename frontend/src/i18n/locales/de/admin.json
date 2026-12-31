@@ -1785,7 +1785,7 @@
       "writerSeesAll": "Sie sehen dann alles, was bisher in diesem Chat steht.",
       "writeNotPossible": "Gemeinsam schreiben geht nur in einem Chat eines Projekts. Es wurde nichts geändert.",
       "removeConfirmWriter": "{name} entfernen? Der Chat ist für diese Person dann weg. Was sie geschrieben hat, bleibt stehen.",
-      "removeConfirmProject": "{name} entfernen? Der Zugriff auf das Projekt endet. Private Chats gehen als gewöhnliche Chats mit, geteilte Chats bleiben und gehen an dich über, und Dateien verlassen das Projekt und bleiben in der Bibliothek der Person, die sie hinzugefügt hat.",
+      "removeConfirmProject": "{name} entfernen? Der Zugriff auf das Projekt endet. Private Chats gehen als gewöhnliche Chats mit, geteilte Chats bleiben und gehen an dich über, und Dateien verlassen das Projekt und bleiben in der Bibliothek der Person, die sie hinzugefügt hat. Wer auch über eine Gruppe darin ist, bleibt, bis diese Gruppe entfernt wird.",
       "inviteChats": {
         "share": "Auch meine bisherigen Chats teilen",
         "shareHint": "Alle Eingeladenen lesen sie dann und was daraus entstand.",

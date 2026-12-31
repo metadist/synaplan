@@ -2045,7 +2045,7 @@
     },
     "lost": {
       "title": "Du hast keinen Zugriff mehr auf „{name}“",
-      "hint": "Deine eigenen Chats aus diesem Projekt findest du jetzt unter deinen Chats.",
+      "hint": "Deine privaten Chats aus diesem Projekt findest du jetzt unter deinen Chats.",
       "typed": "Das hattest du noch nicht gesendet:",
       "copy": "Text kopieren",
       "copied": "Text kopiert.",

@@ -1988,7 +1988,7 @@
     },
     "lost": {
       "title": "“{name}” projesine artık erişiminiz yok",
-      "hint": "Bu projedeki kendi sohbetleriniz artık sohbetlerinizin arasında.",
+      "hint": "Bu projedeki özel sohbetleriniz artık sohbetlerinizin arasında.",
       "typed": "Bunu henüz göndermemiştiniz:",
       "copy": "Metni kopyala",
       "copied": "Metin kopyalandı.",

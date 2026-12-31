@@ -2047,7 +2047,7 @@
     },
     "lost": {
       "title": "Vous n’avez plus accès à « {name} »",
-      "hint": "Vos propres conversations de ce projet se trouvent maintenant parmi vos conversations.",
+      "hint": "Vos conversations privées de ce projet se trouvent maintenant parmi vos conversations.",
       "typed": "Vous n’aviez pas encore envoyé ceci :",
       "copy": "Copier le texte",
       "copied": "Texte copié.",

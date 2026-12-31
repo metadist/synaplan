@@ -1785,7 +1785,7 @@
       "writerSeesAll": "Elle verra tout ce qui a été écrit dans ce chat jusqu’ici.",
       "writeNotPossible": "On ne peut écrire à plusieurs que dans un chat d’un projet. Rien n’a été modifié.",
       "removeConfirmWriter": "Retirer {name} ? Cette personne perd ce chat. Ce qu’elle a écrit reste.",
-      "removeConfirmProject": "Retirer {name} ? L’accès au projet prend fin. Les conversations privées partent comme conversations ordinaires, les conversations partagées restent et vous reviennent, et les fichiers quittent le projet et restent dans la bibliothèque de la personne qui les a ajoutés.",
+      "removeConfirmProject": "Retirer {name} ? L’accès au projet prend fin. Les conversations privées partent comme conversations ordinaires, les conversations partagées restent et vous reviennent, et les fichiers quittent le projet et restent dans la bibliothèque de la personne qui les a ajoutés. Une personne qui y est aussi via un groupe y reste tant que ce groupe n’est pas retiré.",
       "inviteChats": {
         "share": "Partager aussi mes conversations jusqu’ici",
         "shareHint": "Toutes les personnes invitées pourront les lire, ainsi que ce qui en est issu.",

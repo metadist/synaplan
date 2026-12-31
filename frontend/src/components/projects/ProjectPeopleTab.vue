@@ -1,6 +1,6 @@
 <template>
   <section ref="tab" class="space-y-4" data-testid="section-project-people">
-    <div v-if="!alone" class="flex flex-wrap items-center justify-between gap-3">
+    <div v-if="people.loaded.value && !alone" class="flex flex-wrap items-center justify-between gap-3">
       <p class="min-w-0 flex-1 basis-64 text-sm txt-secondary">
         {{ $t('projects.people.intro') }}
       </p>
@@ -97,9 +97,9 @@
       </ul>
 
       <div v-if="people.groups.value.length > 0" class="space-y-2">
-        <h3 class="text-xs font-semibold uppercase tracking-wide txt-secondary">
+        <h2 class="text-xs font-semibold uppercase tracking-wide txt-secondary">
           {{ $t('projects.people.groups') }}
-        </h3>
+        </h2>
         <p class="text-sm txt-secondary">{{ $t('projects.people.groupHint') }}</p>
         <ul class="space-y-2" data-testid="list-project-groups">
           <li

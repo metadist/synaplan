@@ -123,4 +123,55 @@ describe('SubjectPicker', () => {
       })
     }
   })
+
+  describe('with the keyboard', () => {
+    async function openList() {
+      vi.mocked(iamApi.searchSubjects).mockResolvedValueOnce({
+        subjects: [
+          { type: 'user', id: 1, name: 'Ben' },
+          { type: 'user', id: 2, name: 'Cem' },
+        ],
+        personScope: 'everyone',
+      } as never)
+      const after = document.createElement('button')
+      const wrapper = mount(SubjectPicker, {
+        props: { modelValue: null, active: true },
+        attachTo: document.body,
+      })
+      document.body.append(after)
+      const field = wrapper.get<HTMLInputElement>('[data-testid="input-iam-subject-search"]')
+      field.element.focus()
+      await vi.waitFor(() =>
+        expect(wrapper.find('[data-testid="btn-iam-subject-user-2"]').exists()).toBe(true)
+      )
+      const isOpen = () => wrapper.find('[data-testid="list-iam-subjects"]').exists()
+      return { wrapper, field, after, isOpen }
+    }
+
+    it('closes the list on Tab past the last suggestion and goes on from the field', async () => {
+      const { wrapper, field, after, isOpen } = await openList()
+      const first = wrapper.get<HTMLElement>('[data-testid="btn-iam-subject-user-1"]')
+      const last = wrapper.get<HTMLElement>('[data-testid="btn-iam-subject-user-2"]')
+      first.element.focus()
+      await first.trigger('keydown', { key: 'Tab' })
+      expect(isOpen()).toBe(true)
+      last.element.focus()
+      await last.trigger('keydown', { key: 'Tab', shiftKey: true })
+      expect(isOpen()).toBe(true)
+      await last.trigger('keydown', { key: 'Tab' })
+      expect(isOpen()).toBe(false)
+      expect(document.activeElement).toBe(field.element)
+      wrapper.unmount()
+      after.remove()
+    })
+
+    it('closes the list when the focus goes to something else', async () => {
+      const { wrapper, after, isOpen } = await openList()
+      after.focus()
+      await flushPromises()
+      expect(isOpen()).toBe(false)
+      wrapper.unmount()
+      after.remove()
+    })
+  })
 })

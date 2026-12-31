@@ -1,5 +1,11 @@
 <template>
-  <div ref="root" class="relative min-w-0" data-testid="iam-subject-picker">
+  <div
+    ref="root"
+    class="relative min-w-0"
+    data-testid="iam-subject-picker"
+    @focusout="onFocusOut"
+    @keydown.tab.exact="onTab"
+  >
     <input
       id="iam-subject-search"
       ref="input"
@@ -152,6 +158,26 @@ watch(
     }
   }
 )
+
+/** The keyboard went on to something else: the list no longer covers it. */
+const onFocusOut = (event: FocusEvent) => {
+  const next = event.relatedTarget as Node | null
+  if (next && !root.value?.contains(next)) focused.value = false
+}
+
+/**
+ * Tab past the last suggestion. The list closes first and the focus goes back
+ * to the field, so the browser moves on to what follows it: closed after the
+ * move, the list would take the place the browser counts from with it, and
+ * what it covers would be skipped.
+ */
+const onTab = () => {
+  if (!panelOpen.value) return
+  const stops = root.value?.querySelectorAll<HTMLElement>('input, button')
+  if (!stops || document.activeElement !== stops[stops.length - 1]) return
+  input.value?.focus()
+  focused.value = false
+}
 
 const onDocumentClick = (event: MouseEvent) => {
   if (root.value && !root.value.contains(event.target as Node)) {

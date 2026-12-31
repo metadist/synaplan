@@ -3,6 +3,8 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import ProjectPeopleTab from '@/components/projects/ProjectPeopleTab.vue'
 import type { ProjectItem, ProjectMemberItem } from '@/services/api/projectsApi'
+import { useChatsStore } from '@/stores/chats'
+import { useHistoryStore } from '@/stores/history'
 import { useProjectsStore } from '@/stores/projects'
 import { englishI18n, projectItem } from './fixtures'
 
@@ -74,6 +76,34 @@ describe('the owner', () => {
       'Only you so far'
     )
     expect(wrapper.findAll('[data-testid="btn-project-invite"]')).toHaveLength(1)
+  })
+
+  it('is not asked to invite before it is known who is in the project', async () => {
+    let answer: (members: ProjectMemberItem[]) => void = () => undefined
+    const wrapper = await open([OWNER])
+    api.members.mockReturnValue(new Promise((resolve) => (answer = resolve)))
+    await wrapper.setProps({ project: projectItem({ id: 'other', sharing: true }) })
+    expect(wrapper.find('[data-testid="btn-project-invite"]').exists()).toBe(false)
+    answer([{ ...OWNER, isYou: true }])
+    await flushPromises()
+    expect(wrapper.findAll('[data-testid="btn-project-invite"]')).toHaveLength(1)
+  })
+
+  it('reads the open chat again once others write in it, not while an answer is written', async () => {
+    const wrapper = await open([{ ...OWNER, isYou: true }])
+    const read = vi.spyOn(useHistoryStore(), 'loadMessages').mockResolvedValue(undefined)
+    const writing = vi.spyOn(useHistoryStore(), 'hasLiveStream').mockReturnValue(true)
+    useChatsStore().activeChatId = 5
+    api.listChats.mockResolvedValue([{ id: 5, title: 'Plan', shared: true }])
+    const invite = wrapper.getComponent({ name: 'ShareDialog' })
+    invite.vm.$emit('changed')
+    await flushPromises()
+    expect(read).not.toHaveBeenCalled()
+
+    writing.mockReturnValue(false)
+    invite.vm.$emit('changed')
+    await flushPromises()
+    expect(read).toHaveBeenCalledExactlyOnceWith(5, 0, 50, true)
   })
 
   it('removes a person after reading what happens to their chats and files', async () => {

@@ -57,7 +57,12 @@
             class="h-4 w-4 flex-shrink-0"
             :class="{ invisible: project.id !== current?.id }"
           />
-          <span class="truncate">{{ project.name }}</span>
+          <span class="min-w-0">
+            <span class="block truncate">{{ project.name }}</span>
+            <span v-if="projectOwnerName(project)" class="block truncate text-xs txt-secondary">{{
+              $t('projects.from', { name: projectOwnerName(project) })
+            }}</span>
+          </span>
         </button>
         <p
           v-if="store.projects.length === 0"
@@ -103,6 +108,7 @@ import { useNotification } from '@/composables/useNotification'
 import { useFullscreenTeleportTarget } from '@/composables/useFullscreenTeleportTarget'
 import { useMediaQuery } from '@/composables/useMediaQuery'
 import { usePhoneChrome } from '@/composables/usePhoneChrome'
+import { projectOwnerName } from '@/utils/projectAccess'
 
 const EDGE_GAP = 8
 const GAP = 6

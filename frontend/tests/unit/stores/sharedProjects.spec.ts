@@ -14,7 +14,7 @@ vi.mock('@/services/api/projectsApi', () => ({ projectsApi: api }))
 vi.mock('@/services/api/iamApi', () => ({ iamApi: iam }))
 vi.mock('@/composables/useIamFeature', async (original) => ({
   ...(await original<typeof import('@/composables/useIamFeature')>()),
-  isIamSharingEnabled: () => sharing.on,
+  isProjectSharingEnabled: () => sharing.on,
 }))
 
 import { ApiError } from '@/services/api/httpClient'
@@ -144,6 +144,13 @@ describe('the dot of a new project', () => {
   it('asks nothing while every project is an own one', async () => {
     await loaded([OWN])
     expect(iam.listSharedWithMe).not.toHaveBeenCalled()
+  })
+
+  it('asks nothing on return while projects cannot be shared here', async () => {
+    const store = await loaded([OWN])
+    sharing.on = false
+    await store.lookForNews()
+    expect(iam.countUnseenShared).not.toHaveBeenCalled()
   })
 
   it('reads the list again on return only when something new waits, once a minute', async () => {

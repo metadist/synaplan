@@ -1781,7 +1781,7 @@
       "writerSeesAll": "Bu sohbette şimdiye kadar yazılan her şeyi görecek.",
       "writeNotPossible": "Birlikte yazmak yalnızca bir projedeki sohbette mümkündür. Hiçbir şey değiştirilmedi.",
       "removeConfirmWriter": "{name} kaldırılsın mı? Bu sohbeti kaybeder. Yazdıkları kalır.",
-      "removeConfirmProject": "{name} kaldırılsın mı? Projeye erişim sona erer. Özel sohbetler sıradan sohbetler olarak sahibinde kalır, paylaşılan sohbetler projede kalır ve size geçer, dosyalar projeden çıkar ve ekleyenin kitaplığında kalır.",
+      "removeConfirmProject": "{name} kaldırılsın mı? Projeye erişim sona erer. Özel sohbetler sıradan sohbetler olarak sahibinde kalır, paylaşılan sohbetler projede kalır ve size geçer, dosyalar projeden çıkar ve ekleyenin kitaplığında kalır. Bir grup üzerinden de projede olanlar, o grup kaldırılana kadar projede kalır.",
       "inviteChats": {
         "share": "Şimdiye kadarki sohbetlerimi de paylaş",
         "shareHint": "Davet ettiğiniz herkes bunları ve onlardan çıkanları okuyabilir.",

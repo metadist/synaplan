@@ -2047,7 +2047,7 @@
     },
     "lost": {
       "title": "You no longer have access to \"{name}\"",
-      "hint": "Your own chats from this project are among your chats now.",
+      "hint": "Your private chats from this project are among your chats now.",
       "typed": "You had not sent this yet:",
       "copy": "Copy text",
       "copied": "Text copied.",
