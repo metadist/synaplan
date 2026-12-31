@@ -161,7 +161,7 @@ never changes.
 
 | # | Plan | State and next step |
 | - | ---- | ------------------- |
-| 5 | [Secure Compute](./20260903_secure_compute/STATUS.md) | Sandbox, workspaces, the egress proxy, the reapers and the docs-site pages on `main`. Open: signing and a release job for the compute images (CP29, a CI change), T2 gVisor evidence and the staging rehearsal (operations), CS25 (platform runbook still says egress is unavailable) |
+| 5 | [Secure Compute](./20260903_secure_compute/STATUS.md) | Sandbox, workspaces, the egress proxy, the reapers and the docs-site pages on `main`. Open: signing and a release job for the sidecar and the two run images (CP29, a CI change), T2 gVisor evidence and the staging rehearsal (operations), CS25 (platform runbook still says egress is unavailable) |
 | 21 | [Research quality](./20261017-research-quality/00_master_plan.md) | Engine, web chat and Desktop shipped; research is on by default. Open: tool parity on the OpenAI chat-completions API, the live walks. A pasted PDF or Office link is read as its text ([#3832](https://github.com/metadist/synaplan/pull/3832)); PDFs among search hits stay behind `WEB_SEARCH.READ_DOCUMENTS` |
 | 43 | [Hosted plugins](./20261104-hosted-plugins/00_master_plan.md) | Synamail, synafastbill and Synaform are in `plugins/`. Next: HP1–HP3, the Synaform split (HP8), a translated plugin header (from row 24) |
 | 44 | [Assistant onboarding UX](./20261106-assistant-onboarding-ux/00_master_plan.md) | Scheduled search, the delivery choice, Activate (AX9) and the folded settings of AX10 shipped ([#4391](https://github.com/metadist/synaplan/pull/4391)). §0 D1 and D3 open |

@@ -11,8 +11,10 @@ The 1.0.0 run images were published once by hand
 `internal/images/map.go`. CP29, signing and a release job in CI, never
 landed.
 
-1. Add the release job that builds `images/python` + `images/node`, pushes
-   `ghcr.io/metadist/synaplan-compute-{python,node}`, and signs them.
+1. Add the release job that builds and signs all three images with cosign:
+   `ghcr.io/metadist/synaplan-compute` (the sidecar),
+   `ghcr.io/metadist/synaplan-compute-python`, and
+   `ghcr.io/metadist/synaplan-compute-node`. A3 requires that set.
 2. Keep the `@sha256:` pins in `map.go`.
 3. Re-run `_devextras/testing/compute/xlsx-recalc.sh` against the release
    as the smoke proof.
