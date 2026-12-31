@@ -773,7 +773,7 @@
                     class="relative group flex items-center gap-2 px-3 py-2 rounded-xl bg-white/5 dark:bg-white/5"
                   >
                     <Icon
-                      :icon="getFileIcon(file.type)"
+                      :icon="getWidgetFileIcon(file.type)"
                       class="w-4 h-4 txt-secondary flex-shrink-0"
                     />
                     <span class="text-xs txt-primary truncate max-w-[120px]" :title="file.name">
@@ -999,7 +999,8 @@ import { useNotification } from '@/composables/useNotification'
 import { stripThinkingBlocks } from '@/utils/stripThinkingBlocks'
 import { useDialog } from '@/composables/useDialog'
 import { getErrorMessage } from '@/utils/errorMessage'
-import { formatFileSize, getFileIcon } from '@/utils/widgetFileLabel'
+import { formatFileSize } from '@/utils/messageFileDisplay'
+import { getWidgetFileIcon } from '@/utils/widgetFileIcon'
 import {
   subscribeToWidgetSessionAsOperator,
   openOperatorTypingChannel,

@@ -164,4 +164,33 @@ describe('saveOrDownloadBlob', () => {
       })
     )
   })
+
+  it.each([
+    { given: 'invoice\u202Efdp.txt', stored: 'invoicefdp.txt', why: 'turns the reading direction' },
+    { given: 'a\u0000b\nc.txt', stored: 'abc.txt', why: 'has control characters' },
+    { given: 'offer: "A|B" <1>?*.pdf', stored: 'offer_ _A_B_ _1___.pdf', why: 'Android refuses' },
+    { given: '.hidden.pdf', stored: 'hidden.pdf', why: 'hides the file' },
+    { given: '..', stored: 'download', why: 'is the folder above' },
+    { given: '100 % № 1 #2 👨‍👩‍👧.pdf', stored: '100 % № 1 #2 👨‍👩‍👧.pdf', why: 'is only unusual' },
+  ])("stores a stranger's name that $why under a safe one", async ({ given, stored }) => {
+    runtime.native = true
+    runtime.platform = 'ios'
+
+    await saveOrDownloadBlob(new Blob(['hello']), given)
+
+    expect(writeFile).toHaveBeenCalledWith(expect.objectContaining({ path: stored }))
+    expect(share).toHaveBeenCalledWith(expect.objectContaining({ title: stored }))
+  })
+
+  it.each([
+    { given: `${'ü'.repeat(251)}.pdf`, stored: `${'ü'.repeat(98)}.pdf` },
+    { given: `a.${'x'.repeat(252)}`, stored: `a.${'x'.repeat(198)}` },
+  ])('cuts a name the file system finds too long, but keeps its extension', async (name) => {
+    runtime.native = true
+    runtime.platform = 'android'
+
+    await saveOrDownloadBlob(new Blob(['hello']), name.given)
+
+    expect(writeFile).toHaveBeenCalledWith(expect.objectContaining({ path: name.stored }))
+  })
 })

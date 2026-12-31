@@ -202,7 +202,7 @@ describe('WidgetSessionsView attachment download', () => {
     sender: 'user',
     files: [
       { id: 41, filename: 'prices.txt', mimeType: 'text/plain', size: 8 },
-      { id: 42, filename: 'offer.pdf', mimeType: 'application/pdf', size: 2048 },
+      { id: 42, filename: 'of\u202Efer.pdf', mimeType: 'application/pdf', size: 2048 },
     ],
   }
 
@@ -247,29 +247,38 @@ describe('WidgetSessionsView attachment download', () => {
     fetchMock.mockImplementation(() => new Promise((resolve) => (answer = resolve)))
     const wrapper = await openSession('human', true, [message])
     const [first, second] = wrapper.findAll('[data-testid="btn-session-file-download"]')
+    // A visitor's mark that turns the reading direction is not shown either.
+    expect(second.attributes('title')).toBe('offer.pdf')
+    expect(first.text()).toMatch(/^Download file:\s*prices\.txt/)
 
     first.element.dispatchEvent(new MouseEvent('click'))
     first.element.dispatchEvent(new MouseEvent('click'))
     await flushPromises()
     expect(fetchMock).toHaveBeenCalledTimes(1)
     expect(first.attributes('aria-busy')).toBe('true')
-    expect(first.attributes()).toHaveProperty('disabled')
-    expect(second.attributes()).not.toHaveProperty('disabled')
+    expect(first.attributes('aria-disabled')).toBe('true')
+    expect(second.attributes('aria-disabled')).toBe('false')
+    // A disabled button would drop the keyboard focus.
+    expect(first.attributes()).not.toHaveProperty('disabled')
 
     answer(new Response('text'))
-    await vi.waitFor(() => expect(first.attributes()).not.toHaveProperty('disabled'))
+    await vi.waitFor(() => expect(first.attributes('aria-disabled')).toBe('false'))
     expect(saveBlob).toHaveBeenCalledTimes(1)
     await first.trigger('click')
     await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2))
   })
 
-  it('says so when the file cannot be downloaded', async () => {
+  it.each([
+    { status: 500, says: 'Download failed. Please try again.' },
+    { status: 404, says: 'This file is no longer available.' },
+    { status: 410, says: 'This file is no longer available.' },
+  ])('says what happened when the server answers $status', async ({ status, says }) => {
     fetchMock.mockImplementation(
-      async () => new Response(JSON.stringify({ error: 'File not found' }), { status: 404 })
+      async () => new Response(JSON.stringify({ error: 'No file' }), { status })
     )
     await clickSecondFile()
 
     expect(saveBlob).not.toHaveBeenCalled()
-    expect(notifyError).toHaveBeenCalledWith('Download failed. Please try again.')
+    expect(notifyError).toHaveBeenCalledWith(says)
   })
 })

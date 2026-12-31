@@ -17,6 +17,7 @@
  * anchor download.)
  */
 import { getNativePlatform, isNativeApp } from '@/services/api/nativeRuntime'
+import { sanitizeFilename } from '@/utils/safeFilename'
 
 /** Persist/share a blob under `filename`, picking the right transport per platform. */
 export async function saveOrDownloadBlob(blob: Blob, filename: string): Promise<void> {
@@ -65,7 +66,7 @@ async function nativePersistBlob(blob: Blob, filename: string): Promise<void> {
   })
   const { uri } = await Filesystem.getUri({ path: safeName, directory: Directory.Cache })
   try {
-    await Share.share({ title: filename, url: uri })
+    await Share.share({ title: safeName, url: uri })
   } catch (error) {
     if (!isShareCanceled(error)) throw error
   }
@@ -107,13 +108,6 @@ function numberedFilename(filename: string, n: number): string {
     return `${filename} (${n})`
   }
   return `${filename.slice(0, lastDot)} (${n})${filename.slice(lastDot)}`
-}
-
-/** Strip path separators so a server-provided name can't escape the target dir. */
-function sanitizeFilename(filename: string): string {
-  const base = filename.split(/[\\/]/).pop() ?? filename
-  const trimmed = base.trim()
-  return '' !== trimmed ? trimmed : 'download'
 }
 
 function blobToBase64(blob: Blob): Promise<string> {
