@@ -27,10 +27,10 @@ class ProfileUpdateImpersonationTest extends WebTestCase
         $admin = new User();
         $admin->setMail('imp-admin@example.com');
         $admin->setPw(password_hash('AdminPass123!', PASSWORD_BCRYPT));
-        $admin->setUserLevel('PRO');
+        $admin->setUserLevel('ADMIN');
         $admin->setProviderId('local');
         $admin->setCreated(date('YmdHis'));
-        $admin->setUserDetails(['admin' => true]);
+        $admin->setUserDetails([]);
         $em->persist($admin);
 
         // 2) Create target user

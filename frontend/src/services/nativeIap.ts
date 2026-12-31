@@ -277,7 +277,8 @@ async function handleApproved(transaction: CdvTransaction): Promise<IapPurchaseO
   }
 
   // A renewal can arrive at any time. It stays unfinished, so the store
-  // delivers it again when the app is the administrator's own once more.
+  // delivers it again at the next start of the app, and the server refuses it
+  // for as long as another account is viewed then.
   if (isImpersonating()) {
     const outcome: IapPurchaseOutcome = { status: 'error', code: 'impersonating' }
     resolvePending(outcome)

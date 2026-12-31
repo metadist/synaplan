@@ -301,12 +301,13 @@ final readonly class ImpersonationService
      * Called by {@see \App\Controller\AuthController::refresh} when a stash
      * cookie is present on the request. Validates the admin's stashed refresh
      * token, looks up the impersonated user from the (possibly expired)
-     * access token (a cookie, or a body field from the app), and mints a fresh impersonation access token without
-     * touching the refresh token.
+     * access token (a cookie, or a body field from the app), and mints a fresh
+     * impersonation access token without touching the refresh token. Turning
+     * impersonation off ends a running one here as well.
      *
-     * @return array{access_token: string, user: User}|null the new access
-     *                                                      token plus the impersonated user, or null when the refresh
-     *                                                      cannot be honoured (caller is expected to clear cookies)
+     * @return array{access_token: string, user: User, impersonator: User}|null the new access token, the
+     *                                                                          impersonated user and the admin, or null when the
+     *                                                                          refresh cannot be honoured (caller clears cookies)
      */
     public function issueRefreshedImpersonationAccessToken(Request $request): ?array
     {
@@ -317,7 +318,7 @@ final readonly class ImpersonationService
         }
 
         $admin = $this->resolveAdminFromStashedRefresh($stashRefresh);
-        if (!$admin) {
+        if (!$admin || $this->iamConfig->isImpersonationDisabled((int) $admin->getId())) {
             return null;
         }
 
@@ -358,7 +359,7 @@ final readonly class ImpersonationService
             impersonatorId: (int) $admin->getId(),
         );
 
-        return ['access_token' => $freshAccess, 'user' => $target];
+        return ['access_token' => $freshAccess, 'user' => $target, 'impersonator' => $admin];
     }
 
     /**
@@ -496,17 +497,14 @@ final readonly class ImpersonationService
 
     /**
      * Whose sessions "log out everywhere" ends: the operator's, never the
-     * impersonated account's. Null when the app is impersonating and the admin
-     * no longer is one; the caller must not fall back to the target then.
+     * impersonated account's. Null when the request impersonates and the
+     * admin's session cannot be found; the caller must not fall back to the
+     * target then.
      */
     public function resolveSessionOwner(Request $request, User $current): ?User
     {
-        $admin = $this->resolveSessionAdmin($request);
-        if (null !== $admin) {
-            return $admin;
-        }
-
-        return $this->isAppSession($request) && null !== $this->claimedImpersonatorId($request) ? null : $current;
+        return $this->resolveSessionAdmin($request)
+            ?? (null === $this->claimedImpersonatorId($request) ? $current : null);
     }
 
     /**

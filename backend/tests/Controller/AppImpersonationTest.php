@@ -119,6 +119,7 @@ final class AppImpersonationTest extends WebTestCase
         self::assertResponseIsSuccessful();
         self::assertSame($this->target->getId(), $answer['user']['id']);
         self::assertArrayNotHasKey('refreshToken', $answer['tokens']);
+        self::assertSame($this->admin->getId(), $answer['impersonator']['id'], 'the app keeps its banner and its purchase lock');
         $me = $this->call('GET', '/api/v1/auth/me', $answer['tokens']['accessToken']);
         self::assertSame($this->admin->getId(), $me['impersonator']['id']);
     }
@@ -154,7 +155,35 @@ final class AppImpersonationTest extends WebTestCase
         self::assertSame('IMPERSONATION_EXPIRED', $answer['code']);
 
         $this->call('POST', '/api/v1/admin/impersonate/exit', $viewing, ['refreshToken' => $this->refresh]);
-        self::assertResponseStatusCodeSame(403);
+        self::assertResponseStatusCodeSame(401);
+    }
+
+    public function testTheViewEndsAtOnceForSomebodyWhoIsNoAdministratorAnyMore(): void
+    {
+        $viewing = $this->start()['tokens']['accessToken'];
+        $forUrls = $this->call('GET', '/api/v1/auth/token', $viewing)['token'];
+        $this->setAccountStatusOf($this->admin, User::ACCOUNT_STATUS_SUSPENDED);
+        $this->assertOpensNothing($viewing, $forUrls);
+
+        $this->setAccountStatusOf($this->admin, User::ACCOUNT_STATUS_ACTIVE);
+        $this->call('GET', '/api/v1/auth/me', $viewing);
+        self::assertResponseIsSuccessful();
+
+        $this->demoteAdmin();
+        $this->assertOpensNothing($viewing, $forUrls);
+    }
+
+    public function testTurningTheSettingOffEndsARunningView(): void
+    {
+        $viewing = $this->start()['tokens']['accessToken'];
+        $this->turnImpersonationOff();
+
+        $answer = $this->call('POST', '/api/v1/auth/refresh', null, ['refreshToken' => $this->refresh, 'accessToken' => $viewing]);
+        self::assertResponseStatusCodeSame(401);
+        self::assertSame('IMPERSONATION_EXPIRED', $answer['code']);
+
+        $this->call('POST', '/api/v1/admin/impersonate/exit', $viewing, ['refreshToken' => $this->refresh]);
+        self::assertResponseIsSuccessful();
     }
 
     public function testExitRestoresTheAdmin(): void
@@ -227,6 +256,17 @@ final class AppImpersonationTest extends WebTestCase
 
         $this->call('POST', '/api/v1/auth/revoke-all', $viewing);
 
+        self::assertResponseStatusCodeSame(401);
+        self::assertNotNull(static::getContainer()->get(TokenService::class)->validateRefreshToken($targetRefresh));
+    }
+
+    public function testRevokeAllWithATokenMadeForUrlsDoesNotFallBackToTheTarget(): void
+    {
+        [, $targetRefresh] = $this->signIn($this->target);
+        $forUrls = $this->call('GET', '/api/v1/auth/token', $this->start()['tokens']['accessToken'])['token'];
+
+        $this->call('POST', '/api/v1/auth/revoke-all', $forUrls);
+
         self::assertResponseStatusCodeSame(403);
         self::assertNotNull(static::getContainer()->get(TokenService::class)->validateRefreshToken($targetRefresh));
     }
@@ -276,7 +316,7 @@ final class AppImpersonationTest extends WebTestCase
 
     public function testStartIsRefusedWhileTheSettingIsOff(): void
     {
-        static::getContainer()->get(ConfigRepository::class)->setValue($this->admin->getId(), IamConfig::CONFIG_GROUP, IamConfig::KEY_ADMIN_IMPERSONATION, IamConfig::IMPERSONATION_DISABLED);
+        $this->turnImpersonationOff();
 
         $answer = $this->call('POST', $this->startPath(), $this->access, ['refreshToken' => $this->refresh]);
 
@@ -359,6 +399,19 @@ final class AppImpersonationTest extends WebTestCase
         $tokens = $this->call('POST', '/api/v1/auth/login', null, ['email' => $user->getMail(), 'password' => self::PASSWORD])['tokens'];
 
         return [$tokens['accessToken'], $tokens['refreshToken']];
+    }
+
+    private function turnImpersonationOff(): void
+    {
+        static::getContainer()->get(ConfigRepository::class)->setValue($this->admin->getId(), IamConfig::CONFIG_GROUP, IamConfig::KEY_ADMIN_IMPERSONATION, IamConfig::IMPERSONATION_DISABLED);
+    }
+
+    private function assertOpensNothing(string $viewing, string $forUrls): void
+    {
+        $this->call('GET', '/api/v1/auth/me', $viewing);
+        self::assertResponseStatusCodeSame(401);
+        $this->call('GET', '/api/v1/chats?token='.urlencode($forUrls), null);
+        self::assertResponseStatusCodeSame(401);
     }
 
     private function demoteAdmin(): void

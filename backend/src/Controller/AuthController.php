@@ -82,6 +82,12 @@ class AuthController extends AbstractController
         return ['refreshToken' => $refreshToken] + TokenService::bearerPayload($accessToken);
     }
 
+    /** @return array{id: int|null, email: string, level: string} */
+    private function impersonatorSummary(User $admin): array
+    {
+        return ['id' => $admin->getId(), 'email' => $admin->getMail(), 'level' => $admin->getUserLevel()];
+    }
+
     /** @return array<string, mixed> */
     private function refreshedUser(User $user): array
     {
@@ -455,7 +461,7 @@ class AuthController extends AbstractController
     #[OA\Post(
         path: '/api/v1/auth/refresh',
         summary: 'Refresh access token',
-        description: 'Use refresh token cookie to get a new access token. For OIDC users, refreshes against the identity provider. While impersonating, the impersonation-aware path mints a fresh impersonation access token for the target user without rotating any refresh token.',
+        description: 'Use refresh token cookie to get a new access token. For OIDC users, refreshes against the identity provider. While impersonating, the impersonation-aware path mints a fresh impersonation access token for the target user without rotating any refresh token, and the answer names the administrator as `impersonator`.',
         requestBody: new OA\RequestBody(
             required: false,
             description: 'Native app only. A browser sends no body.',
@@ -625,7 +631,7 @@ class AuthController extends AbstractController
             'target_user_id' => $target->getId(),
         ]);
 
-        $responseData = ['success' => true, 'user' => $this->refreshedUser($target)];
+        $responseData = ['success' => true, 'user' => $this->refreshedUser($target), 'impersonator' => $this->impersonatorSummary($result['impersonator'])];
         if (!$this->impersonationService->isImpersonating($request)) {
             // The app: a new access token only. It holds the admin's refresh token.
             return new JsonResponse($responseData + ['tokens' => TokenService::bearerPayload($result['access_token'])]);
@@ -1109,11 +1115,7 @@ class AuthController extends AbstractController
                 'mustChangePassword' => $user->mustChangePassword(),
                 'language' => $user->getPreferredLanguage(),
             ],
-            'impersonator' => $impersonator ? [
-                'id' => $impersonator->getId(),
-                'email' => $impersonator->getMail(),
-                'level' => $impersonator->getUserLevel(),
-            ] : null,
+            'impersonator' => $impersonator ? $this->impersonatorSummary($impersonator) : null,
         ]);
     }
 
@@ -1171,9 +1173,9 @@ class AuthController extends AbstractController
 
         // During impersonation `#[CurrentUser]` resolves to the impersonated
         // target. "Log out everywhere" must act on the real operator — the admin
-        // whose refresh token is stashed (or held by the app) — never on the impersonated victim, and
-        // it must revoke the admin's stashed token which a target-scoped revoke
-        // would leave alive.
+        // whose refresh token is stashed (or held by the app) — never on the
+        // impersonated victim, and it must revoke the admin's stashed token
+        // which a target-scoped revoke would leave alive.
         $sessionOwner = $this->impersonationService->resolveSessionOwner($request, $user);
         if (null === $sessionOwner) {
             return $this->json(['error' => 'Impersonation session expired'], Response::HTTP_FORBIDDEN);

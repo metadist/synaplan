@@ -472,6 +472,35 @@ describe('authService.getCurrentUser — what the session check says', () => {
       expect(authService.getUser().value).toBeNull()
     })
 
+    it('drops the answer for the account just left when "View as user" ended meanwhile', async () => {
+      tokens.refreshToken = 'stored-refresh-token'
+      tokens.accessToken = 'access-token-of-the-viewed-account'
+      const { authService } = await loadNative()
+      serve({
+        refresh: [
+          slowRefresh(200, { success: true, tokens: { accessToken: 'late' }, user: USER }, () => {
+            tokens.accessToken = 'access-token-of-the-administrator'
+          }),
+        ],
+      })
+
+      expect(await authService.refreshToken()).toBe(true)
+
+      expect(setNativeTokens).not.toHaveBeenCalled()
+      expect(authService.getUser().value).toBeNull()
+    })
+
+    it('still names the administrator after a renewal while viewing another account', async () => {
+      tokens.refreshToken = 'stored-refresh-token'
+      const { authService } = await loadNative()
+      const impersonator = { id: 1, email: 'admin@example.test', level: 'ADMIN' }
+      serve({ refresh: [json(200, { success: true, user: USER, impersonator })] })
+
+      expect(await authService.refreshToken()).toBe(true)
+
+      expect(authService.getImpersonator().value).toEqual(impersonator)
+    })
+
     it('leaves a newer sign-in alone when the refresh of the session before it is refused', async () => {
       tokens.refreshToken = 'stored-refresh-token'
       const { authService, check } = await loadNative()
