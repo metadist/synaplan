@@ -1,39 +1,26 @@
 <template>
-  <!-- Mobile Backdrop -->
-  <Transition
-    enter-active-class="transition-opacity duration-200"
-    enter-from-class="opacity-0"
-    enter-to-class="opacity-100"
-    leave-active-class="transition-opacity duration-150"
-    leave-from-class="opacity-100"
-    leave-to-class="opacity-0"
-  >
-    <div
-      v-if="visible"
-      class="fixed inset-0 bg-black/30 z-[59] md:hidden"
-      data-testid="backdrop-command-palette"
-      @click="emit('close')"
-    />
-  </Transition>
-
   <!-- Command Palette -->
   <Transition
     enter-active-class="transition-all duration-200 ease-out"
-    enter-from-class="md:opacity-0 md:scale-95 translate-y-full md:translate-y-0"
-    enter-to-class="md:opacity-100 md:scale-100 translate-y-0"
+    enter-from-class="opacity-0 scale-95"
+    enter-to-class="opacity-100 scale-100"
     leave-active-class="transition-all duration-150 ease-in"
-    leave-from-class="md:opacity-100 md:scale-100 translate-y-0"
-    leave-to-class="md:opacity-0 md:scale-95 translate-y-full md:translate-y-0"
+    leave-from-class="opacity-100 scale-100"
+    leave-to-class="opacity-0 scale-95"
   >
     <div
       v-if="visible"
-      class="command-palette fixed bottom-0 left-0 right-0 md:bottom-32 md:left-1/2 md:-translate-x-1/2 md:w-[720px] md:max-w-[92vw] surface-card border-t md:border border-light-border/30 dark:border-dark-border/30 md:!rounded-xl z-[60] h-[85vh] md:h-auto md:max-h-[70vh] flex flex-col"
+      ref="listRef"
+      :style="{ maxHeight: room === null ? '70dvh' : `min(70dvh, ${room}px)` }"
+      class="absolute bottom-full inset-x-0 mx-auto mb-2 max-w-[720px] surface-card border border-light-border/30 dark:border-dark-border/30 !rounded-xl z-[60] flex flex-col overflow-hidden"
       role="menu"
+      data-composer-list
       data-testid="comp-command-palette"
       @click.stop
     >
       <!-- Header -->
       <div
+        data-composer-list-hint
         class="flex-shrink-0 px-4 py-3 border-b border-light-border/20 dark:border-dark-border/20 bg-black/5 dark:bg-white/5"
       >
         <p class="text-xs txt-secondary flex flex-wrap gap-x-3 gap-y-1.5">
@@ -99,6 +86,7 @@
 import { ref, computed, watch, nextTick, type ComponentPublicInstance } from 'vue'
 import { Icon } from '@iconify/vue'
 import { useCommandsStore, type Command } from '@/stores/commands'
+import { useRoomAbove } from '@/composables/useRoomAbove'
 
 const commandsStore = useCommandsStore()
 
@@ -113,6 +101,13 @@ const emit = defineEmits<{
   select: [command: Command]
   close: []
 }>()
+
+const listRef = ref<HTMLElement | null>(null)
+const room = useRoomAbove(
+  listRef,
+  () => props.visible,
+  () => emit('close')
+)
 
 const selectedIndex = ref(0)
 const itemRefs = ref<Array<HTMLElement | null>>([])
@@ -201,18 +196,3 @@ const scrollToSelected = () => {
 
 defineExpose({ handleKeyDown })
 </script>
-
-<style scoped>
-/* Native soft keyboard (shrink model): the WebView stays at full height, so a
-   fixed bottom sheet must sit above --keyboard-inset-height and shrink its
-   available height accordingly. */
-@media (max-width: 767px) {
-  .command-palette {
-    bottom: var(--keyboard-inset-height, 0px);
-    height: min(
-      85dvh,
-      calc(100dvh - var(--keyboard-inset-height, 0px) - var(--app-top-inset) - 3.5rem)
-    );
-  }
-}
-</style>

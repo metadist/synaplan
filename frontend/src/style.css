@@ -795,6 +795,25 @@ html.synaplan-viewing-as {
     padding-bottom: 0;
   }
 
+  /* A phone on its side with the keyboard up has room for the message field
+     and little else. While the "/" or "@" list is open it gets the height of
+     the control bar and of its own key hints, and it opens between the fixed
+     buttons in the top corners, which are level with it there. */
+  @media (max-height: 519px) {
+    :is(html.synaplan-keyboard-open .chat-composer-sticky, .chat-composer-sticky--kb-open):has(
+      [data-composer-list]
+    ) {
+      [data-testid='section-chat-controls'],
+      [data-composer-list-hint] {
+        display: none;
+      }
+      [data-composer-list] {
+        max-width: none;
+        margin-inline: 3.5rem 7rem;
+      }
+    }
+  }
+
   /* In a live call the circle and its status float over the chat (z-index
      20). The composer and its menus stay above them, so the plus menu can be
      tapped while the call runs. */

@@ -20,6 +20,9 @@ const WIDTH = 412
 const FULL_HEIGHT = 915
 const KEYBOARD = 320
 const KEYBOARD_TOP = FULL_HEIGHT - KEYBOARD
+/** Between the message card and a list above it: 8px, less the border of the card. */
+const LIST_GAP = 7
+const MIN_LIST_HEIGHT = 60
 
 test.use({ viewport: { width: WIDTH, height: FULL_HEIGHT } })
 
@@ -156,6 +159,48 @@ test.describe('Native keyboard shrink — chat', () => {
     await expect.poll(() => bottomOf(page, selectors.chat.composer)).toBe(KEYBOARD_TOP)
   })
 })
+
+/** The list ends right above the message card and nothing of it leaves the screen. */
+async function expectListOnCard(page: Page, list: string): Promise<void> {
+  await expect(page.locator(list)).toBeVisible()
+  await expect
+    .poll(async () => {
+      const cardTop = await topOf(page, selectors.chat.composerCard)
+      return cardTop - (await bottomOf(page, list))
+    })
+    .toBe(LIST_GAP)
+  const box = await page.locator(list).boundingBox()
+  expect(box?.y).toBeGreaterThanOrEqual(0)
+  // Room for at least one entry.
+  expect(box?.height).toBeGreaterThanOrEqual(MIN_LIST_HEIGHT)
+}
+
+for (const [name, width, height, keyboard] of [
+  ['phone', WIDTH, FULL_HEIGHT, KEYBOARD],
+  ['landscape phone', 844, 390, 200],
+  ['tablet', 820, 1180, 400],
+] as const) {
+  test(`@ci the "/" and "@" lists sit on the composer with and without keyboard (${name})`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height })
+    await openApp(page)
+    const input = page.locator(selectors.chat.textInput)
+
+    for (const [key, list] of [
+      ['/', selectors.chat.commandPalette],
+      ['@', selectors.chat.fileMentionPalette],
+    ]) {
+      await shellReportsKeyboard(page, 0)
+      await input.fill(key)
+      await expectListOnCard(page, list)
+      await shellAnimatesKeyboard(page, keyboard)
+      await expectListOnCard(page, list)
+      await input.press('Escape')
+      await expect(page.locator(list)).toBeHidden()
+    }
+  })
+}
 
 test.describe('Native keyboard shrink — sign-in page', () => {
   test.use(LOGGED_OUT)
