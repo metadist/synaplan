@@ -834,6 +834,7 @@
                     @change="handleFileSelect"
                   />
                   <button
+                    v-if="selectedSession.mode !== 'internal' || widget?.config?.allowFileUpload"
                     type="button"
                     class="w-12 h-12 rounded-2xl bg-white/5 dark:bg-white/5 flex items-center justify-center hover:bg-white/10 transition-all duration-200"
                     :title="$t('widgetSessions.attachFile')"
@@ -1681,26 +1682,30 @@ const formatFileSize = (bytes: number): string => {
   return (bytes / (1024 * 1024)).toFixed(1) + ' MB'
 }
 
-const uploadFiles = async (): Promise<number[]> => {
-  if (selectedFiles.value.length === 0) return []
+const internalChat = { headers: { 'X-Widget-Internal-Mode': 'true' } }
 
+const uploadFiles = async (
+  session: widgetSessionsApi.WidgetSession,
+  files: File[]
+): Promise<widgetSessionsApi.SessionMessageFile[]> => {
   uploadingFiles.value = true
-  const fileIds: number[] = []
-
   try {
-    for (const file of selectedFiles.value) {
-      const result = await widgetSessionsApi.uploadOperatorFile(
-        widgetId.value,
-        selectedSession.value!.sessionId,
-        file
-      )
-      fileIds.push(result.fileId)
+    const uploaded: widgetSessionsApi.SessionMessageFile[] = []
+    for (const file of files) {
+      const id = await uploadOne(session, file)
+      uploaded.push({ id, filename: file.name, mimeType: file.type, size: file.size })
     }
-    return fileIds
+    return uploaded
   } finally {
     uploadingFiles.value = false
   }
 }
+
+// The operator route takes files for a human reply only; an internal chat talks to the AI.
+const uploadOne = async ({ mode, sessionId }: widgetSessionsApi.WidgetSession, file: File) =>
+  mode === 'internal'
+    ? (await widgetsApi.uploadWidgetFile(widgetId.value, sessionId, file, internalChat)).file.id
+    : (await widgetSessionsApi.uploadOperatorFile(widgetId.value, sessionId, file)).fileId
 
 const internalAiTyping = ref(false)
 const showInternalCustomFields = ref(false)
@@ -1787,20 +1792,17 @@ const sendMessage = async () => {
     : messageText.value.trim()
   try {
     // Upload files first if any
-    let fileIds: number[] = []
-    if (filesToSend.length > 0) {
-      fileIds = await uploadFiles()
-    }
+    const files = filesToSend.length > 0 ? await uploadFiles(targetSession, filesToSend) : undefined
 
     if (targetSession.mode === 'internal') {
-      await sendInternalMessage(composedText, fileIds)
+      await sendInternalMessage(targetSession, composedText, files)
     } else {
       const outgoingText = composedText || t('widgetSessions.fileAttached')
       const result = await widgetSessionsApi.sendHumanMessage(
         widgetId.value,
         targetSessionId,
         outgoingText,
-        fileIds
+        files?.map((file) => file.id) ?? []
       )
 
       // Only render optimistically if the operator is still viewing the session we
@@ -1811,21 +1813,13 @@ const sendMessage = async () => {
         result?.messageId &&
         !sessionMessages.value.some((m) => m.id === result.messageId)
       ) {
-        const optimisticFiles: widgetSessionsApi.SessionMessageFile[] = filesToSend.map(
-          (file, index) => ({
-            id: fileIds[index],
-            filename: file.name,
-            mimeType: file.type,
-            size: file.size,
-          })
-        )
         sessionMessages.value.push({
           id: result.messageId,
           direction: 'OUT',
           text: outgoingText,
           timestamp: Math.floor(Date.now() / 1000),
           sender: 'human',
-          files: optimisticFiles.length > 0 ? optimisticFiles : undefined,
+          files,
         })
         nextTick(() => scrollToBottom())
       }
@@ -1865,8 +1859,12 @@ const sendMessage = async () => {
   }
 }
 
-const sendInternalMessage = async (text: string, fileIds: number[]) => {
-  if (!selectedSession.value) return
+const sendInternalMessage = async (
+  session: widgetSessionsApi.WidgetSession,
+  text: string,
+  files?: widgetSessionsApi.SessionMessageFile[]
+) => {
+  if (selectedSession.value !== session) return
 
   const userMsg = {
     id: Date.now(),
@@ -1874,6 +1872,7 @@ const sendInternalMessage = async (text: string, fileIds: number[]) => {
     text,
     timestamp: Math.floor(Date.now() / 1000),
     sender: 'user' as const,
+    files,
   }
   sessionMessages.value.push(userMsg)
   scrollToBottomOfMessages()
@@ -1881,18 +1880,14 @@ const sendInternalMessage = async (text: string, fileIds: number[]) => {
   internalAiTyping.value = true
   try {
     let aiText = ''
-    const result = await widgetsApi.sendWidgetMessage(
-      widgetId.value,
-      text,
-      selectedSession.value.sessionId,
-      {
-        fileIds: fileIds.length > 0 ? fileIds : undefined,
-        headers: { 'X-Widget-Internal-Mode': 'true' },
-        onChunk: (chunk: string) => {
-          aiText += chunk
-        },
-      }
-    )
+    const result = await widgetsApi.sendWidgetMessage(widgetId.value, text, session.sessionId, {
+      fileIds: files?.map((file) => file.id),
+      ...internalChat,
+      onChunk: (chunk: string) => {
+        aiText += chunk
+      },
+    })
+    if (selectedSession.value !== session) return
 
     const aiMsg = {
       id: result.messageId ?? Date.now() + 1,

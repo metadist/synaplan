@@ -80,27 +80,36 @@ final class WidgetModeCorsTest extends WebTestCase
         self::assertResponseNotHasHeader('Access-Control-Allow-Credentials');
     }
 
-    public function testAForeignSiteOpensNoTestWithTheHeader(): void
+    #[DataProvider('modes')]
+    public function testAForeignSiteOpensNoModeWithTheHeader(string $mode, string $reason): void
     {
-        $widget = $this->widgetOf($this->createUser('widget-cors-owner'));
+        $owner = $this->createUser('widget-cors-owner');
 
-        $this->send($widget, self::FOREIGN_ORIGIN, 'X-Widget-Test-Mode');
+        foreach ([$this->widgetOf($owner), $this->restrictedWidgetOf($owner)] as $widget) {
+            $this->send($widget, self::FOREIGN_ORIGIN, $mode);
 
-        self::assertResponseStatusCodeSame(401);
-        self::assertSame('test_mode_sign_in', $this->answer()['reason'] ?? null);
+            self::assertResponseStatusCodeSame(401);
+            self::assertSame($reason, $this->answer()['reason'] ?? null);
+        }
     }
 
-    public function testTheHeadersDoNotOpenARestrictedWidgetToAForeignSite(): void
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function modes(): iterable
+    {
+        yield 'test' => ['X-Widget-Test-Mode', 'test_mode_sign_in'];
+        yield 'internal chat' => ['X-Widget-Internal-Mode', 'internal_mode_sign_in'];
+    }
+
+    public function testTheHeadersDoNotOpenARestrictedWidgetToSomeoneElse(): void
     {
         $widget = $this->restrictedWidgetOf($this->createUser('widget-cors-owner'));
         $stranger = $this->createUser('widget-cors-stranger');
 
-        $this->send($widget, self::FOREIGN_ORIGIN, 'X-Widget-Internal-Mode');
-        self::assertResponseStatusCodeSame(403);
-        self::assertSame('domain_not_whitelisted', $this->answer()['reason'] ?? null);
-
         $this->send($widget, self::APP_ORIGIN, 'X-Widget-Internal-Mode', $stranger);
         self::assertResponseStatusCodeSame(403);
+        self::assertSame('domain_not_whitelisted', $this->answer()['reason'] ?? null);
 
         $this->send($widget, self::APP_ORIGIN, 'X-Widget-Test-Mode', $stranger);
         self::assertResponseStatusCodeSame(403);

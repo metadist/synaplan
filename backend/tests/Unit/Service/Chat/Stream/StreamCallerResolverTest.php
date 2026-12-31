@@ -21,6 +21,7 @@ use App\Service\Widget\WidgetService;
 use App\Service\Widget\WidgetSessionService;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\EntityRepository;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
@@ -100,10 +101,12 @@ final class StreamCallerResolverTest extends TestCase
         self::assertNotNull($caller->guestSession);
     }
 
-    public function testATestIsRefusedAndNotKeptAsAVisit(): void
+    #[TestWith(['X-Widget-Test-Mode'])]
+    #[TestWith(['X-Widget-Internal-Mode'])]
+    public function testADashboardChatWithoutASignInIsRefusedAndNotKeptAsAVisit(string $mode): void
     {
         $request = self::widgetRequest('sess-1');
-        $request->headers->set('X-Widget-Test-Mode', 'true');
+        $request->headers->set($mode, 'true');
 
         $refused = $this->rejection(fn () => $this->resolver()->resolve($request, new InputBag(), null));
 

@@ -103,9 +103,7 @@
         <div
           :style="{ backgroundColor: primaryColor }"
           class="flex items-center justify-between px-4 py-3"
-          :class="{
-            'pt-[calc(env(safe-area-inset-top,0px)+12px)]': isMobile && !isPreview,
-          }"
+          :class="{ 'pt-[calc(env(safe-area-inset-top,0px)+12px)]': coversPage }"
         >
           <div class="flex items-center gap-3">
             <div class="w-10 h-10 rounded-full bg-white/20 flex items-center justify-center">
@@ -602,9 +600,7 @@
         <div
           v-if="showPoweredBy"
           class="px-4 py-2 text-center border-t"
-          :class="{
-            'pb-[calc(env(safe-area-inset-bottom,0px)+12px)]': isMobile && !isPreview,
-          }"
+          :class="{ 'pb-[calc(env(safe-area-inset-bottom,0px)+12px)]': coversPage }"
           :style="{ borderColor: widgetInk('#333', '#e5e7eb') }"
         >
           <p class="text-xs" :style="{ color: widgetInk('#9ca3af', '#6b7280') }">
@@ -983,9 +979,10 @@ const updateIsMobile = () => {
 }
 
 const isEmbeddedMode = computed(() => props.testMode || props.internalMode)
+const coversPage = computed(() => isMobile.value && !props.isPreview && !isEmbeddedMode.value)
 
 const chatWindowClasses = computed(() => {
-  if (isMobile.value && !props.isPreview && !isEmbeddedMode.value) {
+  if (coversPage.value) {
     return ['fixed inset-0 rounded-none w-screen h-dvh']
   }
   if (isEmbeddedMode.value) {
@@ -998,7 +995,7 @@ const chatWindowClasses = computed(() => {
 })
 
 const chatWindowStyle = computed(() => {
-  if (isMobile.value && !props.isPreview && !isEmbeddedMode.value) {
+  if (coversPage.value) {
     return {
       width: '100vw',
       height: '100dvh',
