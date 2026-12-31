@@ -7,6 +7,7 @@ namespace App\Service\OAuth\Server\Grant;
 use App\Service\OAuth\Server\ClientAssertionVerifier;
 use App\Service\OAuth\Server\CodeRedemption;
 use App\Service\OAuth\Server\GrantContext;
+use League\OAuth2\Server\Exception\OAuthServerException;
 use League\OAuth2\Server\Grant\AuthCodeGrant as LeagueAuthCodeGrant;
 use League\OAuth2\Server\Repositories\AuthCodeRepositoryInterface;
 use League\OAuth2\Server\Repositories\RefreshTokenRepositoryInterface;
@@ -40,7 +41,13 @@ final class AuthCodeGrant extends LeagueAuthCodeGrant
         ResponseTypeInterface $responseType,
         \DateInterval $accessTokenTTL,
     ): ResponseTypeInterface {
-        $response = parent::respondToAccessTokenRequest($request, $responseType, $accessTokenTTL);
+        try {
+            $response = parent::respondToAccessTokenRequest($request, $responseType, $accessTokenTTL);
+        } catch (OAuthServerException $e) {
+            $this->redemption->onCodeRefused($request);
+
+            throw $e;
+        }
         $this->redemption->onCodeRedeemed($request);
 
         return $response;

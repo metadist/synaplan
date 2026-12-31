@@ -27,8 +27,7 @@ trait AuthenticatesWithClientAssertion
 
     protected function validateClient(ServerRequestInterface $request): ClientEntityInterface
     {
-        // A cloud account remembered for an earlier grant must not leak into this one.
-        $this->context->setExternalId(null);
+        $this->context->clear();
         $body = (array) $request->getParsedBody();
         $assertion = $body['client_assertion'] ?? null;
         $instance = ClientAssertionVerifier::TYPE === ($body['client_assertion_type'] ?? null) && is_string($assertion)
@@ -40,6 +39,8 @@ trait AuthenticatesWithClientAssertion
 
             throw OAuthServerException::invalidClient($request);
         }
+
+        $this->context->setClientId($instance->getInstanceId());
 
         return $this->getClientEntityOrFail($instance->getInstanceId(), $request);
     }

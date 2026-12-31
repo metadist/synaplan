@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Tests\Controller\OAuth;
 
 use App\Entity\ApiKey;
-use App\Entity\ExternalIdentity;
 use App\Entity\OAuthToken;
 use App\Entity\PlatformInstance;
 use App\Repository\OAuthTokenRepository;
@@ -21,7 +20,8 @@ use Symfony\Component\HttpFoundation\Response;
  * did not start, consent by anything but a signed-in person, keys it would
  * not verify with, half-applied registrations, endless guessing, tokens
  * that outlive the client, and an authorization code redeemed with anything
- * but the verifier, redirect URI and client of its request, or twice.
+ * but the verifier, redirect URI and client of its request. A code that comes
+ * twice: {@see AuthorizationCodeReuseTest}.
  */
 final class OAuthServerHardeningTest extends WebTestCase
 {
@@ -342,29 +342,6 @@ final class OAuthServerHardeningTest extends WebTestCase
 
         $this->redeem($clientId, $code, $verifier);
         self::assertResponseIsSuccessful('the code was refused for its redirect URI alone');
-    }
-
-    /**
-     * The replay gets nothing and does not end the person's link. What it
-     * does to the tokens the first redemption issued is left open: RFC 6749
-     * 4.1.2 says a server should revoke them when it can.
-     */
-    public function testACodeIsRedeemedOnceAndAReplayGetsNoTokens(): void
-    {
-        $clientId = (string) $this->register(self::IAT)['client_id'];
-        $verifier = bin2hex(random_bytes(32));
-        $code = $this->consent($clientId, $this->person(), $verifier, 'ada');
-        $this->client->getCookieJar()->clear();
-        $this->redeem($clientId, $code, $verifier);
-        self::assertResponseIsSuccessful();
-
-        $replayed = $this->redeem($clientId, $code, $verifier);
-        self::assertResponseStatusCodeSame(Response::HTTP_BAD_REQUEST);
-        self::assertSame('invalid_grant', $replayed['error']);
-        self::assertArrayNotHasKey('access_token', $replayed);
-        self::assertArrayNotHasKey('refresh_token', $replayed);
-        $this->em->clear();
-        self::assertSame(ExternalIdentity::STATUS_ACTIVE, $this->identities()->findOneByTriple('nextcloud', $clientId, 'ada')?->getStatus(), 'the link stays');
     }
 
     public function testACodeIsRedeemedOnlyByTheCloudItWasIssuedTo(): void

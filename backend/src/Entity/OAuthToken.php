@@ -45,7 +45,11 @@ class OAuthToken
     #[ORM\Column(name: 'BSCOPES', type: 'json')]
     private array $scopes;
 
-    /** For a refresh token: the access token issued with it. */
+    /**
+     * For an access or refresh token: the authorization code its grant came
+     * from, handed on by every refresh. A refresh token of an earlier release
+     * has the access token issued with it here, and hands that on instead.
+     */
     #[ORM\Column(name: 'BPARENTID', length: 128, nullable: true)]
     private ?string $parentId;
 
