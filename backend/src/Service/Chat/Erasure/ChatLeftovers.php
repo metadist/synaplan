@@ -129,7 +129,7 @@ final readonly class ChatLeftovers
             if ([] === $found || !$this->mayDelete()) {
                 return 0;
             }
-            $left = $this->approvals->stillLeft($found, ChatRunDelivery::META, $this->writtenBefore());
+            $left = $this->approvals->stillLeft($found);
             $this->approvals->forget($left, time());
 
             return \count($left);

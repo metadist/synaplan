@@ -27,6 +27,9 @@ final readonly class DeletedChatApprovals
 
     private const ITS_MESSAGE = 'CAST(SUBSTRING(a.BREQUESTEDBY, 6) AS SIGNED)';
 
+    private const NO_MESSAGE = ' AND NOT EXISTS (SELECT 1 FROM BMESSAGES m WHERE m.BID = '.self::ITS_MESSAGE.')'
+        .' AND NOT EXISTS (SELECT 1 FROM BMESSAGEMETA n WHERE n.BMESSAGEID = '.self::ITS_MESSAGE.')';
+
     /** The two tables are not sorted alike everywhere, and MariaDB refuses to compare them then. */
     private const ITS_RUN = 'CONVERT(SUBSTRING(a.BREQUESTEDBY, 10) USING utf8mb4) COLLATE utf8mb4_unicode_ci';
 
@@ -36,8 +39,7 @@ final readonly class DeletedChatApprovals
     private const LEFTOVER = 'a.BCREATED < :createdBefore AND '.self::HOLDS_SOMETHING
         ." AND ((a.BREQUESTEDBY REGEXP '^chat:[1-9][0-9]*$'"
         .' AND '.self::ITS_MESSAGE.' < (SELECT MAX(h.BID) FROM BMESSAGES h)'
-        .' AND NOT EXISTS (SELECT 1 FROM BMESSAGES m WHERE m.BID = '.self::ITS_MESSAGE.')'
-        .' AND NOT EXISTS (SELECT 1 FROM BMESSAGEMETA n WHERE n.BMESSAGEID = '.self::ITS_MESSAGE.'))'
+        .self::NO_MESSAGE.')'
         ." OR (a.BREQUESTEDBY REGEXP '^chat_run:[0-9A-Z]{26}$'"
         .' AND '.self::ITS_RUN.' < (SELECT MAX(h.BUUID) FROM BRUNS h)'
         .' AND NOT EXISTS (SELECT 1 FROM BRUNS r WHERE r.BUUID = '.self::ITS_RUN.')'
@@ -110,18 +112,20 @@ final readonly class DeletedChatApprovals
     }
 
     /**
-     * Asked right before they are emptied: finding them took a while.
+     * Asked right before they are emptied, and by key only: finding them took
+     * a while, and a message or a run can be back by now.
      *
      * @param list<int> $ids what {@see self::leftovers()} found
      *
      * @return list<int>
      */
-    public function stillLeft(array $ids, string $namesItsRun, int $createdBefore): array
+    public function stillLeft(array $ids): array
     {
         return array_map(intval(...), $this->connection->executeQuery(
-            'SELECT a.BID FROM BAPPROVALS a WHERE a.BID IN (:ids) AND '.self::LEFTOVER,
-            ['ids' => $ids, ...$this->leftoverParameters($namesItsRun, $createdBefore)],
-            ['ids' => ArrayParameterType::INTEGER, 'createdBefore' => ParameterType::INTEGER],
+            'SELECT a.BID FROM BAPPROVALS a WHERE a.BID IN (:ids)'
+            .self::NO_MESSAGE.' AND NOT EXISTS (SELECT 1 FROM BRUNS r WHERE r.BUUID = '.self::ITS_RUN.')',
+            ['ids' => $ids],
+            ['ids' => ArrayParameterType::INTEGER],
         )->fetchFirstColumn());
     }
 

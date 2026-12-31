@@ -52,15 +52,23 @@ final readonly class LeftoverChatRows
      * The chats that are gone and left something, from the lowest number on.
      *
      * @param key-of<self::TABLES> $table
+     * @param int                  $limit how many rows; the last chat is not cut in two
      *
      * @return array<int, int> how many rows name it, by chat
      */
     public function byChat(string $table, int $writtenBefore, int $limit): array
     {
-        /** @var array<int, int> $rows */
-        $rows = $this->select('t.BCHATID, COUNT(*)', $table, $writtenBefore, ' GROUP BY t.BCHATID ORDER BY t.BCHATID LIMIT '.max(1, $limit))->fetchAllKeyValue();
+        $found = [];
+        $rows = 0;
+        foreach ($this->select('t.BCHATID, COUNT(*)', $table, $writtenBefore, ' GROUP BY t.BCHATID ORDER BY t.BCHATID LIMIT '.max(1, $limit))->fetchAllKeyValue() as $chatId => $count) {
+            if ($rows >= $limit) {
+                break;
+            }
+            $found[(int) $chatId] = (int) $count;
+            $rows += (int) $count;
+        }
 
-        return array_map(intval(...), $rows);
+        return $found;
     }
 
     /**

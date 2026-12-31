@@ -34,6 +34,7 @@ use App\Service\Run\RunKeys;
 use App\Service\Run\RunKeyspace;
 use App\Service\Run\RunStoreUnavailable;
 use App\Tests\Trait\CreatesTestEntities;
+use App\Tests\Trait\InterceptsSqlTrait;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
 use Doctrine\ORM\EntityManagerInterface;
@@ -54,6 +55,7 @@ use Symfony\Component\Lock\LockFactory;
 final class PruneRunsCommandTest extends KernelTestCase
 {
     use CreatesTestEntities;
+    use InterceptsSqlTrait;
 
     private const DAY = LeftoverChatRuns::MIN_AGE_SECONDS;
 
@@ -272,6 +274,17 @@ final class PruneRunsCommandTest extends KernelTestCase
         self::assertLines([sprintf('about %d of each kind per night', PruneRunsCommand::MAX_PER_NIGHT), 'chat runs: 2', 'approvals, emptied: 2', 'desktop jobs: 0', 'message digests: 0', 'conversation summaries: 0', 'widget sessions, emptied: 0'], $this->prune(['--dry-run' => true]));
         self::assertSame($runIds, $this->existing($runIds));
         self::assertNotNull($this->store()->load($runIds[0]));
+    }
+
+    public function testANightWithAFailureIsReportedAsFailed(): void
+    {
+        $runId = $this->chatRun($this->deletedChat());
+        $this->refuseSqlOnce('/^SELECT t\.BCHATID, COUNT\(\*\) FROM BDESKTOPJOBS/');
+        $tester = new CommandTester($this->command());
+
+        self::assertSame(Command::FAILURE, $tester->execute([]));
+        self::assertLines(['chat runs: 1', 'desktop jobs: failed, see the log', 'conversation summaries: 0'], $tester->getDisplay());
+        self::assertSame([], $this->existing([$runId]));
     }
 
     /** A restore makes the tables anew. Asked again next to the deletion, because one can begin meanwhile. */

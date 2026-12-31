@@ -271,6 +271,18 @@ final class ChatLeftoversTest extends KernelTestCase
         self::assertSame(['runs' => 0, 'steps' => 0, ...array_fill_keys($kinds, 1)], $this->leftovers()->delete(2));
     }
 
+    /** A chat can have asked for many jobs; what hangs on one chat goes together. */
+    public function testTheLimitCountsRowsNotChats(): void
+    {
+        foreach ([$this->gone, $this->deletedChat(), $this->deletedChat()] as $chatId) {
+            $this->oneOfEach($chatId);
+            $this->insert('BDESKTOPJOBS', ['BOWNERID' => $this->ownerId, 'BCHATID' => $chatId, 'BSTATUS' => 'failed', 'BCREATED' => time() - self::OLD]);
+        }
+
+        self::assertSame(4, $this->leftovers()->delete(3)['jobs']);
+        self::assertSame(2, $this->leftovers()->count()['jobs']);
+    }
+
     /** Finding leftovers reads whole tables, and a chat can be back by the end of it. */
     public function testAChatThatIsBackKeepsItsRows(): void
     {
@@ -294,16 +306,23 @@ final class ChatLeftoversTest extends KernelTestCase
         self::assertSame($before, $this->row('BMESSAGEDIGESTS', $id));
     }
 
-    public function testAMessageThatIsBackKeepsItsApproval(): void
+    public function testAMessageAndARunThatAreBackKeepTheirApprovals(): void
     {
         $messageId = $this->deletedMessage();
-        $id = $this->approval('chat:'.$messageId);
-        $before = $this->row('BAPPROVALS', $id);
-        $this->beforeSql('/^SELECT a\.BID FROM BAPPROVALS a WHERE a\.BID IN/', fn (): bool => $messageId === $this->message(null, $messageId));
+        $ids = [$this->approval('chat:'.$messageId), $this->approval('chat_run:'.self::RUN)];
+        $left = $this->approval('chat:'.$this->deletedMessage());
+        $before = array_map(fn (int $id): array => $this->row('BAPPROVALS', $id), $ids);
+        $this->beforeSql('/^SELECT a\.BID FROM BAPPROVALS a WHERE a\.BID IN/', function () use ($messageId): bool {
+            $this->message(null, $messageId);
+            $this->runRow(self::RUN);
 
-        self::assertSame(0, $this->leftovers()->delete(10)['approvals']);
+            return true;
+        });
 
-        self::assertSame($before, $this->row('BAPPROVALS', $id));
+        self::assertSame(1, $this->leftovers()->delete(10)['approvals']);
+
+        self::assertSame($before, array_map(fn (int $id): array => $this->row('BAPPROVALS', $id), $ids));
+        self::assertNull($this->row('BAPPROVALS', $left)['BARGS']);
     }
 
     /** The rows are committed, the points are being deleted, and a backup brings the digest back. */

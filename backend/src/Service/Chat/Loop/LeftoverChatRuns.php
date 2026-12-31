@@ -37,6 +37,9 @@ final readonly class LeftoverChatRuns
 
     public const PAGE_SIZE = 100;
 
+    /** Each look at the approvals reads their whole table. */
+    private const COUNTED_AT_ONCE = 2000;
+
     private const SETTLED_AFTER_SECONDS = 86400;
 
     public function __construct(
@@ -64,11 +67,11 @@ final readonly class LeftoverChatRuns
         $count = ['runs' => 0, 'approvals' => 0];
         $afterId = 0;
         do {
-            $found = $this->runs->leftovers($this->chats->highestId(), time() - self::MIN_AGE_SECONDS, $afterId, self::PAGE_SIZE);
+            $found = $this->runs->leftovers($this->chats->highestId(), time() - self::MIN_AGE_SECONDS, $afterId, self::COUNTED_AT_ONCE);
             $count['runs'] += \count($found);
             $count['approvals'] += $this->approvals->countToForget(self::requesters(array_values($found)));
             $afterId = array_key_last($found) ?? $afterId;
-        } while (self::PAGE_SIZE === \count($found));
+        } while (self::COUNTED_AT_ONCE === \count($found));
 
         return $count;
     }
