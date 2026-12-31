@@ -173,6 +173,16 @@ final readonly class TokenService
     }
 
     /**
+     * An access token as the native app receives it in a JSON body.
+     *
+     * @return array{accessToken: string, tokenType: string, expiresIn: int}
+     */
+    public static function bearerPayload(string $accessToken): array
+    {
+        return ['accessToken' => $accessToken, 'tokenType' => 'Bearer', 'expiresIn' => self::ACCESS_TOKEN_TTL];
+    }
+
+    /**
      * Generate Refresh Token (long-lived, stored in DB).
      */
     public function generateRefreshToken(User $user, ?string $ipAddress = null): string

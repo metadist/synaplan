@@ -7,6 +7,7 @@ namespace App\Controller;
 use App\Entity\User;
 use App\Repository\UserRepository;
 use App\Service\Auth\ImpersonationService;
+use App\Service\Auth\TokenService;
 use OpenApi\Attributes as OA;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -38,8 +39,17 @@ final class AdminImpersonationController extends AbstractController
     #[OA\Post(
         path: '/api/v1/admin/impersonate/{userId}',
         summary: 'Start impersonating a user',
-        description: 'Admin-only. Mints a fresh access token scoped to the target user with an `impersonator_id` claim, moves the admin\'s refresh token aside into a single HttpOnly stash cookie, and clears the regular refresh cookie. No additional refresh token is persisted for the target. The original admin session is restored via `/exit`. Admins may impersonate any other user, including other admins. Refused for self-impersonation, OIDC sessions, nested impersonations, and suspended or banned accounts.',
+        description: 'Admin-only. Mints a fresh access token scoped to the target user with an `impersonator_id` claim, moves the admin\'s refresh token aside into a single HttpOnly stash cookie, and clears the regular refresh cookie. No additional refresh token is persisted for the target. The native app has no cookies: it sends its refresh token in the body, keeps it, and gets the access token in `tokens`. The original admin session is restored via `/exit`. Admins may impersonate any other user, including other admins. Refused for self-impersonation, OIDC sessions, nested impersonations, and suspended or banned accounts.',
         security: [['Bearer' => []]],
+        requestBody: new OA\RequestBody(
+            required: false,
+            description: 'Native app only. A browser sends no body.',
+            content: new OA\JsonContent(
+                properties: [
+                    new OA\Property(property: 'refreshToken', type: 'string', example: 'refresh-token-from-sign-in', description: 'The refresh token the app holds for the administrator. It stays valid and is not returned.'),
+                ]
+            )
+        ),
         tags: ['Admin']
     )]
     #[OA\Parameter(
@@ -78,6 +88,17 @@ final class AdminImpersonationController extends AbstractController
                         new OA\Property(property: 'level', type: 'string', example: 'ADMIN'),
                     ]
                 ),
+                new OA\Property(
+                    property: 'tokens',
+                    type: 'object',
+                    description: 'Native app only: the access token to use from now on. There is no refresh token in it.',
+                    required: ['accessToken', 'tokenType', 'expiresIn'],
+                    properties: [
+                        new OA\Property(property: 'accessToken', type: 'string', example: 'eyJ...'),
+                        new OA\Property(property: 'tokenType', type: 'string', example: 'Bearer'),
+                        new OA\Property(property: 'expiresIn', type: 'integer', example: 300),
+                    ]
+                ),
             ]
         )
     )]
@@ -104,7 +125,7 @@ final class AdminImpersonationController extends AbstractController
         ]);
 
         try {
-            $this->impersonationService->startImpersonation($admin, $target, $request, $response);
+            $appToken = $this->impersonationService->startImpersonation($admin, $target, $request, $response);
         } catch (AccessDeniedException $e) {
             $message = $e->getMessage();
             $payload = ['error' => $message];
@@ -113,6 +134,15 @@ final class AdminImpersonationController extends AbstractController
             }
 
             return $this->json($payload, Response::HTTP_FORBIDDEN);
+        }
+
+        if (null !== $appToken) {
+            $response->setData([
+                'success' => true,
+                'user' => $this->summariseUser($target),
+                'impersonator' => $this->summariseUser($admin),
+                'tokens' => TokenService::bearerPayload($appToken),
+            ]);
         }
 
         return $response;
@@ -124,6 +154,15 @@ final class AdminImpersonationController extends AbstractController
         summary: 'Stop the active impersonation',
         description: 'Restores the admin session by validating the stashed refresh token, minting a fresh admin access token, and swapping the stashed refresh back into the regular slot. Returns 403 when no impersonation is active or the stash is no longer valid (e.g. admin demoted, refresh revoked).',
         security: [['Bearer' => []]],
+        requestBody: new OA\RequestBody(
+            required: false,
+            description: 'Native app only. A browser sends no body.',
+            content: new OA\JsonContent(
+                properties: [
+                    new OA\Property(property: 'refreshToken', type: 'string', example: 'refresh-token-from-sign-in', description: 'The refresh token the app holds for the administrator. It stays valid and is not returned.'),
+                ]
+            )
+        ),
         tags: ['Admin']
     )]
     #[OA\Response(
@@ -144,6 +183,17 @@ final class AdminImpersonationController extends AbstractController
                         new OA\Property(property: 'level', type: 'string', example: 'ADMIN'),
                     ]
                 ),
+                new OA\Property(
+                    property: 'tokens',
+                    type: 'object',
+                    description: 'Native app only: the access token to use from now on. There is no refresh token in it.',
+                    required: ['accessToken', 'tokenType', 'expiresIn'],
+                    properties: [
+                        new OA\Property(property: 'accessToken', type: 'string', example: 'eyJ...'),
+                        new OA\Property(property: 'tokenType', type: 'string', example: 'Bearer'),
+                        new OA\Property(property: 'expiresIn', type: 'integer', example: 300),
+                    ]
+                ),
             ]
         )
     )]
@@ -153,11 +203,12 @@ final class AdminImpersonationController extends AbstractController
         // We deliberately do NOT require ROLE_ADMIN on this endpoint: while
         // impersonating, the authenticated principal is the target user, not
         // the admin. The impersonation service authorises the call by reading
-        // the stash cookie itself.
+        // the stash cookie, or the refresh token the app presents.
         $response = new JsonResponse(['success' => true]);
 
         try {
-            $admin = $this->impersonationService->stopImpersonation($request, $response);
+            $app = $this->impersonationService->stopAppImpersonation($request);
+            $admin = $app['user'] ?? $this->impersonationService->stopImpersonation($request, $response);
         } catch (AccessDeniedException $e) {
             return $this->json(['error' => $e->getMessage()], Response::HTTP_FORBIDDEN);
         }
@@ -165,7 +216,7 @@ final class AdminImpersonationController extends AbstractController
         $response->setData([
             'success' => true,
             'user' => $this->summariseUser($admin),
-        ]);
+        ] + (null === $app ? [] : ['tokens' => TokenService::bearerPayload($app['access_token'])]));
 
         return $response;
     }

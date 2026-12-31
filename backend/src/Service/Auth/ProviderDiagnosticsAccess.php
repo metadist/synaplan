@@ -44,7 +44,8 @@ final readonly class ProviderDiagnosticsAccess
     /**
      * The authenticated principal must be the impersonation target named by
      * the access token that passed signature and expiry checks, and the
-     * stashed refresh token must still belong to that same active admin.
+     * session (the stashed refresh token, or the app's Bearer token) must still
+     * belong to that same active admin.
      * A leftover stash, an API key, or a claim for a different account does
      * not open the dump.
      */
@@ -65,7 +66,7 @@ final readonly class ProviderDiagnosticsAccess
             return false;
         }
 
-        $admin = $this->impersonation->resolveStashedAdmin($request);
+        $admin = $this->impersonation->resolveSessionAdmin($request);
 
         return $admin instanceof User && (int) $admin->getId() === $claimed;
     }

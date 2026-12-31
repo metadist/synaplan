@@ -485,11 +485,11 @@ async function refreshAccessToken(
       const response = await fetch(`${getApiBaseUrl()}/api/v1/auth/refresh`, {
         method: 'POST',
         credentials: getCredentialsMode(),
-        // Native has no refresh cookie → send the stored refresh token in the body.
+        // Native has no refresh cookie → send both tokens; the old access token says who is viewed.
         ...(native
           ? {
               headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ refreshToken: sent }),
+              body: JSON.stringify({ refreshToken: sent, accessToken: getNativeAccessToken() }),
             }
           : {}),
       })

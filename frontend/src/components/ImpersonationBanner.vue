@@ -26,7 +26,8 @@
     ChatWidget) so the pill never disappears behind a sidebar overlay or a
     sticky navbar. It is centered horizontally rather than pinned right to
     avoid colliding with toast notifications, which also live at
-    top-right + z-[9999].
+    top-right + z-[9999]. In the app the page runs under the status bar, so
+    the safe area is added: a covered "Exit" could not be tapped.
   -->
   <Transition
     enter-active-class="transition duration-200 ease-out"
@@ -38,7 +39,7 @@
   >
     <div
       v-if="active"
-      class="fixed top-3 left-1/2 z-[9999] flex max-w-[calc(100vw-1.5rem)] -translate-x-1/2 items-center gap-2 rounded-full bg-amber-500 px-3 py-1.5 text-amber-950 shadow-lg dark:bg-amber-600 dark:text-amber-50"
+      class="fixed top-[calc(env(safe-area-inset-top,0px)+0.75rem)] left-1/2 z-[9999] flex max-w-[calc(100vw-1.5rem)] -translate-x-1/2 items-center gap-2 rounded-full bg-amber-500 px-3 py-1.5 text-amber-950 shadow-lg dark:bg-amber-600 dark:text-amber-50"
       role="alert"
       aria-live="polite"
       data-testid="banner-impersonation"

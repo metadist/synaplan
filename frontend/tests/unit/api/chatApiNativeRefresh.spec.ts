@@ -71,7 +71,11 @@ describe('chatApi.refreshAccessToken in the app', () => {
 
     const [request] = refreshRequests()
     expect(request.method).toBe('POST')
-    expect(JSON.parse(String(request.body))).toEqual({ refreshToken: 'stored-refresh-token' })
+    expect(JSON.parse(String(request.body))).toEqual({
+      refreshToken: 'stored-refresh-token',
+      // Names the account being viewed while an administrator impersonates.
+      accessToken: 'expired-access-token',
+    })
     expect(device.setNativeTokens).toHaveBeenCalledWith(tokens)
   })
 

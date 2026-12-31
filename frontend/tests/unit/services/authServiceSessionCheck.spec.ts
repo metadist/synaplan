@@ -608,6 +608,7 @@ describe('authService.getCurrentUser — what the session check says', () => {
 
     it("sends the stored refresh token and keeps it when the answer is not Synaplan's", async () => {
       tokens.refreshToken = 'stored-refresh-token'
+      tokens.accessToken = 'expired-access-token'
       const { authService, check } = await loadNative()
       serve({
         me: [json(401, { error: 'Authentication failed' })],
@@ -623,6 +624,7 @@ describe('authService.getCurrentUser — what the session check says', () => {
       )
       expect(JSON.parse(String(refreshCall?.[1].body))).toEqual({
         refreshToken: 'stored-refresh-token',
+        accessToken: tokens.accessToken,
       })
     })
   })

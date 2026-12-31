@@ -567,11 +567,13 @@ export const authService = {
         '/api/v1/auth/refresh',
         {
           method: 'POST',
-          // Native has no refresh cookie → send the stored refresh token.
+          // Native has no refresh cookie → send the stored refresh token. The
+          // access token it replaces tells the server when an administrator is
+          // viewing the app as another user.
           ...(native
             ? {
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ refreshToken: sent }),
+                body: JSON.stringify({ refreshToken: sent, accessToken: getNativeAccessToken() }),
               }
             : {}),
         },
