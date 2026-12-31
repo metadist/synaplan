@@ -24,8 +24,11 @@ use Psr\Log\LoggerInterface;
  *
  * Whether the person asked stands on the answer's message, written before
  * the run starts ({@see WEB_ASKED}). The addresses are read from the
- * person's message at every call. Whatever cannot be read counts as not
- * asked and not named.
+ * person's message at every call. Both rows must be this chat's: whatever
+ * cannot be read counts as not asked and not named.
+ *
+ * A call that is held back is a failed step: the model reads what to do
+ * instead, the person reads why in their language.
  */
 final readonly class ChatRunFilesFirst
 {
@@ -43,61 +46,82 @@ final readonly class ChatRunFilesFirst
     /**
      * What stands in for a web call the run may not make, or null when it may run.
      *
+     * A page the person named is opened at the address as the person wrote
+     * it: `$args` is changed to that address, so nothing of the model's own
+     * spelling of it reaches the server.
+     *
      * @param string               $tool the web tool of the registry that is called: reading a page, or a search
      * @param array<string, mixed> $args
+     *
+     * @param-out array<string, mixed> $args
      */
-    public function heldBack(ChatRunScope $scope, ChatRunState $state, string $tool, array $args): ?ChatToolResult
+    public function heldBack(ChatRunScope $scope, ChatRunState $state, string $tool, array &$args): ?ChatToolResult
     {
-        if (null === $scope->project || $this->asked($state)) {
+        if (null === $scope->project) {
+            return null;
+        }
+        $question = $this->row($state, $state->incomingMessageId, 'IN');
+        if (null !== $question && $this->asked($state)) {
             return null;
         }
         if (WebFetchTool::NAME !== $tool) {
             $this->logger->info('ChatRunFilesFirst: held back, a project chat searches the web only when the person asked', ['run' => $state->runId]);
 
-            return ChatToolResult::failed(ProjectFilesFirst::NO_SEARCH);
+            return ChatToolResult::failed(ProjectFilesFirst::NO_SEARCH)->shownAs(ChatRunStepText::WebNotAsked->in($state->locale));
         }
-        if ($this->named($state, $args['url'] ?? null)) {
+        $written = null !== $question ? $this->written($question, $args['url'] ?? null) : null;
+        if (null !== $written) {
+            $args['url'] = $written;
+
             return null;
         }
         // The address stays out of the log: it can hold what the run read.
         $this->logger->info('ChatRunFilesFirst: held back, a project chat opens only pages the person named', ['run' => $state->runId]);
 
-        return ChatToolResult::failed(ProjectFilesFirst::NO_PAGE);
+        return ChatToolResult::failed(ProjectFilesFirst::NO_PAGE)->shownAs(ChatRunStepText::PageNotNamed->in($state->locale));
     }
 
+    /** The mark counts only on the answer of this chat. */
     private function asked(ChatRunState $state): bool
     {
-        return null !== $state->replyMessageId
+        $answer = $this->row($state, $state->replyMessageId, 'OUT');
+
+        return null !== $answer && null !== $state->replyMessageId
             && '1' === $this->meta->findByMessageAndKey($state->replyMessageId, self::WEB_ASKED)?->getMetaValue();
     }
 
-    /**
-     * Whether the person wrote this address in the message, character for
-     * character: the case of a letter, a fragment or a parameter more is
-     * another address. One slash at the end does not count, because a model
-     * adds it to a bare host. More than one would be a way to count.
-     */
-    private function named(ChatRunState $state, mixed $url): bool
+    /** The question or the answer of the run, when it is a row of the run's own chat. */
+    private function row(ChatRunState $state, ?int $messageId, string $direction): ?Message
     {
-        if (!\is_string($url) || '' === trim($url) || null === $state->incomingMessageId) {
-            return false;
+        if (null === $messageId) {
+            return null;
         }
-        $message = $this->messages->find($state->incomingMessageId);
-        if (!$message instanceof Message || $message->getChatId() !== $state->chatId || 'IN' !== $message->getDirection()) {
-            return false;
-        }
-        $wanted = self::withoutEndSlash(trim($url));
-        foreach ($this->pages->extractUrls($message->getText()) as $written) {
-            if (self::withoutEndSlash($written) === $wanted) {
-                return true;
-            }
-        }
+        $message = $this->messages->find($messageId);
 
-        return false;
+        return $message instanceof Message && $message->getChatId() === $state->chatId && $direction === $message->getDirection()
+            ? $message
+            : null;
     }
 
-    private static function withoutEndSlash(string $url): string
+    /**
+     * The address of the person's message that the model means, as the
+     * person wrote it, or null when the person wrote no such address.
+     *
+     * Both sides are read the way an address is read out of a message (a
+     * full stop after it, `&amp;` for `&`), and are compared as a planned
+     * turn compares them ({@see ProjectFilesFirst::named()}).
+     */
+    private function written(Message $question, mixed $url): ?string
     {
-        return str_ends_with($url, '/') ? substr($url, 0, -1) : $url;
+        if (!\is_string($url)) {
+            return null;
+        }
+        // One page a call: a second address beside it is not the person's page.
+        $meant = array_values($this->pages->extractUrls($url));
+        if (1 !== \count($meant)) {
+            return null;
+        }
+
+        return ProjectFilesFirst::named($meant, array_values($this->pages->extractUrls($question->getText())))[0] ?? null;
     }
 }

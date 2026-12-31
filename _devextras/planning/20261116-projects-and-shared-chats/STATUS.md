@@ -6547,21 +6547,40 @@ planned path.
 
 - `web_search` runs only when the person asked for the web for this
   message: the Web Search toggle, `/search`, or the request in words
-  (`ProjectFilesFirst::asked()`, the one rule of both paths).
+  (`ProjectFilesFirst::asked()`, which `holds()` of the planned runners
+  asks too; `TurnWebSearch` keeps its own copy of the same question).
 - Without that, `web_fetch` opens only an address the person wrote in the
-  message, character for character. One slash at the end does not count. A
-  parameter, a fragment, another case or a second slash is another address.
+  message. Slashes at the end do not count. A parameter, a fragment or
+  another case is another address. The page is opened at the address as it
+  is read out of the person's message, not as the model wrote it
+  (`ProjectFilesFirst::named()`). The planned path uses the same function
+  now, so `UrlFetchRunner` opens the person's spelling too.
 - A call that is held back gets the sentences of the planned path
   (`ProjectFilesFirst::NO_SEARCH`, `NO_PAGE`) as a failed step: the step
-  list does not say that a page was read. No approval card is shown for it.
+  list does not say that a page was read. The person reads why in their
+  language (`ChatRunStepText::WebNotAsked`, `PageNotNamed`). No approval
+  card is shown for it.
 - The person's own tools (custom HTTP, MCP) are not part of the rule.
 
 **Where the run reads it.** A run has no request. Whether the person asked
 stands on the answer's message as meta `web_asked`, written in
 `ChatLoopTurn::replyRow()` before the run starts. The addresses are read
-from the person's message at each call. A run without an answer row, or
-whose message is gone, counts as not asked and not named. A run that is
-continued keeps both messages, so it keeps the rule.
+from the person's message at each call. The mark counts only when the
+answer and the question are rows of the run's own chat. A run without an
+answer row, or whose message is gone, counts as not asked and not named. A
+run that is continued keeps both messages, so it keeps the rule.
+
+**What had to follow the rule.**
+
+- A read that failed is not kept in the run's memo of reads
+  (`ChatRunStep::record()`), for every tool. Asked again, it would have come
+  back from the memo as a step that worked.
+- `/search` stays on the classification of every route
+  (`MessageClassifier`): a text channel sends the command in the text, and
+  with a document attached the file's route dropped it.
+- **Again** and regenerate send the web choice of the question
+  (`useTurnRewrites`). The question is stored without its `/search`, so
+  asking it again asked without the web.
 
 **Limits.**
 
@@ -6571,6 +6590,22 @@ continued keeps both messages, so it keeps the rule.
   planned path reads the message alone too.
 - With the web asked for, the rule is lifted for the message, as on the
   planned path.
+- The request in words is read from the first and the last 500 characters
+  of the message, whoever wrote them: a mail pasted there that says "search
+  the web for …" asks for the web. Open for the owner: in a project chat,
+  count only the toggle and `/search`.
+- An address is read out of a message without a closing `_`, `~`, `*` or
+  full stop, in a link too (`UrlContentService::extractUrls()`, at its size
+  ceiling). A page whose address ends in one is opened without it, on both
+  paths. A fix of its own.
+- The model is not told the rule before its first call, and `web_search`
+  stays in the list of tools: a run that tries pays one step for it.
+- A named page can be opened more than once, with another `focus`. How
+  often and when is all the run still decides.
+- A turn the loop does not answer (the loop is off or the model cannot use
+  it, an assistant chat, a writer who is not the chat's owner) keeps the
+  behaviour of 2026-12-08: the answering model may ask for one search
+  (`FreshInfoRequest`), held by its instruction only. Open for the owner.
 - A chat outside a project is not held to it.
 
 **Checked.** Unit tests for the rule, the toolbox and the hand-over, six

@@ -261,8 +261,7 @@ final readonly class UrlFetchRunner implements TaskRunner
     }
 
     /**
-     * The addresses the person wrote themselves. A trailing slash does not
-     * make it another page.
+     * The addresses the person wrote themselves, each as the person wrote it.
      *
      * @param list<string> $urls
      *
@@ -270,15 +269,7 @@ final readonly class UrlFetchRunner implements TaskRunner
      */
     private function namedInMessage(array $urls, string $messageText): array
     {
-        $named = array_map(
-            static fn (string $url): string => rtrim($url, '/'),
-            $this->urlContentService->extractUrls($messageText),
-        );
-
-        return array_values(array_filter(
-            $urls,
-            static fn (string $url): bool => in_array(rtrim($url, '/'), $named, true),
-        ));
+        return ProjectFilesFirst::named($urls, array_values($this->urlContentService->extractUrls($messageText)));
     }
 
     /**

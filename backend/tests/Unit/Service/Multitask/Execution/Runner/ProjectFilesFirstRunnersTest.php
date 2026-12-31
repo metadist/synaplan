@@ -153,7 +153,7 @@ final class ProjectFilesFirstRunnersTest extends TestCase
         );
 
         $pages = array_values(array_filter($requested, static fn (string $url): bool => !str_ends_with($url, '/robots.txt')));
-        self::assertSame(['https://example.com/rates/'], $pages);
+        self::assertSame(['https://example.com/rates'], $pages, 'at the address as the person wrote it');
         self::assertSame([], array_filter($requested, static fn (string $url): bool => str_contains($url, 'search.example.com')));
         self::assertStringContainsString('6.5 percent', (string) $result->text);
     }

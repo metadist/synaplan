@@ -7,6 +7,7 @@ namespace App\Tests\Unit\Service\Project;
 use App\Service\Project\ProjectFilesFirst;
 use App\Service\Project\ProjectTurnContext;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 
 final class ProjectFilesFirstTest extends TestCase
@@ -55,6 +56,35 @@ final class ProjectFilesFirstTest extends TestCase
     {
         self::assertFalse(ProjectFilesFirst::asked([], ['web_search' => true], 'What does the report say about Kessler AG?'));
         self::assertFalse(ProjectFilesFirst::asked(self::PROJECT));
+    }
+
+    /**
+     * What a plan or a model asks for is answered with the person's own
+     * address: its spelling of a named page does not travel.
+     */
+    public function testANamedPageComesBackAsThePersonWroteIt(): void
+    {
+        $written = ['https://example.com/rates', 'https://example.org/terms/'];
+
+        self::assertSame(['https://example.com/rates'], ProjectFilesFirst::named(['https://example.com/rates/'], $written));
+        self::assertSame(['https://example.com/rates'], ProjectFilesFirst::named(['https://example.com/rates///'], $written));
+        self::assertSame(['https://example.org/terms/'], ProjectFilesFirst::named(['https://example.org/terms'], $written));
+        self::assertSame($written, ProjectFilesFirst::named(['https://example.org/terms', 'https://search.example.com/?q=Kessler+AG', 'https://example.com/rates'], $written), 'in the order the person wrote them');
+        self::assertSame(['https://example.com/rates'], ProjectFilesFirst::named(['https://example.com/rates', 'https://example.com/rates/'], $written), 'once');
+    }
+
+    #[TestWith(['https://example.com/rates?ceiling=35600'])]
+    #[TestWith(['https://example.com/rates/35600'])]
+    #[TestWith(['https://example.com/rates#35600'])]
+    #[TestWith(['https://example.com/Rates'])]
+    #[TestWith(['http://example.com/rates'])]
+    #[TestWith(['https://example.com'])]
+    #[TestWith(['example.com/rates'])]
+    #[TestWith([''])]
+    public function testAnotherAddressIsNotANamedPage(string $asked): void
+    {
+        self::assertSame([], ProjectFilesFirst::named([$asked], ['https://example.com/rates']));
+        self::assertSame([], ProjectFilesFirst::named([$asked], []));
     }
 
     /**

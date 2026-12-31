@@ -91,6 +91,41 @@ describe('useTurnRewrites', () => {
     })
   })
 
+  it('asks again with the web search the question was asked with', async () => {
+    history.messages = [
+      { ...question('q1', 'Transfer tax in Brandenburg'), webSearch: { enabled: true } },
+      answer('a1', 11),
+    ]
+    const { rewrites, options } = setup()
+    await rewrites.again(11)
+    expect(options.stream).toHaveBeenCalledWith('Transfer tax in Brandenburg', {
+      webSearch: true,
+      fileIds: [],
+      linkVersion: { kind: 'again', previousId: 11 },
+    })
+
+    options.stream.mockClear()
+    await rewrites.regenerate(history.messages[1], { id: 2 } as never)
+    expect(options.stream).toHaveBeenCalledWith('Transfer tax in Brandenburg', {
+      modelId: 2,
+      isAgain: true,
+      webSearch: true,
+    })
+  })
+
+  it('asks again without the web when the question had only search results', async () => {
+    history.messages = [
+      { ...question('q1', 'First'), webSearch: { query: 'first', resultsCount: 3 } },
+      answer('a1', 11),
+    ]
+    const { rewrites, options } = setup()
+    await rewrites.again(11)
+    expect(options.stream).toHaveBeenCalledWith('First', {
+      fileIds: [],
+      linkVersion: { kind: 'again', previousId: 11 },
+    })
+  })
+
   it('finds the failed answer without a saved id', async () => {
     history.messages = [question('q1', 'First'), answer('a1', undefined, { errorReason: 'x' })]
     const { rewrites, options } = setup()

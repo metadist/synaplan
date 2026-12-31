@@ -38,6 +38,11 @@ function savedFileIds(message: Message | null): number[] {
   return (message?.files ?? []).map((file) => file.id).filter((id) => Number.isFinite(id) && id > 0)
 }
 
+/** The web search the person asked for with the question: asking it again asks for it again. */
+function webChoiceOf(question: Message | null): { webSearch?: true } {
+  return question?.webSearch?.enabled ? { webSearch: true } : {}
+}
+
 /**
  * The answer Again replaces and the question it answers. A failed turn that
  * never got a saved id (`backendMessageId` 0) is the in-progress bubble or the
@@ -54,7 +59,7 @@ function againTarget(messages: Message[], backendMessageId: number, readerId: nu
   const question = questionBefore(messages, messages.indexOf(answer))
   const text = question ? questionText(question) : ''
   if (!question || !text) return null
-  return { answer, text, fileIds: savedFileIds(question) }
+  return { answer, text, fileIds: savedFileIds(question), web: webChoiceOf(question) }
 }
 
 /**
@@ -133,10 +138,12 @@ export function useTurnRewrites(options: TurnRewriteOptions) {
     history.markSuperseded(target.answer.id)
     // With a model pick, `isAgain` routes straight to that model. Without one
     // the backend classifies again, so the planner can build a fresh plan. The
-    // question's files go along, so a file analysis still has its attachment.
+    // question's files go along, so a file analysis still has its attachment,
+    // and so does its web search: the question does not show its /search any more.
     const previousId = target.answer.backendMessageId
     await options.stream(target.text, {
       ...(modelId ? { modelId, isAgain: true } : {}),
+      ...target.web,
       fileIds: target.fileIds,
       linkVersion: previousId ? { kind: 'again', previousId } : undefined,
     })
@@ -151,7 +158,7 @@ export function useTurnRewrites(options: TurnRewriteOptions) {
     if (!text) return
     options.stopAudio()
     history.markSuperseded(message.id)
-    await options.stream(text, { modelId: model.id, isAgain: true })
+    await options.stream(text, { modelId: model.id, isAgain: true, ...webChoiceOf(question) })
   }
 
   /** A question a limit kept from being answered: it is in the transcript with its own files. */

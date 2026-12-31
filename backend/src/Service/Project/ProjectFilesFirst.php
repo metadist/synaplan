@@ -62,6 +62,29 @@ final class ProjectFilesFirst
     }
 
     /**
+     * The addresses the person wrote that a plan or a model asks for, each
+     * as the person wrote it: what is opened is the person's address, so
+     * nothing of another spelling of it reaches the server.
+     *
+     * Slashes at the end do not make another page. Everything else must be
+     * the same: a parameter, a fragment or another case is another address.
+     *
+     * @param list<string> $asked   the addresses a plan or a model asks for
+     * @param list<string> $written the addresses read out of the person's message
+     *
+     * @return list<string>
+     */
+    public static function named(array $asked, array $written): array
+    {
+        $bare = array_map(static fn (string $url): string => rtrim($url, '/'), $asked);
+
+        return array_values(array_unique(array_filter(
+            $written,
+            static fn (string $url): bool => \in_array(rtrim($url, '/'), $bare, true),
+        )));
+    }
+
+    /**
      * @param array<string, mixed> $options
      */
     public static function inProject(array $options): bool

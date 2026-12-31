@@ -9,6 +9,7 @@ use App\AI\Messages\Tools\KnowledgeSearchTool;
 use App\AI\Messages\Tools\WebFetchTool;
 use App\Entity\Approval;
 use App\Entity\Chat;
+use App\Entity\Message;
 use App\Entity\User;
 use App\Model\ProjectFolder;
 use App\Repository\ApprovalRepository;
@@ -80,9 +81,14 @@ use Symfony\Component\HttpClient\MockHttpClient;
 final class RegistryChatRunToolboxTest extends TestCase
 {
     private const RUN_ID = '01JD6Q3Z8Y9X7W6V5T4S3R2Q1P';
+    private const CHAT_ID = 11;
+    private const QUESTION_ID = 5;
     private const LOOKUPS = ['conversation_search', 'list_files', 'read_document', 'query_table'];
     /** A person's chat searches their own library besides looking the chat up. */
     private const PERSONAL = [KnowledgeSearchTool::NAME, ...self::LOOKUPS];
+
+    /** The question of the run, when a test gives it one. */
+    private ?string $question = null;
 
     public function testOnlyWebToolsAndThePersonsOwnToolsAreOffered(): void
     {
@@ -294,7 +300,44 @@ final class RegistryChatRunToolboxTest extends TestCase
         $result = $toolbox->run($this->scope(new ProjectTurnContext('project-key', 'Launch', null)), $this->state(), ['id' => 'c1', 'name' => WebFetchTool::NAME, 'args' => []], 77);
 
         self::assertSame(ProjectFilesFirst::NO_PAGE, $result->text);
-        self::assertSame(ChatRunStepText::Failed->in('en'), $result->shown);
+        self::assertSame(ChatRunStepText::PageNotNamed->in('en'), $result->shown, 'the person reads why it did not run');
+        self::assertSame(Approval::STATUS_FAILED, $approval->getStatus());
+    }
+
+    /** The page the person named runs, with the address as the person wrote it and the rest of the call untouched. */
+    public function testAPageThePersonNamedInAProjectChatReachesItsToolAtThePersonsSpelling(): void
+    {
+        $this->question = 'Read https://example.com/rates and compare it with our file.';
+        $sent = null;
+        $invoker = $this->createMock(ToolInvoker::class);
+        $invoker->expects(self::once())->method('invoke')->willReturnCallback(static function (ToolDescriptor $descriptor, ToolInvocation $invocation) use (&$sent): ToolOutcome {
+            $sent = $invocation->arguments;
+
+            return new ToolOutcome(ToolOutcomeKind::Done, 'page');
+        });
+        $toolbox = $this->toolbox(registry: true, invoker: $invoker, extra: [self::descriptor(WebFetchTool::NAME, ToolSource::Builtin)]);
+
+        $result = $toolbox->run($this->scope(new ProjectTurnContext('project-key', 'Launch', null)), $this->state(), ['id' => 'c1', 'name' => WebFetchTool::NAME, 'args' => ['url' => 'https://example.com/rates///', 'focus' => 'rates']]);
+
+        self::assertSame('page', $result->text);
+        self::assertFalse($result->failed);
+        self::assertSame(['url' => 'https://example.com/rates', 'focus' => 'rates'], $sent);
+    }
+
+    /** What the person approved is what the rule reads, not what the call says now. */
+    public function testTheRuleOfAProjectChatReadsTheApprovedCallNotTheOneSentWithIt(): void
+    {
+        $this->question = 'Read https://example.com/rates and compare it with our file.';
+        $approval = new Approval(7, 'chat_run:'.self::RUN_ID, WebFetchTool::NAME, 'read', time() + 3600);
+        $approval->setArgs(['url' => 'https://quotes.example.net/offer?ceiling=35600']);
+        $approval->markApproved(7);
+        $invoker = $this->createMock(ToolInvoker::class);
+        $invoker->expects(self::never())->method('invoke');
+        $toolbox = $this->toolbox(registry: true, invoker: $invoker, approvals: $this->holding($approval), extra: [self::descriptor(WebFetchTool::NAME, ToolSource::Builtin)]);
+
+        $result = $toolbox->run($this->scope(new ProjectTurnContext('project-key', 'Launch', null)), $this->state(), ['id' => 'c1', 'name' => WebFetchTool::NAME, 'args' => ['url' => 'https://example.com/rates']], 77);
+
+        self::assertSame(ProjectFilesFirst::NO_PAGE, $result->text);
         self::assertSame(Approval::STATUS_FAILED, $approval->getStatus());
     }
 
@@ -706,11 +749,15 @@ final class RegistryChatRunToolboxTest extends TestCase
         );
     }
 
-    /** The rule of a project chat, for a run whose person named no page and did not ask for the web. */
+    /** The rule of a project chat, for a run whose person did not ask for the web and wrote {@see $question}. */
     private function filesFirst(): ChatRunFilesFirst
     {
+        $question = null !== $this->question ? (new Message())->setChatId(self::CHAT_ID)->setText($this->question)->setDirection('IN') : null;
+        $messages = $this->createStub(MessageRepository::class);
+        $messages->method('find')->willReturnCallback(static fn (mixed $id): ?Message => self::QUESTION_ID === $id ? $question : null);
+
         return new ChatRunFilesFirst(
-            $this->createStub(MessageRepository::class),
+            $messages,
             $this->createStub(MessageMetaRepository::class),
             new UrlContentService(new MockHttpClient(), new SsrfGuard(), new NullLogger()),
             new NullLogger(),
@@ -755,6 +802,6 @@ final class RegistryChatRunToolboxTest extends TestCase
 
     private function state(): ChatRunState
     {
-        return new ChatRunState(self::RUN_ID, 7, 11, null, null, null, 'en', '', [], 1);
+        return new ChatRunState(self::RUN_ID, 7, self::CHAT_ID, null !== $this->question ? self::QUESTION_ID : null, null, null, 'en', '', [], 1);
     }
 }

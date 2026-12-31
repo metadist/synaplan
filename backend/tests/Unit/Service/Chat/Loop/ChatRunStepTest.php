@@ -161,6 +161,30 @@ final class ChatRunStepTest extends ChatLoopCase
         self::assertSame(ChatRunEnd::Answered, $this->stored($state->runId)->end);
     }
 
+    /** From the transcript it would come back as a read that worked: the step list would say so, and the count of failures in a row would start again. */
+    public function testTheSameReadThatFailedRunsAgainAndIsShownAsFailedAgain(): void
+    {
+        $this->tools->fails = ['web_search'];
+        $this->model(new ScriptedChatRunModel(
+            ScriptedChatRunModel::calls('web_search', ['query' => 'a'], 'call_1'),
+            ScriptedChatRunModel::calls('web_search', ['query' => 'a'], 'call_2'),
+            ScriptedChatRunModel::says('Done.'),
+        ));
+        $state = $this->open();
+
+        $this->drain();
+
+        self::assertCount(2, $this->tools->runs);
+        $failed = [];
+        foreach ($this->events->replay($state->runId, 0) as $record) {
+            if (ChatRunEvents::TOOL_RESULT === $record['event']) {
+                $failed[] = $record['data']['failed'];
+            }
+        }
+        self::assertSame([true, true], $failed);
+        self::assertSame([], $this->stored($state->runId)->reads);
+    }
+
     public function testAWriteWaitsForItsApprovalAndIsNeverRunWithoutIt(): void
     {
         $model = $this->model(new ScriptedChatRunModel(ScriptedChatRunModel::calls('custom:order', ['item' => 'paper'])));
