@@ -1,6 +1,8 @@
 # Collabora integration (Synaplan inside the editor)
 
-**Status:** Epic 0.1 in review (`feat/wopi-host`). Epics 0.2–4 planned.
+**Status:** Epic 0.1 (WOPI host) and the chart editor URLs are on `main`.
+Next: Epic 0.2, the editor view. Epics 1.2–4 planned. Plan text refreshed
+2026-12-31 against CODE 26.04.7.1.
 **Sibling:** [`../2026-archive/20260902-office-docs/`](../2026-archive/20260902-office-docs) — create,
 analyse, convert, merge and edit office files *inside Synaplan*.
 
@@ -19,4 +21,4 @@ session `.plan.md` files are not authoritative.
 | [`STATUS.md`](./STATUS.md) | Step table and decision log |
 
 **Shared with office-docs:** Collabora CODE sidecar (A0) and Phase T tool
-calling (Epic 1.1). Build those once; do not duplicate them here.
+calling (Epic 1.1). Both are on `main`. Do not duplicate them here.
