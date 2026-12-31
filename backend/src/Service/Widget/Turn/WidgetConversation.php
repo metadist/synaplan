@@ -10,6 +10,7 @@ use App\Entity\WidgetSession;
 use App\Model\FileIndexingRow;
 use App\Repository\ChatRepository;
 use App\Repository\FileRepository;
+use App\Service\Message\TypedAddresses;
 use App\Service\Widget\WidgetHandoff;
 use App\Service\Widget\WidgetRealtimeBroadcaster;
 use App\Service\Widget\WidgetSessionService;
@@ -52,6 +53,7 @@ final readonly class WidgetConversation
         $message->setUnixTimestamp(time());
         $message->setDateTime(date('YmdHis'));
         $message->setProviderIndex('widget');
+        TypedAddresses::vouch($message);
         $this->em->persist($message);
         // The row, its count, the note of which session counted it and the
         // session's chat are written in one flush, which is one transaction:

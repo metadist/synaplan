@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Service\Chat\Loop;
 
+use App\Service\Message\TypedAddresses;
+
 /**
  * `ask_user`: the run asks the person up to four questions, each with up to
  * five options and a free-text field, and waits until they answer. The loop
@@ -238,6 +240,19 @@ final class ChatRunQuestions
         }
 
         return $out;
+    }
+
+    /**
+     * What the person typed on a card with a web address in it. An option they
+     * picked is the assistant's text.
+     *
+     * @param list<array{id: string, option: ?int, text: ?string, skipped: bool, options?: list<int>}> $answers
+     *
+     * @return list<string>
+     */
+    public static function typedAddresses(array $answers): array
+    {
+        return array_values(array_filter(array_map(static fn (array $answer): string => (string) $answer['text'], $answers), TypedAddresses::in(...)));
     }
 
     /**

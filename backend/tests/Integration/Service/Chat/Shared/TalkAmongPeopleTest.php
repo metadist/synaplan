@@ -14,6 +14,7 @@ use App\Message\ExtractProjectItemsFromTalkCommand;
 use App\Message\PublishChatActivity;
 use App\Message\RefreshConversationSummaryCommand;
 use App\Repository\MessageRepository;
+use App\Repository\TypedTextRepository;
 use App\Repository\UserRepository;
 use App\Service\Chat\Run\ChatRun;
 use App\Service\Chat\Run\ChatRunService;
@@ -324,6 +325,20 @@ final class TalkAmongPeopleTest extends KernelTestCase
         self::assertSame([], $this->asked);
         $jobs = $this->jobs(ExtractProjectItemsFromTalkCommand::class);
         self::assertEquals(new ExtractProjectItemsFromTalkCommand((int) $this->chat->getId(), (int) $this->ana->getId(), $id, true), end($jobs), 'the board reads the new words');
+    }
+
+    public function testTheNewWordingSaysWhichAddressesWereTyped(): void
+    {
+        $this->say($this->ana, 'Tiles: https://example.com/old.png');
+        $id = $this->idOf('Tiles: https://example.com/old.png');
+        $typed = fn (): array => static::getContainer()->get(TypedTextRepository::class)->latest((int) $this->ana->getId(), (int) $this->chat->getId(), 10);
+        self::assertSame(['Tiles: https://example.com/old.png'], $typed());
+
+        $this->say($this->ana, 'Tiles: https://example.com/new.png', editOf: $id);
+        self::assertSame(['Tiles: https://example.com/new.png'], $typed());
+
+        $this->say($this->ana, 'No tiles', editOf: $id);
+        self::assertSame([], $typed());
     }
 
     public function testNobodyRewordsWhatSomebodyElseSaid(): void

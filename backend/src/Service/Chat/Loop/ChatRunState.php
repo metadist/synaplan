@@ -132,6 +132,14 @@ final class ChatRunState implements ShortLivedRunState
     /** When the run started, Unix seconds; an incognito run has no row to keep it. */
     public int $startedAt = 0;
 
+    /**
+     * What the person typed for this run with a web address in it and no
+     * message holds: on a card, or in an incognito chat ({@see \App\Service\Message\TypedAddresses}).
+     *
+     * @var list<string>
+     */
+    public array $typed = [];
+
     /** @var list<int> the files an incognito run shows under its answer; the tab reads them from the run */
     public array $shown = [];
 

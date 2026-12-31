@@ -100,6 +100,7 @@ final readonly class ChatRunStarter
             $state->remembers = $request->prompt->remembers;
             $state->incognito = $request->prompt->incognito?->session;
             $state->savedContext = $request->prompt->incognito->savedContext ?? false;
+            $state->typed = $request->prompt->incognito->typed ?? [];
             $state->shared = $request->prompt->shared;
             $state->startedAt = $this->clock->now()->getTimestamp();
             $state->rates = $request->prompt->rates;

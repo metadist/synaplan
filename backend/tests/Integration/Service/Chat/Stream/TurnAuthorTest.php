@@ -9,7 +9,10 @@ use App\Entity\GuestSession;
 use App\Entity\Message;
 use App\Entity\User;
 use App\Entity\WidgetSession;
+use App\Repository\TypedTextRepository;
+use App\Service\Chat\Stream\AnswerCutOff;
 use App\Service\Chat\Stream\ChatStreamOrchestrator;
+use App\Service\Chat\Stream\StreamAgain;
 use App\Service\Chat\Stream\StreamCaller;
 use App\Service\Chat\Stream\StreamTurnOptions;
 use App\Service\Chat\Stream\StreamTurnPreparer;
@@ -90,17 +93,29 @@ final class TurnAuthorTest extends KernelTestCase
             new StreamCaller($this->person, 'en', widgetSession: $visitor),
             new StreamCaller($this->person, 'en', guestSession: $guest),
         ] as $caller) {
-            $turn = $this->turn($caller);
-            $state = new StreamTurnState($turn, new PerfTimer(), ['id' => null, 'name' => null, 'provider' => null]);
-            $this->quietly(static function (SseWriter $sse) use ($turn, $state): void {
-                $preparer = static::getContainer()->get(StreamTurnPreparer::class);
-                self::assertTrue($preparer->admit($sse, $turn, $state));
-                $preparer->prepare($sse, $turn, $state);
-            });
+            $this->store($this->turn($caller));
         }
 
         $stored = ['BDIRECT' => 'IN', 'BUSERID' => (int) $this->person->getId(), 'BAUTHORID' => null];
         self::assertSame([$stored, $stored], $this->rows());
+    }
+
+    /**
+     * The person typed the first of these. The second repeats a question that
+     * may have been a mail, and the third quotes the end of the answer.
+     */
+    public function testOnlyANewMessageVouchesForItsAddresses(): void
+    {
+        $caller = new StreamCaller($this->person, 'en');
+        $this->store($this->turn($caller, new StreamUserInput('Logo: https://example.com/typed.png')));
+        $this->store($this->turn($caller, new StreamUserInput('Logo: https://example.com/again.png'), new StreamTurnOptions(modelId: '1', again: new StreamAgain())));
+        $answer = $this->persistEntity((new Message())->setUserId((int) $this->person->getId())->setChat($this->chat)->setTrackingId(1)->setDirection('OUT')->setText('See https://example.com/answer.png for more of'));
+        AnswerCutOff::record($answer, 'length');
+        $this->em->flush();
+        $this->store($this->turn($caller, new StreamUserInput('', continueMessageId: (string) $answer->getId())));
+
+        self::assertSame(3, $this->em->getRepository(Message::class)->count(['chatId' => $this->chat->getId(), 'direction' => 'IN']));
+        self::assertSame(['Logo: https://example.com/typed.png'], static::getContainer()->get(TypedTextRepository::class)->latest((int) $this->person->getId(), (int) $this->chat->getId(), 10));
     }
 
     public function testAMessageThatIsNotLoadedYetNamesItsAuthor(): void
@@ -127,14 +142,24 @@ final class TurnAuthorTest extends KernelTestCase
         self::assertSame([$owner, $owner + 1], [$copy->getUserId(), Message::personOf($copy)]);
     }
 
-    private function turn(StreamCaller $caller): StreamTurnRequest
+    private function store(StreamTurnRequest $turn): void
+    {
+        $state = new StreamTurnState($turn, new PerfTimer(), ['id' => null, 'name' => null, 'provider' => null]);
+        $this->quietly(static function (SseWriter $sse) use ($turn, $state): void {
+            $preparer = static::getContainer()->get(StreamTurnPreparer::class);
+            self::assertTrue($preparer->admit($sse, $turn, $state));
+            $preparer->prepare($sse, $turn, $state);
+        });
+    }
+
+    private function turn(StreamCaller $caller, StreamUserInput $input = new StreamUserInput('Who measures the niche?'), StreamTurnOptions $options = new StreamTurnOptions()): StreamTurnRequest
     {
         return new StreamTurnRequest(
             caller: $caller,
             chatId: (string) $this->chat->getId(),
             trackId: '4242',
-            input: new StreamUserInput('Who measures the niche?'),
-            options: new StreamTurnOptions(),
+            input: $input,
+            options: $options,
         );
     }
 

@@ -202,6 +202,31 @@ final class ChatRunAskTest extends ChatLoopCase
         self::assertContains(ChatRunEvents::RESUMED, $this->eventNames($state->runId));
     }
 
+    /** An option is the assistant's text, so an address in it is not one the person typed. */
+    public function testTheRunKeepsAnAddressTypedOnACardAndNoneOfAnOption(): void
+    {
+        $this->model(new ScriptedChatRunModel(
+            ScriptedChatRunModel::calls(ChatRunQuestions::NAME, ['questions' => [
+                ['id' => 'logo', 'text' => 'Which logo?'],
+                ['id' => 'photo', 'text' => 'Which photo?', 'options' => ['https://example.com/offered.png', 'none']],
+                ['id' => 'title', 'text' => 'Which title?'],
+            ]]),
+            ScriptedChatRunModel::says('Done.'),
+        ));
+        $state = $this->open('Write the offer.');
+        $this->drain();
+
+        $this->asking()->answer($state->runId, self::USER_ID, [
+            ['id' => 'logo', 'text' => 'https://example.com/typed.png'],
+            ['id' => 'photo', 'option' => 0],
+            ['id' => 'title', 'text' => 'Offer'],
+        ]);
+        $this->forward();
+        $this->drain();
+
+        self::assertSame(['https://example.com/typed.png'], $this->stored($state->runId)->typed);
+    }
+
     public function testASkippedQuestionIsLeftToTheRun(): void
     {
         $model = $this->model(new ScriptedChatRunModel(

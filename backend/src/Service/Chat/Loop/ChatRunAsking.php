@@ -72,6 +72,7 @@ final readonly class ChatRunAsking
                 return false;
             }
             $fresh->pending[0]['answers'] = $accepted;
+            $fresh->typed = [...$fresh->typed, ...ChatRunQuestions::typedAddresses($accepted)];
             $fresh->resume();
             try {
                 $this->events->append($fresh->runId, ChatRunEvents::RESUMED, ['reason' => ChatRunState::WAIT_QUESTION, 'answers' => ChatRunQuestions::pairs($questions, $accepted)]);

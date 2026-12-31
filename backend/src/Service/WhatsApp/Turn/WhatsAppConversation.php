@@ -7,6 +7,7 @@ use App\Entity\Message;
 use App\Entity\User;
 use App\Realtime\Notifier\ChatActivityNotifier;
 use App\Service\Email\EmailChatService;
+use App\Service\Message\TypedAddresses;
 use App\Service\Notification\DiscordNotificationService;
 use App\Service\WhatsApp\WhatsAppService;
 use Doctrine\ORM\EntityManagerInterface;
@@ -56,6 +57,7 @@ final readonly class WhatsAppConversation
         $message->setText(WhatsAppInboundContent::extractMessageText($dto));
         $message->setDirection('IN');
         $message->setStatus('processing');
+        TypedAddresses::vouch($message);
         $this->em->persist($message);
         // The metadata and media need the message id.
         $this->em->flush();
