@@ -61,11 +61,20 @@ export function busyRefused(
   }
 
   function offer(message: string): void {
+    let taken = false
     useNotification().push({
       type: 'warning',
       message: t(message),
       duration: 15000,
-      action: { label: t('chatError.busyTryAgain'), onClick: tryAgain },
+      action: {
+        label: t('chatError.busyTryAgain'),
+        // A double click sends the text once.
+        onClick: () => {
+          if (taken) return
+          taken = true
+          tryAgain()
+        },
+      },
     })
   }
 

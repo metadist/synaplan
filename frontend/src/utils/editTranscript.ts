@@ -1,5 +1,11 @@
 import type { Message, Part } from '@/stores/history'
-import { dropSearchCommand, isWebSearch, wrapPastedBlocks } from '@/utils/pastedContent'
+import {
+  dropSearchCommand,
+  isPlainWebSearch,
+  isWebSearch,
+  sanitizePastedBody,
+  wrapPastedBlocks,
+} from '@/utils/pastedContent'
 
 /** Joined text the user bubble shows. An edit replaces this, not file parts. */
 export function questionText(parts: Part[]): string {
@@ -25,15 +31,16 @@ export function questionAsSent(parts: Part[], text = questionText(parts)): strin
 /**
  * Reading an older format, or taking a pasted block out, can leave a `/search`
  * at the start of a question that was not sent as one. It goes: sent again,
- * the question would turn the web on.
+ * the question would turn the web on. What still begins as it was stored is
+ * read as it was then, and a plain `/search` is the person's own.
  */
 export function withoutUncoveredSearch(parts: Part[], stored: string): Part[] {
-  if (isWebSearch(stored) || !isWebSearch(questionAsSent(parts))) return parts
-  return parts
-    .map((part) =>
-      part.type === 'text' ? { ...part, content: dropSearchCommand(part.content ?? '') } : part
-    )
-    .filter((part) => part.type !== 'text' || part.content)
+  const again = questionAsSent(parts)
+  if (stored.startsWith(again) || isPlainWebSearch(stored) || !isWebSearch(again)) return parts
+  // The tags go first, as on sending: one of them can hide the command.
+  const content = dropSearchCommand(sanitizePastedBody(questionText(parts)))
+  const others = parts.filter((part) => part.type !== 'text')
+  return content ? [...others, { type: 'text', content }] : others
 }
 
 export function attachmentIdsForEdit(files: { id: number }[] | undefined): number[] {
