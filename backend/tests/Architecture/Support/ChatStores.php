@@ -138,6 +138,9 @@ final class ChatStores
         'speech that a program with an API key had written down; it belongs to no chat' => [
             'Service/Stt/SttSessionStore',
         ],
+        'the note of a meeting, from another program; it belongs to no chat' => [
+            'Service/Opendesk/MeetingNoteStore',
+        ],
         'the forms of the plugin, with their documents and pictures; its page deletes them' => [
             'plugins/synaform/backend/Controller/SynaformController',
         ],
@@ -239,7 +242,6 @@ final class ChatStores
         'Service/Observability/CapacityService',
         'Service/Office/Wopi/WopiDiscovery',
         'Service/Office/Wopi/WopiLockStore',
-        'Service/Opendesk/MeetingNoteStore',
         'Service/PlatformLink/CloudDeliveryService',
         'Service/PlatformLink/NotifyKeyStore',
         'Service/PlatformLink/PickupService',
