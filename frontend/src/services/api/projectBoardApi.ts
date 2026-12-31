@@ -14,6 +14,7 @@ import {
   PostApiProjectsItemsAnswerResponseSchema,
   PostApiProjectsItemsCreateResponseSchema,
   PostApiProjectsItemsQuickResponseSchema,
+  PostApiProjectsSharingItemResponseSchema,
   ProjectBoardAnswerChanges,
   ProjectBoardItem,
 } from '@/generated/api-schemas'
@@ -178,6 +179,15 @@ export const projectBoardApi = {
       method: 'PATCH',
       body: JSON.stringify(decision),
       schema: PatchApiProjectsItemsUpdateResponseSchema,
+    })
+    return data.item
+  },
+
+  /** Shows an item only the person sees to everybody in the project. */
+  async showItem(projectId: string, itemId: string): Promise<BoardItem> {
+    const data = await httpClient(path(projectId, `/items/${encodeURIComponent(itemId)}/share`), {
+      method: 'POST',
+      schema: PostApiProjectsSharingItemResponseSchema,
     })
     return data.item
   },

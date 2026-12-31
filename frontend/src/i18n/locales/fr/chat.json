@@ -1697,7 +1697,18 @@
         "subject": "Objet"
       },
       "readOnly": "Seul le propriétaire peut ajouter, déplacer ou retirer des fichiers ici.",
-      "emptyMember": "Pas encore de fichiers dans ce projet"
+      "emptyMember": "Pas encore de fichiers dans ce projet",
+      "sharedHint": "Tout le projet voit les fichiers que vous ajoutez ici.",
+      "addedBy": "ajouté par {name}",
+      "takeOut": "Retirer du projet",
+      "takeOutTitle": "Retirer le fichier du projet ?",
+      "takeOutMessage": "« {file} » quitte le projet et reste dans les fichiers de {name}. Les conversations de ce projet ne pourront plus l'utiliser.",
+      "takeOutManyTitle": "Retirer un fichier du projet ? | Retirer {n} fichiers du projet ?",
+      "takeOutManyMessage": "Un fichier a été ajouté par une autre personne. Il quitte le projet et reste dans les fichiers de cette personne. | {n} fichiers ont été ajoutés par d’autres personnes. Ils quittent le projet et restent dans les fichiers de ces personnes.",
+      "takeOutMailMessage": "Cet e-mail, ajouté par {name}, a une pièce jointe dans le projet. La retirer aussi ? Ce que vous retirez reste dans les fichiers de {name}. | Cet e-mail, ajouté par {name}, a {n} pièces jointes dans le projet. Les retirer aussi ? Ce que vous retirez reste dans les fichiers de {name}.",
+      "takeOutMailOnly": "Retirer seulement l'e-mail",
+      "takeOutMailAll": "Retirer aussi les pièces jointes",
+      "takeOutFailed": "Le fichier n'a pas pu être retiré."
     },
     "ai": {
       "memoryRule": "Ce projet n'utilise que ce qu'il contient. Vos mémoires personnelles restent en dehors.",
@@ -1719,7 +1730,20 @@
       "left": "Conversation retirée du projet.",
       "leaveFailed": "La conversation n’a pas pu être retirée.",
       "shared": "Tout le projet voit cette conversation",
-      "private": "Vous seul voyez cette conversation"
+      "private": "Vous seul voyez cette conversation",
+      "share": "Partager avec le projet",
+      "shareTitle": "Partager cette conversation avec le projet ?",
+      "shareMessage": "Tout le projet verra cette conversation depuis le début, avec ses fichiers, les passages cités et ce que le tableau en a repris, et pourra y écrire.",
+      "shareDone": "Tout le projet voit maintenant cette conversation.",
+      "shareFailed": "La conversation n’a pas pu être partagée. Veuillez réessayer.",
+      "shareBlocked": "Cette conversation a été exclue du partage et ne peut pas être partagée.",
+      "takeBack": "Ne plus partager",
+      "takeBackTitle": "Ne plus partager cette conversation ?",
+      "takeBackMessage": "Les autres ne verront plus cette conversation. Ses fichiers et ce qui est déjà sur le tableau restent visibles pour tous.",
+      "takeBackDone": "Vous seul voyez maintenant cette conversation.",
+      "takeBackFailed": "La conversation est toujours partagée. Veuillez réessayer.",
+      "seenByAll": "Partagée",
+      "seenByYou": "Vous seul"
     },
     "instructions": {
       "intro": "Indiquez aux conversations de ce projet comment travailler, par exemple le ton ou le format des réponses.",
@@ -1943,7 +1967,8 @@
         "tooLong": "Une note compte au plus {max} caractères. Raccourcissez-la ; les détails en acceptent davantage lorsque vous la corrigez.",
         "projectFull": "Ce projet est plein. Retirez d’abord quelque chose.",
         "failed": "L’ajout a échoué. Réessayez."
-      }
+      },
+      "by": "{name} · {day}"
     },
     "search": {
       "label": "Rechercher dans le projet",
@@ -2054,6 +2079,18 @@
       "copied": "Texte copié.",
       "toChats": "Aller à mes conversations"
     },
-    "deleteShared": "Toutes les personnes qui y participent perdent l’accès et gardent leurs propres conversations."
+    "deleteShared": "Toutes les personnes qui y participent perdent l’accès et gardent leurs propres conversations.",
+    "privacy": {
+      "onlyYou": "Vous seul le voyez",
+      "show": "Rendre visible à tous",
+      "showOf": "Rendre visible à tous : {name}",
+      "title": "Rendre visible à tous ?",
+      "item": "Tout le projet verra « {name} ». Cette action est irréversible.",
+      "file": "Tout le projet verra « {name} » et ce que le tableau en a repris. Cette action est irréversible.",
+      "mail": "Tout le projet verra « {name} », ses pièces jointes et ce que le tableau en a repris. Cette action est irréversible.",
+      "shown": "Tout le projet le voit maintenant.",
+      "failed": "Impossible de le rendre visible à tous. Veuillez réessayer.",
+      "nobodyElse": "Il n’y a plus personne d’autre dans ce projet."
+    }
   }
 }

@@ -117,7 +117,7 @@ final readonly class ProjectExportItems
                 $shape[$field] = isset($seen[$shape[$field]['id'] ?? 0]) ? $shape[$field] : null;
             }
             // Who of the people in the project made it, and what the reader does not see, is for the app only.
-            unset($shape['mine'], $shape['sourceFileHidden'], $shape['proposedChangeFileHidden']);
+            unset($shape['mine'], $shape['addedBy'], $shape['sourceFileHidden'], $shape['proposedChangeFileHidden']);
             $shape['parentId'] = isset($parents[$item->getParentId() ?? 0]) ? $shape['parentId'] : null;
 
             return $shape;

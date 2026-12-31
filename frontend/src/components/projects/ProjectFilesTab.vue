@@ -16,7 +16,7 @@
           data-testid="input-project-files-search"
         />
       </div>
-      <ProjectNewMenu v-if="owns" @add="onAdd" @create="onCreate" />
+      <ProjectNewMenu v-if="mayAdd" @add="onAdd" @create="onCreate" />
       <input
         ref="fileInput"
         type="file"
@@ -29,10 +29,15 @@
       />
     </div>
 
-    <p v-if="!owns" class="text-sm txt-secondary" data-testid="text-project-files-read-only">
+    <p v-if="!mayAdd" class="text-sm txt-secondary" data-testid="text-project-files-read-only">
       {{ $t('projects.files.readOnly') }}
     </p>
-    <ProjectFilesNotices v-else :files="files" />
+    <template v-else>
+      <p v-if="shared" class="text-sm txt-secondary" data-testid="text-project-files-shared">
+        {{ $t('projects.files.sharedHint') }}
+      </p>
+      <ProjectFilesNotices :files="files" :unread="unreadCount" />
+    </template>
 
     <div v-if="files.loadFailed.value" class="flex flex-col items-start gap-3">
       <p class="text-sm text-red-600 dark:text-red-400" role="alert">
@@ -52,9 +57,9 @@
     </p>
     <EmptyState
       v-else-if="files.count.value === 0 && !files.uploading.value"
-      :title="$t(owns ? 'projects.files.empty' : 'projects.files.emptyMember')"
+      :title="$t(mayAdd ? 'projects.files.empty' : 'projects.files.emptyMember')"
       :icon="FolderOpenIcon"
-      :action-label="owns ? $t('projects.files.newMenu.upload') : undefined"
+      :action-label="mayAdd ? $t('projects.files.newMenu.upload') : undefined"
       :action-icon="CloudArrowUpIcon"
       test-id="text-project-files-empty"
       action-test-id="btn-project-files-empty-upload"
@@ -82,7 +87,7 @@
         v-slot="{ file }"
         :name="group.name"
         :files="group.files"
-        :fixed="!owns"
+        :fixed="!wholeGroups.has(group.name)"
         @rename="(from, to) => void renameGroup(from, to)"
       >
         <ProjectFileRow
@@ -90,7 +95,9 @@
           :mail-from="file.parentId ? mails.get(file.parentId)?.from : null"
           :mail-date="file.parentId ? mails.get(file.parentId)?.date : null"
           :selected="picked.has(file.id)"
-          :fixed="!owns"
+          :fixed="!managed.has(file.id)"
+          :indented="managed.size > 0"
+          :only-mine="isOnlyMine(project, file)"
           :busy="files.busyIds.value.has(file.id)"
           @toggle="toggle"
           @open="openId = $event"
@@ -98,49 +105,21 @@
           @download="download"
           @move="openMove"
           @remove="remove"
+          @show="(id) => void showToAll(id)"
         />
       </ProjectFileGroup>
     </div>
 
-    <div
+    <ProjectFilesSelection
       v-if="picked.size > 0"
-      class="sticky bottom-2 z-10 flex flex-wrap items-center justify-between gap-2 rounded-xl surface-card border border-light-border/30 dark:border-dark-border/20 px-3 py-2 shadow-lg"
-      role="region"
-      :aria-label="$t('projects.files.selected', picked.size)"
-      data-testid="bar-project-files-selection"
-    >
-      <p class="text-sm font-medium txt-primary" aria-live="polite">
-        {{ $t('projects.files.selected', picked.size) }}
-      </p>
-      <div class="flex items-center gap-1">
-        <ProjectMoveMenu
-          variant="bar"
-          :groups="names"
-          :disabled="pickedBusy"
-          @move="moveSelected"
-        />
-        <button
-          type="button"
-          class="btn-secondary inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium"
-          :disabled="pickedBusy"
-          data-testid="btn-project-files-remove-selected"
-          @click="void removeSelected()"
-        >
-          <TrashIcon class="h-4 w-4" aria-hidden="true" />
-          {{ $t('projects.files.remove') }}
-        </button>
-        <button
-          type="button"
-          class="icon-ghost inline-flex h-9 w-9 items-center justify-center rounded-lg"
-          :aria-label="$t('projects.files.clearSelection')"
-          :title="$t('projects.files.clearSelection')"
-          data-testid="btn-project-files-clear-selection"
-          @click="picked = new Set()"
-        >
-          <XMarkIcon class="h-5 w-5" aria-hidden="true" />
-        </button>
-      </div>
-    </div>
+      :count="picked.size"
+      :groups="names"
+      :busy="pickedBusy"
+      :theirs="pickedTheirs"
+      @move="moveSelected"
+      @remove="void removeSelected()"
+      @clear="picked = new Set()"
+    />
 
     <ProjectMoveMenu
       ref="rowMenu"
@@ -168,42 +147,42 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import {
-  CloudArrowUpIcon,
-  FolderOpenIcon,
-  MagnifyingGlassIcon,
-  TrashIcon,
-  XMarkIcon,
-} from '@heroicons/vue/24/outline'
+import { CloudArrowUpIcon, FolderOpenIcon, MagnifyingGlassIcon } from '@heroicons/vue/24/outline'
 import EmptyState from '@/components/common/EmptyState.vue'
 import AddSourceDialog from './AddSourceDialog.vue'
 import ProjectFileGroup from './ProjectFileGroup.vue'
 import ProjectFilePreview from './ProjectFilePreview.vue'
 import ProjectFileRow from './ProjectFileRow.vue'
 import ProjectFilesNotices from './ProjectFilesNotices.vue'
+import ProjectFilesSelection from './ProjectFilesSelection.vue'
 import ProjectMoveMenu from './ProjectMoveMenu.vue'
 import ProjectNewMenu, { type CreateKind, type NewFileKind } from './ProjectNewMenu.vue'
 import type { AddSourcesResult, ProjectItem, ProjectSourceItem } from '@/services/api/projectsApi'
 import type { ProjectFiles } from '@/composables/useProjectFiles'
 import { useProjectFileActions } from '@/composables/useProjectFileActions'
+import { useRepeatedLook } from '@/composables/useRepeatedLook'
 import { useSteadyRows } from '@/composables/useSteadyRows'
-import { ownsProject } from '@/utils/projectAccess'
+import { addsFiles, isOnlyMine, isSharedProject, managesFile } from '@/utils/projectAccess'
 import { groupFiles, groupNames } from '@/utils/projectFiles'
 
 /**
  * The Files tab: search, "New", the files under their groups, and moving one
  * or several of them. The page owns the files, so a drop anywhere lands here.
+ * In a shared project a member moves and removes what they added themself.
  */
 const props = defineProps<{ project: ProjectItem; files: ProjectFiles }>()
 
 const { locale } = useI18n()
-const { download, remove, removeMany, createWithAi } = useProjectFileActions(
+const { download, remove, removeMany, showToAll, createWithAi } = useProjectFileActions(
   () => props.project.id,
   props.files
 )
 
-/** Somebody else's project: its files are there to read, not to change. */
-const owns = computed(() => ownsProject(props.project))
+/** Between two looks for what the others did to the files. */
+const LOOK_MS = 60_000
+
+const mayAdd = computed(() => addsFiles(props.project))
+const shared = computed(() => isSharedProject(props.project))
 const query = ref('')
 const picked = ref(new Set<number>())
 const openId = ref<number | null>(null)
@@ -213,6 +192,18 @@ const rowMenu = ref<InstanceType<typeof ProjectMoveMenu> | null>(null)
 const moveId = ref<number | null>(null)
 
 const all = computed(() => props.files.files.value)
+/** The files the person may move, read again and remove. */
+const managed = computed(
+  () => new Set(all.value.filter((f) => managesFile(props.project, f)).map((f) => f.id))
+)
+/** The groups in which that is every file, also of those a search hides: only these get a new name. */
+const wholeGroups = computed(() => {
+  const partly = new Set(all.value.filter((f) => !managed.value.has(f.id)).map((f) => f.group))
+  return new Set(all.value.map((f) => f.group).filter((group) => !partly.has(group)))
+})
+const unreadCount = computed(
+  () => all.value.filter((f) => f.state === 'unread' && managed.value.has(f.id)).length
+)
 /** The rows hold still while the person is on the list. */
 const steady = useSteadyRows(all)
 const groups = computed(() => groupFiles(steady.rows.value, query.value, locale.value))
@@ -222,6 +213,18 @@ const openAttachments = computed(() => all.value.filter((f) => f.parentId === op
 const moveCurrent = computed(() => all.value.find((f) => f.id === moveId.value)?.group ?? null)
 /** While a picked file is being deleted the bar waits, as that file's own row does. */
 const pickedBusy = computed(() => [...picked.value].some((id) => props.files.busyIds.value.has(id)))
+
+/** One of them somebody else added: it leaves the project and is not deleted. */
+const pickedTheirs = computed(() => all.value.some((f) => picked.value.has(f.id) && f.addedBy))
+
+useRepeatedLook({
+  wanted: () => shared.value,
+  look: async () => {
+    await props.files.load()
+    return LOOK_MS
+  },
+  onReturn: () => undefined,
+})
 
 /** The head of each mail, for "from the mail of …" and the sent date on its attachments. */
 const mails = computed(() => {
@@ -238,7 +241,7 @@ watch(() => props.files.undone.value, steady.settle)
 // A file that left the project leaves the selection and the preview too.
 watch(all, (list) => {
   const ids = new Set(list.map((f) => f.id))
-  const kept = [...picked.value].filter((id) => ids.has(id))
+  const kept = [...picked.value].filter((id) => managed.value.has(id))
   if (kept.length !== picked.value.size) picked.value = new Set(kept)
   if (openId.value !== null && !ids.has(openId.value)) openId.value = null
 })

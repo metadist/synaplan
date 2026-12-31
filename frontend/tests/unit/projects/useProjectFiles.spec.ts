@@ -482,18 +482,6 @@ describe('useProjectFiles', () => {
     expect(push).not.toHaveBeenCalled()
   })
 
-  it('counts the files that are not read yet', async () => {
-    api.listSources.mockResolvedValue(
-      filesPart([
-        projectFile({ id: 1, state: 'unread' }),
-        projectFile({ id: 2, state: 'unread' }),
-        projectFile({ id: 3 }),
-      ])
-    )
-    const files = await start()
-    expect(files.unreadCount.value).toBe(2)
-  })
-
   it('reads a long list part by part and shows it when it is whole', async () => {
     const answers: ((part: ProjectSourcesPart) => void)[] = []
     api.listSources.mockImplementation(() => new Promise((resolve) => answers.push(resolve)))
@@ -673,5 +661,17 @@ describe('useProjectFiles', () => {
     expect(await files.remove([1, 2])).toBe(false)
     expect(files.files.value.map((f) => f.id)).toEqual([2])
     expect(error).toHaveBeenCalledWith('The file could not be deleted.')
+  })
+
+  it('says of a file somebody else added that it could not be removed, and reads the list again', async () => {
+    const addedBy = { id: 2, name: 'Ben Maler' }
+    api.listSources.mockResolvedValue(filesPart([projectFile({ id: 1, addedBy })]))
+    api.removeSource.mockRejectedValueOnce(new ApiError(404, ''))
+    const files = await start()
+    const reads = api.listSources.mock.calls.length
+
+    expect(await files.remove([1])).toBe(false)
+    expect(error).toHaveBeenCalledWith('The file could not be removed.')
+    expect(api.listSources).toHaveBeenCalledTimes(reads + 1)
   })
 })

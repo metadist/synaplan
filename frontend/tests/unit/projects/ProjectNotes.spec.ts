@@ -55,6 +55,8 @@ function boardOf(
     }),
     savesDates: computed(() => false),
     saveDate: vi.fn(async () => undefined),
+    onlyMine: vi.fn<ProjectItems['onlyMine']>(() => false),
+    showToAll: vi.fn<ProjectItems['showToAll']>(async () => undefined),
   } satisfies ProjectItems
 }
 
@@ -379,6 +381,27 @@ describe('the notes of a project', () => {
     expect(wrapper.get(row('theirs')).get(id('text-project-note-source')).text()).not.toContain(
       'You'
     )
+    wrapper.unmount()
+  })
+
+  it('names who else wrote a note, also when that account is gone', () => {
+    const by = (name: string | null) => ({ mine: false, addedBy: { id: 2, name } })
+    const wrapper = mountNotes(
+      boardOf([note({ id: 'ben', ...by('Ben Maler') }), note({ id: 'gone', ...by(null) })])
+    )
+    const line = (name: string) => wrapper.get(row(name)).get(id('text-project-note-source')).text()
+    expect(line('ben')).toContain('Ben Maler · ')
+    expect(line('gone')).toContain('Former member · ')
+    wrapper.unmount()
+  })
+
+  it('says which note only the person sees, and shows it to everyone', async () => {
+    const board = boardOf([note({ id: 'private' }), note({ id: 'open' })])
+    board.onlyMine.mockImplementation((item) => item.id === 'private')
+    const wrapper = mountNotes(board)
+    expect(wrapper.get(row('open')).find(id('text-project-only-you')).exists()).toBe(false)
+    await wrapper.get(row('private')).get(id('btn-project-show-to-all')).trigger('click')
+    expect(board.showToAll.mock.calls[0][0].id).toBe('private')
     wrapper.unmount()
   })
 })

@@ -24,6 +24,7 @@ function page(items: BoardItem[]) {
     rest: ref(null),
     busy: ref(new Set()),
     savesDates: ref(false),
+    onlyMine: () => false,
     load,
     arrived,
   } as unknown as ProjectItems

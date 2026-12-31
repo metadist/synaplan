@@ -444,6 +444,19 @@ describe('New chat on a project page', () => {
     expect(waiting()).toEqual(READY)
   })
 
+  it('does not open the closed chat again when the list still names it', async () => {
+    await openPage()
+    list.mockImplementation(async () => [
+      row(BEFORE, '2026-12-20T08:00:00Z'),
+      row(OTHER, '2026-12-10T08:00:00Z'),
+    ])
+    useChatsStore().activeChatId = null
+    useProjectChatsStore().drop(BEFORE)
+    await flushPromises()
+
+    expect(chatOnScreen()).toEqual({ chat: OTHER, messages: 1, address: String(OTHER) })
+  })
+
   it('takes what was typed along to it, and to no other chat', async () => {
     await openPage()
     list.mockImplementation(async () => [row(OTHER, '2026-12-10T08:00:00Z')])

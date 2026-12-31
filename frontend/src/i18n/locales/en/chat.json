@@ -1697,7 +1697,18 @@
         "subject": "Subject"
       },
       "readOnly": "Only the owner can add, move or remove files here.",
-      "emptyMember": "No files in this project yet"
+      "emptyMember": "No files in this project yet",
+      "sharedHint": "Everyone in the project sees the files you add here.",
+      "addedBy": "added by {name}",
+      "takeOut": "Remove from project",
+      "takeOutTitle": "Remove file from the project?",
+      "takeOutMessage": "“{file}” leaves the project and stays in the files of {name}. The chats in this project can no longer use it.",
+      "takeOutManyTitle": "Remove one file from the project? | Remove {n} files from the project?",
+      "takeOutManyMessage": "One file was added by someone else. It leaves the project and stays in that person’s files. | {n} files were added by others. They leave the project and stay in those people’s files.",
+      "takeOutMailMessage": "This mail, added by {name}, has one attachment in the project. Remove it too? What you remove stays in the files of {name}. | This mail, added by {name}, has {n} attachments in the project. Remove them too? What you remove stays in the files of {name}.",
+      "takeOutMailOnly": "Remove the mail only",
+      "takeOutMailAll": "Remove attachments too",
+      "takeOutFailed": "The file could not be removed."
     },
     "ai": {
       "memoryRule": "This project uses only what is in it. Your personal memories stay out.",
@@ -1719,7 +1730,20 @@
       "left": "Chat removed from the project.",
       "leaveFailed": "The chat could not be removed.",
       "shared": "Everyone in the project sees this chat",
-      "private": "Only you see this chat"
+      "private": "Only you see this chat",
+      "share": "Share with the project",
+      "shareTitle": "Share this chat with the project?",
+      "shareMessage": "Everyone in the project will see this chat from its beginning, with its files, the passages it quotes and what the board took from it, and can write in it.",
+      "shareDone": "Everyone in the project sees this chat now.",
+      "shareFailed": "The chat could not be shared. Please try again.",
+      "shareBlocked": "This chat was removed from sharing and cannot be shared.",
+      "takeBack": "Stop sharing",
+      "takeBackTitle": "Stop sharing this chat?",
+      "takeBackMessage": "The others will no longer see this chat. Its files and what is already on the board stay visible to everyone.",
+      "takeBackDone": "Only you see this chat now.",
+      "takeBackFailed": "The chat is still shared. Please try again.",
+      "seenByAll": "Shared",
+      "seenByYou": "Only you"
     },
     "instructions": {
       "intro": "Tell the chats in this project how to work, for example the tone or the format of answers.",
@@ -1943,7 +1967,8 @@
         "tooLong": "A note has at most {max} characters. Shorten it; more fits into its details when you correct it.",
         "projectFull": "This project is full. Remove something first.",
         "failed": "Could not add. Please try again."
-      }
+      },
+      "by": "{name} · {day}"
     },
     "search": {
       "label": "Search this project",
@@ -2054,6 +2079,18 @@
       "copied": "Text copied.",
       "toChats": "Go to my chats"
     },
-    "deleteShared": "Everyone in it loses access and keeps their own chats."
+    "deleteShared": "Everyone in it loses access and keeps their own chats.",
+    "privacy": {
+      "onlyYou": "Only you see this",
+      "show": "Show to everyone",
+      "showOf": "Show to everyone: {name}",
+      "title": "Show this to everyone?",
+      "item": "Everyone in the project will see “{name}”. This cannot be undone.",
+      "file": "Everyone in the project will see “{name}” and what the board took from it. This cannot be undone.",
+      "mail": "Everyone in the project will see “{name}”, its attachments and what the board took from them. This cannot be undone.",
+      "shown": "Everyone in the project sees this now.",
+      "failed": "This could not be shown to everyone. Please try again.",
+      "nobodyElse": "Nobody else is in this project any more."
+    }
   }
 }

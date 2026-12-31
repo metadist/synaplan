@@ -55,7 +55,8 @@ export function useProjectChatBoot(options: ProjectChatBootOptions) {
   /** The chat this start made itself, because the project had none. */
   let firstChat: number | null = null
 
-  async function start(): Promise<void> {
+  /** @param closed chats that could not be opened: none of them is tried again */
+  async function start(closed: ReadonlySet<number> = new Set()): Promise<void> {
     ready.value = false
     failed.value = false
     firstChat = null
@@ -71,7 +72,8 @@ export function useProjectChatBoot(options: ProjectChatBootOptions) {
         aiConfig.loadDefaults(),
       ])
       if (options.isUnmounted()) return
-      const existing = projectChatToOpen(projectChats.chatsOf(projectId), options.askedChat())
+      const open = projectChats.chatsOf(projectId).filter((chat) => !closed.has(chat.id))
+      const existing = projectChatToOpen(open, options.askedChat())
       const chatId = existing ?? (await projectChats.create(projectId)).id
       if (options.isUnmounted()) return
       // What the history holds belongs to another chat: a failed load must

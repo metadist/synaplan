@@ -17,6 +17,11 @@
           @new="startNew"
         />
       </div>
+      <ProjectChatShare
+        :project-id="projectId"
+        :active-id="boot.ready.value && !newChat.starting.value ? chats.activeChatId : null"
+        @changed="emit('turn')"
+      />
       <slot name="actions" />
     </header>
 
@@ -60,6 +65,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import ChatArea from '@/components/chat/ChatArea.vue'
+import ProjectChatShare from './ProjectChatShare.vue'
 import ProjectChatSwitcher from './ProjectChatSwitcher.vue'
 import { createChatHistoryLoads } from '@/composables/useChatHistoryLoads'
 import { useChatWindowEvents } from '@/composables/useChatWindowEvents'
@@ -81,7 +87,7 @@ import { useProjectChatsStore } from '@/stores/projectChats'
 const props = defineProps<{ projectId: string }>()
 
 const emit = defineEmits<{
-  /** A message was sent or its answer is written: what the project shows may have changed. */
+  /** A message was sent, its answer is written, or the chat was shared: what the project shows may have changed. */
   turn: []
 }>()
 
@@ -102,6 +108,8 @@ const pinned = usePinnedAssistantThread(loads.skip)
 let unmounted = false
 /** The chat that went away under the person: what stood unsent in it goes to the next one. */
 let closedChat: number | null = null
+/** Every chat that went away on this page. */
+const closedChats = new Set<number>()
 let booted: Promise<void> = Promise.resolve()
 const boot = useProjectChatBoot({
   projectId: () => props.projectId,
@@ -135,7 +143,7 @@ function show(chatId: number): void {
 
 /** The chat with its history, then the place in it the person asked for. */
 async function startPage(): Promise<void> {
-  await boot.start()
+  await boot.start(closedChats)
   if (unmounted || !boot.ready.value) return
   await nextTick()
   chatArea.value?.resumeRun()
@@ -215,6 +223,7 @@ watch(
   (dropped) => {
     if (dropped?.projectId === props.projectId && chats.activeChatId === null) {
       closedChat = dropped.chatId
+      closedChats.add(dropped.chatId)
       booted = startElsewhere()
     }
   }

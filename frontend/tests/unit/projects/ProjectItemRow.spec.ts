@@ -12,6 +12,7 @@ function row(
     currency?: string | null
     downloadable?: boolean
     underSource?: boolean
+    onlyMine?: boolean
   } = {}
 ) {
   return mount(ProjectItemRow, {
@@ -48,6 +49,16 @@ describe('a row of the project board', () => {
     await w.get(TICK).trigger('change')
 
     expect(w.emitted('done')).toEqual([[false]])
+  })
+
+  it('says that only the person sees it, and offers to show it to everyone', async () => {
+    const w = row(boardItem(), { onlyMine: true })
+    expect(w.get('[data-testid="text-project-only-you"]').text()).toContain('Only you see this')
+    const show = w.get('[data-testid="btn-project-show-to-all"]')
+    expect(show.attributes('aria-label')).toBe('Show to everyone: Buy a rake')
+    await show.trigger('click')
+    expect(w.emitted('show')).toHaveLength(1)
+    expect(row(boardItem()).find('[data-testid="text-project-only-you"]').exists()).toBe(false)
   })
 
   it('names the file an item was read from and opens it', async () => {

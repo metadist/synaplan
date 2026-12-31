@@ -248,7 +248,11 @@ function createMoves(projectId: Ref<string>, list: FileList, t: Translate, notif
       }
     }
     list.setBusy(ids, false)
-    if (failed > 0) notify.error(t('projects.files.moveFailed'))
+    if (failed > 0) {
+      notify.error(t('projects.files.moveFailed'))
+      // Somebody else in the project may have moved or removed it.
+      void list.load()
+    }
     if (list.stale(id)) {
       if (!withUndo) undoneLater.value = { projectId: id }
       return
@@ -277,6 +281,7 @@ function createMoves(projectId: Ref<string>, list: FileList, t: Translate, notif
       return true
     } catch {
       notify.error(t('projects.files.renameGroupFailed'))
+      void list.load()
       return false
     }
   }
@@ -447,6 +452,7 @@ function createUpkeep(
     const id = projectId.value
     list.setBusy(ids, true)
     const gone: number[] = []
+    const theirs = new Set(list.files.value.filter((f) => f.addedBy).map((f) => f.id))
     for (const fileId of ids) {
       try {
         await projectsApi.removeSource(id, fileId)
@@ -456,9 +462,14 @@ function createUpkeep(
       }
     }
     list.setBusy(ids, false)
-    if (gone.length < ids.length) notify.error(t('projects.files.removeFailed'))
+    const kept = ids.filter((fileId) => !gone.includes(fileId))
+    if (kept.length > 0) {
+      const isTheirs = kept.every((fileId) => theirs.has(fileId))
+      notify.error(t(isTheirs ? 'projects.files.takeOutFailed' : 'projects.files.removeFailed'))
+    }
     if (list.stale(id)) return false
     list.set(list.files.value.filter((f) => !gone.includes(f.id)))
+    if (kept.length > 0) void list.load()
     return gone.length === ids.length
   }
 
@@ -501,7 +512,6 @@ export function useProjectFiles(projectId: Ref<string>) {
     dropWithoutFile: intake.dropWithoutFile,
     dismissDropNotice: intake.dismissDropNotice,
     count: computed(() => list.files.value.length),
-    unreadCount: computed(() => list.files.value.filter((f) => f.state === 'unread').length),
     load: list.load,
     add: intake.add,
     upload: sending.upload,

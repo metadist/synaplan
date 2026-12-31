@@ -95,9 +95,11 @@
             :item="note"
             :busy="board.busy.value.has(note.id)"
             :keeps="!owns && note.mine === false && note.state !== 'proposed'"
+            :only-mine="board.onlyMine(note)"
             :save="(fields) => edit(note, fields)"
             @answer="(yes) => keepingFocus(note, () => board.answer(note, yes))"
             @remove="keepingFocus(note, () => board.remove(note))"
+            @show="keepingFocus(note, () => board.showToAll(note))"
             @open-chat="(chatId) => emit('openChat', chatId)"
             @open-file="(fileId) => emit('openFile', fileId)"
           />

@@ -25,16 +25,28 @@
         v-for="chat in chats"
         :key="chat.id"
         class="flex items-center gap-2 rounded-xl surface-card border border-light-border/30 dark:border-dark-border/20 px-3 py-2"
+        :class="{ 'max-sm:flex-wrap max-sm:justify-end': sharing.mayShare(chat) }"
         :data-testid="`item-project-chat-${chat.id}`"
       >
         <button
           type="button"
           class="min-w-0 flex-1 text-left"
+          :class="{ 'max-sm:basis-full': sharing.mayShare(chat) }"
           data-testid="btn-project-chat-open"
           @click="open(chat.id)"
         >
           <span class="block truncate text-sm font-medium txt-primary">{{ titleOf(chat) }}</span>
           <span class="block text-xs txt-secondary">{{ lineOf(chat) }}</span>
+        </button>
+        <button
+          v-if="sharing.mayShare(chat)"
+          type="button"
+          class="btn-secondary flex-shrink-0 px-3 py-1.5 text-xs font-medium"
+          :disabled="sharing.busy.value !== null"
+          data-testid="btn-project-chat-share-toggle"
+          @click="void sharing.toggle(chat)"
+        >
+          {{ $t(chat.shared ? 'projects.chats.takeBack' : 'projects.chats.share') }}
         </button>
         <button
           v-if="shareAllowed && !chat.owner"
@@ -74,6 +86,7 @@ import { useNotification } from '@/composables/useNotification'
 import { useDialog } from '@/composables/useDialog'
 import { openChatShare } from '@/composables/useChatHistory'
 import { canShareChats } from '@/composables/useChatWelcome'
+import { useProjectChatSharing } from '@/composables/useProjectChatSharing'
 import { useProjectChatAudience } from '@/composables/useProjectChatAudience'
 import type { ProjectChatItem } from '@/services/api/projectsApi'
 import { displaySessionTitle } from '@/utils/displaySessionTitle'
@@ -89,6 +102,7 @@ const { confirm } = useDialog()
 const creating = ref(false)
 const shareAllowed = computed(() => canShareChats())
 const chats = computed(() => store.chatsOf(props.projectId))
+const sharing = useProjectChatSharing(() => props.projectId)
 const seenBy = useProjectChatAudience(() => props.projectId)
 
 // The sidebar index is read once per session; the page shows the current titles.

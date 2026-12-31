@@ -6573,3 +6573,37 @@ in the app looks or works differently.
 - **Left for the second pull request:** share a chat and take it back, "Show
   to everyone", who wrote a note, and typed text on the chat page (not the
   project page) when its chat is closed to the person.
+
+## 2026-12-31 — PJ20, the app, second pull request: chats, files and notes
+
+Branch `feat/project-member-app`, behind `PROJECTS.SHARING_ENABLED` (off).
+PJ20 is complete with it.
+
+- **Sharing a chat** (`ProjectChatShare`, `useProjectChatSharing`): the
+  author shares it from the header of the chat, or on the Chats tab where the
+  board is off, and takes it back there. The question before it names what
+  comes along: the chat from its beginning, its files, the passages it quotes
+  and what the board took from it. Taking it back says that the board keeps
+  what it has. Nobody but the author has the button.
+- **"Show to everyone"** (`ProjectOnlyYou`) on a private item and file.
+- **Files tab for members:** a member adds files and moves, removes and
+  selects their own. The owner takes out the file of a member, and the
+  question says that it stays in that member's files. What the server
+  answers with 403 is not on the screen.
+- **Who wrote a note:** `addedBy` on an item, from the server. An account
+  that is gone is a "Former member". The export leaves it out.
+- **A chat that is closed to the person** leaves the text they typed on the
+  chat page in the next chat (`useKeepUnsentText`), as on the project page.
+- **The tabs** stay in one row at 1280 px in all five languages.
+- **Sharing switched off after people were invited:** the owner's list no
+  longer names chats of members. It did, the server answered 404 for them,
+  and the project page tried the same chat over and over. `isSharedProject()`
+  is false then, so no word about others is left on the page.
+- **Also fixed:** "New chat" pressed while the chat of a link was loading was
+  undone by it; somebody taken out of a project read that their own chat
+  "was deleted".
+- **Walked by hand** as owner, member, member through a group and stranger,
+  320 to 1920 px, light and dark, by keyboard, with a slow server and with
+  errors on the new buttons.
+- **Known:** on the project page, when the next chat has a draft of its own,
+  the typed text stays with the closed chat.

@@ -70,6 +70,7 @@ import { useChatBoot } from '@/composables/useChatBoot'
 import { createChatHistoryLoads } from '@/composables/useChatHistoryLoads'
 import { useChatQueryLinks } from '@/composables/useChatSwitch'
 import { useChatWindowEvents } from '@/composables/useChatWindowEvents'
+import { useKeepUnsentText } from '@/composables/useKeepUnsentText'
 import { useNativeShortcuts } from '@/composables/useNativeShortcuts'
 import { useComposerQueryHandoff, useSearchAskHandoff } from '@/composables/useComposerHandoff'
 import { useSearchAskThread } from '@/composables/useSearchAskThread'
@@ -108,6 +109,7 @@ useNativeShortcuts(chatInputRef, {
   gate: openFeatureGate,
 })
 useComposerQueryHandoff(chatInputRef)
+useKeepUnsentText()
 useSearchAskHandoff(chatInputRef, useSearchAskThread(historyLoads.skip))
 useChatQueryLinks({ isBootstrapped: pinnedAssistant.isBootstrapped, focus: focusMessage })
 
