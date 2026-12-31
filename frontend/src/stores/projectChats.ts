@@ -36,6 +36,9 @@ export const useProjectChatsStore = defineStore('projectChats', () => {
   /** The chat of a project that was closed last: the person may no longer read it. */
   const dropped = ref<{ chatId: number; projectId: string } | null>(null)
 
+  /** The project of a chat its list no longer named: a list can know before the open chat does. */
+  const wasIn = new Map<number, string>()
+
   const projectIdOfChat = computed(() => indexOf(byProject.value))
 
   function chatsOf(projectId: string): ProjectChatItem[] {
@@ -65,15 +68,19 @@ export const useProjectChatsStore = defineStore('projectChats', () => {
 
   /** The person can no longer open this chat: it leaves its project's list. */
   function drop(chatId: number): void {
-    const projectId = projectIdOfChat.value.get(chatId)
+    const projectId = projectIdOfChat.value.get(chatId) ?? wasIn.get(chatId)
     if (projectId === undefined) return
+    wasIn.delete(chatId)
     without(projectId, chatId)
     dropped.value = { chatId, projectId }
   }
 
   /** Re-read one project's chats: titles change after the first answer, chats get deleted elsewhere. */
   async function refresh(projectId: string): Promise<void> {
-    set(projectId, await projectsApi.listChats(projectId))
+    const now = await projectsApi.listChats(projectId)
+    const there = new Set(now.map((chat) => chat.id))
+    for (const chat of chatsOf(projectId)) if (!there.has(chat.id)) wasIn.set(chat.id, projectId)
+    set(projectId, now)
   }
 
   async function create(projectId: string, title?: string): Promise<ProjectChatItem> {
@@ -106,6 +113,7 @@ export const useProjectChatsStore = defineStore('projectChats', () => {
     byProject.value = {}
     dropped.value = null
     createdHere.clear()
+    wasIn.clear()
   }
 
   return {
