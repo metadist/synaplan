@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import { nextTick } from 'vue'
 import ChatWidget from '@/components/widgets/ChatWidget.vue'
@@ -183,6 +183,35 @@ describe('ChatWidget — Session Mode', () => {
       expect(sessionB).toBeTruthy()
       expect(sessionA).not.toBe(sessionB)
     })
+  })
+})
+
+describe('ChatWidget — storage blocked by the browser', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it('opens and sends a message without storage', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(() =>
+      Promise.resolve(new Response(JSON.stringify({ success: true, messages: [] })))
+    )
+    vi.spyOn(window, 'localStorage', 'get').mockImplementation(() => {
+      throw new DOMException('denied', 'SecurityError')
+    })
+    mockSendWidgetMessage.mockImplementation(
+      (_wid: string, _msg: string, _sid: string, opts: { onChunk: (chunk: string) => void }) => {
+        opts.onChunk('An answer.')
+        return Promise.resolve({ chatId: 1 })
+      }
+    )
+
+    const wrapper = mountWidget({ openImmediately: true })
+    await flushPromises()
+    await wrapper.find('[data-testid="input-message"]').setValue('Hello')
+    await wrapper.find('[data-testid="btn-send"]').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('An answer.')
   })
 })
 

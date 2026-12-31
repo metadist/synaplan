@@ -657,6 +657,7 @@ import { useDateFormat } from '@/composables/useDateFormat'
 import { parseAIResponse } from '@/utils/responseParser'
 import { createSmoothStream, type SmoothStream } from '@/utils/smoothStream'
 import { createUuid } from '@/utils/uuid'
+import { readStored, removeStored, writeStored } from '@/utils/safeStorage'
 import { widgetCredentials, widgetFetch } from '@/services/api/widgetTestMode'
 import { getMarkdownRenderer } from '@/composables/useMarkdown'
 import {
@@ -829,17 +830,11 @@ function widgetInk(whenDark: string, whenLight: string): string {
 const inputMessage = ref('')
 const inputRef = ref<HTMLTextAreaElement | null>(null)
 const privacyStorageKey = `synaplan_privacy_${props.widgetId}`
-const privacyDismissed = ref(
-  typeof window !== 'undefined' && window.localStorage.getItem(privacyStorageKey) === '1'
-)
+const privacyDismissed = ref(readStored(privacyStorageKey) === '1')
 
 function dismissPrivacy() {
   privacyDismissed.value = true
-  try {
-    window.localStorage.setItem(privacyStorageKey, '1')
-  } catch {
-    /* storage may be unavailable in some contexts */
-  }
+  writeStored(privacyStorageKey, '1')
 }
 
 // Inline SVG icons mirror `widget.ts::getIconContent()` so the lazy-loader
@@ -1651,7 +1646,7 @@ const sendMessage = async () => {
       if (!isTestEnvironment.value) {
         const key = getChatStorageKey()
         if (key) {
-          localStorage.setItem(key, result.chatId.toString())
+          writeStored(key, result.chatId.toString())
         }
       }
       if (!historyLoaded.value) {
@@ -2356,24 +2351,22 @@ onMounted(() => {
 
   // Normal mode: use localStorage for session persistence
   const storageKey = getSessionStorageKey()
-  let currentSessionId = localStorage.getItem(storageKey)
+  let currentSessionId = readStored(storageKey)
   if (!currentSessionId) {
     currentSessionId = createSessionId()
-    localStorage.setItem(storageKey, currentSessionId)
+    writeStored(storageKey, currentSessionId)
   }
   sessionId.value = currentSessionId
 
   const sessionAwareKey = getChatStorageKeyForSession(currentSessionId)
   const legacyKey = `synaplan_widget_chatid_${props.widgetId}`
-  const storedChatId = localStorage.getItem(sessionAwareKey) ?? localStorage.getItem(legacyKey)
+  const storedChatId = readStored(sessionAwareKey) ?? readStored(legacyKey)
   if (storedChatId) {
     chatId.value = parseInt(storedChatId, 10)
-    if (!localStorage.getItem(sessionAwareKey)) {
-      localStorage.setItem(sessionAwareKey, storedChatId)
+    if (!readStored(sessionAwareKey)) {
+      writeStored(sessionAwareKey, storedChatId)
     }
-    if (localStorage.getItem(legacyKey)) {
-      localStorage.removeItem(legacyKey)
-    }
+    removeStored(legacyKey)
   }
 
   loadConversationHistory()
@@ -2627,7 +2620,7 @@ watch(chatId, (newChatId) => {
   if (!newChatId || isTestEnvironment.value) return
   const key = getChatStorageKey()
   if (key) {
-    localStorage.setItem(key, newChatId.toString())
+    writeStored(key, newChatId.toString())
   }
 })
 

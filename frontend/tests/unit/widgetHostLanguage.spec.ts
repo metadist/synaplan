@@ -28,6 +28,12 @@ async function openWidget(widgetId = 'wdg_unit_test'): Promise<HTMLElement> {
   })
 }
 
+async function goToNextPage(): Promise<void> {
+  await removeWidget()
+  vi.resetModules()
+  window.history.replaceState(null, '', '/')
+}
+
 async function removeWidget(): Promise<void> {
   const { default: SynaplanWidget } = await import('@/widget')
   SynaplanWidget.destroy()
@@ -41,6 +47,7 @@ describe('the embedded widget and the language of the host page', () => {
   })
 
   afterEach(async () => {
+    vi.restoreAllMocks()
     await removeWidget()
     localStorage.clear()
     document.documentElement.removeAttribute('lang')
@@ -80,14 +87,54 @@ describe('the embedded widget and the language of the host page', () => {
     expect((await openWidget()).lang).toBe('fr')
     expect(document.documentElement.lang).toBe(HOST_LANGUAGE)
     expect(localStorage.getItem('language')).toBe('es')
-    expect(localStorage.getItem('synaplan_widget_language')).toBe('fr')
 
-    await removeWidget()
-    vi.resetModules()
-    window.history.replaceState(null, '', '/')
+    await goToNextPage()
 
     expect((await openWidget('wdg_second')).lang).toBe('fr')
     expect(document.documentElement.lang).toBe(HOST_LANGUAGE)
     expect(localStorage.getItem('language')).toBe('es')
+  })
+
+  it('follows a language picked on the host page after ?lang=', async () => {
+    localStorage.setItem('language', 'es')
+    window.history.replaceState(null, '', '/?lang=fr')
+    expect((await openWidget()).lang).toBe('fr')
+
+    await goToNextPage()
+    localStorage.setItem('language', 'de')
+    expect((await openWidget()).lang).toBe('de')
+
+    await goToNextPage()
+    localStorage.setItem('language', 'es')
+    expect((await openWidget()).lang).toBe('es')
+  })
+
+  it('keeps ?lang= when the host page stores a value the widget cannot use', async () => {
+    window.history.replaceState(null, '', '/?lang=fr')
+    await openWidget()
+
+    await goToNextPage()
+    localStorage.setItem('language', HOST_LANGUAGE)
+
+    expect((await openWidget()).lang).toBe('fr')
+  })
+
+  it.each(['fr', '{', 'null', '{"language":"xx"}', '[]'])(
+    'ignores a remembered value it cannot read: %s',
+    async (stored) => {
+      localStorage.setItem('synaplan_widget_language', stored)
+      localStorage.setItem('language', 'tr')
+
+      expect((await openWidget()).lang).toBe('tr')
+    }
+  )
+
+  it('opens in the language of the address when storage is blocked', async () => {
+    vi.spyOn(window, 'localStorage', 'get').mockImplementation(() => {
+      throw new DOMException('denied', 'SecurityError')
+    })
+    window.history.replaceState(null, '', '/?lang=fr')
+
+    expect((await openWidget()).lang).toBe('fr')
   })
 })
