@@ -1,7 +1,7 @@
 <template>
   <MainLayout data-testid="view-assistants">
     <!-- clip, not hidden: hidden would make this box the scroller the sticky test panel looks at. -->
-    <div class="min-h-screen overflow-x-clip bg-chat px-3 py-4 sm:p-4 md:p-8">
+    <div ref="pageRef" class="min-h-screen overflow-x-clip bg-chat px-3 py-4 sm:p-4 md:p-8">
       <div class="mx-auto w-full max-w-[100rem]">
         <PageHeader
           :title="headerTitle"
@@ -32,8 +32,9 @@
 
         <TemplateGallery
           v-if="pickingTemplate"
-          @start-empty="startEmpty"
+          ref="newAgent"
           @installed="openInstalled"
+          @described="openDescribed"
         />
         <AssistantBuilder v-else-if="builderMode && store.current" @delete="deleteOpenAssistant" />
         <AssistantGallery
@@ -50,7 +51,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import MainLayout from '@/components/MainLayout.vue'
@@ -60,18 +61,24 @@ import AssistantBuilder from '@/components/assistants/AssistantBuilder.vue'
 import TemplateGallery from '@/components/assistants/TemplateGallery.vue'
 import { useAgentsStore } from '@/stores/agents'
 import { useChatsStore } from '@/stores/chats'
+import { useAgentBuilder } from '@/composables/useAgentBuilder'
 import { useDialog } from '@/composables/useDialog'
 import { useNotification } from '@/composables/useNotification'
-import { agentsApi, type Agent } from '@/services/api/agentsApi'
+import { agentsApi, type Agent, type DescribedAgent } from '@/services/api/agentsApi'
 
 const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const store = useAgentsStore()
 const chatsStore = useChatsStore()
+const { setDescribed } = useAgentBuilder()
 const { confirm } = useDialog()
 const { error, success } = useNotification()
 
+const pageRef = ref<HTMLElement | null>(null)
+const newAgent = ref<InstanceType<typeof TemplateGallery> | null>(null)
+/** The new agent is there, and what was typed for it is in it. */
+let openingNew = false
 const builderMode = computed(() => route.name === 'ai-assistant-builder')
 const pickingTemplate = computed(() => builderMode.value && String(route.params.id ?? '') === 'new')
 const headerTitle = computed(() =>
@@ -96,8 +103,6 @@ async function openBuilder(id: string): Promise<void> {
     await router.replace({ name: 'ai-assistants' })
     return
   }
-  // Just created: loading it again could replace what is being typed.
-  if (store.current?.id === numericId) return
   try {
     await store.load(numericId)
   } catch {
@@ -110,21 +115,18 @@ async function createAssistant(): Promise<void> {
   await router.push({ name: 'ai-assistant-builder', params: { id: 'new' } })
 }
 
-async function startEmpty(): Promise<void> {
+async function openInstalled(id: number): Promise<void> {
+  openingNew = true
   try {
-    const agent = await store.create(t('assistants.untitled'))
-    if (agent.id == null) {
-      error(t('assistants.createFailed'))
-      return
-    }
-    await router.replace({ name: 'ai-assistant-builder', params: { id: String(agent.id) } })
-  } catch {
-    error(t('assistants.createFailed'))
+    await router.replace({ name: 'ai-assistant-builder', params: { id: String(id) } })
+  } finally {
+    openingNew = false
   }
 }
 
-async function openInstalled(id: number): Promise<void> {
-  await router.replace({ name: 'ai-assistant-builder', params: { id: String(id) } })
+async function openDescribed(agent: DescribedAgent): Promise<void> {
+  setDescribed(agent)
+  await openInstalled(agent.agentId)
 }
 
 function editAssistant(id: number): void {
@@ -199,7 +201,8 @@ async function cloneAssistant(id: number): Promise<void> {
 }
 
 function setupBuilderLeaveGuard(): () => void {
-  const hasPendingWork = () => store.hasUnsavedWork
+  const hasPendingWork = () =>
+    store.hasUnsavedWork || (!openingNew && newAgent.value?.hasOwnText() === true)
   const handleBeforeUnload = (event: BeforeUnloadEvent) => {
     if (!hasPendingWork()) {
       return
@@ -263,6 +266,12 @@ watch(
     }
   }
 )
+
+// The list, the choice of examples and the builder share one page: each starts at its top.
+watch([() => route.name, () => route.params.id], async () => {
+  await nextTick()
+  pageRef.value?.scrollIntoView?.({ block: 'start' })
+})
 
 onUnmounted(() => {
   stopLeaveGuard?.()

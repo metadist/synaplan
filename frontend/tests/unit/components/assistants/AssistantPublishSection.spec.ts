@@ -155,33 +155,6 @@ describe('AssistantPublishSection', () => {
     expect(asked()).not.toContain('do not run now')
   })
 
-  it('names what a restore turns on and restores only after a yes', async () => {
-    useAgentsStore().current = agent({ status: 'archived' })
-    vi.mocked(agentsApi.triggers).mockResolvedValue(
-      triggerState({ startsOnRestore: ['Weekly report'] })
-    )
-    const wrapper = mountSection()
-    await wrapper.get('[data-testid="btn-unarchive-assistant"]').trigger('click')
-    await flushPromises()
-    expect(asked()).toBe('These tasks do not run now. This turns them on again:\n · Weekly report')
-    expect(agentsApi.update).not.toHaveBeenCalled()
-
-    confirmMock.mockResolvedValue(true)
-    await wrapper.get('[data-testid="btn-unarchive-assistant"]').trigger('click')
-    await flushPromises()
-    expect(agentsApi.update).toHaveBeenCalledWith(3, { status: 'published' })
-  })
-
-  it('restores an agent without tasks straight away', async () => {
-    useAgentsStore().current = agent({ status: 'archived' })
-    vi.mocked(agentsApi.triggers).mockResolvedValue(triggerState({ startsOnRestore: [] }))
-    await mountSection().get('[data-testid="btn-unarchive-assistant"]').trigger('click')
-    await flushPromises()
-
-    expect(confirmMock).not.toHaveBeenCalled()
-    expect(agentsApi.update).toHaveBeenCalledWith(3, { status: 'published' })
-  })
-
   it('lets no other button ask while the tasks are looked up, and asks nothing about an agent left meanwhile', async () => {
     const store = useAgentsStore()
     store.current = agent({ status: 'published', description: 'Checks' })
@@ -196,7 +169,7 @@ describe('AssistantPublishSection', () => {
     expect(clicked.attributes('aria-disabled')).toBe('true')
     await clicked.trigger('click')
     expect(agentsApi.triggers).toHaveBeenCalledTimes(1)
-    for (const button of ['pause', 'archive', 'delete']) {
+    for (const button of ['archive', 'delete']) {
       expect(
         wrapper.get(`[data-testid="btn-${button}-assistant"]`).attributes('disabled')
       ).toBeDefined()

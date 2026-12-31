@@ -153,6 +153,20 @@ final class AgentControllerTest extends WebTestCase
         self::assertSame(['error' => 'promptId was not found', 'path' => 'promptId'], $this->json());
     }
 
+    public function testCreateTakesTheInstructions(): void
+    {
+        $this->enableFlag();
+        $user = $this->createUser('agent-instructions@synaplan.internal');
+        $this->authenticateClient($this->client, $user);
+        $text = fn (): ?string => $this->em->find(Prompt::class, $this->json()['agent']['promptId'])?->getPrompt();
+
+        $this->postJson('/api/v1/agents', ['name' => 'Contracts', 'instructions' => 'You check contracts.']);
+        self::assertSame('You check contracts.', $text());
+
+        $this->postJson('/api/v1/agents', ['name' => 'Contracts', 'instructions' => '  ']);
+        self::assertNotSame('', trim((string) $text()), 'An agent without instructions gets the ones to start from.');
+    }
+
     public function testCreateRequiresName(): void
     {
         $this->enableFlag();

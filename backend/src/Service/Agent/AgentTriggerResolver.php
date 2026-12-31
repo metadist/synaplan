@@ -28,6 +28,7 @@ use App\Service\SavedTask\SavedTaskConfig;
  *   status: string,
  *   lastRun: array{at: int|null, status: string}|null,
  *   savedTaskId: int|null,
+ *   nextRunAt?: string|null,
  *   target: array{kind: string, name: string, id: string},
  *   implicit?: bool,
  *   live?: bool
@@ -43,6 +44,7 @@ final readonly class AgentTriggerResolver
         private SavedTaskRunRepository $runs,
         private AgentTaskStarts $starts,
         private AgentPublisher $publisher,
+        private AgentEventNames $names,
     ) {
     }
 
@@ -149,13 +151,14 @@ final readonly class AgentTriggerResolver
             ? $this->tasks->find($agent, $id)
             : null;
         $status = $this->status($event, $task);
+        $target = $this->eventTarget($agent, $event);
 
         return [
             'id' => $id,
             'kind' => $kind,
             'group' => 'event',
             'what' => $kind,
-            'when' => $this->eventWhen($event),
+            'when' => $target['name'],
             'does' => isset($event['instruction']) && is_string($event['instruction']) && '' !== trim($event['instruction'])
                 ? 'instruction'
                 : 'answers',
@@ -163,7 +166,7 @@ final readonly class AgentTriggerResolver
             'status' => $status,
             'lastRun' => $this->lastRun($task),
             'savedTaskId' => $task?->getId(),
-            'target' => $this->eventTarget($event),
+            'target' => $target,
         ];
     }
 
@@ -189,6 +192,7 @@ final readonly class AgentTriggerResolver
             'status' => $status,
             'lastRun' => $this->lastRun($task),
             'savedTaskId' => $task?->getId(),
+            'nextRunAt' => AgentTriggerTasks::ON === $status && !$agent->isStopped() ? $task?->getNextRunAt()?->format(\DateTimeInterface::ATOM) : null,
             'target' => [
                 'kind' => 'schedule',
                 'name' => (string) ($schedule['name'] ?? ''),
@@ -260,13 +264,13 @@ final readonly class AgentTriggerResolver
      *
      * @return array{kind: string, name: string, id: string}
      */
-    private function eventTarget(array $event): array
+    private function eventTarget(Agent $agent, array $event): array
     {
         $kind = (string) ($event['kind'] ?? '');
 
         return [
             'kind' => $kind,
-            'name' => $this->eventWhen($event),
+            'name' => in_array($kind, ['mail', 'widget'], true) ? $this->names->of($agent, $event) : $this->eventWhen($event),
             'id' => $this->eventWhen($event),
         ];
     }

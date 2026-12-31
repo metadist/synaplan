@@ -4,6 +4,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { createI18n } from 'vue-i18n'
 import AssistantBuilder from '@/components/assistants/AssistantBuilder.vue'
 import { emptyAgentDraft } from '@/services/api/agentsApi'
+import { useAgentBuilder } from '@/composables/useAgentBuilder'
 import { useAgentsStore } from '@/stores/agents'
 import { asI18nSchema, loadAllMessages } from '@/i18n/loadAllMessages'
 
@@ -77,6 +78,7 @@ vi.mock('@/composables/useDialog', () => ({
 
 function mountBuilder() {
   setActivePinia(createPinia())
+  useAgentBuilder().moreOpen.value = false
   const store = useAgentsStore()
   store.current = {
     id: 3,
@@ -109,6 +111,35 @@ describe('AssistantBuilder', () => {
     const { wrapper, store } = mountBuilder()
     expect(store.dirty).toBe(false)
     expect(wrapper.get('[data-testid="btn-save-assistant"]').attributes('disabled')).toBeDefined()
+  })
+
+  it('starts with the card, what the agent does and its instructions, and folds the rest', async () => {
+    const { wrapper } = mountBuilder()
+    const more = wrapper.get('[data-testid="details-builder-more"]')
+
+    expect(more.attributes('open')).toBeUndefined()
+    expect(more.get('summary').text()).toContain('More settings')
+    for (const folded of ['section-builder-knowledge', 'section-builder-models']) {
+      expect(more.find(`[data-testid="${folded}"]`).exists()).toBe(true)
+    }
+    for (const first of ['section-builder-activate', 'section-builder-basics']) {
+      expect(more.find(`[data-testid="${first}"]`).exists()).toBe(false)
+      expect(wrapper.find(`[data-testid="${first}"]`).exists()).toBe(true)
+    }
+  })
+
+  it('unfolds the rest when something in there could not be saved', async () => {
+    const { wrapper, store } = mountBuilder()
+    const more = () => wrapper.get('[data-testid="details-builder-more"]').attributes('open')
+
+    store.fieldErrors = { name: 'name must not be empty', 'triggers.schedules.0.at': 'wrong time' }
+    await wrapper.vm.$nextTick()
+    expect(more()).toBeUndefined()
+
+    store.fieldErrors = { 'models.chat': 'must be a catalog key' }
+    await wrapper.vm.$nextTick()
+    await wrapper.vm.$nextTick()
+    expect(more()).toBeDefined()
   })
 
   it('shows a field-level validation error', async () => {

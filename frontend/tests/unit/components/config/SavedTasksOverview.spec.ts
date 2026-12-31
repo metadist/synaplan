@@ -65,6 +65,7 @@ const task: SavedTask = {
   consecutiveFailures: 0,
   autoPaused: false,
   stoppedAgent: null,
+  agent: null,
   summary: {
     key: 'config.savedTasks.summary.simple',
     params: { when: 'manual' },

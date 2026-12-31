@@ -1,16 +1,6 @@
 <template>
   <section class="surface-card rounded-xl p-5 space-y-4" data-testid="section-assistant-publish">
-    <h2 class="txt-primary font-medium text-lg">{{ $t('assistants.publish') }}</h2>
-
-    <div class="flex flex-wrap gap-2">
-      <span
-        class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium"
-        :class="statusBadgeClass"
-        data-testid="badge-assistant-status"
-      >
-        {{ statusLabel }}
-      </span>
-    </div>
+    <h2 class="txt-primary font-medium">{{ $t('assistants.publishTitle') }}</h2>
 
     <label class="flex items-start gap-2">
       <input
@@ -47,7 +37,7 @@
     <div class="flex flex-wrap gap-2">
       <button
         type="button"
-        class="btn-primary px-4 py-2.5 rounded-xl text-sm font-medium"
+        class="btn-secondary px-4 py-2.5 rounded-xl text-sm font-medium"
         v-bind="waiting"
         :disabled="store.current?.status === 'archived'"
         data-testid="btn-publish-assistant"
@@ -66,26 +56,6 @@
         {{ $t('assistants.share') }}
       </button>
       <button
-        v-if="store.current?.status === 'published'"
-        type="button"
-        class="btn-secondary px-4 py-2.5 rounded-xl text-sm font-medium"
-        :disabled="publishing"
-        data-testid="btn-pause-assistant"
-        @click="onPause"
-      >
-        {{ $t('assistants.pause') }}
-      </button>
-      <button
-        v-if="store.current?.status === 'paused'"
-        type="button"
-        class="btn-secondary px-4 py-2.5 rounded-xl text-sm font-medium"
-        :disabled="publishing"
-        data-testid="btn-resume-assistant"
-        @click="onResume"
-      >
-        {{ $t('assistants.resume') }}
-      </button>
-      <button
         v-if="store.current?.status === 'published' || store.current?.status === 'paused'"
         type="button"
         class="btn-secondary px-4 py-2.5 rounded-xl text-sm font-medium"
@@ -94,16 +64,6 @@
         @click="onArchive"
       >
         {{ $t('assistants.archive') }}
-      </button>
-      <button
-        v-else-if="store.current?.status === 'archived'"
-        type="button"
-        class="btn-secondary px-4 py-2.5 rounded-xl text-sm font-medium"
-        v-bind="waiting"
-        data-testid="btn-unarchive-assistant"
-        @click="onUnarchive"
-      >
-        {{ $t('assistants.unarchive') }}
       </button>
       <button
         type="button"
@@ -179,21 +139,11 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import {
-  onPublish as onPublishStarts,
-  onRestore,
-  useAgentPublishing,
-} from '@/composables/useAgentPublishing'
+import { useAgentPublishing } from '@/composables/useAgentPublishing'
 import { useDialog } from '@/composables/useDialog'
 import { isIamSharingEnabled } from '@/composables/useIamFeature'
 import { useNotification } from '@/composables/useNotification'
-import {
-  agentFieldPath,
-  agentsApi,
-  type AgentUsage,
-  type AgentVersionCard,
-} from '@/services/api/agentsApi'
-import { ApiError } from '@/services/api/httpClient'
+import { agentsApi, type AgentUsage, type AgentVersionCard } from '@/services/api/agentsApi'
 import { promptsApi } from '@/services/api/promptsApi'
 import { deriveAgentDescription } from '@/utils/agentDescribe'
 import { useAgentsStore } from '@/stores/agents'
@@ -207,11 +157,11 @@ const emit = defineEmits<{
 const store = useAgentsStore()
 const { t } = useI18n()
 const { confirm } = useDialog()
-const { success, error, warning } = useNotification()
+const { success, error } = useNotification()
 
 const iamSharingEnabled = computed(() => isIamSharingEnabled())
 const changelog = ref('')
-const { publishing, waiting, flushEdits, confirmTaskStarts } = useAgentPublishing()
+const { publishing, waiting, publishAgent } = useAgentPublishing()
 const shareOpen = ref(false)
 const descriptionAskOpen = ref(false)
 const descriptionDraft = ref('')
@@ -247,19 +197,6 @@ function onRoutable(value: boolean): void {
 }
 
 const resourceId = computed(() => String(store.current?.id ?? ''))
-const statusLabel = computed(() => {
-  const status = store.current?.status
-  if (status === 'published') return t('assistants.statusPublished')
-  if (status === 'paused') return t('assistants.statusPaused')
-  if (status === 'archived') return t('assistants.statusArchived')
-  return t('assistants.statusDraft')
-})
-const statusBadgeClass = computed(() =>
-  store.current?.status === 'published'
-    ? 'bg-[var(--brand)]/10 text-[var(--brand)]'
-    : 'bg-[var(--bg-chip)] txt-secondary'
-)
-
 async function reload(): Promise<void> {
   const id = store.current?.id
   if (id == null) return
@@ -350,11 +287,10 @@ async function onShare(): Promise<void> {
 async function onPublish(): Promise<void> {
   const id = store.current?.id
   if (id == null || publishing.value) return
-  if (!(await ensureDescription('publish')) || publishing.value) return
-  publishing.value = true
-  try {
-    if (!(await saved(flushEdits))) return
-    const ok = await confirmTaskStarts(id, onPublishStarts, {
+  if (!(await ensureDescription('publish'))) return
+  const result = await publishAgent(id, {
+    changelog: changelog.value,
+    question: {
       title: t('assistants.publish'),
       message: () => {
         const names = triggerNames()
@@ -362,74 +298,10 @@ async function onPublish(): Promise<void> {
           ? t('assistants.publishConfirmWithTriggers', { names: names.join('\n · ') })
           : t('assistants.publishConfirm')
       },
-    })
-    if (!ok || !(await saved(store.saveDraft))) return
-    await agentsApi.publish(id, changelog.value)
-    await store.load(id)
-    changelog.value = ''
-    await reload()
-    success(t('assistants.publishSuccess'))
-  } catch (err) {
-    const message = err instanceof Error ? err.message : ''
-    const code = err instanceof ApiError ? (err.code ?? '') : ''
-    const unchanged = code === 'nothing_changed' || message.includes('nothing_changed')
-    if (unchanged) {
-      warning(t('assistants.nothingChanged'))
-      try {
-        await store.load(id)
-        await reload()
-      } catch {
-        // The toast already explains; status refresh is best-effort.
-      }
-      return
-    }
-    const path = agentFieldPath(err)
-    if (path) {
-      store.setFieldError(path, message)
-    }
-    error(t('assistants.publishFailed'))
-  } finally {
-    publishing.value = false
-  }
-}
-
-/** False when the draft could not be saved. The store said so already: no second "publish failed". */
-async function saved(save: () => Promise<void>): Promise<boolean> {
-  try {
-    await save()
-    return true
-  } catch {
-    return false
-  }
-}
-
-async function onPause(): Promise<void> {
-  const id = store.current?.id
-  if (id == null) return
-  const ok = await confirm({
-    title: t('assistants.pause'),
-    message: t('assistants.pauseConfirm'),
+    },
+    texts: { done: t('assistants.publishSuccess'), failed: t('assistants.publishFailed') },
   })
-  if (!ok) return
-  try {
-    await agentsApi.update(id, { status: 'paused' })
-    await store.load(id)
-    success(t('assistants.pauseSuccess'))
-  } catch {
-    error(t('assistants.archiveFailed'))
-  }
-}
-
-async function onResume(): Promise<void> {
-  const id = store.current?.id
-  if (id == null) return
-  try {
-    await agentsApi.update(id, { status: 'published' })
-    await store.load(id)
-    success(t('assistants.resumeSuccess'))
-  } catch {
-    error(t('assistants.archiveFailed'))
-  }
+  if (result === 'published') changelog.value = ''
 }
 
 async function onArchive(): Promise<void> {
@@ -450,24 +322,12 @@ async function onArchive(): Promise<void> {
   }
 }
 
-async function onUnarchive(): Promise<void> {
-  const id = store.current?.id
-  if (id == null || publishing.value) return
-  publishing.value = true
-  try {
-    if (!(await confirmTaskStarts(id, onRestore, { title: t('assistants.unarchive') }))) return
-    await agentsApi.update(id, { status: 'published' })
-    await store.load(id)
-  } catch {
-    error(t('assistants.archiveFailed'))
-  } finally {
-    publishing.value = false
-  }
-}
-
 onMounted(() => {
   void reload()
 })
+
+// The card on top activates the agent as well.
+watch(() => store.current?.publishedVersionId, reload)
 
 function closeDescriptionAsk(): void {
   descriptionAskOpen.value = false

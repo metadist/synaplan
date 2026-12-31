@@ -44,7 +44,7 @@ import { connectRoutes } from '@/router/connectRoutes'
 import { assistantRoutes } from '@/router/assistantRoutes'
 import { capacityRoute } from '@/router/capacityRoute'
 import { adminPluginRoute } from '@/router/adminPluginRoute'
-import { aiModelsTabRedirect, routingRedirect, topicsRedirect } from '@/router/aiSettingsRedirects'
+import { aiModelsRoute, routingRedirect, topicsRedirect } from '@/router/aiSettingsRedirects'
 import {
   approvalsRouteGuard,
   connectionsRedirect,
@@ -395,7 +395,7 @@ const router = createRouter({
       meta: {
         requiresAuth: true,
         titleKey: 'pageTitles.savedTasks',
-        i18n: ['config'],
+        i18n: ['config', 'assistants'],
         tour: 'tasks',
       },
       beforeEnter: savedTasksRouteGuard,
@@ -413,13 +413,7 @@ const router = createRouter({
       component: () => import('@/views/ConfigView.vue'),
       meta: { requiresAuth: true, titleKey: 'pageTitles.skills', i18n: ['config'] },
     },
-    {
-      path: '/ai/models',
-      name: 'ai-models',
-      component: () => import('@/views/ConfigView.vue'),
-      meta: { requiresAuth: true, titleKey: 'pageTitles.configAiModels', i18n: ['config'] },
-      beforeEnter: aiModelsTabRedirect,
-    },
+    aiModelsRoute,
     {
       path: '/prompts',
       name: 'prompts',
