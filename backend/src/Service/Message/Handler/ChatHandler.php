@@ -211,10 +211,15 @@ final readonly class ChatHandler implements MessageHandlerInterface
             [$messages, $aiOptions] = [$loop->messages, $loop->aiOptions];
         }
         $reply = $this->replies->stream($turn, $model, $messages, $aiOptions, $streamCallback, !empty($options['incognito']), $progressCallback);
-        if (null !== $loop && [] !== $reply->toolCalls) {
+        $owesSearch = null !== $loop && $loop->searchDue && [] === $reply->toolCalls;
+        if ($owesSearch) {
+            // A refused or empty reply fails the turn as on every path: nothing in it can go on.
+            $this->replies->assertStreamedAnswer($reply, $turn, $model);
+        }
+        if (null !== $loop && ($owesSearch || [] !== $reply->toolCalls)) {
             $metadata = self::streamedMetadata($reply, $model);
-            // That stored response ends in tool calls the run answers, not the
-            // provider: a later turn continuing it would fail on the open calls.
+            // The run answers, not that stored response. Where it ends in tool
+            // calls, a later turn continuing it would fail on the open calls.
             $metadata['response_id'] = null;
 
             // The run runs the memory step once it has answered, under the rules this turn would have used.

@@ -335,7 +335,10 @@ describe('the answer without what the run said between steps', () => {
     ).toBe('PHP 8.6 is current.')
   })
 
-  it('stops at the first sentence that is not there', () => {
+  it('takes only the sentences that are there', () => {
+    expect(answerWithoutSaid('Now I read the page.\n\nPHP 8.6 is current.', said)).toBe(
+      'PHP 8.6 is current.'
+    )
     expect(answerWithoutSaid('I will search for it.\n\nPHP 8.6 is current.', said)).toBe(
       'PHP 8.6 is current.'
     )
