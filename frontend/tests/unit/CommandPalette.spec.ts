@@ -126,4 +126,15 @@ describe('CommandPalette', () => {
 
     expect(wrapper.emitted('close')).toBeTruthy()
   })
+
+  it('closes on Escape also when nothing fits', () => {
+    const wrapper = mount(CommandPalette, { props: { visible: true, query: '/nothing-fits' } })
+
+    ;(wrapper.vm as unknown as { handleKeyDown: (e: KeyboardEvent) => void }).handleKeyDown(
+      new KeyboardEvent('keydown', { key: 'Escape' })
+    )
+
+    expect(wrapper.findAll('[role="menuitem"]')).toHaveLength(0)
+    expect(wrapper.emitted('close')).toHaveLength(1)
+  })
 })

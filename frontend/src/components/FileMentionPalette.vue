@@ -238,6 +238,12 @@ const pickSelected = () => {
 
 const handleKeyDown = (e: KeyboardEvent) => {
   if (!props.visible) return
+  if (e.key === 'Escape') {
+    e.preventDefault()
+    e.stopPropagation()
+    emit('close')
+    return
+  }
   if (count.value === 0) {
     // Whoever is called here may be somebody the list does not know: the message can still go out.
     if (callsPeople.value && e.key !== 'ArrowDown' && e.key !== 'ArrowUp') emit('close')
@@ -258,10 +264,6 @@ const handleKeyDown = (e: KeyboardEvent) => {
     e.preventDefault()
     e.stopPropagation()
     pickSelected()
-  } else if (e.key === 'Escape') {
-    e.preventDefault()
-    e.stopPropagation()
-    emit('close')
   }
 }
 

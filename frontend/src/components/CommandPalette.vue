@@ -154,7 +154,14 @@ const selectCommand = (cmd: Command) => {
 }
 
 const handleKeyDown = (e: KeyboardEvent) => {
-  if (!props.visible || filteredCommands.value.length === 0) return
+  if (!props.visible) return
+  if (e.key === 'Escape') {
+    e.preventDefault()
+    e.stopPropagation()
+    emit('close')
+    return
+  }
+  if (filteredCommands.value.length === 0) return
 
   if (e.key === 'ArrowDown') {
     e.preventDefault()
@@ -172,10 +179,6 @@ const handleKeyDown = (e: KeyboardEvent) => {
     if (filteredCommands.value[selectedIndex.value]) {
       selectCommand(filteredCommands.value[selectedIndex.value])
     }
-  } else if (e.key === 'Escape') {
-    e.preventDefault()
-    e.stopPropagation()
-    emit('close')
   } else if (e.key === 'Tab') {
     e.preventDefault()
     e.stopPropagation()
