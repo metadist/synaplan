@@ -1,6 +1,6 @@
 <template>
   <div
-    class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]"
+    class="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]"
     data-testid="section-assistant-builder"
   >
     <div class="space-y-4 min-w-0">

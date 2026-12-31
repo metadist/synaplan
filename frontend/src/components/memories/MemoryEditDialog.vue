@@ -169,7 +169,7 @@ function handleBackdropClick(event: MouseEvent) {
           </div>
 
           <!-- Actions -->
-          <div class="flex items-center justify-end gap-3">
+          <div class="flex items-center justify-end gap-3 max-sm:flex-wrap">
             <button
               type="button"
               class="btn-secondary px-4 py-2 rounded-xl font-medium"

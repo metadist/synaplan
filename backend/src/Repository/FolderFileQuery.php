@@ -14,12 +14,11 @@ use App\Model\ProjectFileViewer;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\ParameterType;
-use Doctrine\DBAL\Statement;
 
 /**
  * The files of one knowledge folder, read without their texts. Loading them
  * as entities would hold the text of every file at once, and a folder has
- * no limit. The owner is named in every query.
+ * no limit. Every query names the accounts the files lie in.
  */
 final readonly class FolderFileQuery
 {
@@ -31,6 +30,13 @@ final readonly class FolderFileQuery
 
     /** Reaches the date and the subject of a mail behind a long line of recipients. */
     private const MAIL_HEAD_CHARS = 100_000;
+
+    private const TYPES = [
+        'accounts' => ArrayParameterType::INTEGER,
+        'project' => ParameterType::INTEGER,
+        'viewer' => ParameterType::INTEGER,
+        'withoutRow' => ParameterType::INTEGER,
+    ];
 
     public function __construct(private Connection $connection)
     {
@@ -45,19 +51,16 @@ final readonly class FolderFileQuery
      */
     public function part(int $userId, string $groupKey, ?int $before = null, ?ProjectFileViewer $viewer = null): array
     {
-        $statement = $this->connection->prepare(
+        $rows = $this->connection->executeQuery(
             'SELECT BID, BFILENAME, BFILETYPE, BSTATUS, BVECTORSTATE, BFAILURE, BSOURCE, BSOURCEID, BORIGINKIND,
                     BFILESIZE, BCREATEDAT, BUPDATEDAT, BTHUMBPATH IS NOT NULL AS BHASTHUMB
                FROM BFILES
-              WHERE BUSERID = :user AND BGROUPKEY = :folder AND BID < :before'.self::seenBy($viewer).'
+              WHERE BUSERID IN (:accounts) AND BGROUPKEY = :folder AND BID < :before'.self::seenBy($viewer).'
               ORDER BY BID DESC
-              LIMIT '.self::PART
-        );
-        self::bindViewer($statement, $viewer);
-        $statement->bindValue('user', $userId, ParameterType::INTEGER);
-        $statement->bindValue('folder', $groupKey);
-        $statement->bindValue('before', $before ?? \PHP_INT_MAX, ParameterType::INTEGER);
-        $rows = $statement->executeQuery()->fetchAllAssociative();
+              LIMIT '.self::PART,
+            [...self::params($userId, $groupKey, $viewer), 'before' => $before ?? \PHP_INT_MAX],
+            [...self::TYPES, 'before' => ParameterType::INTEGER],
+        )->fetchAllAssociative();
         $texts = $this->texts($rows);
 
         return array_map(static fn (array $row): FolderFile => new FolderFile(
@@ -79,14 +82,11 @@ final readonly class FolderFileQuery
      */
     public function names(int $userId, string $groupKey, ?ProjectFileViewer $viewer = null): array
     {
-        $statement = $this->connection->prepare(
-            'SELECT BID, BFILENAME FROM BFILES WHERE BUSERID = :user AND BGROUPKEY = :folder'.self::seenBy($viewer).' ORDER BY BCREATEDAT DESC, BID DESC'
-        );
-        self::bindViewer($statement, $viewer);
-        $statement->bindValue('user', $userId, ParameterType::INTEGER);
-        $statement->bindValue('folder', $groupKey);
-
-        return array_map(strval(...), $statement->executeQuery()->fetchAllKeyValue());
+        return array_map(strval(...), $this->connection->executeQuery(
+            'SELECT BID, BFILENAME FROM BFILES WHERE BUSERID IN (:accounts) AND BGROUPKEY = :folder'.self::seenBy($viewer).' ORDER BY BCREATEDAT DESC, BID DESC',
+            self::params($userId, $groupKey, $viewer),
+            self::TYPES,
+        )->fetchAllKeyValue());
     }
 
     /**
@@ -151,20 +151,28 @@ final readonly class FolderFileQuery
         )->fetchAllKeyValue());
     }
 
-    /** Leaves out what the person may not see; a file without a project row is among it. */
+    /** Leaves out what the person may not see; a file without a project row is among it, but for the owner of the project and their own files. */
     private static function seenBy(?ProjectFileViewer $viewer): string
     {
-        return null === $viewer ? '' : ' AND EXISTS (SELECT 1 FROM BPROJECTFILES pf
-                    WHERE pf.BFILEID = BFILES.BID AND pf.BPROJECTID = :project AND (pf.BVISIBILITY = :shown OR pf.BADDEDBY = :viewer))';
+        return null === $viewer ? '' : ' AND COALESCE((SELECT pf.BVISIBILITY = :shown OR pf.BADDEDBY = :viewer FROM BPROJECTFILES pf
+                    WHERE pf.BFILEID = BFILES.BID AND pf.BPROJECTID = :project), BUSERID = :withoutRow)';
     }
 
-    private static function bindViewer(Statement $statement, ?ProjectFileViewer $viewer): void
+    /**
+     * @return array<string, int|string|list<int>>
+     */
+    private static function params(int $userId, string $groupKey, ?ProjectFileViewer $viewer): array
     {
-        if (null !== $viewer) {
-            $statement->bindValue('project', $viewer->projectId, ParameterType::INTEGER);
-            $statement->bindValue('shown', ProjectFile::VISIBILITY_PROJECT);
-            $statement->bindValue('viewer', $viewer->userId, ParameterType::INTEGER);
-        }
+        return [
+            'accounts' => $viewer->accounts ?? [$userId],
+            'folder' => $groupKey,
+            ...(null === $viewer ? [] : [
+                'project' => $viewer->projectId,
+                'shown' => ProjectFile::VISIBILITY_PROJECT,
+                'viewer' => $viewer->userId,
+                'withoutRow' => $viewer->seesWithoutRow(),
+            ]),
+        ];
     }
 
     private static function text(mixed $value): ?string

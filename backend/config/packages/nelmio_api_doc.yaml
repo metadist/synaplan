@@ -61,9 +61,10 @@ nelmio_api_doc:
                         board: {type: boolean, description: "The board is on for this project, by the plan of its owner"}
                         calendarFiles: {type: boolean, description: "The calendar is on for this project"}
                         export: {type: boolean, description: "This project can be taken along as one ZIP"}
+                        canAddSources: {type: boolean, description: "The account can add files, links and texts to this project"}
                 ProjectSource:
                     type: object
-                    # `calendar` and `calendarOlder` are not required: an app can be newer than the server it talks to.
+                    # `calendar`, `calendarOlder`, `addedBy`, `canManage` and `visibility` are not required: an app can be newer than the server it talks to.
                     required: [id, name, kind, state, reason, failure, sourceUrl, fetchedAt, size, createdAt, group, summary, origin, parentId, attachments, mail, takenAt, thumbUrl, sorting]
                     properties:
                         id: {type: integer, example: 42}
@@ -105,6 +106,9 @@ nelmio_api_doc:
                         sorting: {type: boolean, example: false, description: "True while the sorter still decides the group of a read file; the list keeps asking."}
                         calendar: {type: string, nullable: true, enum: [read, nothing, unreadable, tooMany, full], description: "What came of reading the dates of a calendar file: read brought proposals, nothing had none that are new, full waits for room on the board; null for any other file and before it was read"}
                         calendarOlder: {type: boolean, example: false, description: "True for a calendar file that says something else than a date of the project that holds a later version; calendar is nothing then"}
+                        addedBy: {type: object, nullable: true, required: [id, name], description: "Who added it; null for the account itself", properties: {id: {type: integer, example: 3}, name: {type: string, example: Ana Vogt}}}
+                        canManage: {type: boolean, description: "The account can move, remove and read it again: its own source, and every one for the owner of the project"}
+                        visibility: {type: string, enum: [project, private], description: "private: from a chat its author did not share with the project; only who added it sees it"}
                 ProjectBoardItem:
                     type: object
                     description: "One item of a project's board. An all-day time is a calendar day (2026-11-30), any other time ISO 8601 in UTC."

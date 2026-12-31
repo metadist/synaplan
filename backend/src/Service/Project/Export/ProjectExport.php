@@ -13,6 +13,7 @@ use App\Service\Project\ProjectException;
 use App\Service\Project\ProjectPresenter;
 use App\Service\Project\ProjectsAccess;
 use App\Service\Project\ProjectsConfig;
+use App\Service\Project\Sharing\ProjectFileSight;
 
 /**
  * A project to take along, as one ZIP in open formats (`03` §22). Each part
@@ -36,6 +37,7 @@ final readonly class ProjectExport
         private ProjectsAccess $access,
         private ProjectsConfig $config,
         private ChatActionPolicy $chatPolicy,
+        private ProjectFileSight $sight,
     ) {
     }
 
@@ -46,7 +48,7 @@ final readonly class ProjectExport
      */
     public function plan(Project $project, User $user): array
     {
-        $groups = $this->query->groups($project->getUserId(), $project->getGroupKey(), (int) $user->getId());
+        $groups = $this->query->groups($project->getGroupKey(), $this->sight->viewer($project, (int) $user->getId()));
         $bytes = array_sum(array_column($groups, 'bytes'));
 
         return [
@@ -79,7 +81,7 @@ final readonly class ProjectExport
 
         $scope = new ProjectExportScope(
             $project,
-            (int) $user->getId(),
+            $this->sight->viewer($project, (int) $user->getId()),
             $group,
             $this->access->allowsBoardOwner($project->getUserId()),
             !$plan['chatsLeftOut'],

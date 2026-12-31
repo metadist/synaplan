@@ -180,11 +180,11 @@ final class ChatFileRepository extends ServiceEntityRepository
 
         // A project source the cloud reported deleted, or an incognito
         // upload, is hidden from the Files list; a run does not see it either.
-        $source = 'f.userId = :folderOwner AND f.groupKey = :groupKey AND f.sourceDeletedAt IS NULL AND f.ephemeral = false';
-        $qb->setParameter('folderOwner', $folder->ownerId)->setParameter('groupKey', $folder->groupKey);
-        if (null !== $folder->fileIds) {
+        $source = 'f.userId IN (:folderAccounts) AND f.groupKey = :groupKey AND f.sourceDeletedAt IS NULL AND f.ephemeral = false';
+        $qb->setParameter('folderAccounts', $folder->accounts(), ArrayParameterType::INTEGER)->setParameter('groupKey', $folder->groupKey);
+        if (null !== $folder->files) {
             $source .= ' AND f.id IN (:seen)';
-            $qb->setParameter('seen', $folder->fileIds, ArrayParameterType::INTEGER);
+            $qb->setParameter('seen', $folder->fileIds(), ArrayParameterType::INTEGER);
         }
 
         return $qb->where('(('.$inChat.') OR ('.$source.'))');

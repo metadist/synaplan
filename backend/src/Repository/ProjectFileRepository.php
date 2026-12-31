@@ -113,11 +113,11 @@ final class ProjectFileRepository extends ServiceEntityRepository
                 SELECT COALESCE(pf.BPARENTFILEID, IF(f.BSOURCE = :source, f.BSOURCEID, NULL)) AS mail
                   FROM BFILES f
                   LEFT JOIN BPROJECTFILES pf ON pf.BFILEID = f.BID AND pf.BPROJECTID = :project
-                 WHERE f.BUSERID = :user AND f.BGROUPKEY = :folder'
-                .(null === $viewer ? '' : ' AND (pf.BVISIBILITY = :shown OR pf.BADDEDBY = :viewer)').'
+                 WHERE f.BUSERID IN (:accounts) AND f.BGROUPKEY = :folder'
+                .(null === $viewer ? '' : ' AND ((pf.BFILEID IS NULL AND f.BUSERID = :withoutRow) OR pf.BVISIBILITY = :shown OR pf.BADDEDBY = :viewer)').'
              ) attached WHERE mail IN (:mails) GROUP BY mail',
-            ['source' => $source, 'project' => $projectId, 'user' => $userId, 'folder' => $groupKey, 'mails' => array_map(strval(...), $mailIds), ...(null === $viewer ? [] : ['shown' => ProjectFile::VISIBILITY_PROJECT, 'viewer' => $viewer->userId])],
-            ['project' => ParameterType::INTEGER, 'user' => ParameterType::INTEGER, 'mails' => ArrayParameterType::STRING],
+            ['source' => $source, 'project' => $projectId, 'accounts' => $viewer->accounts ?? [$userId], 'folder' => $groupKey, 'mails' => array_map(strval(...), $mailIds), ...(null === $viewer ? [] : ['shown' => ProjectFile::VISIBILITY_PROJECT, 'viewer' => $viewer->userId, 'withoutRow' => $viewer->seesWithoutRow()])],
+            ['project' => ParameterType::INTEGER, 'accounts' => ArrayParameterType::INTEGER, 'mails' => ArrayParameterType::STRING],
         )->fetchAllKeyValue();
 
         return array_map(intval(...), $counts);
@@ -169,6 +169,47 @@ final class ProjectFileRepository extends ServiceEntityRepository
         return false === $visibility ? null : (string) $visibility;
     }
 
+    /** Whether the file lies in this folder of this account now. */
+    public function isInFolder(int $fileId, int $userId, string $groupKey): bool
+    {
+        $statement = $this->getEntityManager()->getConnection()->prepare('SELECT 1 FROM BFILES WHERE BID = :file AND BUSERID = :user AND BGROUPKEY = :folder');
+        $statement->bindValue('file', $fileId);
+        $statement->bindValue('user', $userId);
+        $statement->bindValue('folder', $groupKey);
+
+        return false !== $statement->executeQuery()->fetchOne();
+    }
+
+    /**
+     * In whose account each of these files lies, and who sees it in the
+     * project; a file without a row says nothing about that.
+     *
+     * @param list<int> $fileIds
+     *
+     * @return array<int, array{account: int, visibility: string|null}>
+     */
+    public function accountsAndVisibility(int $projectId, array $fileIds): array
+    {
+        if ([] === $fileIds) {
+            return [];
+        }
+        $rows = $this->getEntityManager()->createQueryBuilder()
+            ->select('f.id AS id, f.userId AS account, pf.visibility AS visibility')
+            ->from(File::class, 'f')
+            ->leftJoin(ProjectFile::class, 'pf', 'WITH', 'pf.fileId = f.id AND pf.projectId = :project')
+            ->where('f.id IN (:files)')
+            ->setParameter('project', $projectId)
+            ->setParameter('files', $fileIds)
+            ->getQuery()
+            ->getArrayResult();
+        $known = [];
+        foreach ($rows as $row) {
+            $known[(int) $row['id']] = ['account' => (int) $row['account'], 'visibility' => $row['visibility']];
+        }
+
+        return $known;
+    }
+
     public function findInProject(int $projectId, int $fileId): ?ProjectFile
     {
         $row = $this->findOneBy(['projectId' => $projectId, 'fileId' => $fileId]);
@@ -181,35 +222,35 @@ final class ProjectFileRepository extends ServiceEntityRepository
      * file of a mail is called "invite.ics" by nearly every program, so it
      * goes by its mail as long as that is in the project.
      *
-     * @param list<int> $fileIds
-     * @param int       $viewerId who reads the names; a file that is private to somebody else is named to nobody
+     * @param list<int>         $fileIds
+     * @param ProjectFileViewer $viewer  who reads the names; a file they do not see is not named to them
      *
      * @return array<int, array{id: int, name: string}|null> file id => the file to name, null for one the person does not see
      */
-    public function sourcesInProject(int $projectId, array $fileIds, int $viewerId): array
+    public function sourcesInProject(array $fileIds, ProjectFileViewer $viewer): array
     {
         if ([] === $fileIds) {
             return [];
         }
         $rows = $this->createQueryBuilder('pf')
-            ->select('f.id AS id, f.fileName AS name, f.fileType AS type, m.id AS mailId, m.fileName AS mailName, pf.visibility AS visibility, pf.addedBy AS addedBy, pm.visibility AS mailVisibility, pm.addedBy AS mailAddedBy')
+            ->select('f.id AS id, f.userId AS account, f.fileName AS name, f.fileType AS type, m.id AS mailId, m.fileName AS mailName, pf.visibility AS visibility, pf.addedBy AS addedBy, pm.visibility AS mailVisibility, pm.addedBy AS mailAddedBy')
             ->innerJoin(File::class, 'f', 'WITH', 'f.id = pf.fileId')
             ->leftJoin(ProjectFile::class, 'pm', 'WITH', 'pm.projectId = pf.projectId AND pm.fileId = pf.parentFileId')
             ->leftJoin(File::class, 'm', 'WITH', 'm.id = pm.fileId')
             ->where('pf.projectId = :project')
             ->andWhere('pf.fileId IN (:files)')
-            ->setParameter('project', $projectId)
+            ->setParameter('project', $viewer->projectId)
             ->setParameter('files', $fileIds)
             ->getQuery()
             ->getArrayResult();
         $sources = [];
         foreach ($rows as $row) {
-            if (ProjectFile::VISIBILITY_PROJECT !== $row['visibility'] && $viewerId !== (int) $row['addedBy']) {
+            if (!\in_array((int) $row['account'], $viewer->accounts, true) || (ProjectFile::VISIBILITY_PROJECT !== $row['visibility'] && $viewer->userId !== (int) $row['addedBy'])) {
                 $sources[(int) $row['id']] = null;
                 continue;
             }
             $byMail = null !== $row['mailId']
-                && (ProjectFile::VISIBILITY_PROJECT === $row['mailVisibility'] || $viewerId === (int) $row['mailAddedBy'])
+                && (ProjectFile::VISIBILITY_PROJECT === $row['mailVisibility'] || $viewer->userId === (int) $row['mailAddedBy'])
                 && 'ics' === strtolower((string) $row['type']);
             $sources[(int) $row['id']] = $byMail
                 ? ['id' => (int) $row['mailId'], 'name' => (string) $row['mailName']]
@@ -220,10 +261,12 @@ final class ProjectFileRepository extends ServiceEntityRepository
     }
 
     /**
-     * Moves every file of one group to another; onto an existing name the two
+     * Moves these files of one group to another; onto an existing name the two
      * merge. The files count as placed by a person.
+     *
+     * @param list<int> $fileIds
      */
-    public function renameGroup(int $projectId, string $from, string $to): int
+    public function renameGroup(int $projectId, string $from, string $to, array $fileIds): int
     {
         return (int) $this->createQueryBuilder('pf')
             ->update()
@@ -231,6 +274,8 @@ final class ProjectFileRepository extends ServiceEntityRepository
             ->set('pf.groupBy', ':person')
             ->where('pf.projectId = :project')
             ->andWhere('pf.group = :from')
+            ->andWhere('pf.fileId IN (:files)')
+            ->setParameter('files', $fileIds)
             ->setParameter('to', $to)
             ->setParameter('person', ProjectFile::BY_PERSON)
             ->setParameter('project', $projectId)
@@ -240,13 +285,43 @@ final class ProjectFileRepository extends ServiceEntityRepository
     }
 
     /**
+     * The files of one group a person sees, with the account each lies in.
+     *
+     * @return array<int, int> file ID => account
+     */
+    public function inGroup(string $folder, string $group, ProjectFileViewer $viewer): array
+    {
+        $rows = self::seenBy($this->createQueryBuilder('pf'), $viewer)
+            ->select('f.id AS id, f.userId AS account')
+            ->innerJoin(File::class, 'f', 'WITH', 'f.id = pf.fileId')
+            ->andWhere('pf.projectId = :project')
+            ->andWhere('pf.group = :group')
+            ->andWhere('f.groupKey = :folder')
+            ->andWhere('f.userId IN (:accounts)')
+            ->setParameter('project', $viewer->projectId)
+            ->setParameter('group', $group)
+            ->setParameter('folder', $folder)
+            ->setParameter('accounts', $viewer->accounts)
+            ->getQuery()
+            ->getArrayResult();
+
+        return array_map(intval(...), array_column($rows, 'account', 'id'));
+    }
+
+    /**
      * The project's groups, the fullest first.
      *
      * @return list<string>
      */
     public function groupsInProject(int $projectId, ?ProjectFileViewer $viewer = null): array
     {
-        $rows = self::seenBy($this->createQueryBuilder('pf'), $viewer)
+        $query = $this->createQueryBuilder('pf');
+        if (null !== $viewer) {
+            self::seenBy($query->innerJoin(File::class, 'f', 'WITH', 'f.id = pf.fileId'), $viewer)
+                ->andWhere('f.userId IN (:accounts)')
+                ->setParameter('accounts', $viewer->accounts);
+        }
+        $rows = $query
             ->select('pf.group AS name, COUNT(pf.fileId) AS files')
             ->andWhere('pf.projectId = :project')
             ->andWhere('pf.group IS NOT NULL')
@@ -275,14 +350,14 @@ final class ProjectFileRepository extends ServiceEntityRepository
             ->select('f.fileName AS name, pf.group AS grp')
             ->from(File::class, 'f')
             ->leftJoin(ProjectFile::class, 'pf', 'WITH', 'pf.fileId = f.id AND pf.projectId = :project')
-            ->andWhere('f.userId = :user')
+            ->andWhere('f.userId IN (:accounts)')
             ->andWhere('f.groupKey = :folder')
             ->andWhere('f.id NOT IN (:except)')
             ->andWhere('pf.parentFileId IS NULL')
             ->orderBy('f.id', 'DESC')
             ->setMaxResults($limit)
             ->setParameter('project', $projectId)
-            ->setParameter('user', $userId)
+            ->setParameter('accounts', $viewer->accounts ?? [$userId])
             ->setParameter('folder', $groupKey)
             ->setParameter('except', [] === $exceptFileIds ? [0] : $exceptFileIds)
             ->getQuery()
@@ -370,15 +445,17 @@ final class ProjectFileRepository extends ServiceEntityRepository
 
     /**
      * The files of the project's folder, counted in the database.
+     *
+     * @param list<int> $accounts in which the folder is
      */
-    public function countFilesInFolder(int $userId, string $groupKey, ?ProjectFileViewer $viewer = null): int
+    public function countFilesInFolder(array $accounts, string $groupKey, ?ProjectFileViewer $viewer = null): int
     {
         $query = $this->getEntityManager()->createQueryBuilder()
             ->select('COUNT(f.id)')
             ->from(File::class, 'f')
-            ->where('f.userId = :user')
+            ->where('f.userId IN (:accounts)')
             ->andWhere('f.groupKey = :folder')
-            ->setParameter('user', $userId)
+            ->setParameter('accounts', $accounts)
             ->setParameter('folder', $groupKey);
 
         return (int) self::rowsSeenBy($query, $viewer)
@@ -390,18 +467,20 @@ final class ProjectFileRepository extends ServiceEntityRepository
      * The files of the project's folder whose text is in the index, the
      * newest first: IDs only, a text can be megabytes.
      *
+     * @param list<int> $accounts in which the folder is
+     *
      * @return list<int>
      */
-    public function indexedInFolder(int $userId, string $groupKey): array
+    public function indexedInFolder(array $accounts, string $groupKey): array
     {
         $ids = $this->getEntityManager()->createQueryBuilder()
             ->select('f.id')
             ->from(File::class, 'f')
-            ->where('f.userId = :user')
+            ->where('f.userId IN (:accounts)')
             ->andWhere('f.groupKey = :folder')
             ->andWhere('f.vectorState = :state')
             ->orderBy('f.id', 'DESC')
-            ->setParameter('user', $userId)
+            ->setParameter('accounts', $accounts)
             ->setParameter('folder', $groupKey)
             ->setParameter('state', File::VECTOR_STATE_VECTORIZED)
             ->getQuery()
@@ -411,37 +490,43 @@ final class ProjectFileRepository extends ServiceEntityRepository
     }
 
     /**
-     * The files of the project a person sees, the newest first: what a
-     * search of the folder may look into.
+     * The files of the project a person sees, by the account they lie in,
+     * the newest first: what a search of the folder may look into.
      *
-     * @return list<int>
+     * @return array<int, non-empty-list<int>>
      */
-    public function idsSeenBy(int $userId, string $groupKey, ProjectFileViewer $viewer): array
+    public function idsSeenBy(string $groupKey, ProjectFileViewer $viewer): array
     {
         $query = $this->getEntityManager()->createQueryBuilder()
-            ->select('f.id')
+            ->select('f.id AS id, f.userId AS account')
             ->from(File::class, 'f')
-            ->where('f.userId = :user')
+            ->where('f.userId IN (:accounts)')
             ->andWhere('f.groupKey = :folder')
             ->orderBy('f.id', 'DESC')
-            ->setParameter('user', $userId)
+            ->setParameter('accounts', $viewer->accounts)
             ->setParameter('folder', $groupKey);
+        $ids = [];
+        foreach (self::rowsSeenBy($query, $viewer)->getQuery()->getArrayResult() as $row) {
+            $ids[(int) $row['account']][] = (int) $row['id'];
+        }
 
-        return array_map(intval(...), self::rowsSeenBy($query, $viewer)->getQuery()->getSingleColumnResult());
+        return $ids;
     }
 
     /** Joins the project rows and leaves out what the person may not see. */
     private static function rowsSeenBy(QueryBuilder $query, ?ProjectFileViewer $viewer): QueryBuilder
     {
         return null === $viewer ? $query : self::seenBy($query, $viewer)
-            ->innerJoin(ProjectFile::class, 'pf', 'WITH', 'pf.fileId = f.id AND pf.projectId = :project')
+            ->leftJoin(ProjectFile::class, 'pf', 'WITH', 'pf.fileId = f.id AND pf.projectId = :project')
             ->setParameter('project', $viewer->projectId);
     }
 
+    /** `f` is the file, `pf` its row in the project. */
     private static function seenBy(QueryBuilder $query, ?ProjectFileViewer $viewer): QueryBuilder
     {
         return null === $viewer ? $query : $query
-            ->andWhere('(pf.visibility = :shown OR pf.addedBy = :viewer)')
+            ->andWhere('((pf.fileId IS NULL AND f.userId = :withoutRow) OR pf.visibility = :shown OR pf.addedBy = :viewer)')
+            ->setParameter('withoutRow', $viewer->seesWithoutRow())
             ->setParameter('shown', ProjectFile::VISIBILITY_PROJECT)
             ->setParameter('viewer', $viewer->userId);
     }

@@ -7,6 +7,7 @@ namespace App\Service\CloudWatch;
 use App\Entity\CloudWatch;
 use App\Entity\File;
 use App\Entity\PlatformInstance;
+use App\Entity\Project;
 use App\Entity\User;
 use App\Repository\CloudWatchItemRepository;
 use App\Repository\FileRepository;
@@ -52,7 +53,7 @@ final readonly class WatchedFileStore
             if (CloudFileState::SEARCHABLE !== CloudFileState::of($file, $version) || !$file instanceof File) {
                 return null;
             }
-            $folder = $watch->getGroupKey();
+            $folder = self::folderFor($watch, $file);
             if (null !== $folder && $folder !== $file->getGroupKey()) {
                 $this->vectors->updateGroupKey((int) $user->getId(), (int) $file->getId(), $folder);
                 $this->files->updateGroupKey($file, $folder);
@@ -62,6 +63,17 @@ final readonly class WatchedFileStore
         } finally {
             $lock->release();
         }
+    }
+
+    /**
+     * The folder of the watch, or null when the file stays where it is: into a
+     * project, and out of one, a file goes through the project only.
+     */
+    private static function folderFor(CloudWatch $watch, ?File $current): ?string
+    {
+        $folder = $watch->getGroupKey();
+
+        return Project::isGroupKey($folder ?? '') || Project::isGroupKey($current?->getGroupKey() ?? '') ? null : $folder;
     }
 
     /** The file this cloud file already is in Synaplan, as it is stored now. */
@@ -107,15 +119,15 @@ final readonly class WatchedFileStore
             }
             $this->requireRoom($user, (int) $upload->getSize(), $current);
 
-            return $this->replace($watch, $user, $instance, $upload, $sourceId, $version, $name, $path);
+            return $this->replace(self::folderFor($watch, $current), $user, $instance, $upload, $sourceId, $version, $name, $path);
         } finally {
             $lock->release();
         }
     }
 
-    private function replace(CloudWatch $watch, User $user, PlatformInstance $instance, UploadedFile $upload, string $sourceId, string $version, string $name, string $path): int
+    private function replace(?string $folder, User $user, PlatformInstance $instance, UploadedFile $upload, string $sourceId, string $version, string $name, string $path): int
     {
-        $answer = $this->uploads->uploadBatch([$upload], $user, $watch->getGroupKey(), FileUploadService::STORE_FOR_WORKER, new UploadOptions(
+        $answer = $this->uploads->uploadBatch([$upload], $user, $folder, FileUploadService::STORE_FOR_WORKER, new UploadOptions(
             source: $instance->getClient(),
             originalName: mb_substr('' !== $path ? $path : $name, 0, 255),
             sourceId: $sourceId,

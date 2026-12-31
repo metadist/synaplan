@@ -99,7 +99,7 @@ final class ProjectWithoutLimitsTest extends KernelTestCase
         $attached = $this->attachment();
 
         self::assertTrue($container->get(ProjectFileIntake::class)->attached($attached, $chat, $this->message($chat, $attached)));
-        self::assertSame(self::FILES + 1, $container->get(ProjectFileRepository::class)->countFilesInFolder((int) $this->owner->getId(), $this->project->getGroupKey()));
+        self::assertSame(self::FILES + 1, $container->get(ProjectFileRepository::class)->countFilesInFolder([(int) $this->owner->getId()], $this->project->getGroupKey()));
     }
 
     private function fillItems(): void

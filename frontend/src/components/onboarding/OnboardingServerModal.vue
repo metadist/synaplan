@@ -182,7 +182,7 @@ async function connect() {
   width: 100%;
   padding: 0.75rem 1rem;
   border-radius: 0.75rem;
-  font-size: 0.875rem;
+  font-size: var(--text-sm);
   line-height: 1.25rem;
   border: 0;
   transition: all 0.2s;

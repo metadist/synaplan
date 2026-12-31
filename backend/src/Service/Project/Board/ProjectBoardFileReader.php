@@ -8,11 +8,11 @@ use App\Entity\File;
 use App\Entity\Project;
 use App\Entity\ProjectFile;
 use App\Entity\User;
-use App\Repository\FileRepository;
 use App\Repository\ProjectFileRepository;
 use App\Repository\ProjectRepository;
 use App\Repository\UserRepository;
 use App\Service\Project\Calendar\ProjectCalendarIntake;
+use App\Service\Project\File\ProjectFolderFiles;
 use App\Service\Project\ProjectsAccess;
 use App\Service\RateLimitService;
 use Doctrine\ORM\EntityManagerInterface;
@@ -37,7 +37,7 @@ final readonly class ProjectBoardFileReader
 {
     public function __construct(
         private ProjectRepository $projects,
-        private FileRepository $files,
+        private ProjectFolderFiles $folder,
         private ProjectFileRepository $rows,
         private UserRepository $users,
         private ProjectsAccess $access,
@@ -55,16 +55,14 @@ final readonly class ProjectBoardFileReader
     public function read(int $projectId, int $fileId, \Closure $alive): ProjectBoardFileReading
     {
         $project = $this->projects->find($projectId);
-        $file = $this->files->find($fileId);
+        $file = $project instanceof Project ? $this->folder->find($project, $fileId) : null;
         $row = $this->rows->findInProject($projectId, $fileId);
         if (!$project instanceof Project || !$file instanceof File || !$row instanceof ProjectFile
-            || $file->getUserId() !== $project->getUserId()
-            || $file->getGroupKey() !== $project->getGroupKey()
-            || !$this->access->allowsBoardOwner($row->getAddedBy())
+            || !$this->access->allowsBoardOwner($project->getUserId())
         ) {
             return ProjectBoardFileReading::Done;
         }
-        $isCalendar = $this->calendar->takes($file, $row);
+        $isCalendar = $this->calendar->takes($project, $file);
         // Its dates are read from the file itself, so they do not wait for the index.
         if (!$isCalendar && File::VECTOR_STATE_VECTORIZED !== $file->getVectorState()) {
             return ProjectBoardFileReading::Done;

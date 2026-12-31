@@ -47,8 +47,8 @@ final readonly class ProjectExportItems
         ProjectExportSpool::put($notes, self::NOTES_HEAD);
         $currency = $this->currency->of($scope->project);
 
-        foreach ($this->query->items($scope->projectId(), $scope->viewerId) as $items) {
-            $parents = $this->query->seenItems($scope->projectId(), $scope->viewerId, array_values(array_unique(array_filter(
+        foreach ($this->query->items($scope->projectId(), $scope->viewerId()) as $items) {
+            $parents = $this->query->seenItems($scope->projectId(), $scope->viewerId(), array_values(array_unique(array_filter(
                 array_map(static fn (ProjectItem $item): ?int => $item->getParentId(), $items),
             ))));
             $shapes = $this->shapes($scope, $items, $parents);
@@ -101,7 +101,7 @@ final readonly class ProjectExportItems
      */
     private function shapes(ProjectExportScope $scope, array $items, array $parents): array
     {
-        $shapes = $this->presenter->items($scope->projectId(), $items, $scope->viewerId);
+        $shapes = $this->presenter->items($scope->projectId(), $items, $scope->viewerId());
         $files = [];
         foreach ($shapes as $shape) {
             foreach (self::NAMED_FILES as $field) {
@@ -110,7 +110,7 @@ final readonly class ProjectExportItems
                 }
             }
         }
-        $seen = $this->query->seenFiles($scope->project->getUserId(), $scope->project->getGroupKey(), $scope->viewerId, array_keys($files));
+        $seen = $this->query->seenFiles($scope->project->getGroupKey(), $scope->files, array_keys($files));
 
         return array_map(static function (array $shape, ProjectItem $item) use ($seen, $parents): array {
             foreach (self::NAMED_FILES as $field) {

@@ -233,7 +233,7 @@ final readonly class RegistryChatRunToolbox implements ChatRunToolbox
         $folder = $scope->folder();
         $result = match (true) {
             null === $folder => $this->knowledge->executeInLibrary($args, $scope->user),
-            $scope->shared || null !== $folder->fileIds => $this->knowledge->executeInFolderOf($args, $scope->user, $folder),
+            $scope->shared || null !== $folder->files => $this->knowledge->executeInFolderOf($args, $scope->user, $folder),
             default => $this->knowledge->executeInFolder($args, $scope->user, $folder->groupKey),
         };
 

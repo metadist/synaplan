@@ -14,6 +14,7 @@ use App\Service\File\Mail\MailFileIntake;
 use App\Service\Project\ProjectException;
 use App\Service\Project\ProjectsConfig;
 use App\Service\Project\ProjectSourceService;
+use App\Service\Project\Sharing\ProjectFileRelease;
 use App\Service\Project\Sharing\ProjectPrivacy;
 use Doctrine\ORM\EntityManagerInterface;
 
@@ -31,6 +32,8 @@ final readonly class ProjectFileRows
         private ProjectsConfig $config,
         private ProjectPrivacy $privacy,
         private ProjectVisibilityRepository $visibility,
+        private ProjectFolderFiles $folder,
+        private ProjectFileRelease $release,
     ) {
     }
 
@@ -51,7 +54,7 @@ final readonly class ProjectFileRows
     {
         $max = $this->config->maxSources();
 
-        return null === $max || $this->rows->countFilesInFolder($project->getUserId(), $project->getGroupKey()) + $adding <= $max;
+        return null === $max || $this->rows->countFilesInFolder($this->privacy->accounts($project), $project->getGroupKey()) + $adding <= $max;
     }
 
     public function has(Project $project, File $file): bool
@@ -62,11 +65,16 @@ final readonly class ProjectFileRows
     /**
      * Adds the row of a file just added to the project, and says who sees it
      * there. It is written while the project is held, so a first invitation
-     * either finds the row or is over before it is written.
+     * either finds the row or is over before it is written. So does the end
+     * of a membership: a file whose person left while it was stored stays in
+     * their library.
      *
-     * @param string|null $origin where the file came from when the file itself
-     *                            does not say (a chat attachment, a made file)
-     * @param int|null    $chatId the chat it came through
+     * @param int         $addedBy in whose account the file lies
+     * @param string|null $origin  where the file came from when the file itself
+     *                             does not say (a chat attachment, a made file)
+     * @param int|null    $chatId  the chat it came through
+     *
+     * @throws ProjectException 404 when the file is not in the project any more
      */
     public function record(Project $project, File $file, int $addedBy, ?string $origin = null, ?int $chatId = null): ProjectFile
     {
@@ -78,13 +86,23 @@ final readonly class ProjectFileRows
         $row->cameThroughChat($chatId);
         // What the caller changed is written first: holding the project reads it anew.
         $this->em->flush();
-        $this->em->wrapInTransaction(function () use ($project, $file, $row): void {
+        $isIn = $this->em->wrapInTransaction(function () use ($project, $file, $row): bool {
             $held = $this->privacy->hold($project);
+            if (!$this->folder->holdsNow($held, $file)) {
+                return false;
+            }
             if ($this->privacy->isShared($held)) {
                 $row->showTo($this->visibilityOf($held, $file, $row));
             }
             $this->em->persist($row);
+
+            return true;
         });
+        if (!$isIn) {
+            $this->release->late($project, $file);
+
+            throw ProjectException::notFound('Project');
+        }
 
         return $row;
     }
@@ -98,7 +116,7 @@ final readonly class ProjectFileRows
         $this->em->wrapInTransaction(function () use ($project, $file, $chat): void {
             $held = $this->privacy->hold($project);
             if ($this->privacy->isShared($held) && !$this->privacy->ofChat($held, $chat->getId(), $chat->getUserId())->isPrivate()) {
-                $this->visibility->showFile((int) $held->getId(), (int) $file->getId(), $chat->getUserId());
+                $this->visibility->showFile((int) $held->getId(), (int) $file->getId(), $file->getUserId());
             }
         });
     }

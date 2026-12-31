@@ -24,7 +24,8 @@ final class ProjectOverviewTest extends KernelTestCase
 {
     use ProjectFixturesTrait;
 
-    private const MAX_QUERIES = 4;
+    /** One of them asks whether anybody else is in the project. */
+    private const MAX_QUERIES = 5;
 
     private EntityManagerInterface $em;
 

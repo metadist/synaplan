@@ -991,7 +991,7 @@ class ChatController extends AbstractController
             return $this->json(['success' => false, 'error' => 'Passage not found'], Response::HTTP_NOT_FOUND);
         }
 
-        $passage = $this->vectorSearchService->passage($chat->getUserId(), $chunkId);
+        $passage = $this->vectorSearchService->passage($chat->getUserId(), $chunkId, 0);
         if (null === $passage) {
             return $this->json(['success' => false, 'error' => 'Passage not found'], Response::HTTP_NOT_FOUND);
         }

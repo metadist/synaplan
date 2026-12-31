@@ -60,6 +60,14 @@ final class NotionWatchServiceTest extends TestCase
         self::assertNull($row['changed_at']);
     }
 
+    public function testAPageIsNotKeptInTheFolderOfAProject(): void
+    {
+        $this->indexer->expects($this->never())->method('index');
+        $this->expectException(NotionActionException::class);
+
+        $this->service()->create(4, self::PAGE, NotionWatch::ACTION_SEARCHABLE, 'project:11111111-1111-1111-1111-111111111111', null);
+    }
+
     public function testATaskStartsOnlyWhenThePageChangesAfterFollowing(): void
     {
         $task = new SavedTask(4, 1, 'Summarise');

@@ -14,7 +14,6 @@ use App\Repository\UserRepository;
 use App\Service\ModelConfigService;
 use App\Service\RAG\RagScopeResolver;
 use App\Service\RAG\VectorSearchService;
-use App\Service\RAG\VectorStorage\DTO\RagScope;
 use App\Service\RAG\VectorStorage\DTO\SearchResult;
 use App\Service\RAG\VectorStorage\VectorStorageFacade;
 use App\Service\RateLimitService;
@@ -31,7 +30,7 @@ final class VectorSearchServiceSimilarAccessTest extends TestCase
         $storage->expects($this->never())->method('findSimilar');
 
         $scopes = $this->createMock(RagScopeResolver::class);
-        $scopes->method('resolve')->willReturn([new RagScope(2, null)]);
+        $scopes->expects($this->once())->method('reaches')->with(2, 9, 'private', 4)->willReturn(false);
 
         $this->assertSame([], $this->service($storage, $scopes)->findSimilar('chunk-of-9', 2));
     }
@@ -66,7 +65,7 @@ final class VectorSearchServiceSimilarAccessTest extends TestCase
         $storage->expects($this->once())->method('findSimilar')->willReturn([]);
 
         $scopes = $this->createMock(RagScopeResolver::class);
-        $scopes->method('resolve')->with(2, null)->willReturn([new RagScope(2, null), new RagScope(9, 'handbook')]);
+        $scopes->expects($this->once())->method('reaches')->with(2, 9, 'handbook', 4)->willReturn(true);
 
         $this->assertSame([], $this->service($storage, $scopes)->findSimilar('shared', 2));
     }

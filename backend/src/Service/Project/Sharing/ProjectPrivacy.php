@@ -57,6 +57,17 @@ final readonly class ProjectPrivacy
         return $this->members->has($project, $userId);
     }
 
+    /**
+     * In whose accounts files of the project can lie, whatever the switches
+     * say now: files that are hidden for a day still count.
+     *
+     * @return list<int>
+     */
+    public function accounts(Project $project): array
+    {
+        return [$project->getUserId(), ...$this->members->invitedTo($project)];
+    }
+
     public function isShared(Project $project): bool
     {
         return $this->members->isShared($project);

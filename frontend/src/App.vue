@@ -64,6 +64,7 @@ import { initBiometricLock } from '@/composables/useBiometricLock'
 import { initNativeStatusBar } from '@/services/nativeStatusBar'
 import { initNativeBackButton } from '@/services/nativeBackButton'
 import { initKeyboardDismiss } from '@/services/keyboardDismiss'
+import { useKeyboardScrollUndo } from '@/composables/useKeyboardScrollUndo'
 import { initKeyboardFollow } from '@/services/keyboardFollow'
 import { initKeyboardScrollAssist } from '@/services/keyboardScrollAssist'
 import { isNativeApp } from '@/services/api/nativeRuntime'
@@ -173,6 +174,10 @@ void initNativeBackButton()
 initKeyboardScrollAssist()
 initKeyboardFollow()
 initKeyboardDismiss()
+
+// Safari on an iPhone scrolls the page to a focused field and leaves that scroll
+// on top of the page that has already shrunk above the keyboard.
+useKeyboardScrollUndo()
 
 // MOBILE-APP SEAM: iOS Shortcuts that need the composer (dictate / photo)
 // navigate to chat. The pending action itself is consumed in ChatView once

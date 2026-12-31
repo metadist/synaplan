@@ -640,6 +640,7 @@ import { canShareChats } from '@/composables/useChatWelcome'
 import { goToFreshChat } from '@/composables/usePinnedAssistant'
 import { newChatOpening as isCreatingChat, openNewChat } from '@/composables/useNewChatOpening'
 import { displaySessionTitle } from '@/utils/displaySessionTitle'
+import { centerInScroller } from '@/utils/centerInScroller'
 import { useI18n } from 'vue-i18n'
 import { isLibraryLinkActive, useLibraryLinks } from '@/composables/useLibraryLinks'
 import { isIamGroupsEnabled, isIamSharingEnabled } from '@/composables/useIamFeature'
@@ -974,10 +975,8 @@ const syncExpansionToActiveRoute = () => {
 
 // Bring the active (deepest) nav entry into view once the sections are expanded.
 const scrollActiveIntoView = () => {
-  const container = scrollContainer.value
-  if (!container) return
-  const matches = container.querySelectorAll<HTMLElement>('[data-nav-active="true"]')
-  matches[matches.length - 1]?.scrollIntoView({ block: 'center' })
+  const active = scrollContainer.value?.querySelectorAll<HTMLElement>('[data-nav-active="true"]')
+  centerInScroller(scrollContainer.value, active?.[active.length - 1])
 }
 
 // Keep the expansion synced to the active route at all times (the drawer is

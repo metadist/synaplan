@@ -7,11 +7,13 @@ namespace App\Service\Project\Board;
 use App\Entity\File;
 use App\Entity\Project;
 use App\Entity\ProjectFile;
+use App\Model\ProjectFileViewer;
 use App\Repository\FileRepository;
 use App\Repository\ProjectFileRepository;
 use App\Repository\UserRepository;
 use App\Service\Project\File\ProjectFileRows;
 use App\Service\Project\ProjectsAccess;
+use App\Service\Project\Sharing\ProjectFileSight;
 use App\Service\RateLimitService;
 use Symfony\Component\Lock\LockFactory;
 
@@ -41,11 +43,12 @@ final readonly class ProjectBoardFileCatchUp
         private ProjectBoardFileWriter $writer,
         private ProjectBoardFileDispatcher $queue,
         private LockFactory $locks,
+        private ProjectFileSight $sight,
     ) {
     }
 
     /**
-     * @param int $userId who opened the project; the numbers are about the files they see. A file without a row counts as added by the owner, whose folder it is in
+     * @param int $userId who opened the project; the numbers are about the files they see. A file without a row counts when it lies in the account of the owner
      *
      * @return array{reading: int, waiting: int, waitsFor: string|null}
      */
@@ -68,7 +71,9 @@ final readonly class ProjectBoardFileCatchUp
             }
         }
 
-        return self::numbers(array_values(array_filter($due, static fn (ProjectFile $row): bool => $userId === $project->getUserId() || $row->isSeenBy($userId))));
+        $viewer = $this->sight->of($project, $userId);
+
+        return self::numbers(array_values(array_filter($due, static fn (ProjectFile $row): bool => null === $viewer || $row->isSeenBy($userId))), $userId);
     }
 
     /**
@@ -78,19 +83,18 @@ final readonly class ProjectBoardFileCatchUp
     {
         $projectId = (int) $project->getId();
         $rows = $this->rows->byFileInProject($projectId);
-        $allowed = [];
+        if (!$this->access->allowsBoardOwner($project->getUserId())) {
+            return [];
+        }
+        $accounts = $this->sight->viewer($project, ProjectFileViewer::EVERYBODY)->accounts;
         $due = [];
-        foreach ($this->rows->indexedInFolder($project->getUserId(), $project->getGroupKey()) as $fileId) {
+        foreach ($this->rows->indexedInFolder($accounts, $project->getGroupKey()) as $fileId) {
             $row = $rows[$fileId] ?? null;
             if (null === $row && $mayRecord) {
                 $file = $this->files->find($fileId);
-                $row = $file instanceof File ? $this->recorder->record($project, $file, $project->getUserId()) : null;
+                $row = $file instanceof File && $file->getUserId() === $project->getUserId() ? $this->recorder->record($project, $file, $project->getUserId()) : null;
             }
-            if (null === $row || !ProjectBoardFileDispatcher::isDue($row)) {
-                continue;
-            }
-            $by = $row->getAddedBy();
-            if ($allowed[$by] ??= $this->access->allowsBoardOwner($by)) {
+            if (null !== $row && ProjectBoardFileDispatcher::isDue($row)) {
                 $due[] = $row;
             }
         }
@@ -132,15 +136,21 @@ final readonly class ProjectBoardFileCatchUp
     }
 
     /**
+     * The used-up budget of somebody else is not named: the person can do
+     * nothing about it, and it is not theirs to know.
+     *
      * @param list<ProjectFile> $due
      *
      * @return array{reading: int, waiting: int, waitsFor: string|null}
      */
-    private static function numbers(array $due): array
+    private static function numbers(array $due, int $userId): array
     {
         $by = [];
         foreach ($due as $row) {
             if (null !== $why = $row->getBoardWaitsFor()) {
+                if (ProjectBoardFileReading::NoBudget->value === $why && $userId !== $row->getAddedBy()) {
+                    $why = ProjectBoardFileReading::NoAnswer->value;
+                }
                 $by[$why] = ($by[$why] ?? 0) + 1;
             }
         }

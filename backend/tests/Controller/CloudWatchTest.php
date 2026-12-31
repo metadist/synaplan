@@ -225,6 +225,15 @@ final class CloudWatchTest extends WebTestCase
         self::assertStringContainsString('the most allowed', $this->json()['message']);
     }
 
+    public function testAWatchDoesNotKeepFilesInTheFolderOfAProject(): void
+    {
+        $this->enable();
+        $cloud = $this->cloud('project');
+        $body = json_encode(['target_kind' => 'folder', 'target_id' => '1', 'target_path' => 'A', 'preset' => 'keep_searchable', 'group_key' => 'project:11111111-1111-1111-1111-111111111111'], JSON_THROW_ON_ERROR);
+        $this->client->request('POST', '/api/v1/cloud/watches', server: $cloud['server'] + ['CONTENT_TYPE' => 'application/json'], content: $body);
+        self::assertResponseStatusCodeSame(Response::HTTP_BAD_REQUEST);
+    }
+
     public function testAFileKeyCannotWatch(): void
     {
         $this->enable();
@@ -423,6 +432,50 @@ final class CloudWatchTest extends WebTestCase
         self::assertStringContainsString('until March', $file->getFileText());
         self::assertSame([$fileId], static::getContainer()->get(VectorStorageFacade::class)->getFileIdsByGroupKey((int) $cloud['user']->getId(), 'Archive'), 'Its vectors stayed in the other folder.');
         self::assertSame(1, $this->filesRead($cloud['user']));
+    }
+
+    /** Such a watch may be older than the rule that refuses it. */
+    public function testAWatchThatNamesTheFolderOfAProjectStoresNothingThere(): void
+    {
+        $this->enable();
+        $cloud = $this->cloud('oldwatch');
+        $watchId = $this->searchableWatch($cloud['server'], 'Contracts');
+        $this->em->find(CloudWatch::class, $watchId)?->setGroupKey('project:11111111-1111-1111-1111-111111111111');
+        $this->em->flush();
+
+        $this->newFile($watchId, $cloud['server'], 'doc-1');
+
+        $file = $this->em->find(File::class, (int) $this->itemOf($watchId, 'doc-1', 'v1')->getFileId());
+        self::assertInstanceOf(File::class, $file);
+        self::assertStringContainsString('until March', $file->getFileText());
+        self::assertStringStartsNotWith('project:', (string) $file->getGroupKey());
+    }
+
+    public function testAFileInAProjectStaysThereWhenAWatchStoresIt(): void
+    {
+        $this->enable();
+        $cloud = $this->cloud('inproject');
+        $project = 'project:11111111-1111-1111-1111-111111111111';
+        $this->newFile($first = $this->searchableWatch($cloud['server'], 'Contracts'), $cloud['server'], 'doc-1');
+        $fileId = (int) $this->itemOf($first, 'doc-1', 'v1')->getFileId();
+        $this->em->find(File::class, $fileId)?->setGroupKey($project);
+        $this->em->flush();
+        $vectors = static::getContainer()->get(VectorStorageFacade::class);
+        $vectors->updateGroupKey((int) $cloud['user']->getId(), $fileId, $project);
+
+        $second = $this->searchableWatch($cloud['server'], 'Archive', 'second');
+        $this->sendWatchFile($second, $cloud['server'], 'doc-1', 'v1', $this->notes());
+        $this->em->clear();
+        self::assertSame($project, $this->em->find(File::class, $fileId)?->getGroupKey(), 'The same version took it out of the project.');
+
+        $this->sendWatchFile($first, $cloud['server'], 'doc-1', 'v2', $this->notes('The contract runs until June.'));
+        $this->settle($first);
+        $this->sweep();
+        $file = $this->em->find(File::class, $fileId);
+        self::assertInstanceOf(File::class, $file);
+        self::assertSame($project, $file->getGroupKey(), 'A new version took it out of the project.');
+        self::assertStringContainsString('until June', $file->getFileText());
+        self::assertSame([$fileId], static::getContainer()->get(VectorStorageFacade::class)->getFileIdsByGroupKey((int) $cloud['user']->getId(), $project));
     }
 
     public function testAVersionStaysUntilTheNextOneIsStored(): void

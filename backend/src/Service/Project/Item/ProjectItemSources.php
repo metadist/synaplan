@@ -7,6 +7,8 @@ namespace App\Service\Project\Item;
 use App\Entity\ProjectItem;
 use App\Repository\ChatRepository;
 use App\Repository\ProjectFileRepository;
+use App\Repository\ProjectRepository;
+use App\Service\Project\Sharing\ProjectFileSight;
 
 /**
  * Where the items of a board come from: the file or the chat of the
@@ -20,6 +22,8 @@ final readonly class ProjectItemSources
     public function __construct(
         private ChatRepository $chats,
         private ProjectFileRepository $files,
+        private ProjectRepository $projects,
+        private ProjectFileSight $sight,
     ) {
     }
 
@@ -49,7 +53,9 @@ final readonly class ProjectItemSources
             }
         }
 
-        return $this->files->sourcesInProject($projectId, array_keys($ids), $viewerId);
+        $project = [] === $ids ? null : $this->projects->findById($projectId);
+
+        return null === $project ? [] : $this->files->sourcesInProject(array_keys($ids), $this->sight->viewer($project, $viewerId));
     }
 
     /**

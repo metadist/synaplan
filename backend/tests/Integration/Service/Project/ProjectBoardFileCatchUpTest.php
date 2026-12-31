@@ -14,6 +14,7 @@ use App\Repository\ConfigRepository;
 use App\Repository\FileRepository;
 use App\Repository\ProjectFileRepository;
 use App\Repository\ProjectItemRepository;
+use App\Repository\ProjectRepository;
 use App\Repository\UserRepository;
 use App\Service\Project\Board\ProjectBoardFileCatchUp;
 use App\Service\Project\Board\ProjectBoardFileDispatcher;
@@ -25,6 +26,7 @@ use App\Service\Project\Item\ProjectItemLimit;
 use App\Service\Project\ProjectCurrency;
 use App\Service\Project\ProjectsAccess;
 use App\Service\Project\ProjectsConfig;
+use App\Service\Project\Sharing\ProjectFileSight;
 use App\Service\Project\Sharing\ProjectPrivacy;
 use App\Service\RateLimitService;
 use App\Tests\Trait\ProjectFixturesTrait;
@@ -173,8 +175,9 @@ final class ProjectBoardFileCatchUpTest extends KernelTestCase
             $access,
             $rates,
             new ProjectBoardFileWriter($items, new ProjectItemInput(), new ProjectItemChanger($items), new ProjectItemLimit($items, new ProjectsConfig($config)), $this->em, $container->get(ProjectCurrency::class), $container->get(ProjectPrivacy::class)),
-            new ProjectBoardFileDispatcher($access, $this->rows, $bus, $this->em, new NullLogger()),
+            new ProjectBoardFileDispatcher($access, $this->rows, $bus, $this->em, new NullLogger(), $container->get(ProjectRepository::class)),
             new LockFactory(new InMemoryStore()),
+            $container->get(ProjectFileSight::class),
         ))->opened($this->project, (int) $this->owner->getId());
     }
 

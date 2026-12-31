@@ -166,7 +166,7 @@
 
             <!-- Footer -->
             <div
-              class="px-6 py-4 border-t border-light-border/15 dark:border-dark-border/10 flex items-center justify-between gap-3"
+              class="px-6 py-4 border-t border-light-border/15 dark:border-dark-border/10 flex items-center justify-between gap-3 max-sm:flex-wrap"
             >
               <div class="flex items-center gap-2">
                 <button

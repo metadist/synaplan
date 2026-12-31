@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Service\Project\Board;
 
+use App\Entity\Project;
 use App\Entity\ProjectFile;
 use App\Message\ReadProjectFileForBoard;
 use App\Repository\ProjectFileRepository;
+use App\Repository\ProjectRepository;
 use App\Service\Project\Board\ProjectBoardFileDispatcher;
 use App\Service\Project\Board\ProjectBoardFileReading;
 use App\Service\Project\ProjectsAccess;
@@ -83,7 +85,9 @@ final class ProjectBoardFileDispatcherTest extends TestCase
         $access->method('allowsBoardOwner')->willReturn($boardOn);
         $rows = $this->createStub(ProjectFileRepository::class);
         $rows->method('findInProject')->willReturn($row);
+        $projects = $this->createStub(ProjectRepository::class);
+        $projects->method('findById')->willReturn(new Project(7, 'Kitchen', 'u-1', 'project:u-1'));
 
-        return new ProjectBoardFileDispatcher($access, $rows, $bus, $this->createStub(EntityManagerInterface::class), new NullLogger());
+        return new ProjectBoardFileDispatcher($access, $rows, $bus, $this->createStub(EntityManagerInterface::class), new NullLogger(), $projects);
     }
 }
