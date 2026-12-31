@@ -37,7 +37,7 @@ final readonly class DeletedChatApprovals
     private const HOLDS_SOMETHING = '(a.BARGS IS NOT NULL OR a.BPREVIEW IS NOT NULL OR a.BSTATUS IN (:pending, :approved))';
 
     private const LEFTOVER = 'a.BCREATED < :createdBefore AND '.self::HOLDS_SOMETHING
-        ." AND ((a.BREQUESTEDBY REGEXP '^chat:[1-9][0-9]*$'"
+        ." AND ((a.BREQUESTEDBY REGEXP '^chat:[1-9][0-9]{0,17}$'"
         .' AND '.self::ITS_MESSAGE.' < (SELECT MAX(h.BID) FROM BMESSAGES h)'
         .self::NO_MESSAGE.')'
         ." OR (a.BREQUESTEDBY REGEXP '^chat_run:[0-9A-Z]{26}$'"

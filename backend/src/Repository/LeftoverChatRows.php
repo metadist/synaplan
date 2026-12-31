@@ -88,11 +88,14 @@ final readonly class LeftoverChatRows
     }
 
     /**
-     * @return array<int, int> whose they are, by digest id, from the lowest on
+     * Those with a title first. While Qdrant is away, the ones without stay,
+     * and would take the place of the others every night.
+     *
+     * @return array<int, int> whose they are, by digest id
      */
     public function digests(int $writtenBefore, int $limit): array
     {
-        return $this->owners($writtenBefore, ' ORDER BY t.BID LIMIT '.max(1, $limit));
+        return $this->owners($writtenBefore, " ORDER BY t.BTITLE = '', t.BID LIMIT ".max(1, $limit));
     }
 
     /**

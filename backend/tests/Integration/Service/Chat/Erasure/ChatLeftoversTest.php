@@ -155,6 +155,7 @@ final class ChatLeftoversTest extends KernelTestCase
     public static function othersWhoAsked(): iterable
     {
         yield 'nobody: asked without a message' => [static fn (): string => 'chat:0'];
+        yield 'a number no message can have' => [static fn (): string => 'chat:99999999999999999999'];
         yield 'a call from outside' => [static fn (): string => 'hub:'.self::RUN];
         yield 'a call from outside that looks like a message' => [static fn (self $test): string => 'hub:'.$test->deletedMessage()];
         yield 'a saved task' => [static fn (self $test): string => 'task_run:'.$test->deletedMessage()];
@@ -244,6 +245,22 @@ final class ChatLeftoversTest extends KernelTestCase
 
         self::assertSame(1, $this->asked);
         self::assertSame(2, $this->leftovers()->count()['digests']);
+    }
+
+    /** Else the title of the second one would stay for as long as Qdrant is away, or for good where there is none. */
+    public function testEveryDigestLosesItsTitleWhileQdrantIsAway(): void
+    {
+        $this->qdrantIsAway = true;
+        $ids = [$this->digest($this->gone, self::TEXT), $this->digest($this->gone, self::TEXT)];
+
+        $this->leftovers()->delete(1);
+        $this->leftovers()->delete(1);
+
+        self::assertSame(['', ''], array_map(fn (int $id): mixed => $this->row('BMESSAGEDIGESTS', $id)['BTITLE'], $ids));
+
+        $this->qdrantIsAway = false;
+        self::assertSame([1, 1], [$this->leftovers()->delete(1)['digests'], $this->leftovers()->delete(1)['digests']]);
+        self::assertSame(0, $this->leftovers()->count()['digests']);
     }
 
     /** Old releases only took the messages out of their chat. Without its digest such a message would be digested again. */
