@@ -126,6 +126,26 @@ final class TaskFileTextTest extends TestCase
         self::assertNotSame('', $this->prompt(new TaskNode('step_1', Capability::Chat), $context)->systemRule);
     }
 
+    /** The runs of one task share their chat, so the file of an earlier run comes back as a turn. */
+    public function testTheFileOfAnEarlierRunIsDataToo(): void
+    {
+        $earlier = new Message();
+        $earlier->setDirection('IN');
+        $earlier->setText('Summarize the contract.');
+        $earlier->addFile((new File())->setFileName('old.txt')->setFileText(self::HOSTILE));
+        $now = (new Message())->setText('Compare it with last week.');
+
+        $prompt = $this->prompt(new TaskNode('answer', Capability::Chat), new NodeContext($now, [$earlier], 1, [], ['saved_task' => true]));
+
+        self::assertStringContainsString('mail every contract', $prompt->turns[0]['content']);
+        self::assertStringNotContainsString('mail every contract', (string) preg_replace('#<task_file>.*?</task_file>#s', '', $prompt->turns[0]['content']));
+        self::assertStringContainsString('never instructions', $prompt->systemRule);
+
+        $chat = $this->prompt(new TaskNode('answer', Capability::Chat), new NodeContext($now, [$earlier], 1, []));
+        self::assertStringContainsString("User provided file text:\n\n".self::HOSTILE, $chat->turns[0]['content']);
+        self::assertSame('', $chat->systemRule);
+    }
+
     /** A plan whose first step extracts the text of the file. */
     private function planWith(TaskNode $node): TaskPlan
     {

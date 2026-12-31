@@ -10,6 +10,7 @@ use App\AI\Service\AiFacade;
 use App\Entity\Message;
 use App\Service\Iam\Policy\GroupPolicyService;
 use App\Service\ModelConfigService;
+use App\Service\Prompt\FileAsData;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -96,7 +97,7 @@ final readonly class ImageAnalysis
     private function analyzeEach(AnalysisContext $context, array $images, AnalysisModel $model, array $thread): array
     {
         $prompt = $this->visionPrompt($context, $images, $thread);
-        $prompt .= $context->languageDirective();
+        $prompt .= ($context->filesAsData ? FileAsData::ruleForPictures() : '').$context->languageDirective();
 
         $results = [];
         foreach ($images as $index => $image) {

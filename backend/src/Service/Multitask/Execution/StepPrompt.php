@@ -8,15 +8,19 @@ use App\Service\Multitask\Plan\TaskNode;
 
 /**
  * What a step that answers in words is sent: its instruction, the file its
- * task works on, and what the steps before it made. Whatever the plan wired,
- * every upstream output reaches the model.
+ * task works on, what the steps before it made, and the earlier turns of the
+ * chat. Whatever the plan wired, every upstream output reaches the model.
  */
 final readonly class StepPrompt
 {
-    /** @param list<string> $appended steps whose output the plan did not hand over */
+    /**
+     * @param list<array{role: string, content: string}> $turns    the earlier turns of the chat
+     * @param list<string>                               $appended steps whose output the plan did not hand over
+     */
     private function __construct(
         public string $text,
         public string $systemRule,
+        public array $turns,
         public array $appended,
     ) {
     }
@@ -31,7 +35,9 @@ final readonly class StepPrompt
             .TaskFileText::render($node, $context, $instruction.UpstreamHandover::renderBlocks($handover))
             .UpstreamHandover::render($handover, $node, $context, $instruction);
 
-        return new self($prompt, TaskFileText::systemRule($context, $prompt), UpstreamHandover::labels($handover));
+        $turns = StepConversation::forStep($node, $context);
+
+        return new self($prompt, TaskFileText::systemRule($context, $prompt, ...array_column($turns, 'content')), $turns, UpstreamHandover::labels($handover));
     }
 
     /** One text, or several upstream texts joined; null when the input is neither. */
