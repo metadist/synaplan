@@ -36,17 +36,21 @@ final readonly class CodingLoginKeys
     }
 
     /**
+     * @param string    $ip    the address of the person's browser
+     * @param bool|null $shown what the person was told about the network of the terminal
+     *
      * @return bool false when no terminal waits, or the login was decided before
      *
      * @throws ApiKeyPlanRequiredException when the plan of the account has no API access
      * @throws ApiKeyLimitReachedException when the account cannot hold another key
+     * @throws CodingLoginMovedException   when the person has to look again
      */
-    public function approve(string $code, User $user): bool
+    public function approve(string $code, User $user, string $ip, ?bool $shown): bool
     {
         $this->premium->assertApiKeysAllowed($user);
         $this->apiKeys->assertBelowLimit((int) $user->getId());
 
-        return $this->login->approve($code, (int) $user->getId());
+        return $this->login->approve($code, (int) $user->getId(), $ip, $shown);
     }
 
     /**

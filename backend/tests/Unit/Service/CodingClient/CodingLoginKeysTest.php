@@ -44,7 +44,7 @@ final class CodingLoginKeysTest extends TestCase
     {
         $keys = $this->keys();
         self::assertSame(['status' => CodingLoginStatus::Waiting, 'key' => null], $keys->collect(self::CODE, self::EXPIRES_AT, self::IP));
-        self::assertTrue($keys->approve(self::CODE, $this->user()));
+        self::assertTrue($keys->approve(self::CODE, $this->user(), self::IP, true));
         self::assertSame([], $this->saved, 'no key before the terminal collects it');
 
         ['status' => $status, 'key' => $key] = $keys->collect(self::CODE, self::EXPIRES_AT, self::IP);
@@ -68,7 +68,7 @@ final class CodingLoginKeysTest extends TestCase
         $keys->collect(self::CODE, self::EXPIRES_AT, self::IP);
 
         try {
-            $keys->approve(self::CODE, $this->user());
+            $keys->approve(self::CODE, $this->user(), self::IP, true);
             self::fail('The login was allowed.');
         } catch (ApiKeyPlanRequiredException) {
             self::assertSame(CodingLoginStatus::Waiting, $this->login->status(self::CODE), 'the person may pick a plan and come back');
@@ -82,14 +82,14 @@ final class CodingLoginKeysTest extends TestCase
         $keys->collect(self::CODE, self::EXPIRES_AT, self::IP);
 
         $this->expectException(ApiKeyLimitReachedException::class);
-        $keys->approve(self::CODE, $this->user());
+        $keys->approve(self::CODE, $this->user(), self::IP, true);
     }
 
     public function testTheLastKeyMayBeTakenBeforeTheTerminalCollects(): void
     {
         $keys = $this->keys();
         $keys->collect(self::CODE, self::EXPIRES_AT, self::IP);
-        $keys->approve(self::CODE, $this->user());
+        $keys->approve(self::CODE, $this->user(), self::IP, true);
         $this->activeKeys = ManualApiKeyService::MAX_ACTIVE_KEYS;
 
         $this->assertEndsWithoutAKey($keys);
@@ -99,7 +99,7 @@ final class CodingLoginKeysTest extends TestCase
     {
         $keys = $this->keys();
         $keys->collect(self::CODE, self::EXPIRES_AT, self::IP);
-        $keys->approve(self::CODE, $this->user());
+        $keys->approve(self::CODE, $this->user(), self::IP, true);
         $this->accountExists = false;
 
         $this->assertEndsWithoutAKey($keys);
@@ -109,7 +109,7 @@ final class CodingLoginKeysTest extends TestCase
     {
         $keys = $this->keys();
         $keys->collect(self::CODE, self::EXPIRES_AT, self::IP);
-        $keys->approve(self::CODE, $this->user());
+        $keys->approve(self::CODE, $this->user(), self::IP, true);
         $this->storageFails = true;
 
         try {

@@ -23,10 +23,13 @@ final class ModelsOnlyKeyTest extends TestCase
         self::assertTrue(ApiKeyScope::allows($scopes, '/v1/chat/completions', 'POST'));
         self::assertTrue(ApiKeyScope::allows($scopes, '/v1/models', 'GET'));
         self::assertTrue(ApiKeyScope::allows($scopes, '/v1/coding/config', 'GET'));
-        foreach (['/v1/messages', '/v1/messages/count_tokens', '/v1/embeddings', '/v1/images/generations', '/v1/audio/transcriptions', '/v1/chat/completions/other', '/v1/free/keys', '/mcp', '/api/v1/hub', '/api/v1/files', '/api/v1/chats', '/api/v1/apikeys', '/api/v1/coding-client/login', '/api/v1/admin/users'] as $path) {
+        foreach (['/v1/messages', '/v1/messages/count_tokens', '/v1/embeddings', '/v1/images/generations', '/v1/audio/transcriptions', '/v1/chat/completions/other', '/v1/free/keys', '/mcp', '/api/v1/hub', '/api/v1/files', '/api/v1/chats', '/api/v1/apikeys', '/api/v1/coding-client/login', '/api/v1/admin/users', '/api/v1/auth/me'] as $path) {
             self::assertFalse(ApiKeyScope::allows($scopes, $path, 'POST'), $path);
             self::assertFalse(ApiKeyScope::allows($scopes, $path, 'GET'), $path);
         }
+        self::assertFalse(ApiKeyScope::allows([' models ', 'models'], '/api/v1/auth/me', 'GET'));
+        self::assertTrue(ApiKeyScope::allows(['models', 'files'], '/api/v1/auth/me', 'GET'), 'another scope brings its own rights');
+        self::assertTrue(ApiKeyScope::allows($scopes, '/api/health', 'GET'), 'open without a key too');
         self::assertFalse(ApiKeyScope::grantsComputeRun($scopes));
         self::assertFalse(ApiKeyScope::grantsMcpServer($scopes));
     }

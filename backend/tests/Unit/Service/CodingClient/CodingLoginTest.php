@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Service\CodingClient;
 
 use App\Service\CodingClient\CodingLogin;
+use App\Service\CodingClient\CodingLoginMovedException;
 use App\Service\CodingClient\CodingLoginStatus;
 use App\Service\Infrastructure\RedisService;
 use App\Tests\Support\ClockedRedis;
@@ -36,7 +37,7 @@ final class CodingLoginTest extends TestCase
         $this->assertAnswer(CodingLoginStatus::Waiting, null);
         self::assertSame(CodingLoginStatus::Waiting, $this->login->status(self::CODE));
 
-        self::assertTrue($this->login->approve(self::CODE, 42));
+        self::assertTrue($this->login->approve(self::CODE, 42, self::IP, true));
         self::assertSame(CodingLoginStatus::Approved, $this->login->status(self::CODE));
 
         $this->assertAnswer(CodingLoginStatus::Approved, 42);
@@ -51,7 +52,7 @@ final class CodingLoginTest extends TestCase
     public function testALoginWithoutAKeyIsNotConnected(): void
     {
         $this->ask();
-        $this->login->approve(self::CODE, 42);
+        $this->login->approve(self::CODE, 42, self::IP, true);
         $this->assertAnswer(CodingLoginStatus::Approved, 42);
 
         $this->login->finish(self::CODE, false);
@@ -63,7 +64,7 @@ final class CodingLoginTest extends TestCase
     public function testALoginWhoseKeyNeverComesLapses(): void
     {
         $this->ask();
-        $this->login->approve(self::CODE, 42);
+        $this->login->approve(self::CODE, 42, self::IP, true);
         $this->assertAnswer(CodingLoginStatus::Approved, 42);
         $this->clock->sleep(61);
 
@@ -78,19 +79,19 @@ final class CodingLoginTest extends TestCase
 
         $this->assertAnswer(CodingLoginStatus::Denied, null);
         self::assertSame(CodingLoginStatus::Denied, $this->login->status(self::CODE));
-        self::assertFalse($this->login->approve(self::CODE, 42));
+        self::assertFalse($this->login->approve(self::CODE, 42, self::IP, true));
     }
 
     public function testALoginIsDecidedOnce(): void
     {
         $this->ask();
 
-        self::assertTrue($this->login->approve(self::CODE, 42));
-        self::assertFalse($this->login->approve(self::CODE, 43));
+        self::assertTrue($this->login->approve(self::CODE, 42, self::IP, true));
+        self::assertFalse($this->login->approve(self::CODE, 43, self::IP, true));
         self::assertFalse($this->login->deny(self::CODE));
 
         $this->assertAnswer(CodingLoginStatus::Approved, 42);
-        self::assertFalse($this->login->approve(self::CODE, 43));
+        self::assertFalse($this->login->approve(self::CODE, 43, self::IP, true));
     }
 
     /**
@@ -105,13 +106,15 @@ final class CodingLoginTest extends TestCase
             $redis = $this->clockedRedis($clock);
             $login = new CodingLogin($redis, $clock);
             $login->poll(self::CODE, $this->expiresAt, self::IP);
-            $decide = static fn (CodingLogin $by, ?int $userId): bool => null === $userId ? $by->deny(self::CODE) : $by->approve(self::CODE, $userId);
+            $decide = static fn (CodingLogin $by, ?int $userId): bool => null === $userId ? $by->deny(self::CODE) : $by->approve(self::CODE, $userId, self::IP, true);
             $late = $this->createStub(RedisService::class);
-            $late->method('get')->willReturnCallback(static function (string $key) use ($redis, $login, $decide, $first): ?string {
+            $decided = false;
+            $late->method('get')->willReturnCallback(static function (string $key) use ($redis, $login, $decide, $first, &$decided): ?string {
                 $value = $redis->get($key);
                 // The other request decides after this one read the state.
-                if (str_contains($key, ':wait:')) {
-                    self::assertTrue($decide($login, $first));
+                if (!$decided && str_contains($key, ':wait:')) {
+                    $decided = $decide($login, $first);
+                    self::assertTrue($decided);
                 }
 
                 return $value;
@@ -128,7 +131,7 @@ final class CodingLoginTest extends TestCase
         $redis = $this->clockedRedis($this->clock);
         $login = new CodingLogin($redis, $this->clock);
         $login->poll(self::CODE, $this->expiresAt, self::IP);
-        $login->approve(self::CODE, 42);
+        $login->approve(self::CODE, 42, self::IP, true);
         $other = null;
         $late = $this->createStub(RedisService::class);
         $late->method('get')->willReturnCallback(function (string $key) use ($redis, $login, &$other): ?string {
@@ -145,25 +148,25 @@ final class CodingLoginTest extends TestCase
 
     public function testNothingIsAllowedWithoutAWaitingTerminal(): void
     {
-        self::assertFalse($this->login->approve(self::CODE, 42));
+        self::assertFalse($this->login->approve(self::CODE, 42, self::IP, true));
         self::assertFalse($this->login->deny(self::CODE));
 
         $this->ask();
         $this->clock->sleep(30);
 
         self::assertSame(CodingLoginStatus::Expired, $this->login->status(self::CODE), 'the terminal stopped asking');
-        self::assertFalse($this->login->approve(self::CODE, 42));
+        self::assertFalse($this->login->approve(self::CODE, 42, self::IP, true));
     }
 
     public function testAnAllowedLoginThatIsNotCollectedLapses(): void
     {
         $this->ask();
-        $this->login->approve(self::CODE, 42);
+        $this->login->approve(self::CODE, 42, self::IP, true);
         $this->clock->sleep(61);
 
         self::assertSame(CodingLoginStatus::Expired, $this->login->status(self::CODE));
         $this->assertAnswer(CodingLoginStatus::Expired, null);
-        self::assertFalse($this->login->approve(self::CODE, 42));
+        self::assertFalse($this->login->approve(self::CODE, 42, self::IP, true));
     }
 
     public function testTheTerminalGivesUpAfterTenMinutes(): void
@@ -188,20 +191,20 @@ final class CodingLoginTest extends TestCase
         $this->clock->sleep(300);
 
         $this->assertAnswer(CodingLoginStatus::Expired, null);
-        self::assertFalse($this->login->approve(self::CODE, 42));
+        self::assertFalse($this->login->approve(self::CODE, 42, self::IP, true));
     }
 
     public function testAUsedCodeStaysUsed(): void
     {
         $this->ask();
-        $this->login->approve(self::CODE, 42);
+        $this->login->approve(self::CODE, 42, self::IP, true);
         $this->assertAnswer(CodingLoginStatus::Approved, 42);
         $this->login->finish(self::CODE, true);
 
         for ($waited = 0; $waited < 7200; $waited += 60) {
             $this->clock->sleep(60);
             $this->assertAnswer(CodingLoginStatus::Expired, null);
-            self::assertFalse($this->login->approve(self::CODE, 43));
+            self::assertFalse($this->login->approve(self::CODE, 43, self::IP, true));
         }
     }
 
@@ -267,7 +270,10 @@ final class CodingLoginTest extends TestCase
             $this->ask($ip);
         }
 
-        self::assertSame($expected, $this->login->needsAnotherLook(self::CODE, self::IP, $shown));
+        if ($expected) {
+            $this->expectException(CodingLoginMovedException::class);
+        }
+        self::assertTrue($this->login->approve(self::CODE, 42, self::IP, $shown));
     }
 
     /** @return iterable<string, array{list<string>, ?bool, bool}> */
@@ -282,6 +288,41 @@ final class CodingLoginTest extends TestCase
         yield 'cannot be told, and the person knew' => [[$unknown], null, false];
         yield 'cannot be told any more' => [[$unknown], true, true];
         yield 'was here, and something cannot be told now' => [[self::IP, $unknown], true, true];
+    }
+
+    public function testOnlyTheTerminalThePersonWasToldAboutCollects(): void
+    {
+        $this->ask();
+        $this->login->approve(self::CODE, 42, self::IP, true);
+        $elsewhere = ['198.51.100.4', '2001:db8:1:2::a'];
+
+        foreach ($elsewhere as $ip) {
+            self::assertSame(['status' => CodingLoginStatus::Waiting, 'userId' => null], $this->ask($ip));
+        }
+        self::assertSame(CodingLoginStatus::Approved, $this->login->status(self::CODE), 'nothing was collected');
+        $this->assertAnswer(CodingLoginStatus::Approved, 42);
+        self::assertSame(['status' => CodingLoginStatus::Expired, 'userId' => null], $this->ask('::ffff:'.self::IP), 'once');
+    }
+
+    public function testATerminalThatStaysAwayAfterTheDecisionGetsNothing(): void
+    {
+        $this->ask();
+        $this->login->approve(self::CODE, 42, self::IP, true);
+        self::assertSame(CodingLoginStatus::Waiting, $this->ask('198.51.100.4')['status']);
+        $this->clock->sleep(61);
+
+        self::assertSame(CodingLoginStatus::Expired, $this->ask('198.51.100.4')['status']);
+        self::assertSame(CodingLoginStatus::Expired, $this->login->status(self::CODE));
+    }
+
+    /** Behind a pool of addresses each question may come from another one. The person was told "elsewhere". */
+    public function testATerminalThePersonKnewToMoveCollectsFromAnywhere(): void
+    {
+        $this->ask('198.51.100.4');
+        $this->ask('198.51.100.5');
+        self::assertTrue($this->login->approve(self::CODE, 42, self::IP, false));
+
+        self::assertSame(['status' => CodingLoginStatus::Approved, 'userId' => 42], $this->ask('198.51.100.6'));
     }
 
     public function testAnotherAddressOfOneIpv6ConnectionStartsNoFreshCount(): void

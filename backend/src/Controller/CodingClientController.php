@@ -11,6 +11,7 @@ use App\Service\CodingClient\CodingClientConfig;
 use App\Service\CodingClient\CodingClientSetup;
 use App\Service\CodingClient\CodingLogin;
 use App\Service\CodingClient\CodingLoginKeys;
+use App\Service\CodingClient\CodingLoginMovedException;
 use App\Service\CodingClient\CodingLoginStatus;
 use OpenApi\Attributes as OA;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -192,17 +193,16 @@ final readonly class CodingClientController
         if (!CodingLogin::isCode($code) || CodingLoginStatus::Waiting !== $this->login->status($code)) {
             return self::json(['error' => 'unknown_code'], Response::HTTP_NOT_FOUND);
         }
-        if ($approve && $this->login->needsAnotherLook($code, $request->getClientIp() ?? '', $shown)) {
-            return self::json(['error' => 'network_changed'], Response::HTTP_CONFLICT);
-        }
 
-        return $this->decided($code, $user, $approve);
+        return $this->decided($code, $user, $approve, $request->getClientIp() ?? '', $shown);
     }
 
-    private function decided(string $code, User $user, bool $approve): JsonResponse
+    private function decided(string $code, User $user, bool $approve, string $ip, ?bool $shown): JsonResponse
     {
         try {
-            $decided = $approve ? $this->keys->approve($code, $user) : $this->login->deny($code);
+            $decided = $approve ? $this->keys->approve($code, $user, $ip, $shown) : $this->login->deny($code);
+        } catch (CodingLoginMovedException) {
+            return self::json(['error' => 'network_changed'], Response::HTTP_CONFLICT);
         } catch (ApiKeyLimitReachedException $e) {
             return self::json(['error' => 'api_key_limit', 'limit' => $e->limit], Response::HTTP_CONFLICT);
         }

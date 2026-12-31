@@ -107,7 +107,7 @@ final class CodingClientLoginTest extends WebTestCase
             self::assertSame(403, $refused->getStatusCode(), (string) $refused->getContent());
             self::assertSame('insufficient_scope', $this->json()['error']['code']);
         }
-        foreach (['POST /v1/messages', 'POST /v1/embeddings', 'POST /mcp', 'GET /api/v1/files', 'GET /api/v1/chats'] as $route) {
+        foreach (['POST /v1/messages', 'POST /v1/embeddings', 'POST /mcp', 'GET /api/v1/files', 'GET /api/v1/chats', 'GET /api/v1/auth/me'] as $route) {
             [$method, $path] = explode(' ', $route);
             self::assertSame(403, $this->signedOut($method, $path, $key, 'POST' === $method ? '{}' : null)->getStatusCode(), $route);
         }

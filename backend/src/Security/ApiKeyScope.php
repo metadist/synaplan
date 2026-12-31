@@ -189,7 +189,7 @@ final class ApiKeyScope
     ];
 
     /**
-     * Paths any authenticated key may reach regardless of scopes: identity
+     * Paths an authenticated key may reach regardless of scopes: identity
      * introspection of the key's own account ("who am I") and the public
      * health probe. Both are read-only; `/api/health` carries no owner data
      * and is already reachable without a key, so presenting a restricted key
@@ -197,7 +197,8 @@ final class ApiKeyScope
      *
      * @var list<string>
      */
-    private const SELF_SERVICE_PATHS = ['/api/v1/auth/me', '/api/health'];
+    private const SELF_SERVICE_PATHS = ['/api/v1/auth/me', self::HEALTH_PATH];
+    private const HEALTH_PATH = '/api/health';
 
     /**
      * Paths no API key reaches ({@see isSessionOnly()}).
@@ -433,7 +434,7 @@ final class ApiKeyScope
      *   /api/v1/cloud/watches (not from-message), POST /api/v1/cloud/trials → cloud:watch
      *   POST /api/v1/cloud/watches/from-message → no key (session only)
      *   GET /api/v1/config/memory-service/check → chat OR memories
-     *   /api/v1/auth/me          → any key except one naming `freeapi`
+     *   /api/v1/auth/me          → any key except one naming `freeapi`, or `models` alone
      *                              (self-service identity, see SELF_SERVICE_PATHS)
      *   /api/health              → any key except one naming `freeapi` (public
      *                              health probe; a restricted key must not 403 it)
@@ -451,8 +452,10 @@ final class ApiKeyScope
         }
 
         // A Demo key belongs to the shared Demo account; "who am I" would hand
-        // that account's identity to every install holding a key.
-        if (\in_array($path, self::SELF_SERVICE_PATHS, true) && !\in_array(self::FREEAPI, $normalized, true)) {
+        // that account's identity to every install holding a key. A coding
+        // client was allowed the models, not the person's profile.
+        $hidesOwner = [self::MODELS] === $normalized && self::HEALTH_PATH !== $path;
+        if (\in_array($path, self::SELF_SERVICE_PATHS, true) && !$hidesOwner && !\in_array(self::FREEAPI, $normalized, true)) {
             return true;
         }
 
