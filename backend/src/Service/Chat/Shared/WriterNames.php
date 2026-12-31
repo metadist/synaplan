@@ -55,7 +55,19 @@ final readonly class WriterNames
      */
     public function byId(array $userIds): array
     {
-        $names = array_fill_keys($userIds, self::GONE);
+        return $this->ofExisting($userIds) + array_fill_keys($userIds, self::GONE);
+    }
+
+    /**
+     * For a screen, which says "Former member" in the reader's language.
+     *
+     * @param list<int> $userIds
+     *
+     * @return array<int, string> by user id, without the accounts that no longer exist
+     */
+    public function ofExisting(array $userIds): array
+    {
+        $names = [];
         foreach ([] === $userIds ? [] : $this->users->findBy(['id' => array_values(array_unique($userIds))]) as $user) {
             $names[(int) $user->getId()] = self::of($user);
         }

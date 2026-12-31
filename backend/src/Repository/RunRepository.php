@@ -206,14 +206,6 @@ class RunRepository extends ServiceEntityRepository
         return 3 === (int) $statement->executeQuery()->fetchOne();
     }
 
-    /** How many runs {@see self::leftovers()} would find without a limit. */
-    public function countLeftovers(int $highestChat, int $createdBefore): int
-    {
-        $statement = $this->leftoverStatement('SELECT COUNT(*) FROM BRUNS WHERE '.self::LEFTOVER.self::NO_MESSAGES, $highestChat, $createdBefore);
-
-        return (int) $statement->executeQuery()->fetchOne();
-    }
-
     /**
      * Chat runs created before $createdBefore whose chat is gone, oldest first.
      *

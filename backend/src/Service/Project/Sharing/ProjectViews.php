@@ -112,13 +112,17 @@ final readonly class ProjectViews
     }
 
     /**
-     * The chats of the person and those shared with the project.
+     * The chats of the person and those shared with the project. While sharing
+     * is off, nobody opens the chat of somebody else, so it is not listed.
      *
      * @return list<array<string, mixed>>
      */
     public function chats(Project $project, int $viewerId): array
     {
         $chats = $this->chats->visibleInProject((int) $project->getId(), $viewerId);
+        if (!$this->door->has($project->getUserId(), ProjectFeature::Sharing)) {
+            $chats = array_values(array_filter($chats, static fn (Chat $chat): bool => $chat->getUserId() === $viewerId));
+        }
         $names = $this->names->byId(array_values(array_diff(array_unique(array_map(static fn (Chat $chat): int => $chat->getUserId(), $chats)), [$viewerId])));
 
         return array_map(fn (Chat $chat): array => $this->chatView($chat, $viewerId, $names), $chats);

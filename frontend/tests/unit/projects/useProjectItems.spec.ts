@@ -6,7 +6,8 @@ import { useProjectItems, type ProjectItems } from '@/composables/useProjectItem
 import type { BoardItem, BoardItemsPart } from '@/services/api/projectBoardApi'
 import { useProjectBoardStore, useProjectBoardSwitch } from '@/stores/projectBoard'
 import { noteUserChannelEvent } from '@/stores/userChannelEvents'
-import { boardItem, englishI18n, itemsPart } from './fixtures'
+import { useProjectsStore } from '@/stores/projects'
+import { boardItem, englishI18n, itemsPart, projectItem } from './fixtures'
 
 const api = vi.hoisted(() => ({
   items: vi.fn(),
@@ -15,11 +16,19 @@ const api = vi.hoisted(() => ({
   changes: vi.fn(),
   undo: vi.fn(),
   saveDate: vi.fn(),
+  showItem: vi.fn(),
 }))
-const toast = vi.hoisted(() => ({ push: vi.fn(), error: vi.fn(), warning: vi.fn() }))
+const toast = vi.hoisted(() => ({
+  push: vi.fn(),
+  error: vi.fn(),
+  warning: vi.fn(),
+  success: vi.fn(),
+}))
+const confirm = vi.hoisted(() => vi.fn())
 
 vi.mock('@/services/api/projectBoardApi', () => ({ projectBoardApi: api }))
 vi.mock('@/composables/useNotification', () => ({ useNotification: () => toast }))
+vi.mock('@/composables/useDialog', () => ({ useDialog: () => ({ confirm }) }))
 
 const KITCHEN = '11111111-1111-1111-1111-111111111111'
 const GARDEN = '22222222-2222-2222-2222-222222222222'
@@ -89,6 +98,42 @@ describe('the items of a project board', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it('knows what only the person sees among other people, and shows it to them after a yes', async () => {
+    api.items.mockResolvedValue(itemsPart([boardItem({ id: 'a', visibility: 'private' })]))
+    api.showItem.mockResolvedValue(boardItem({ id: 'a', visibility: 'project' }))
+    const items = mountItems(ref(KITCHEN))
+    await flushPromises()
+    const [item] = items.items.value
+    useProjectsStore().projects = [projectItem({ id: KITCHEN, role: 'owner', shared: false })]
+    expect(items.onlyMine(item)).toBe(false)
+    useProjectsStore().projects = [projectItem({ id: KITCHEN, role: 'owner', shared: true })]
+    expect(items.onlyMine(item)).toBe(true)
+
+    confirm.mockResolvedValueOnce(false)
+    await items.showToAll(item)
+    expect(api.showItem).not.toHaveBeenCalled()
+
+    confirm.mockResolvedValueOnce(true)
+    await items.showToAll(item)
+    expect(api.showItem).toHaveBeenCalledExactlyOnceWith(KITCHEN, 'a')
+    expect(items.onlyMine(items.items.value[0])).toBe(false)
+    expect(items.busy.value.size).toBe(0)
+  })
+
+  it('reads the list again when an item could not be shown: it may be gone', async () => {
+    api.showItem.mockRejectedValue(new Error('404'))
+    confirm.mockResolvedValueOnce(true)
+    const items = mountItems(ref(KITCHEN))
+    await flushPromises()
+    vi.spyOn(useProjectsStore(), 'refresh').mockResolvedValue(true)
+    api.items.mockResolvedValue(itemsPart([]))
+    await items.showToAll(items.items.value[0])
+    await flushPromises()
+    expect(items.items.value).toEqual([])
+    expect(items.busy.value.size).toBe(0)
+    expect(toast.error).toHaveBeenCalledOnce()
   })
 
   it('says so when the list cannot be read', async () => {

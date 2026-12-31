@@ -1386,9 +1386,9 @@ export const useChatsStore = defineStore('chats', () => {
     const job = (async () => {
       // Taken out of its project: the page there keeps what is typed before the composer goes.
       const project = useProjectsStore().projectOfChat(chatId)
-      if (project) await useProjectsStore().stillThere(project.id)
+      const isIn = !project || (await useProjectsStore().stillThere(project.id))
       const owned = chats.value.some((chat) => chat.id === chatId)
-      const reason: 'deleted' | 'unshared' = status === 404 && owned ? 'deleted' : 'unshared'
+      const reason = status === 404 && owned && isIn ? 'deleted' : 'unshared'
       chats.value = chats.value.filter((chat) => chat.id !== chatId)
       removedChatIds.add(chatId)
       forgetRailChat(chatId)

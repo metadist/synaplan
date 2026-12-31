@@ -132,8 +132,9 @@ final readonly class ChatRunStarter
             $this->events->append($runId, ChatRunEvents::THOUGHT, ChatRunStepDetail::thought(1, $first->thoughtMs, $first->thought));
         }
         // What a continued run took over is the answer so far, not a step of its own. So is a first text the run only has to finish.
-        if ('' !== trim($seeded->said) && !$continued && ChatRunState::MODE_FINISH !== $seeded->mode) {
-            $this->events->append($runId, ChatRunEvents::SAID, ChatRunStepDetail::said(1, $seeded->said));
+        $said = null === $first ? '' : ChatRunAnswer::visible($first->content);
+        if ('' !== trim($said) && !$continued && ChatRunState::MODE_FINISH !== $seeded->mode) {
+            $this->events->append($runId, ChatRunEvents::SAID, ChatRunStepDetail::said(1, $said));
         }
         if ([] !== $seeded->plan) {
             $this->events->append($runId, ChatRunEvents::PLAN, ['items' => $seeded->plan]);

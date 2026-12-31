@@ -2,13 +2,11 @@ import { onUnmounted, ref, watch, type Ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useDialog } from '@/composables/useDialog'
 import { useNotification } from '@/composables/useNotification'
+import { useOpenProjectChat } from '@/composables/useOpenProjectChat'
 import { iamApi } from '@/services/api/iamApi'
 import { projectsApi, type ProjectItem, type ProjectMemberItem } from '@/services/api/projectsApi'
-import { useChatsStore } from '@/stores/chats'
-import { useHistoryStore } from '@/stores/history'
 import { useProjectChatsStore } from '@/stores/projectChats'
 import { useProjectsStore } from '@/stores/projects'
-import { useSharedChatStore } from '@/stores/sharedChat'
 import { groupNames } from '@/utils/projectAccess'
 
 const KIND = 'project'
@@ -79,9 +77,7 @@ export function useProjectPeople(project: Ref<ProjectItem>, mayInvite: Ref<boole
   const notify = useNotification()
   const store = useProjectsStore()
   const chats = useProjectChatsStore()
-  const allChats = useChatsStore()
-  const history = useHistoryStore()
-  const sharedChat = useSharedChatStore()
+  const openChat = useOpenProjectChat()
   const list = usePeopleList(project, mayInvite)
   const removing = ref(false)
 
@@ -93,19 +89,7 @@ export function useProjectPeople(project: Ref<ProjectItem>, mayInvite: Ref<boole
       store.refresh(projectId),
       chats.refresh(projectId).catch(() => undefined),
     ])
-    noteOpenChat(projectId)
-  }
-
-  /** The chat beside the tab: who writes in it, and whether others do at all now. */
-  function noteOpenChat(projectId: string): void {
-    const open = chats.chatsOf(projectId).find((chat) => chat.id === allChats.activeChatId)
-    if (!open) return
-    const isShared = open.owner != null || open.shared === true
-    // Read again, it becomes one several people write in, or stops being one, without a reload.
-    if (isShared !== sharedChat.active && !history.hasLiveStream()) {
-      void history.loadMessages(open.id, 0, Math.max(50, history.messages.length), true)
-    }
-    if (sharedChat.active) void sharedChat.loadMembers()
+    openChat.follow(projectId)
   }
 
   async function takeBack(type: 'user' | 'group', id: number, name: string): Promise<void> {

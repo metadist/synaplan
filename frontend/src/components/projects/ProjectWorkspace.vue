@@ -77,6 +77,7 @@
           :tabs="tabs"
           :aria-label="project.name"
           testid="tabs-project"
+          :class="{ 'tab-nav-fit': hasPeopleTab(project) }"
           @update:model-value="pick"
         />
 
@@ -156,7 +157,7 @@ import {
   useProjectLayout,
 } from '@/composables/useProjectLayout'
 import type { ProjectItem } from '@/services/api/projectsApi'
-import { hasPeopleTab, ownsProject } from '@/utils/projectAccess'
+import { addsFiles, hasPeopleTab } from '@/utils/projectAccess'
 
 /**
  * A project page in two panes: the chat on the left, the project's tabs on
@@ -192,15 +193,14 @@ const showFile = sourceFile.open
 const root = ref<HTMLElement | null>(null)
 const chatPane = ref<InstanceType<typeof ProjectChatPane> | null>(null)
 const wide = ref(true)
-const owns = computed(() => ownsProject(props.project))
+const mayAdd = computed(() => addsFiles(props.project))
 const people = computed(() => hasPeopleTab(props.project))
 const pageWidth = ref(0)
 const { tab, pick, reading, fitted } = useProjectWorkspaceTab(projectId, board, wide, people)
-/** Files, calendar files among them, are added by the owner. */
 const calendarFiles = useProjectCalendarFiles(
   projectId,
   props.files,
-  { ...board, savesDates: computed(() => owns.value && board.savesDates.value) },
+  { ...board, savesDates: computed(() => mayAdd.value && board.savesDates.value) },
   tab,
   boardFiles
 )
@@ -268,7 +268,7 @@ const { dragging, handlers } = usePageDrop(
     pick('files')
     emit('dropped', dropped)
   },
-  () => owns.value
+  () => mayAdd.value
 )
 
 /** A chat, or one message of it: on screen, also where the chat side was hidden. */

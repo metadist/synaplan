@@ -38,6 +38,7 @@ use App\Service\Memory\UserMemoryService;
 use App\Service\Message\Capability\SystemCapabilityRegistry;
 use App\Service\Message\Chat\ChatMessageAssembler;
 use App\Service\Message\Chat\ChatModelChoice;
+use App\Service\Message\Chat\ChatReply;
 use App\Service\Message\Chat\ChatTurn;
 use App\Service\Message\Chat\ConversationHistoryRenderer;
 use App\Service\Message\Handler\ChatHandler;
@@ -54,6 +55,7 @@ use App\Service\RateLimitService;
 use App\Service\Vision\VisionAttachmentEncoder;
 use App\Tests\Support\ChatHandlerFactory;
 use Doctrine\ORM\EntityManagerInterface;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
@@ -2848,6 +2850,46 @@ class ChatHandlerTest extends TestCase
         self::assertNull($result['metadata']['response_id'], 'a response with open tool calls is never continued');
     }
 
+    /** "I am looking up the weather." is no answer to a message that needs the web. */
+    public function testAReplyThatOwesTheSearchHandsTheTurnToARun(): void
+    {
+        $loop = $this->createMock(ChatLoopTurn::class);
+        $loop->method('prepare')->willReturnCallback(fn (ChatTurn $turn, ChatModelChoice $model, array $messages, array $aiOptions): ChatLoopCall => $this->loopCall($messages, $aiOptions, true));
+        $loop->expects($this->once())->method('handOver')
+            ->with($this->anything(), $this->anything(), $this->anything(), $this->callback(static fn (ChatReply $reply): bool => 'I am looking up the weather.' === $reply->content && [] === $reply->toolCalls))
+            ->willReturn([ChatLoopTurn::REPLY_ID => 901, 'chat_run_id' => 'run_1']);
+        $this->aiFacade->expects($this->once())->method('chatStream')->willReturnCallback(static function ($messages, $cb): array {
+            $cb('I am looking up the weather.');
+
+            return ['provider' => 'test', 'model' => 'test'];
+        });
+
+        $result = $this->buildHandler($loop)->handleStream($this->loopMessage(), [], ['topic' => 'CHAT', 'language' => 'en'], static function (): void {
+        });
+
+        self::assertSame(901, $result['metadata'][ChatLoopTurn::REPLY_ID]);
+        self::assertArrayNotHasKey('extraction_payload', $result['metadata'], 'memories wait for the answer');
+    }
+
+    /** @param array<string, mixed> $end */
+    #[TestWith(['', []])]
+    #[TestWith(['I am', ['finish_reason' => 'content_filter']])]
+    public function testAReplyThatFailedIsNotHandedOverForItsSearch(string $text, array $end): void
+    {
+        $loop = $this->createMock(ChatLoopTurn::class);
+        $loop->method('prepare')->willReturnCallback(fn (ChatTurn $turn, ChatModelChoice $model, array $messages, array $aiOptions): ChatLoopCall => $this->loopCall($messages, $aiOptions, true));
+        $loop->expects($this->never())->method('handOver');
+        $this->aiFacade->method('chatStream')->willReturnCallback(static function ($messages, $cb) use ($text, $end): array {
+            '' === $text || $cb($text);
+
+            return ['provider' => 'test', 'model' => 'test', ...$end];
+        });
+
+        $this->expectException(ProviderException::class);
+        $this->buildHandler($loop)->handleStream($this->loopMessage(), [], ['topic' => 'CHAT', 'language' => 'en'], static function (): void {
+        });
+    }
+
     private function loopMessage(): Message
     {
         $message = $this->createMock(Message::class);
@@ -2864,13 +2906,13 @@ class ChatHandlerTest extends TestCase
      * @param list<array<string, mixed>> $messages
      * @param array<string, mixed>       $aiOptions
      */
-    private function loopCall(array $messages, array $aiOptions): ChatLoopCall
+    private function loopCall(array $messages, array $aiOptions, bool $searchDue = false): ChatLoopCall
     {
         $user = $this->createStub(User::class);
         $chat = $this->createStub(Chat::class);
         $tools = ['tools' => [['type' => 'function', 'function' => ['name' => 'web_search', 'description' => 'Search', 'parameters' => ['type' => 'object']]]], 'tool_choice' => 'auto'];
 
-        return new ChatLoopCall($messages, $aiOptions + $tools, 'You help.', \array_slice($messages, 1), new ChatRunScope($user, $chat, null));
+        return new ChatLoopCall($messages, $aiOptions + $tools, 'You help.', \array_slice($messages, 1), new ChatRunScope($user, $chat, null), $searchDue);
     }
 
     /**

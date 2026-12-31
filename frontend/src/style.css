@@ -1220,6 +1220,37 @@ html.synaplan-viewing-as {
       line-height: 1.25rem;
     }
   }
+  /* A row of tabs in a pane that can be narrow: it moves together before it
+     wraps. Not on phones, where the size container would hold the menu down. */
+  @media (min-width: 768px) {
+    .tab-nav-fit {
+      container-type: inline-size;
+    }
+    /* A size container keeps its margins to itself: without this, the space
+       below the row would add up with that of the content. */
+    .tab-nav-fit .tab-nav {
+      margin-bottom: 0.5rem;
+    }
+  }
+  @container (max-width: 48rem) {
+    .tab-nav-fit .tab-nav {
+      gap: 0.125rem;
+    }
+    .tab-nav-fit .tab-nav-item {
+      padding: 0.5rem;
+      font-size: 0.8125rem;
+    }
+  }
+  @container (max-width: 30rem) {
+    .tab-nav-fit .tab-nav {
+      gap: 0;
+    }
+    .tab-nav-fit .tab-nav-item {
+      flex-grow: 1;
+      justify-content: center;
+      padding: 0.5rem 0.3125rem;
+    }
+  }
   .tab-nav-item:hover {
     color: var(--txt-primary);
     background: rgba(0, 63, 199, 0.09);

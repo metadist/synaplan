@@ -86,6 +86,15 @@ describe('a project of somebody else in the list', () => {
     expect(chats.activeChatId).toBeNull()
   })
 
+  it('does not call an own chat deleted when the person was taken out of the project', async () => {
+    await loaded()
+    api.get.mockRejectedValue(gone())
+    const chats = useChatsStore()
+    chats.chats = [{ id: 5, title: 'Plan' }] as never
+    vi.spyOn(chats, 'loadChats').mockResolvedValue(undefined as never)
+    await expect(chats.releaseUnavailableChat(5, 404)).resolves.toBe('unshared')
+  })
+
   it('stays when the question itself fails', async () => {
     const store = await loaded()
     api.get.mockRejectedValue(new ApiError(500, 'down'))

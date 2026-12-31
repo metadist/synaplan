@@ -56,9 +56,11 @@
         :items="view.toConfirm"
         :busy="board.busy.value"
         :currency="project.currency"
+        :only-mine="board.onlyMine"
         @done="(item, done) => keepingFocus(item, () => board.setDone(item, done))"
         @answer="(item, yes) => keepingFocus(item, () => board.answer(item, yes))"
         @answer-all="answerAll"
+        @show="(item) => keepingFocus(item, () => board.showToAll(item))"
         @remove="(item) => keepingFocus(item, () => board.remove(item))"
         @open-file="(fileId) => emit('openFile', fileId)"
       />
@@ -91,12 +93,14 @@
             :busy="board.busy.value.has(item.id)"
             :downloadable="board.savesDates.value"
             :late="view.overdue.has(item.id)"
+            :only-mine="board.onlyMine(item)"
             :currency="project.currency"
             @done="(done) => keepingFocus(item, () => board.setDone(item, done))"
             @answer="(yes) => keepingFocus(item, () => board.answer(item, yes))"
             @remove="keepingFocus(item, () => board.remove(item))"
             @open-file="(fileId) => emit('openFile', fileId)"
             @download="board.saveDate(item)"
+            @show="keepingFocus(item, () => board.showToAll(item))"
           />
         </ul>
         <button

@@ -17,6 +17,7 @@ final readonly class ChatLoopCall
      * @param list<array<string, mixed>> $messages   sent in the request, the loop rules included
      * @param array<string, mixed>       $aiOptions  sent in the request, the tools included
      * @param list<array<string, mixed>> $transcript the messages after the system prompt
+     * @param bool                       $searchDue  whether the message needs the web, so a reply that looked nothing up is not its answer ({@see ChatLoopTurn::searchDue()})
      */
     public function __construct(
         public array $messages,
@@ -24,6 +25,7 @@ final readonly class ChatLoopCall
         public string $basePrompt,
         public array $transcript,
         public ChatRunScope $scope,
+        public bool $searchDue = false,
     ) {
     }
 }

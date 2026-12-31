@@ -11,9 +11,15 @@ use App\Entity\Message;
 use App\Entity\Run;
 use App\Entity\User;
 use App\Repository\ChatRepository;
+use App\Repository\DeletedChatApprovals;
 use App\Repository\GuestChatHandoverRepository;
+use App\Repository\LeftoverChatRows;
 use App\Repository\RunRepository;
 use App\Repository\RunStepRepository;
+use App\Service\Chat\Erasure\ChatDesktopJobEraser;
+use App\Service\Chat\Erasure\ChatLeftovers;
+use App\Service\Chat\Erasure\ChatSummaryEraser;
+use App\Service\Chat\Erasure\ChatWidgetSessionEraser;
 use App\Service\Chat\Loop\ChatRunApprovals;
 use App\Service\Chat\Loop\ChatRunEvents;
 use App\Service\Chat\Loop\ChatRunRecords;
@@ -21,12 +27,14 @@ use App\Service\Chat\Loop\ChatRunState;
 use App\Service\Chat\Loop\ChatRunStore;
 use App\Service\Chat\Loop\ChatRunTraces;
 use App\Service\Chat\Loop\LeftoverChatRuns;
+use App\Service\Digest\MessageDigestMaintenance;
 use App\Service\Run\RunIds;
 use App\Service\Run\RunKeyRemoval;
 use App\Service\Run\RunKeys;
 use App\Service\Run\RunKeyspace;
 use App\Service\Run\RunStoreUnavailable;
 use App\Tests\Trait\CreatesTestEntities;
+use App\Tests\Trait\InterceptsSqlTrait;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
 use Doctrine\ORM\EntityManagerInterface;
@@ -47,6 +55,7 @@ use Symfony\Component\Lock\LockFactory;
 final class PruneRunsCommandTest extends KernelTestCase
 {
     use CreatesTestEntities;
+    use InterceptsSqlTrait;
 
     private const DAY = LeftoverChatRuns::MIN_AGE_SECONDS;
 
@@ -192,21 +201,27 @@ final class PruneRunsCommandTest extends KernelTestCase
         $leftover = $this->chatRun($deleted, Run::STATUS_WAITING);
         $other = $this->chatRun($chatId, Run::STATUS_WAITING);
         $open = $this->approval($leftover);
+        $decided = $this->approval($leftover);
+        $decided->setArgs(['to' => 'anna@example.com']);
+        $decided->markRejected((int) $this->owner->getId());
         $otherOpen = $this->approval($other);
+        $this->em->flush();
         $untouched = $this->checksums();
 
-        self::assertStringContainsString('Deleted 1 chat run(s) whose chat is gone, with 1 step(s).', $this->prune());
+        self::assertLines(['chat runs: 1', 'steps of these runs: 1', 'approvals, emptied: 2', 'desktop jobs: 0'], $this->prune());
 
         self::assertSame([$other], $this->existing([$leftover, $other]));
         self::assertSame([0, 1], [$this->stepsOf($leftover), $this->stepsOf($other)]);
         self::assertNull($this->store()->load($leftover), 'The checkpoint holds the whole conversation.');
         self::assertNotNull($this->store()->load($other));
         $this->em->refresh($open);
+        $this->em->refresh($decided);
         $this->em->refresh($otherOpen);
         self::assertSame([Approval::STATUS_EXPIRED, Approval::STATUS_PENDING], [$open->getStatus(), $otherOpen->getStatus()]);
+        self::assertSame([Approval::STATUS_REJECTED, null], [$decided->getStatus(), $decided->getArgs()]);
         self::assertSame($untouched, $this->checksums(), 'Messages, chats and costs are not touched.');
 
-        self::assertStringContainsString('Deleted 0 chat run(s)', $this->prune());
+        self::assertLines(['chat runs: 0', 'approvals, emptied: 0'], $this->prune());
         self::assertSame([$other], $this->existing([$leftover, $other]));
     }
 
@@ -219,9 +234,9 @@ final class PruneRunsCommandTest extends KernelTestCase
         $traces = new ChatRunTraces($container->get(ChatRunApprovals::class), new ChatRunStore($away, $container->get(ClockInterface::class)), new NullLogger());
         $approval = $this->approval($runIds[0]);
 
-        $deleted = (new LeftoverChatRuns($this->db, $this->chats(), $this->runs(), $this->steps(), $traces, 0))->delete(10);
+        $deleted = $this->leftoverRuns(0, $traces)->delete(10);
 
-        self::assertSame(['runs' => 2, 'steps' => 2], $deleted);
+        self::assertSame(['runs' => 2, 'steps' => 2, 'approvals' => 1], $deleted);
         self::assertSame([], $this->existing($runIds));
         $this->em->refresh($approval);
         self::assertSame(Approval::STATUS_EXPIRED, $approval->getStatus());
@@ -231,11 +246,11 @@ final class PruneRunsCommandTest extends KernelTestCase
     {
         $deleted = $this->deletedChat();
         $runIds = [$this->chatRun($deleted), $this->chatRun($deleted), $this->chatRun($deleted)];
-        $leftovers = new LeftoverChatRuns($this->db, $this->chats(), $this->runs(), $this->steps(), static::getContainer()->get(ChatRunTraces::class), 0);
+        $leftovers = $this->leftoverRuns();
 
-        self::assertSame(['runs' => 2, 'steps' => 2], $leftovers->delete(2));
+        self::assertSame(['runs' => 2, 'steps' => 2, 'approvals' => 0], $leftovers->delete(2));
         self::assertSame([$runIds[2]], $this->existing($runIds), 'The oldest go first.');
-        self::assertSame(['runs' => 1, 'steps' => 1], $leftovers->delete(2));
+        self::assertSame(['runs' => 1, 'steps' => 1, 'approvals' => 0], $leftovers->delete(2));
     }
 
     public function testMoreThanOnePageGoes(): void
@@ -247,17 +262,29 @@ final class PruneRunsCommandTest extends KernelTestCase
             ['user' => $this->owner->getId(), 'chat' => $deleted],
         );
 
-        self::assertStringContainsString(sprintf('Deleted %d chat run(s)', LeftoverChatRuns::PAGE_SIZE * 2 + 1), $this->prune());
+        self::assertLines(['chat runs: '.(LeftoverChatRuns::PAGE_SIZE * 2 + 1)], $this->prune());
     }
 
     public function testADryRunCountsAndDeletesNothing(): void
     {
         $runIds = [$this->chatRun($deleted = $this->deletedChat()), $this->chatRun($deleted), $this->chatRun($this->chat())];
         $this->chat();
+        array_map($this->approval(...), $runIds);
 
-        self::assertStringContainsString(sprintf('Would delete 2 chat run(s) whose chat is gone, at most %d per night.', PruneRunsCommand::MAX_PER_NIGHT), $this->prune(['--dry-run' => true]));
+        self::assertLines([sprintf('about %d of each kind per night', PruneRunsCommand::MAX_PER_NIGHT), 'chat runs: 2', 'approvals, emptied: 2', 'desktop jobs: 0', 'message digests: 0', 'conversation summaries: 0', 'widget sessions, emptied: 0'], $this->prune(['--dry-run' => true]));
         self::assertSame($runIds, $this->existing($runIds));
         self::assertNotNull($this->store()->load($runIds[0]));
+    }
+
+    public function testANightWithAFailureIsReportedAsFailed(): void
+    {
+        $runId = $this->chatRun($this->deletedChat());
+        $this->refuseSqlOnce('/^SELECT t\.BCHATID, COUNT\(\*\) FROM BDESKTOPJOBS/');
+        $tester = new CommandTester($this->command());
+
+        self::assertSame(Command::FAILURE, $tester->execute([]));
+        self::assertLines(['chat runs: 1', 'desktop jobs: failed, see the log', 'conversation summaries: 0'], $tester->getDisplay());
+        self::assertSame([], $this->existing([$runId]));
     }
 
     /** A restore makes the tables anew. Asked again next to the deletion, because one can begin meanwhile. */
@@ -269,8 +296,7 @@ final class PruneRunsCommandTest extends KernelTestCase
 
         self::assertSame(Command::SUCCESS, $tester->execute([]));
         self::assertStringContainsString('Nothing is deleted until', (string) preg_replace('/\s+/', ' ', $tester->getDisplay()));
-        $leftovers = new LeftoverChatRuns($this->db, $this->chats(), $this->runs(), $this->steps(), static::getContainer()->get(ChatRunTraces::class), $aCentury);
-        self::assertSame(['runs' => 0, 'steps' => 0], $leftovers->delete(10));
+        self::assertSame(['runs' => 0, 'steps' => 0, 'approvals' => 0], $this->leftoverRuns($aCentury)->delete(10));
         self::assertSame([$runId], $this->existing([$runId]));
     }
 
@@ -317,10 +343,37 @@ final class PruneRunsCommandTest extends KernelTestCase
         $container = static::getContainer();
 
         return new PruneRunsCommand(
-            new LeftoverChatRuns($this->db, $this->chats(), $this->runs(), $this->steps(), $container->get(ChatRunTraces::class), $settledAfterSeconds),
+            new ChatLeftovers(
+                $this->db,
+                $this->leftoverRuns($settledAfterSeconds),
+                $container->get(LeftoverChatRows::class),
+                $container->get(DeletedChatApprovals::class),
+                $container->get(ChatDesktopJobEraser::class),
+                $container->get(ChatSummaryEraser::class),
+                $container->get(ChatWidgetSessionEraser::class),
+                $container->get(MessageDigestMaintenance::class),
+                new NullLogger(),
+            ),
             $container->get(LockFactory::class),
             new NullLogger(),
         );
+    }
+
+    private function leftoverRuns(int $settledAfterSeconds = 0, ?ChatRunTraces $traces = null): LeftoverChatRuns
+    {
+        $container = static::getContainer();
+
+        return new LeftoverChatRuns($this->db, $this->chats(), $this->runs(), $this->steps(), $traces ?? $container->get(ChatRunTraces::class), $container->get(DeletedChatApprovals::class), $settledAfterSeconds);
+    }
+
+    /**
+     * @param list<string> $lines
+     */
+    private static function assertLines(array $lines, string $output): void
+    {
+        foreach ($lines as $line) {
+            self::assertMatchesRegularExpression('/'.preg_quote($line, '/').'\b/', $output);
+        }
     }
 
     private function chat(): int

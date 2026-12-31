@@ -94,20 +94,38 @@ final readonly class MessageDigestMaintenance
     }
 
     /**
+     * As {@see self::forgetChats()}, for digests that are known already.
+     *
+     * @param list<int> $digestIds
+     */
+    public function forget(array $digestIds): void
+    {
+        $this->digestRepository->forgetTitles($digestIds);
+    }
+
+    /**
      * Deletes the points of forgotten digests, and then the rows. A point
      * holds the title too, and `app:digest:reindex --all-users` finds one that
-     * could not be deleted by its row, so that row stays, without the title.
+     * could not be deleted by its row, so that row stays, without the title,
+     * until the nightly job comes by. Qdrant that is away for one person is
+     * away for all, and each try would wait for it again.
      *
      * @param array<int, int> $owners whose digests these are, by digest id
+     *
+     * @return int how many rows went
      */
-    public function deleteForgotten(array $owners): void
+    public function deleteForgotten(array $owners): int
     {
+        $deleted = 0;
         foreach (array_unique($owners) as $userId) {
             $digestIds = array_keys($owners, $userId, true);
-            if ($this->deletePoints($userId, $digestIds)) {
-                $this->digestRepository->deleteByIds($digestIds);
+            if (!$this->deletePoints($userId, $digestIds)) {
+                break;
             }
+            $deleted += $this->digestRepository->deleteForgotten($digestIds);
         }
+
+        return $deleted;
     }
 
     /**

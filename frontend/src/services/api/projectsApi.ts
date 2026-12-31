@@ -10,12 +10,14 @@ import {
   GetApiProjectsListResponseSchema,
   GetApiProjectsSharingMembersResponseSchema,
   GetApiProjectsSourcesListResponseSchema,
+  PatchApiProjectsSharingChatResponseSchema,
   PatchApiProjectsSourcesMoveResponseSchema,
   PatchApiProjectsUpdateResponseSchema,
   PostApiProjectsChatsCreateResponseSchema,
   PostApiProjectsCreateResponseSchema,
   PostApiProjectsGroupsRenameResponseSchema,
   PostApiProjectsSharingChatsResponseSchema,
+  PostApiProjectsSharingSourceResponseSchema,
   PostApiProjectsSourcesAddResponseSchema,
   PostApiProjectsSourcesReadResponseSchema,
   PostApiProjectsSourcesRefreshResponseSchema,
@@ -268,5 +270,28 @@ export const projectsApi = {
       schema: PostApiProjectsSharingChatsResponseSchema,
     })
     return data.shared
+  },
+
+  /** Shares one of the person's own chats with everybody in the project, or takes it back. */
+  async setChatShared(
+    projectId: string,
+    chatId: number,
+    sharedWithProject: boolean
+  ): Promise<ProjectChatItem> {
+    const data = await httpClient(path(projectId, `/chats/${chatId}`), {
+      method: 'PATCH',
+      body: JSON.stringify({ sharedWithProject }),
+      schema: PatchApiProjectsSharingChatResponseSchema,
+    })
+    return data.chat
+  },
+
+  /** Shows a file only the person sees to everybody in the project, with the attachments of a mail. */
+  async showSource(projectId: string, fileId: number): Promise<ProjectSourceItem> {
+    const data = await httpClient(path(projectId, `/sources/${fileId}/share`), {
+      method: 'POST',
+      schema: PostApiProjectsSharingSourceResponseSchema,
+    })
+    return data.source
   },
 }
