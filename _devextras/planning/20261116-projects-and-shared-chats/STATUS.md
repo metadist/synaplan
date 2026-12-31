@@ -6509,7 +6509,7 @@ owner decided the open questions the same day: §0 #55, #56, #99, #162 and
 
 ## 2026-12-31 — PJ20, part 2: the files of members (server)
 
-Behind `PROJECTS.SHARING_ENABLED` (off). The owner's answers are §0
+Pull request #4400, behind `PROJECTS.SHARING_ENABLED` (off). The owner's answers are §0
 #239–#243, the rules `03` §23.1. No change of the database.
 
 - **A member adds sources and manages their own**, the owner manages every
