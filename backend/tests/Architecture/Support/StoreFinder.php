@@ -18,8 +18,12 @@ final class StoreFinder
     public const FILE = 'writes files';
     public const COLLECTION = 'talks to the collections of Qdrant itself';
 
-    /** What a constructor or a method is given to store with. */
-    private const HOLDS_THE_CACHE = '/\b(?:CacheItemPoolInterface|(?:TagAware)?CacheInterface|TagAwareAdapterInterface|RedisService|Predis\\\\Client\w*)(?:\s*\|\s*null)?\s+\$/';
+    private const HOLDS_THE_CACHE = [
+        // What a constructor or a method is given to store with.
+        '/\b(?:CacheItemPoolInterface|(?:TagAware)?CacheInterface|TagAwareAdapterInterface|RedisService)(?:\s*\|\s*null)?\s+\$/',
+        // A client of its own, imported or written out.
+        '/\bPredis\\\\Client(?:Interface)?\b/',
+    ];
 
     private const WRITES_FILES = [
         // Functions of PHP. `->copy(` and `function copy(` are something else.
@@ -50,14 +54,11 @@ final class StoreFinder
     {
         $code = self::withoutComments($php);
         $ways = [];
-        if (1 === preg_match(self::HOLDS_THE_CACHE, $code)) {
+        if (self::matches(self::HOLDS_THE_CACHE, $code)) {
             $ways[] = self::CACHE;
         }
-        foreach (self::WRITES_FILES as $pattern) {
-            if (1 === preg_match($pattern, $code)) {
-                $ways[] = self::FILE;
-                break;
-            }
+        if (self::matches(self::WRITES_FILES, $code)) {
+            $ways[] = self::FILE;
         }
         if (str_contains($code, '/collections/')) {
             $ways[] = self::COLLECTION;
@@ -74,6 +75,21 @@ final class StoreFinder
         preg_match_all(self::NAMES_A_COLLECTION, self::withoutComments($php), $found);
 
         return $found[1];
+    }
+
+    /**
+     * @param list<string> $patterns
+     */
+    private static function matches(array $patterns, string $code): bool
+    {
+        foreach ($patterns as $pattern) {
+            // Also when the search gave up (false): what nobody could check has to be looked at.
+            if (0 !== preg_match($pattern, $code)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static function withoutComments(string $php): string

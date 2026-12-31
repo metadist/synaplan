@@ -21,6 +21,10 @@ use App\Tests\Integration\Service\Chat\Erasure\ChatTables;
  * path below `src/`. The lists do not see
  * - a new key or folder in a class that already stands here,
  * - who stores through a class that stands here,
+ * - the names of locks: they can name a chat or a message, for minutes,
+ * - what is sent to an open page: Centrifugo repeats it for up to ten minutes
+ *   (`_docker/centrifugo/config.json`),
+ * - the log of the server,
  * - the queue `failed`: a job that failed keeps its text there until an
  *   operator empties it.
  */
@@ -32,7 +36,8 @@ final class ChatStores
      * @var array<string, class-string<ChatDataEraserInterface>>
      */
     public const GOES = [
-        // A reply that was read aloud. Audio that somebody ordered comes from
+        // A reply that was read aloud and carries the mark for it
+        // (MessageMeta::KEY_SPOKEN_BY). Audio that somebody ordered comes from
         // the same classes and is a file of the library.
         'AI/Provider/Google/GoogleSpeech' => ChatFileEraser::class,
         'AI/Provider/MistralProvider' => ChatFileEraser::class,
@@ -80,7 +85,7 @@ final class ChatStores
             'Service/File/Office/DocumentThumbnailGenerator',
             'Service/File/ThumbnailService',
         ],
-        'a working file, deleted when the work is done' => [
+        'a working file, deleted when the work is done; one can stay in the temporary folder when the work breaks off' => [
             'AI/Messages/Tools/AnalyzeImageTool',
             'AI/Provider/MetaProvider',
             'AI/Provider/OpenAI/OpenAIImageGeneration',
@@ -97,7 +102,6 @@ final class ChatStores
             'Service/Mcp/Notion/NotionPageIndexer',
             'Service/Research/Export/ResearchReplyExporter',
             'Service/Research/Run/Source/GuardedDocumentDownload',
-            'Service/Stt/SttAudioAssembler',
             'Service/Stt/WhisperService',
             'Service/Telegram/TelegramVoiceConverter',
             'Service/Widget/WidgetExportService',
@@ -107,12 +111,23 @@ final class ChatStores
             'Service/Chat/Run/ChatRunBuffer',
             'Service/Chat/Run/StreamRedis',
         ],
-        'expires within the hour: the pictures of an album until all of them have come in, for ten minutes' => [
+        'expires within the hour: the messages of an album until all of them have come in, for ten minutes' => [
             'Service/Telegram/TelegramAlbumBuffer',
         ],
-        'expires within the hour: which message was received or asked about, by its number, without its text' => [
+        'expires within the hour: which message was received, asked about or cancelled, by its number, without its text' => [
+            'Service/Media/MediaCancellationStore',
             'Service/Telegram/TelegramWebhookAcceptor',
             'Service/WhatsApp/Turn/WhatsAppIntake',
+        ],
+        'expires within the hour: tokens, costs and model of a turn or a run, by its number, without text' => [
+            'Service/Usage/TurnUsageLedger',
+        ],
+        'what a media job cost, by its number, without text, for two hours, so that nobody pays twice' => [
+            'Service/Media/MediaJobBillingReceipt',
+        ],
+        'which tools an API session has and that it was told about its budget, under a hash of the session, for two hours; no text' => [
+            'AI/Messages/MessagesGateway',
+            'AI/Messages/Tools/GatewayToolCatalog',
         ],
         'the number of the answer a person is asked about, for 15 minutes, and that an update was handled, for two days; no text' => [
             'Service/Telegram/TelegramState',
@@ -126,7 +141,8 @@ final class ChatStores
         'what the first question of an API session found in the library and in the memories, for two hours; both stay anyway' => [
             'AI/Messages/MessagesContextInjector',
         ],
-        'errors for the operator, without what looks like content (EventScrubber), for seven days' => [
+        'the last errors, for the operator: a provider can quote a piece of the request in one, and later ones take its place' => [
+            'AI/Health/ModelHealthRecorder',
             'Observability/EventRingStore',
         ],
         'a picture a chat made is kept (DeletedMessageFiles::pathsOutsideTheLibrary()); this one stood in the message itself' => [
@@ -136,6 +152,7 @@ final class ChatStores
             'Service/Media/MediaGenerationService',
         ],
         'speech that a program with an API key had written down; it belongs to no chat' => [
+            'Service/Stt/SttAudioAssembler',
             'Service/Stt/SttSessionStore',
         ],
         'the note of a meeting, from another program; it belongs to no chat' => [
@@ -144,9 +161,9 @@ final class ChatStores
         'the forms of the plugin, with their documents and pictures; its page deletes them' => [
             'plugins/synaform/backend/Controller/SynaformController',
         ],
-        'stores what it is given; who gives it stands on these lists or on the lists of the tables' => [
-            'Service/Egress/RedisEgressCache',
+        'stores what it is given; who gives it stands on these lists, on the lists of the tables, or names a collection below' => [
             'Service/File/FileHelper',
+            'Service/Infrastructure/RedisService',
             'Service/VectorSearch/LegacyPointIdMigrator',
             'Service/VectorSearch/QdrantClientDirect',
             'Service/VectorSearch/QdrantCollectionSetup',
@@ -184,11 +201,8 @@ final class ChatStores
         'AI/Credential/ProviderDefaultsService',
         'AI/Health/ModelHealthAlerter',
         'AI/Health/ModelHealthEvaluator',
-        'AI/Health/ModelHealthRecorder',
         'AI/Health/ModelUnavailabilityWindow',
         'AI/Library/SourceListingCache',
-        'AI/Messages/MessagesGateway',
-        'AI/Messages/Tools/GatewayToolCatalog',
         'AI/Service/OllamaModelInventory',
         'Bundle/BundleRateLimiter',
         'Command/ProjectBoardEvalCommand',
@@ -220,6 +234,7 @@ final class ChatStores
         'Service/Config/Readiness/ServiceStateTracker',
         'Service/Desktop/PairingCodeService',
         'Service/Egress/EgressMetrics',
+        'Service/Egress/RedisEgressCache',
         'Service/Federation/FederationLinkService',
         'Service/File/CloudFileStatus',
         'Service/File/CloudFileStatusCache',
@@ -233,8 +248,6 @@ final class ChatStores
         'Service/Mcp/McpOAuthTokenProvider',
         'Service/Mcp/McpToolRegistry',
         'Service/Mcp/Notion/NotionAccountReader',
-        'Service/Media/MediaCancellationStore',
-        'Service/Media/MediaJobBillingReceipt',
         'Service/Message/ChatErrorNotifier',
         'Service/ModelConfigService',
         'Service/OAuth/OAuthConsentService',
@@ -258,7 +271,6 @@ final class ChatStores
         'Service/SmartSearch/Index/CatalogSync',
         'Service/Tool/Execution/ToolMetrics',
         'Service/Update/UpdateManifestClient',
-        'Service/Usage/TurnUsageLedger',
         'Service/Voice/VoiceLiveConcurrency',
         'Service/Voice/VoiceLiveSessionService',
         'Service/Voice/VoiceLiveTicketService',

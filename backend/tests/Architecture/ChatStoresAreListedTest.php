@@ -17,7 +17,7 @@ use PHPUnit\Framework\TestCase;
  */
 final class ChatStoresAreListedTest extends TestCase
 {
-    /** Plugins the repository ignores: only some checkouts have them. */
+    /** Plugins the repository ignores: only some checkouts have them. {@see EgressInventoryTest} checks the names. */
     private const LOCAL_PLUGINS = '#^plugins/(?:brogent|synasort|synaads)/#';
 
     /** @var array<string, string>|null */
@@ -36,7 +36,7 @@ final class ChatStoresAreListedTest extends TestCase
             - Text of a chat, or something that is of no use without the chat: delete it in an eraser in
               src/Service/Chat/Erasure/ and name that eraser in GOES.
             - It takes something from a chat and has to stay: KEPT, with the reason. "It expires" counts up to one hour.
-            - Nothing a person or the AI wrote in a chat can get there: UNRELATED. In doubt it is KEPT.
+            - Nothing a person or the AI wrote in a chat can get there, or the class only reads: UNRELATED. In doubt it is KEPT.
             TEXT);
     }
 
@@ -65,6 +65,11 @@ final class ChatStoresAreListedTest extends TestCase
         $new = ['Service/Foo/DraftStore' => '<?php final class DraftStore { '.$body.' }'];
 
         self::assertSame(['Service/Foo/DraftStore '.$way], self::unlisted($new));
+    }
+
+    public function testAnImportedClientIsFoundToo(): void
+    {
+        self::assertSame([StoreFinder::CACHE], StoreFinder::ways('<?php use Predis\Client; final class DraftStore { private ?Client $client = null; }'));
     }
 
     /**
