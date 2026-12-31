@@ -28,6 +28,13 @@ final class ChatPromptBlocks
      */
     public const PROJECT_NOW = 'The project of this chat as it is now.';
 
+    /**
+     * Opens the notes in the system prompt of a chat in a project, in every
+     * release that stored chat runs: a run stored before it said so itself is
+     * known by it ({@see \App\Service\Chat\Loop\ChatRunCodec}).
+     */
+    public const IN_PROJECT = 'This chat belongs to a project.';
+
     /** Maximum length of a quoted-reference excerpt injected into the prompt. */
     private const MAX_QUOTED_REFERENCE_LENGTH = 4000;
 
@@ -257,7 +264,7 @@ final class ChatPromptBlocks
      */
     public static function projectContextNote(): string
     {
-        return "\n\nThis chat belongs to a project. The system attaches what it knows about the project to the message you answer, "
+        return "\n\n".self::IN_PROJECT.' The system attaches what it knows about the project to the message you answer, '
             .'each part between its own tags with a line on how to use it: what the project holds, your notes on where it stands, and the items of its board. '
             .'These parts stand first in the attached context, right after the date and time. '
             .'While you work with tools, the system sends them again as they are then, in a note of its own near the end of the conversation that begins with "'.self::PROJECT_NOW.'". '
@@ -272,7 +279,7 @@ final class ChatPromptBlocks
      */
     public static function projectMemoryNote(): string
     {
-        return "\n\nThis chat belongs to a project. The person's personal memory is closed here: you see none of it, and nothing said in this chat is saved to it. "
+        return "\n\n".self::IN_PROJECT." The person's personal memory is closed here: you see none of it, and nothing said in this chat is saved to it. "
             .'Never promise that you will remember something for later or for other chats. '
             .'When the person asks you to remember something, say that it stays within this project and is not saved to their personal memory, '
             ."and that the owner can put a lasting rule into the project's instructions so every chat of the project follows it. "

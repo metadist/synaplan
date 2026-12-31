@@ -250,7 +250,23 @@ final class ChatRunCodecTest extends TestCase
         self::assertInstanceOf(ChatRunState::class, $chat);
         self::assertFalse($older->savedContext, 'an incognito run from before the switch was carried read nothing saved');
         self::assertFalse($chat->savedContext, 'only an incognito run has the switch');
-        self::assertFalse($chat->filesFirst, 'a run stored before this was kept learns it at its next step, while the chat is in the project');
+    }
+
+    /** The words are the ones the releases 6.3.0 to 6.4.3 stored, so they stand here in full. */
+    #[TestWith(["You help.\n\nThis chat belongs to a project. The system attaches what it knows about the project to the message you answer.", true])]
+    #[TestWith(["You help.\n\nThis chat belongs to a project. The person's personal memory is closed here.", true])]
+    #[TestWith(['You help.', false])]
+    public function testARunStoredBeforeItsProjectWasKeptIsKnownByItsPrompt(string $basePrompt, bool $inProject): void
+    {
+        $stored = json_decode((new ChatRunState(self::RUN_ID, 7, 11, 5, null, null, 'en', $basePrompt, [], 1))->stored(2, 1, 5, null), true, flags: \JSON_THROW_ON_ERROR);
+        $says = (new ChatRunCodec())->decode(json_encode($stored, \JSON_THROW_ON_ERROR));
+        unset($stored['filesFirst']);
+        $older = (new ChatRunCodec())->decode(json_encode($stored, \JSON_THROW_ON_ERROR));
+
+        self::assertInstanceOf(ChatRunState::class, $says);
+        self::assertInstanceOf(ChatRunState::class, $older);
+        self::assertFalse($says->filesFirst, 'a run that says it itself is not read by its prompt');
+        self::assertSame($inProject, $older->filesFirst);
     }
 
     /**

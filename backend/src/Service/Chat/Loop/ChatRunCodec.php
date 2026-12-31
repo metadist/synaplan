@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Service\Chat\Loop;
 
 use App\Service\Chat\Incognito\IncognitoSecret;
+use App\Service\Prompt\ChatPromptBlocks;
 use App\Service\Run\RunIds;
 use App\Service\Run\RunState;
 use App\Service\Run\RunStateCodec;
@@ -156,7 +157,8 @@ final readonly class ChatRunCodec implements RunStateCodec
         // A run stored before the switch was carried reads nothing saved, as it did.
         $state->savedContext = null !== $state->incognito && true === ($data['savedContext'] ?? false);
         $state->shared = true === ($data['shared'] ?? false);
-        $state->filesFirst = true === ($data['filesFirst'] ?? false);
+        // A run stored before this was kept: the prompt of a project chat says that it is one.
+        $state->filesFirst = true === ($data['filesFirst'] ?? str_contains($data['basePrompt'], ChatPromptBlocks::IN_PROJECT));
         $state->dearestMicro = max(0, (int) ($data['dearestMicro'] ?? 0));
         $state->lastCallMicro = max(0, (int) ($data['lastCallMicro'] ?? 0));
         $state->lastCallChars = max(0, (int) ($data['lastCallChars'] ?? 0));
