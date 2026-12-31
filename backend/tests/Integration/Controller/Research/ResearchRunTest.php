@@ -11,6 +11,7 @@ use App\Entity\User;
 use App\Repository\ConfigRepository;
 use App\Repository\MessageMetaRepository;
 use App\Repository\SearchResultRepository;
+use App\Service\Auth\TokenService;
 use App\Service\Chat\Stream\StreamMessageMeta;
 use App\Tests\Trait\AuthenticatedTestTrait;
 use App\Tests\Trait\CreatesTestEntities;
@@ -34,6 +35,7 @@ final class ResearchRunTest extends WebTestCase
     private const QUESTION = 'eu artificial intelligence act';
     private const FIXTURE_URL = 'https://fixture.synaplan.test/ai-act.html';
     private const FIXTURE_TEXT = 'Article 53 of Regulation 2024/1689';
+    private const APP_ORIGIN = 'capacitor://localhost';
 
     private KernelBrowser $client;
 
@@ -137,6 +139,31 @@ final class ResearchRunTest extends WebTestCase
         self::assertTrue($described['enabled'] ?? null, 'Research switched on again does not reach the member.');
     }
 
+    /**
+     * The mobile app calls from another origin, so the browser asks first
+     * whether the start may carry its key. Any website may send it after
+     * that: a key finds a run only for the account that started it.
+     */
+    public function testTheAppStartsARunFromItsOriginAndAKeyFindsOnlyTheRunOfItsOwnAccount(): void
+    {
+        $this->client->request('OPTIONS', '/api/v1/research', server: [
+            'HTTP_ORIGIN' => self::APP_ORIGIN,
+            'HTTP_ACCESS_CONTROL_REQUEST_METHOD' => 'POST',
+            'HTTP_ACCESS_CONTROL_REQUEST_HEADERS' => 'authorization,content-type,idempotency-key',
+        ]);
+        self::assertSame(200, $this->statusCode(), $this->body());
+        self::assertResponseHeaderSame('Access-Control-Allow-Origin', self::APP_ORIGIN);
+        self::assertStringContainsStringIgnoringCase('idempotency-key', (string) $this->client->getResponse()->headers->get('Access-Control-Allow-Headers'));
+        self::assertResponseNotHasHeader('Access-Control-Allow-Credentials');
+
+        $this->setResearch(true);
+        $first = $this->startFromTheApp($this->researcher('research-app'));
+        self::assertSame($first[0], $first[1], 'The repeated start opened a second run.');
+
+        $second = $this->startFromTheApp($this->researcher('research-app-other'));
+        self::assertNotSame($first[0], $second[0], 'The key of one account returned the run of another.');
+    }
+
     public function testOneRunMoreThanTheActiveCapIsRefusedUntilTheRunningOneStops(): void
     {
         $this->setResearch(true, maxActiveRuns: 1);
@@ -203,6 +230,33 @@ final class ResearchRunTest extends WebTestCase
             ->setStatus('complete'));
 
         return [$chat, $question];
+    }
+
+    /**
+     * The same start sent twice with one key and the token of the account.
+     *
+     * @return array{0: string, 1: string} the run ids of both answers
+     */
+    private function startFromTheApp(User $user): array
+    {
+        $this->client->getCookieJar()->clear();
+        $token = static::getContainer()->get(TokenService::class)->generateAccessToken($user);
+        $start = ['question' => self::QUESTION, 'depth' => 'quick', 'chat_id' => $this->chatWithQuestion($user)[0]->getId()];
+        $ids = [];
+        foreach ([1, 2] as $attempt) {
+            $this->client->request('POST', '/api/v1/research', server: [
+                'CONTENT_TYPE' => 'application/json',
+                'HTTP_ORIGIN' => self::APP_ORIGIN,
+                'HTTP_USER_AGENT' => 'Mozilla/5.0 Synaplan Mobile V4.0',
+                'HTTP_AUTHORIZATION' => 'Bearer '.$token,
+                'HTTP_IDEMPOTENCY_KEY' => 'app-start-1',
+            ], content: json_encode($start, \JSON_THROW_ON_ERROR));
+            self::assertSame(202, $this->statusCode(), 'Attempt '.$attempt.': '.$this->body());
+            self::assertResponseHeaderSame('Access-Control-Allow-Origin', self::APP_ORIGIN);
+            $ids[] = json_decode($this->body(), true, flags: \JSON_THROW_ON_ERROR)['id'];
+        }
+
+        return $ids;
     }
 
     private function switchAsAdmin(User $admin, bool $enabled): void

@@ -6,12 +6,12 @@ nelmio_cors:
     defaults:
         allow_origin: ['*']
         allow_methods: ['GET', 'OPTIONS', 'POST', 'PUT', 'PATCH', 'DELETE']
-        allow_headers: ['Content-Type', 'Authorization', 'X-Requested-With', 'Accept', 'X-Widget-Id', 'X-Widget-Session', 'X-Widget-Host', 'X-Widget-Test-Mode', 'X-Widget-Internal-Mode', 'X-API-Key', 'X-Incognito-Session', 'X-Guest-Session', 'X-Synaplan-Confirm-Managed']
+        allow_headers: ['Content-Type', 'Authorization', 'X-Requested-With', 'Accept', 'X-Widget-Id', 'X-Widget-Session', 'X-Widget-Host', 'X-Widget-Test-Mode', 'X-Widget-Internal-Mode', 'X-API-Key', 'X-Incognito-Session', 'X-Guest-Session', 'X-Synaplan-Confirm-Managed', 'Idempotency-Key']
         expose_headers: ['Link', 'X-Total-Count', 'Content-Disposition']
         max_age: 3600
     paths:
         '^/':
             allow_origin: ['*']
-            allow_headers: ['Content-Type', 'Authorization', 'X-Requested-With', 'Accept', 'X-Widget-Id', 'X-Widget-Session', 'X-Widget-Host', 'X-Widget-Test-Mode', 'X-Widget-Internal-Mode', 'X-API-Key', 'X-Incognito-Session', 'X-Guest-Session', 'X-Synaplan-Confirm-Managed']
+            allow_headers: ['Content-Type', 'Authorization', 'X-Requested-With', 'Accept', 'X-Widget-Id', 'X-Widget-Session', 'X-Widget-Host', 'X-Widget-Test-Mode', 'X-Widget-Internal-Mode', 'X-API-Key', 'X-Incognito-Session', 'X-Guest-Session', 'X-Synaplan-Confirm-Managed', 'Idempotency-Key']
             allow_methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']
             max_age: 3600
