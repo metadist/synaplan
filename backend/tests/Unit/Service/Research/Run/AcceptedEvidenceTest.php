@@ -78,7 +78,7 @@ final class AcceptedEvidenceTest extends TestCase
 
         $cards = (new AcceptedEvidence(new PassageVerifier()))->accept('s1', ['findings' => [$finding]], $page, [], $ledger)['cards'];
 
-        self::assertSame("Fri 1 January\n[…]\n↑ Tue 12 January\n↑ 10° / 5°\n70 %", $cards[0]->cited);
+        self::assertSame("Fri 1 January\n[…]\n↥ Tue 12 January\n↥ 10° / 5°\n70 %", $cards[0]->cited);
         self::assertSame(['§6', '§1'], $cards[0]->passages);
     }
 
@@ -99,7 +99,7 @@ final class AcceptedEvidenceTest extends TestCase
         foreach (range(0, 8) as $i) {
             self::assertStringContainsString('Value '.$i.' ', $cited);
         }
-        self::assertStringContainsString('↑ label', $cited);
+        self::assertStringContainsString('↥ label', $cited);
         self::assertLessThanOrEqual(2400, mb_strlen($cited));
     }
 

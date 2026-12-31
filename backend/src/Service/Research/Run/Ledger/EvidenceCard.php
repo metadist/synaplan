@@ -9,8 +9,8 @@ final readonly class EvidenceCard
     /** Stands between two texts of a page that do not follow each other there. The prompt of the check explains it. */
     public const GAP = "\n[…]\n";
 
-    /** Starts a line that the reader did not cite: it stands right above the cited words and says what they belong to. */
-    public const ABOVE = '↑ ';
+    /** Starts a line that the reader did not cite: it stands right above the cited words and says what they belong to. Not ↑, which starts a footnote on Wikipedia. */
+    public const ABOVE = '↥ ';
 
     /**
      * @param list<string>     $passages
