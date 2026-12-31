@@ -13,7 +13,7 @@ use App\Entity\User;
 use App\Service\Message\Chat\ChatModelChoice;
 use App\Service\Message\Chat\ChatReply;
 use App\Service\Message\Chat\ChatTurn;
-use App\Service\Message\WebSearchTopicPolicy;
+use App\Service\Project\ProjectFilesFirst;
 use App\Service\Project\Table\TableFileCounts;
 use App\Service\Prompt\ChatPromptBlocks;
 use App\Service\Prompt\TurnContextBlock;
@@ -134,8 +134,8 @@ final readonly class ChatLoopTurn
             return false;
         }
 
-        return !empty($options['web_search']) || !empty($options['force_web_search']) || !empty($turn->classification['force_web_search'])
-            || WebSearchTopicPolicy::isExplicitSearchRequest($turn->message->getText());
+        // The same question a run in a project chat is held to ({@see ChatRunFilesFirst}): the order and the rule never disagree.
+        return ProjectFilesFirst::asked($options, $turn->classification, $turn->message->getText());
     }
 
     /**
@@ -333,6 +333,12 @@ final readonly class ChatLoopTurn
             ->setStatus('processing');
         $this->em->persist($row);
         $this->em->flush();
+        if (ProjectFilesFirst::asked($turn->options, $turn->classification, $message->getText())) {
+            // Every unit of the run reads it from here: in a project chat the web is reached only then.
+            // Written once the row has its ID, which the meta row names, and before the run starts.
+            $row->setMeta(ChatRunFilesFirst::WEB_ASKED, '1');
+            $this->em->flush();
+        }
 
         return $row;
     }

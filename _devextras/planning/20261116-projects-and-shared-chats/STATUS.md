@@ -6506,3 +6506,49 @@ owner decided the open questions the same day: §0 #55, #56, #99, #162 and
   - Part 3: after a member wrote in the shared chat of somebody else, the
     page jumps to their own newest chat, because `ensureValidActiveChat()`
     (`stores/chats.ts`) does not know chats that a project shares.
+
+## 2026-12-31 — A run in a project chat is held to the files first
+
+The files-first rule of 2026-12-08 was held on the planned path only
+(`TurnWebSearch`, the planner, `WebSearchRunner`, `UrlFetchRunner`). A turn
+on the loop skips all of them, and since PJ79 the loop answers every web
+chat, so the rule was not applied there. The agent-loop plan had it as
+guidance in the prompt (its row 10). Owner, 2026-12-31: in code, as on the
+planned path.
+
+**What a run in a project chat does now** (`ChatRunFilesFirst`, asked by
+`RegistryChatRunToolbox::run()` before the approval policy):
+
+- `web_search` runs only when the person asked for the web for this
+  message: the Web Search toggle, `/search`, or the request in words
+  (`ProjectFilesFirst::asked()`, the one rule of both paths).
+- Without that, `web_fetch` opens only an address the person wrote in the
+  message, character for character. One slash at the end does not count. A
+  parameter, a fragment, another case or a second slash is another address.
+- A call that is held back gets the sentences of the planned path
+  (`ProjectFilesFirst::NO_SEARCH`, `NO_PAGE`) as a failed step: the step
+  list does not say that a page was read. No approval card is shown for it.
+- The person's own tools (custom HTTP, MCP) are not part of the rule.
+
+**Where the run reads it.** A run has no request. Whether the person asked
+stands on the answer's message as meta `web_asked`, written in
+`ChatLoopTurn::replyRow()` before the run starts. The addresses are read
+from the person's message at each call. A run without an answer row, or
+whose message is gone, counts as not asked and not named. A run that is
+continued keeps both messages, so it keeps the rule.
+
+**Limits.**
+
+- Only the message the run answers names a page. An address from an
+  earlier message, or one the person gives in an answer to a question of
+  the run, is not opened: the person writes it in a new message. The
+  planned path reads the message alone too.
+- With the web asked for, the rule is lifted for the message, as on the
+  planned path.
+- A chat outside a project is not held to it.
+
+**Checked.** Unit tests for the rule, the toolbox and the hand-over, six
+mutations of the fix each caught. The real toolbox from the test kernel's
+container against the test database: an address the model made, a named
+address with a parameter added, and a search are held back; the named
+address is read; with the mark, and in a plain chat, the call runs.

@@ -39,6 +39,25 @@ final class ProjectFilesFirstTest extends TestCase
     }
 
     /**
+     * A chat run asks the same question without the turn's options at hand,
+     * so it is one rule for both paths.
+     *
+     * @param array<string, mixed> $options
+     * @param array<string, mixed> $classification
+     */
+    #[DataProvider('requests')]
+    public function testWhatCountsAsThePersonsRequestIsOneRule(array $options, array $classification, ?string $text): void
+    {
+        self::assertTrue(ProjectFilesFirst::asked($options, $classification, $text));
+    }
+
+    public function testTheSortersVoteIsNotThePersonsRequest(): void
+    {
+        self::assertFalse(ProjectFilesFirst::asked([], ['web_search' => true], 'What does the report say about Kessler AG?'));
+        self::assertFalse(ProjectFilesFirst::asked(self::PROJECT));
+    }
+
+    /**
      * @return iterable<string, array{array<string, mixed>, array<string, mixed>, ?string}>
      */
     public static function requests(): iterable

@@ -14,6 +14,9 @@ use App\Service\Message\WebSearchTopicPolicy;
  * them to a search engine or a foreign server. So in a project chat the web is
  * reached only when the person asked for it for this message: the chat toggle,
  * `/search`, or the request in words.
+ *
+ * A planned turn applies it in its runners, a chat run at each web call
+ * ({@see \App\Service\Chat\Loop\ChatRunFilesFirst}).
  */
 final class ProjectFilesFirst
 {
@@ -41,12 +44,21 @@ final class ProjectFilesFirst
      */
     public static function holds(array $options, array $classification = [], ?string $messageText = null): bool
     {
-        if (!self::inProject($options)) {
-            return false;
-        }
+        return self::inProject($options) && !self::asked($options, $classification, $messageText);
+    }
 
-        return !self::requested($options, $classification)
-            && !WebSearchTopicPolicy::isExplicitSearchRequest($messageText);
+    /**
+     * True when the person asked for the web for this message: the chat
+     * toggle, `/search`, or the request in words.
+     *
+     * @param array<string, mixed> $options        the turn's options
+     * @param array<string, mixed> $classification the sorter's result
+     * @param string|null          $messageText    the person's message, when the caller reads requests in words
+     */
+    public static function asked(array $options, array $classification = [], ?string $messageText = null): bool
+    {
+        return self::requested($options, $classification)
+            || WebSearchTopicPolicy::isExplicitSearchRequest($messageText);
     }
 
     /**

@@ -27,7 +27,9 @@ use App\Service\Tool\ToolSource;
  * From the registry: web search, reading a page, and the person's own HTTP
  * and MCP tools, each through {@see ToolInvoker}, so the approval policy
  * applies as everywhere else. A page is read by its address only while the
- * person may fetch web pages (`MULTITASK.URL_FETCH_ENABLED`); which MCP
+ * person may fetch web pages (`MULTITASK.URL_FETCH_ENABLED`). In a project
+ * chat a search and a page leave the server only as far as the person asked
+ * for the web ({@see ChatRunFilesFirst}), before the policy is asked. Which MCP
  * tools there are, the read and act switches decide at their source
  * ({@see \App\Service\Tool\Source\McpClientToolSource}). A web result takes the room the run's model
  * and budget allow ({@see ChatRunWebPages}). The person's own tools are declared by name
@@ -135,6 +137,15 @@ final readonly class RegistryChatRunToolbox implements ChatRunToolbox
         }
         $requestedBy = ChatRunApprovals::requestedBy($state->runId);
         $web = ToolSource::Builtin === $descriptor->source && \in_array($descriptor->name, self::BUILTINS, true);
+        $held = $web ? $this->web->heldBack($scope, $state, $descriptor->name, $args) : null;
+        if (null !== $held) {
+            // Before the policy is asked: no card for a call that does not run. An approved one says it did not run.
+            if (null !== $approvalId) {
+                $this->approvals->executed($approvalId, false);
+            }
+
+            return self::afterApproval($held, $state, $approvalId)->named($descriptor->title, $descriptor->source->value);
+        }
         $pages = $this->web->forCall($scope, $state, $web);
         $outcome = $this->invoker->invoke($descriptor, new ToolInvocation(
             $descriptor->name,

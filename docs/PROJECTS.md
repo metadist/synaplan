@@ -85,6 +85,8 @@ A project holds as many files as your storage allows. An operator can set a limi
 
 A chat started in a project (**Chats → New chat**) answers from the project's files. Its answer shows the sources it used: open **Show the passage** to read the cited text. A project's chats are listed in the project only, not in the chat history.
 
+**The files first, then the web.** A project chat goes to the web only when you ask for it in that message: turn **Web Search** on, start the message with `/search`, or say it ("search the web for …"). Without that it searches nothing, and it opens a web page only when you wrote its address in the message yourself, exactly as it is opened. A step that was held back for this reason is marked "failed" in the list of steps, and says why when you open it. A chat outside a project is not held to this.
+
 **Remove from project** in a chat's menu turns it into a plain chat.
 
 **Sharing a project chat.** Share it like any chat. The person you shared it with sees the answer and opens the passages it cites, but not the rest of your project. When they continue the chat, their copy keeps those sources for as long as your share lasts.

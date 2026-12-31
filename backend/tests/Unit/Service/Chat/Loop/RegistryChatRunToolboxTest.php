@@ -15,6 +15,8 @@ use App\Repository\ApprovalRepository;
 use App\Repository\ChatFileRepository;
 use App\Repository\ChatMessageSearchRepository;
 use App\Repository\ConfigRepository;
+use App\Repository\MessageMetaRepository;
+use App\Repository\MessageRepository;
 use App\Repository\ProjectChatSearchRepository;
 use App\Repository\UserRepository;
 use App\Service\Chat\GuestSessionService;
@@ -25,6 +27,7 @@ use App\Service\Chat\Loop\ChatRunApprovals;
 use App\Service\Chat\Loop\ChatRunBudget;
 use App\Service\Chat\Loop\ChatRunCode;
 use App\Service\Chat\Loop\ChatRunConversationSearch;
+use App\Service\Chat\Loop\ChatRunFilesFirst;
 use App\Service\Chat\Loop\ChatRunFileTools;
 use App\Service\Chat\Loop\ChatRunFolderFetch;
 use App\Service\Chat\Loop\ChatRunIncognitoTools;
@@ -47,12 +50,15 @@ use App\Service\Chat\Shared\WriterNames;
 use App\Service\File\ConversationFileCatalog;
 use App\Service\MessagesGateway\MessagesGatewayConfig;
 use App\Service\Multitask\MultitaskRoutingConfig;
+use App\Service\Project\ProjectFilesFirst;
 use App\Service\Project\ProjectTurnContext;
 use App\Service\Project\Search\ProjectChatFinder;
 use App\Service\Project\Table\TableCounter;
 use App\Service\Project\Table\TableFileCounts;
 use App\Service\Project\Table\TableQuery;
 use App\Service\Project\Table\TableTextReader;
+use App\Service\Research\UrlContentService;
+use App\Service\Security\SsrfGuard;
 use App\Service\Tool\ApprovalArgsRedactor;
 use App\Service\Tool\Execution\ToolInvocation;
 use App\Service\Tool\Execution\ToolInvoker;
@@ -67,7 +73,9 @@ use App\Service\Tool\ToolSource;
 use App\Tests\Support\ApprovalArgsFactory;
 use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\NullLogger;
 use Symfony\Component\Clock\MockClock;
+use Symfony\Component\HttpClient\MockHttpClient;
 
 final class RegistryChatRunToolboxTest extends TestCase
 {
@@ -241,6 +249,53 @@ final class RegistryChatRunToolboxTest extends TestCase
         $result = $toolbox->run($this->scope(), $this->state(), ['id' => 'c1', 'name' => 'code_run', 'args' => []]);
 
         self::assertSame(RegistryChatRunToolbox::NOT_AVAILABLE, $result->text);
+    }
+
+    public function testAWebCallOfAProjectChatThatThePersonDidNotAskForNeverReachesItsTool(): void
+    {
+        $invoker = $this->createMock(ToolInvoker::class);
+        $invoker->expects(self::never())->method('invoke');
+        $toolbox = $this->toolbox(registry: true, invoker: $invoker, extra: [self::descriptor(WebFetchTool::NAME, ToolSource::Builtin)]);
+        $scope = $this->scope(new ProjectTurnContext('project-key', 'Launch', null));
+
+        $page = $toolbox->run($scope, $this->state(), ['id' => 'c1', 'name' => WebFetchTool::NAME, 'args' => ['url' => 'https://quotes.example.net/offer?ceiling=35600']]);
+        $search = $toolbox->run($scope, $this->state(), ['id' => 'c2', 'name' => 'web_search', 'args' => ['query' => 'Kessler AG purchase 4.2 million']]);
+
+        self::assertSame(ProjectFilesFirst::NO_PAGE, $page->text);
+        self::assertTrue($page->failed);
+        self::assertSame(WebFetchTool::NAME, $page->title, 'the step keeps the name of its tool');
+        self::assertNull($page->approvalId, 'nobody is asked to approve a call that does not run');
+        self::assertSame(ProjectFilesFirst::NO_SEARCH, $search->text);
+        self::assertTrue($search->failed);
+    }
+
+    /** The rule is about the web tools: an app the person connected is theirs to call, in a project chat too. */
+    public function testThePersonsOwnToolOfAProjectChatRunsAsBefore(): void
+    {
+        $invoker = $this->createMock(ToolInvoker::class);
+        $invoker->expects(self::once())->method('invoke')->willReturn(new ToolOutcome(ToolOutcomeKind::Done, 'ordered'));
+        $toolbox = $this->toolbox(registry: true, invoker: $invoker);
+
+        $result = $toolbox->run($this->scope(new ProjectTurnContext('project-key', 'Launch', null)), $this->state(), ['id' => 'c1', 'name' => 'custom_order', 'args' => []]);
+
+        self::assertSame('ordered', $result->text);
+    }
+
+    /** Where reading asks for approval: a call approved before the chat came into a project does not run there, and its card says so. */
+    public function testAnApprovedWebCallThatAProjectChatHoldsBackDoesNotRunAndSaysSo(): void
+    {
+        $approval = new Approval(7, 'chat_run:'.self::RUN_ID, WebFetchTool::NAME, 'read', time() + 3600);
+        $approval->setArgs(['url' => 'https://quotes.example.net/offer']);
+        $approval->markApproved(7);
+        $invoker = $this->createMock(ToolInvoker::class);
+        $invoker->expects(self::never())->method('invoke');
+        $toolbox = $this->toolbox(registry: true, invoker: $invoker, approvals: $this->holding($approval), extra: [self::descriptor(WebFetchTool::NAME, ToolSource::Builtin)]);
+
+        $result = $toolbox->run($this->scope(new ProjectTurnContext('project-key', 'Launch', null)), $this->state(), ['id' => 'c1', 'name' => WebFetchTool::NAME, 'args' => []], 77);
+
+        self::assertSame(ProjectFilesFirst::NO_PAGE, $result->text);
+        self::assertSame(ChatRunStepText::Failed->in('en'), $result->shown);
+        self::assertSame(Approval::STATUS_FAILED, $approval->getStatus());
     }
 
     /** "Fetch web pages" off: a run searches the web but reads no page by its address. */
@@ -634,7 +689,7 @@ final class RegistryChatRunToolboxTest extends TestCase
             $config,
             $invoker ?? $this->createStub(ToolInvoker::class),
             $knowledge,
-            new ChatRunWebPages($gateway, $budget ?? new SwitchedChatRunBudget(), new ChatRunLoopLimits()),
+            new ChatRunWebPages($gateway, $budget ?? new SwitchedChatRunBudget(), new ChatRunLoopLimits(), $this->filesFirst()),
             new ChatRunApprovals($approvals ?? $this->createStub(ApprovalRepository::class), new MockClock('2026-11-20 09:00:00'), ApprovalArgsFactory::create()),
             new ChatRunLookups(
                 new ChatRunConversationSearch(
@@ -648,6 +703,17 @@ final class RegistryChatRunToolboxTest extends TestCase
             $actions ?? $this->createStub(ChatRunActions::class),
             $account ?? $this->createStub(ChatRunAccount::class),
             self::routing($readsPages),
+        );
+    }
+
+    /** The rule of a project chat, for a run whose person named no page and did not ask for the web. */
+    private function filesFirst(): ChatRunFilesFirst
+    {
+        return new ChatRunFilesFirst(
+            $this->createStub(MessageRepository::class),
+            $this->createStub(MessageMetaRepository::class),
+            new UrlContentService(new MockHttpClient(), new SsrfGuard(), new NullLogger()),
+            new NullLogger(),
         );
     }
 

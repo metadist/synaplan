@@ -29,6 +29,7 @@ use App\Service\Chat\Loop\ChatLoopTurn;
 use App\Service\Chat\Loop\ChatRunCodeStop;
 use App\Service\Chat\Loop\ChatRunDelivery;
 use App\Service\Chat\Loop\ChatRunEvents;
+use App\Service\Chat\Loop\ChatRunFilesFirst;
 use App\Service\Chat\Loop\ChatRunFinish;
 use App\Service\Chat\Loop\ChatRunLoopLimits;
 use App\Service\Chat\Loop\ChatRunMediaWait;
@@ -519,6 +520,30 @@ final class ChatLoopHandOverTest extends ChatLoopCase
         self::assertNotContains(ChatRunEvents::TEXT, array_map(static fn (array $s): string => (string) $s['metadata']['event'], $this->statuses), 'text goes to the answer, not to the statuses');
         self::assertContains(ChatRunEvents::ENDED, $this->eventNames($runId));
         self::assertSame($runId, $this->row?->getUuid());
+    }
+
+    /**
+     * The run has no request: what the person asked of the web for this
+     * message stands on the answer's row, where each unit reads it.
+     *
+     * @param array<string, mixed> $options
+     */
+    #[TestWith([['web_search' => true], '1'])]
+    #[TestWith([['force_web_search' => true], '1'])]
+    #[TestWith([['web_search' => false], null])]
+    #[TestWith([[], null])]
+    public function testTheAnswerRowSaysWhetherThePersonAskedForTheWeb(array $options, ?string $mark): void
+    {
+        $this->model(new ScriptedChatRunModel(ScriptedChatRunModel::says('The release fixed the login.')));
+        $turn = $this->turn();
+        $chatTurn = $this->chatTurn(options: $options);
+        $call = $turn->prepare($chatTurn, $this->choice(), $this->messages(), [], $this->options());
+        self::assertNotNull($call);
+
+        $turn->handOver($call, $chatTurn, $this->choice(), $this->firstAnswer('Let me look.', 'web_search'), $this->stream(...), $this->progress(...));
+
+        self::assertCount(1, $this->persisted);
+        self::assertSame($mark, $this->persisted[0]->getMeta(ChatRunFilesFirst::WEB_ASKED));
     }
 
     /** The first answer already wrote everything and ticked its plan: it is the answer, not a sentence of the step list. */
