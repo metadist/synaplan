@@ -6,6 +6,9 @@ namespace App\Service\Research\Run\Ledger;
 
 final readonly class EvidenceCard
 {
+    /** Stands between two texts of a page that do not follow each other there. The prompt of the check explains it. */
+    public const GAP = "\n[…]\n";
+
     /**
      * @param list<string>     $passages
      * @param list<QuoteMatch> $quotes

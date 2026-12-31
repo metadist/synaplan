@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service\Research\Run\Stage;
 
+use App\Service\Research\Run\Ledger\EvidenceCard;
 use App\Service\Research\Run\Ledger\PassageText;
 use App\Service\Research\Run\ResearchDepth;
 use App\Service\Research\Run\ResearchFollowUp;
@@ -488,7 +489,7 @@ final readonly class CheckStage implements ResearchStage
                     }
                 }
                 if ([] !== $parts) {
-                    $out[(string) $card['id']] = implode("\n", $parts);
+                    $out[(string) $card['id']] = implode(EvidenceCard::GAP, $parts);
                 }
             }
         }
@@ -522,7 +523,7 @@ final readonly class CheckStage implements ResearchStage
                 if ([] === $parts && is_string($card['fact'] ?? null)) {
                     $parts[] = $card['fact'];
                 }
-                $out[(string) $card['id']] = implode("\n", $parts);
+                $out[(string) $card['id']] = implode(EvidenceCard::GAP, $parts);
             }
         }
 

@@ -87,6 +87,7 @@ REPORT);
 
         $this->stage($caller)->run($ctx);
 
+        self::assertStringContainsString("The unit price is 12.40 EUR.\n[…]\nPrices from 1 January 2027\nThe unit price", $caller->seen[0]['user']);
         self::assertStringContainsString('Shipping by Nordic Freight costs 5 EUR.', $caller->seen[0]['user']);
         self::assertStringNotContainsString('id="c2"', $caller->seen[0]['user']);
         $report = (string) $ctx->state->ledger->report();

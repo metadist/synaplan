@@ -67,6 +67,21 @@ final class AcceptedEvidenceTest extends TestCase
         self::assertLessThanOrEqual(2400, mb_strlen($cited));
     }
 
+    public function testAFigureKeepsTheLinesAboveItThatSayWhatItBelongsTo(): void
+    {
+        $texts = ['Fri 1 January', '3° / 0°', str_repeat('Advice for drivers. ', 11), 'Tue 12 January', '10° / 5°', '70 %'];
+        $page = new PassageMap(array_map(static fn (int $index, string $text): Passage => new Passage('§'.($index + 1), $text), array_keys($texts), $texts));
+        $ledger = new EvidenceLedger();
+        $ledger->addPoint('Weather');
+        $ledger->addSource(Source::web('https://weather.example/', 'Forecast'));
+        $finding = ['point' => 'p1', 'fact' => 'Rain on 1 January: 70 %.', 'passages' => ['§6', '§1'], 'quote' => null, 'confidence' => 'high'];
+
+        $cards = (new AcceptedEvidence(new PassageVerifier()))->accept('s1', ['findings' => [$finding]], $page, [], $ledger)['cards'];
+
+        self::assertSame("Fri 1 January\n[…]\nTue 12 January\n10° / 5°\n70 %", $cards[0]->cited);
+        self::assertSame(['§6', '§1'], $cards[0]->passages);
+    }
+
     public function testATextWithoutSpacesKeepsItsBeginning(): void
     {
         $ledger = new EvidenceLedger();

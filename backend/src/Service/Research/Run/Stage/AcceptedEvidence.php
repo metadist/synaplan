@@ -17,6 +17,7 @@ use App\Service\Research\Run\Ledger\QuoteMatch;
  */
 final readonly class AcceptedEvidence
 {
+    private const MAX_ABOVE_CHARS = 200;
     private const MAX_CITED_CHARS = 2400;
     private const MAX_LEADS = 5;
 
@@ -74,15 +75,42 @@ final readonly class AcceptedEvidence
     }
 
     /**
-     * The cited passages word for word, which the fact-check reads. A finding
-     * that cites half the page keeps the beginning, up to a whole word where
-     * the text has spaces.
+     * The cited passages word for word, which the fact-check reads. They come
+     * in the order of the page, each with the short lines above it: a heading,
+     * a day or the name of a row says what a figure belongs to, and the reader
+     * can take the day from one block and the figures from another. A mark
+     * stands where the page has more between them. A finding that cites half
+     * the page keeps the beginning, up to a whole word where the text has
+     * spaces.
      *
      * @param list<string> $passages
      */
     private function words(array $passages, PassageMap $map): string
     {
-        $words = implode("\n", array_map(static fn (string $id): string => $map->text($id) ?? '', $passages));
+        $shown = [];
+        foreach ($map->passages as $index => $passage) {
+            if (!in_array($passage->id, $passages, true)) {
+                continue;
+            }
+            $room = self::MAX_ABOVE_CHARS;
+            for ($above = $index - 1; $above >= 0 && !isset($shown[$above]); --$above) {
+                $room -= mb_strlen($map->passages[$above]->text);
+                if ($room < 0) {
+                    break;
+                }
+                $shown[$above] = $map->passages[$above]->text;
+            }
+            $shown[$index] = $passage->text;
+        }
+        ksort($shown);
+        $words = '';
+        foreach ($shown as $index => $text) {
+            $words .= match (true) {
+                '' === $words => '',
+                isset($shown[$index - 1]) => "\n",
+                default => EvidenceCard::GAP,
+            }.$text;
+        }
         if (mb_strlen($words) <= self::MAX_CITED_CHARS) {
             return $words;
         }
