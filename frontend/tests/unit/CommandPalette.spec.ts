@@ -137,4 +137,20 @@ describe('CommandPalette', () => {
     expect(wrapper.findAll('[role="menuitem"]')).toHaveLength(0)
     expect(wrapper.emitted('close')).toHaveLength(1)
   })
+
+  it('says the marked command to a screen reader', async () => {
+    const wrapper = mount(CommandPalette, { props: { visible: true, query: '/' } })
+    const spoken = wrapper.get('[data-testid="text-command-spoken"]')
+    const [first, second] = useCommandsStore().commands
+    expect(spoken.text()).toBe(`${first.usage}, ${first.description}`)
+
+    ;(wrapper.vm as unknown as { handleKeyDown: (e: KeyboardEvent) => void }).handleKeyDown(
+      new KeyboardEvent('keydown', { key: 'ArrowDown' })
+    )
+    await wrapper.vm.$nextTick()
+    expect(spoken.text()).toBe(`${second.usage}, ${second.description}`)
+
+    await wrapper.setProps({ visible: false })
+    expect(spoken.text()).toBe('')
+  })
 })

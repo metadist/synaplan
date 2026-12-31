@@ -38,6 +38,7 @@
       </div>
       <div
         v-else-if="count === 0"
+        data-composer-list-empty
         class="flex-1 flex items-center justify-center px-4 py-6 text-sm txt-secondary"
       >
         {{ $t(callsPeople ? 'chat.together.mentionNothing' : 'fileMention.noResults') }}

@@ -19,7 +19,9 @@ function topInset(): number {
 
 /** The upper edge of what can be seen around the box: every ancestor that clips cuts it down. */
 function visibleTop(box: HTMLElement): number {
-  let top = topInset()
+  // Safari on the phone does not shrink the page for the keyboard, it pushes the page up under
+  // the address bar: what is above the visual viewport cannot be seen.
+  let top = Math.max(topInset(), window.visualViewport?.offsetTop ?? 0)
   for (let node = box.parentElement; node; node = node.parentElement) {
     const overflow = getComputedStyle(node).overflowY
     if (overflow === 'visible' || overflow === '') continue
@@ -46,7 +48,8 @@ export function roomBetween(top: number, boxTop: number): number {
  * containing block, so an offset for the keyboard counts from the card, which
  * is above the keyboard already.
  *
- * A press outside the card closes the list.
+ * A press on anything but the list and the message field closes the list, so
+ * the plus menu and the model list never open on top of it.
  */
 export function useRoomAbove(
   list: Ref<HTMLElement | null>,
@@ -62,7 +65,9 @@ export function useRoomAbove(
   }
 
   function onPress(event: PointerEvent): void {
-    if (card && event.target instanceof Node && !card.contains(event.target)) close()
+    const target = event.target
+    if (!(target instanceof Element) || list.value?.contains(target)) return
+    if (!(target instanceof HTMLTextAreaElement && card?.contains(target))) close()
   }
 
   function stop(): void {
@@ -70,6 +75,8 @@ export function useRoomAbove(
     observer = null
     card = null
     window.removeEventListener('resize', measure)
+    window.visualViewport?.removeEventListener('resize', measure)
+    window.visualViewport?.removeEventListener('scroll', measure)
     document.removeEventListener('pointerdown', onPress, true)
   }
 
@@ -83,6 +90,8 @@ export function useRoomAbove(
       if (!card || !visible()) return
       measure()
       window.addEventListener('resize', measure)
+      window.visualViewport?.addEventListener('resize', measure)
+      window.visualViewport?.addEventListener('scroll', measure)
       document.addEventListener('pointerdown', onPress, true)
       if (typeof ResizeObserver === 'undefined') return
       observer = new ResizeObserver(measure)

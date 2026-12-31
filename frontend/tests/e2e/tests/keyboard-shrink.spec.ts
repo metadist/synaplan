@@ -23,6 +23,8 @@ const KEYBOARD_TOP = FULL_HEIGHT - KEYBOARD
 /** Between the message card and a list above it: 8px, less the border of the card. */
 const LIST_GAP = 7
 const MIN_LIST_HEIGHT = 60
+/** One line that says there is nothing to pick. */
+const MIN_EMPTY_LIST_HEIGHT = 20
 
 test.use({ viewport: { width: WIDTH, height: FULL_HEIGHT } })
 
@@ -171,8 +173,9 @@ async function expectListOnCard(page: Page, list: string): Promise<void> {
     .toBe(LIST_GAP)
   const box = await page.locator(list).boundingBox()
   expect(box?.y).toBeGreaterThanOrEqual(0)
-  // Room for at least one entry.
-  expect(box?.height).toBeGreaterThanOrEqual(MIN_LIST_HEIGHT)
+  // Room for at least one entry, or for the line that says there is none.
+  const entries = await page.locator(list).locator('button').count()
+  expect(box?.height).toBeGreaterThanOrEqual(entries > 0 ? MIN_LIST_HEIGHT : MIN_EMPTY_LIST_HEIGHT)
 }
 
 for (const [name, width, height, keyboard] of [
@@ -201,6 +204,37 @@ for (const [name, width, height, keyboard] of [
     }
   })
 }
+
+test('@ci on a phone on its side the lists leave a way to go on', async ({ page }) => {
+  await page.setViewportSize({ width: 844, height: 390 })
+  await openApp(page)
+  await shellReportsKeyboard(page, 200)
+  const input = page.locator(selectors.chat.textInput)
+  const send = page.locator(selectors.chat.sendBtn)
+
+  // Several lines would push the list off the screen: the field shows its last ones.
+  await input.fill('1\n2\n3\n4\n5\n6\n@')
+  await expectListOnCard(page, selectors.chat.fileMentionPalette)
+
+  // With nothing to pick the control bar stays, so the text can be sent.
+  await input.fill('/nothing-fits')
+  await expect(page.locator(selectors.chat.commandPalette)).toBeVisible()
+  await expect(send).toBeVisible()
+
+  await input.fill('/')
+  await expect(send).toBeHidden()
+  await input.press('Escape')
+  await expect(send).toBeVisible()
+})
+
+test('@ci the plus menu takes the place of an open list', async ({ page }) => {
+  await openApp(page)
+  await page.locator(selectors.chat.textInput).fill('/')
+  await expect(page.locator(selectors.chat.commandPalette)).toBeVisible()
+  await page.locator(selectors.chat.plusToggle).click()
+  await expect(page.locator(selectors.chat.plusPanel)).toBeVisible()
+  await expect(page.locator(selectors.chat.commandPalette)).toBeHidden()
+})
 
 test.describe('Native keyboard shrink — sign-in page', () => {
   test.use(LOGGED_OUT)

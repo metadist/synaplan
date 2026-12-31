@@ -796,20 +796,36 @@ html.synaplan-viewing-as {
   }
 
   /* A phone on its side with the keyboard up has room for the message field
-     and little else. While the "/" or "@" list is open it gets the height of
-     the control bar and of its own key hints, and it opens between the fixed
-     buttons in the top corners, which are level with it there. */
+     and little else. While the "/" or "@" list is open it drops its key hints
+     and opens between the fixed buttons in the top corners, which are level
+     with it there. With something to pick it also gets the height of the
+     control bar; with nothing to pick the bar stays, so the text can be sent. */
   @media (max-height: 519px) {
-    :is(html.synaplan-keyboard-open .chat-composer-sticky, .chat-composer-sticky--kb-open):has(
-      [data-composer-list]
-    ) {
-      [data-testid='section-chat-controls'],
+    :is(html.synaplan-keyboard-open .chat-composer-sticky, .chat-composer-sticky--kb-open) {
       [data-composer-list-hint] {
         display: none;
       }
       [data-composer-list] {
         max-width: none;
         margin-inline: 3.5rem 7rem;
+      }
+      [data-composer-list-empty] {
+        padding-block: 0;
+      }
+      &:has([data-composer-list] button) [data-testid='section-chat-controls'] {
+        display: none;
+      }
+      &:has([data-composer-list]) {
+        /* A long message shows its last lines, where the "@" is being typed. */
+        .chat-input-scroll {
+          display: flex;
+          flex-direction: column-reverse;
+          max-height: 4.25rem;
+
+          > * {
+            flex-shrink: 0;
+          }
+        }
       }
     }
   }

@@ -44,6 +44,7 @@ function mountCard(close: () => void) {
           h('p', { id: 'outside' }),
           h('div', { id: 'card' }, [
             h('textarea'),
+            h('button', { id: 'plus' }),
             props.open ? h('div', { id: 'list', ref: list }) : null,
           ]),
         ])
@@ -88,7 +89,27 @@ describe('useRoomAbove', () => {
     expect(roomOf(card)).toBe(328)
   })
 
-  it('closes on a press outside the card, not on one inside', async () => {
+  it('leaves out what the browser pushed above the screen for the keyboard', async () => {
+    const viewport = Object.assign(new EventTarget(), { offsetTop: 0 })
+    vi.stubGlobal('visualViewport', viewport)
+    const card = mountCard(vi.fn())
+    cardTop(700)
+    await card.setProps({ open: true })
+    await nextTick()
+    expect(roomOf(card)).toBe(628)
+
+    viewport.offsetTop = 250
+    viewport.dispatchEvent(new Event('scroll'))
+    expect(roomOf(card)).toBe(378)
+
+    await card.setProps({ open: false })
+    await nextTick()
+    viewport.offsetTop = 0
+    viewport.dispatchEvent(new Event('scroll'))
+    expect(roomOf(card)).toBe(378)
+  })
+
+  it('closes on a press on anything but the list and the message field', async () => {
     const close = vi.fn()
     const card = mountCard(close)
     await card.setProps({ open: true })
@@ -100,6 +121,8 @@ describe('useRoomAbove', () => {
 
     card.get('#outside').element.dispatchEvent(new Event('pointerdown', { bubbles: true }))
     expect(close).toHaveBeenCalledTimes(1)
+    card.get('#plus').element.dispatchEvent(new Event('pointerdown', { bubbles: true }))
+    expect(close).toHaveBeenCalledTimes(2)
   })
 
   it('stops listening once the list is closed', async () => {

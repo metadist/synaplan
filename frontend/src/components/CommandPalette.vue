@@ -51,6 +51,7 @@
       <!-- Content -->
       <div
         v-if="filteredCommands.length === 0"
+        data-composer-list-empty
         class="flex-1 flex items-center justify-center px-4 py-6 text-sm txt-secondary"
       >
         {{ $t('commands.noResults') }}
@@ -67,7 +68,7 @@
           role="menuitem"
           type="button"
           @click="selectCommand(cmd)"
-          @mouseenter="selectedIndex = index"
+          @mousemove="selectedIndex = index"
         >
           <div class="flex items-start gap-3 min-w-0">
             <Icon :icon="cmd.icon" class="w-5 h-5 flex-shrink-0 text-[var(--brand)]" />
@@ -80,14 +81,19 @@
       </div>
     </div>
   </Transition>
+
+  <!-- The cursor stays in the message field, so a screen reader hears the marked row from here. -->
+  <p class="sr-only" role="status" data-testid="text-command-spoken">{{ spoken }}</p>
 </template>
 
 <script setup lang="ts">
 import { ref, computed, watch, nextTick, type ComponentPublicInstance } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { Icon } from '@iconify/vue'
 import { useCommandsStore, type Command } from '@/stores/commands'
 import { useRoomAbove } from '@/composables/useRoomAbove'
 
+const { t } = useI18n()
 const commandsStore = useCommandsStore()
 
 interface Props {
@@ -133,6 +139,12 @@ const filteredCommands = computed(() => {
       cmd.description.toLowerCase().includes(query) ||
       cmd.usage.toLowerCase().includes(query)
   )
+})
+
+const spoken = computed(() => {
+  if (!props.visible) return ''
+  const command = filteredCommands.value[selectedIndex.value]
+  return command ? `${command.usage}, ${command.description}` : t('commands.noResults')
 })
 
 watch(
