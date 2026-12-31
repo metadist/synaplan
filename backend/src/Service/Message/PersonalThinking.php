@@ -10,7 +10,7 @@ use App\Entity\Message;
 /**
  * The thinking a model wrote into its answer (`<think>…</think>`) is for the
  * person who asked. In a chat several people write in, the others read the
- * answer without it.
+ * answer without it, and so does everybody who opens a public link.
  */
 final class PersonalThinking
 {
@@ -19,11 +19,14 @@ final class PersonalThinking
     }
 
     /**
-     * @param int|null $readerId null when nobody in particular reads it
+     * @param int|null $readerId null for a public link, whose reader never gets it
      * @param bool     $together whether several people write in the chat; what somebody else than its owner asked counts always
      */
     public static function isFor(?int $readerId, Message $message, bool $together): bool
     {
+        if (null === $readerId) {
+            return false;
+        }
         $person = Message::personOf($message);
 
         return $person === $readerId || (!$together && $person === $message->getUserId());

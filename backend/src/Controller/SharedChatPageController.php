@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
+use App\AI\Stream\ThinkingFilter;
 use App\Repository\ChatRepository;
 use App\Repository\MessageRepository;
 use App\Service\Branding\BrandingService;
@@ -147,7 +148,8 @@ class SharedChatPageController extends AbstractController
         // Prefer the next non-media AI reply; never use a media prompt as title.
         foreach ($messages as $message) {
             if ('OUT' === $message->getDirection()) {
-                $raw = strip_tags($message->getText());
+                // Before the tags go: without them the thinking reads like the answer.
+                $raw = strip_tags(ThinkingFilter::strip($message->getText()));
                 if ((null !== $this->mediaTextRenderer && $this->mediaTextRenderer->isMediaMarker($raw))
                     || str_starts_with(trim($raw), '__IMAGE_GENERATED__')
                     || str_starts_with(trim($raw), '__VIDEO_GENERATED__')
