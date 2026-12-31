@@ -80,7 +80,7 @@
       <div
         v-if="open"
         ref="lightbox"
-        class="fixed inset-0 z-[9999] flex items-center justify-center bg-black/80 p-4"
+        class="edge-safe fixed inset-0 z-[9999] flex items-center justify-center bg-black/80 p-4"
         role="dialog"
         aria-modal="true"
         :aria-label="name"

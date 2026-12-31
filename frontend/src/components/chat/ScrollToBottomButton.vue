@@ -3,7 +3,7 @@
        width of the chat instead of the window. In a narrow chat the middle is
        where an approval card has its buttons; the right edge is free there.
        No z-index: the composer comes after it, so its menus open over it. -->
-  <div class="@container absolute inset-x-0 bottom-full">
+  <div class="@container absolute inset-x-0 bottom-full" data-testid="chat-jump-anchor">
     <Transition
       enter-active-class="transition-opacity duration-150 ease-out"
       enter-from-class="opacity-0"

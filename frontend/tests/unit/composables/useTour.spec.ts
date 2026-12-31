@@ -5,7 +5,7 @@ const destroySpy = vi.fn()
 let lastConfig: {
   steps: Array<{ element?: Element }>
   onDestroyStarted?: () => void
-  onPopoverRender?: (popover: { footerButtons: HTMLElement }) => void
+  onPopoverRender?: (popover: { wrapper: HTMLElement; footerButtons: HTMLElement }) => void
 } | null = null
 vi.mock('driver.js', () => ({
   driver: (config: typeof lastConfig) => {
@@ -78,7 +78,7 @@ describe('useTour', () => {
   it('puts End tour on the popover so a step can be left without finishing', () => {
     useTour().startTour('demo')
     const footerButtons = document.createElement('div')
-    lastConfig?.onPopoverRender?.({ footerButtons })
+    lastConfig?.onPopoverRender?.({ wrapper: document.createElement('div'), footerButtons })
     const end = footerButtons.querySelector('[data-testid="btn-tour-end"]') as HTMLButtonElement
     expect(end).toBeTruthy()
     end.click()

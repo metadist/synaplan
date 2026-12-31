@@ -113,6 +113,7 @@ import { useProjectActions } from '@/composables/useProjectActions'
 import { useProjectExportStore } from '@/stores/projectExport'
 import { anchorMoved } from '@/utils/anchorMoved'
 import { ownsProject } from '@/utils/projectAccess'
+import { usableSpan } from '@/utils/usableSpan'
 
 const SIDE_GAP = 6
 const EDGE_GAP = 8
@@ -169,13 +170,14 @@ function place(anchor: DOMRect, row: DOMRect): void {
   const height = panel.value?.offsetHeight ?? 0
   const maxTop = window.innerHeight - height - EDGE_GAP
   const right = row.right + SIDE_GAP
-  if (right + width <= window.innerWidth - EDGE_GAP) {
+  const span = usableSpan()
+  if (right + width <= span.right - EDGE_GAP) {
     style.value = { top: `${Math.max(EDGE_GAP, Math.min(row.top, maxTop))}px`, left: `${right}px` }
     return
   }
   const left = Math.max(
-    EDGE_GAP,
-    Math.min(anchor.right - width, window.innerWidth - width - EDGE_GAP)
+    span.left + EDGE_GAP,
+    Math.min(anchor.right - width, span.right - width - EDGE_GAP)
   )
   const below = anchor.bottom + 4
   const top =

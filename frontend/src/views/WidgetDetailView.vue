@@ -1217,7 +1217,7 @@
               >
                 <div
                   v-if="showAiPanel && widget"
-                  class="lg:hidden fixed inset-x-0 bottom-0 z-30 h-[75vh] bg-chat rounded-t-2xl shadow-2xl p-4"
+                  class="edge-safe lg:hidden fixed inset-x-0 bottom-0 z-30 h-[75vh] bg-chat rounded-t-2xl shadow-2xl p-4"
                 >
                   <WidgetAiSetupPanel
                     :widget-id="widget.widgetId"

@@ -287,7 +287,7 @@ onMounted(() => {
 
     <div
       v-if="viewing || viewLoading"
-      class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40"
+      class="edge-safe fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40"
       data-testid="url-watch-dialog"
     >
       <div class="surface-card w-full max-w-2xl max-h-[80vh] overflow-y-auto p-5 space-y-3">

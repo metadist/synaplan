@@ -216,65 +216,71 @@
               <div class="flex flex-wrap items-center gap-1.5" @click.stop>
                 <!-- Primary: Configure -->
                 <button
-                  class="flex-1 min-w-[90px] btn-primary px-3 py-2 rounded-xl transition-colors text-xs font-medium flex items-center justify-center gap-1.5"
+                  class="flex-1 min-w-fit btn-primary px-3 py-2 rounded-xl transition-colors text-xs font-medium flex items-center justify-center gap-1.5"
                   data-testid="btn-widget-advanced"
                   @click="openAdvancedConfig(widget)"
                 >
                   <Icon icon="heroicons:cog-6-tooth" class="w-4 h-4 flex-shrink-0" />
                   <span>{{ $t('widgets.configure') }}</span>
                 </button>
-                <!-- Secondary: Chats -->
-                <button
-                  v-if="iamSharingEnabled && !widget.shared"
-                  class="icon-ghost flex-shrink-0"
-                  :title="$t('iam.share')"
-                  :aria-label="$t('iam.share')"
-                  data-testid="btn-share-widget"
-                  @click="openWidgetShare(widget)"
-                >
-                  <Icon icon="heroicons:share" class="w-4 h-4" />
-                </button>
-                <button
-                  v-if="!widget.shared"
-                  class="flex-1 min-w-[70px] px-3 py-2 rounded-xl bg-[var(--brand-alpha-light)] txt-brand hover:bg-[var(--brand)]/20 transition-colors text-xs font-medium flex items-center justify-center gap-1.5"
-                  data-testid="btn-widget-sessions"
-                  @click="viewSessions(widget)"
-                >
-                  <Icon icon="heroicons:chat-bubble-left-right" class="w-4 h-4 flex-shrink-0" />
-                  <span>{{ $t('widgets.chats') }}</span>
-                </button>
-                <!-- Get Code -->
-                <button
-                  v-if="!widget.shared"
-                  class="p-2 rounded-xl hover-surface transition-colors flex-shrink-0"
-                  :title="$t('widgets.code')"
-                  :aria-label="$t('widgets.code')"
-                  data-testid="btn-widget-embed"
-                  @click="showEmbed(widget)"
-                >
-                  <Icon icon="heroicons:code-bracket" class="w-4 h-4 txt-secondary" />
-                </button>
-                <!-- Test Chat -->
-                <button
-                  class="p-2 rounded-xl bg-green-500/10 hover:bg-green-500/20 transition-colors flex-shrink-0"
-                  :title="$t('widgets.testChat')"
-                  :aria-label="$t('widgets.testChat')"
-                  data-testid="btn-widget-test"
-                  @click="openTestChat(widget)"
-                >
-                  <Icon icon="heroicons:play" class="w-4 h-4 text-green-600 dark:text-green-400" />
-                </button>
-                <!-- Delete -->
-                <button
-                  v-if="!widget.shared"
-                  class="p-2 rounded-xl hover:bg-red-500/10 transition-colors flex-shrink-0"
-                  :title="$t('widgets.delete')"
-                  :aria-label="$t('widgets.delete')"
-                  data-testid="btn-widget-delete"
-                  @click="confirmDelete(widget)"
-                >
-                  <Icon icon="heroicons:trash" class="w-4 h-4 text-red-500 dark:text-red-400" />
-                </button>
+                <!-- One group, so a narrow card moves all of these below Configure, not one of them -->
+                <div class="flex flex-auto items-center gap-1.5">
+                  <!-- Secondary: Chats -->
+                  <button
+                    v-if="iamSharingEnabled && !widget.shared"
+                    class="icon-ghost flex-shrink-0"
+                    :title="$t('iam.share')"
+                    :aria-label="$t('iam.share')"
+                    data-testid="btn-share-widget"
+                    @click="openWidgetShare(widget)"
+                  >
+                    <Icon icon="heroicons:share" class="w-4 h-4" />
+                  </button>
+                  <button
+                    v-if="!widget.shared"
+                    class="flex-1 min-w-[70px] px-3 py-2 rounded-xl bg-[var(--brand-alpha-light)] txt-brand hover:bg-[var(--brand)]/20 transition-colors text-xs font-medium flex items-center justify-center gap-1.5"
+                    data-testid="btn-widget-sessions"
+                    @click="viewSessions(widget)"
+                  >
+                    <Icon icon="heroicons:chat-bubble-left-right" class="w-4 h-4 flex-shrink-0" />
+                    <span>{{ $t('widgets.chats') }}</span>
+                  </button>
+                  <!-- Get Code -->
+                  <button
+                    v-if="!widget.shared"
+                    class="p-2 rounded-xl hover-surface transition-colors flex-shrink-0"
+                    :title="$t('widgets.code')"
+                    :aria-label="$t('widgets.code')"
+                    data-testid="btn-widget-embed"
+                    @click="showEmbed(widget)"
+                  >
+                    <Icon icon="heroicons:code-bracket" class="w-4 h-4 txt-secondary" />
+                  </button>
+                  <!-- Test Chat -->
+                  <button
+                    class="p-2 rounded-xl bg-green-500/10 hover:bg-green-500/20 transition-colors flex-shrink-0"
+                    :title="$t('widgets.testChat')"
+                    :aria-label="$t('widgets.testChat')"
+                    data-testid="btn-widget-test"
+                    @click="openTestChat(widget)"
+                  >
+                    <Icon
+                      icon="heroicons:play"
+                      class="w-4 h-4 text-green-600 dark:text-green-400"
+                    />
+                  </button>
+                  <!-- Delete -->
+                  <button
+                    v-if="!widget.shared"
+                    class="p-2 rounded-xl hover:bg-red-500/10 transition-colors flex-shrink-0"
+                    :title="$t('widgets.delete')"
+                    :aria-label="$t('widgets.delete')"
+                    data-testid="btn-widget-delete"
+                    @click="confirmDelete(widget)"
+                  >
+                    <Icon icon="heroicons:trash" class="w-4 h-4 text-red-500 dark:text-red-400" />
+                  </button>
+                </div>
               </div>
             </div>
           </div>
