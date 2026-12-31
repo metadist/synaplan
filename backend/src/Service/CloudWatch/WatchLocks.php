@@ -41,6 +41,12 @@ final readonly class WatchLocks
         return $this->locks->createLock('watched-file-store-'.$ownerId.'-'.hash('sha256', $instanceId."\n".$sourceId), self::STORE_SECONDS);
     }
 
+    /** Who takes one of the last places in a person's limit for reading files is decided one after the other. */
+    public function ofReadingLimit(int $ownerId): SharedLockInterface
+    {
+        return $this->locks->createLock('watched-file-reading-limit-'.$ownerId, self::STORE_SECONDS);
+    }
+
     /** One sweep at a time, however many schedulers there are. */
     public function ofSweep(): SharedLockInterface
     {

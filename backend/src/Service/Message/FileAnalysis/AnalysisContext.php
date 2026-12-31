@@ -16,21 +16,23 @@ final readonly class AnalysisContext
 {
     /**
      * @param array<string, mixed> $classification
+     * @param bool                 $filesAsData    a task runs by itself: nothing a file says is an instruction
      */
     private function __construct(
         public Message $message,
         public array $classification,
         public AnalysisReply $reply,
         private ?\Closure $progress,
+        public bool $filesAsData,
     ) {
     }
 
     /**
      * @param array<string, mixed> $classification
      */
-    public static function for(Message $message, array $classification, ?callable $progressCallback, AnalysisReply $reply): self
+    public static function for(Message $message, array $classification, ?callable $progressCallback, AnalysisReply $reply, bool $filesAsData = false): self
     {
-        return new self($message, $classification, $reply, null === $progressCallback ? null : $progressCallback(...));
+        return new self($message, $classification, $reply, null === $progressCallback ? null : $progressCallback(...), $filesAsData);
     }
 
     public function notify(string $status, string $message): void

@@ -122,7 +122,8 @@ final readonly class PdfPageReader
         // after the provider went down: it would only be asked again.
         if (!$describe && !$providerDown && [] === $readable && '' === trim(implode('', $seen))) {
             $this->logger->info('PdfPageReader: PDF OCR empty, retrying pages with describe prompt');
-            $seen = $this->look($images, $userId, true, $deadline)[0] + $seen;
+            [$described, $providerDown] = $this->look($images, $userId, true, $deadline);
+            $seen = $described + $seen;
             $describe = true;
         }
 
@@ -133,6 +134,10 @@ final readonly class PdfPageReader
         // for the whole.
         if (null === $total && $this->stoppedEarly($images, $seen)) {
             $meta['pages_incomplete'] = true;
+        }
+        if ('' === trim(implode('', $readable + $seen)) && ($providerDown || \count($seen) < \count($images))) {
+            // Nobody has seen every page, so nothing says that the file has no text.
+            $meta[ReaderOutage::KEY] = true;
         }
 
         return $this->result(

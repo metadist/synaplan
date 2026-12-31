@@ -14,6 +14,7 @@ use App\Service\Multitask\Execution\NodeResult;
 use App\Service\Multitask\Execution\Runner\DocumentGenerationRunner;
 use App\Service\Multitask\Plan\Capability;
 use App\Service\Multitask\Plan\TaskNode;
+use App\Service\Prompt\FileAsData;
 use App\Tests\Support\StoredFileFixtures;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -96,12 +97,12 @@ final class DocumentGenerationRunnerTest extends TestCase
         }
     }
 
-    public function testAnIncognitoDocumentStaysAsEphemeralAsTheSession(): void
+    public function testADocumentKnowsWhatItsTurnIs(): void
     {
         $captured = [];
         $handler = $this->createStub(ChatHandler::class);
         $handler->method('handle')->willReturnCallback(static function (Message $message, array $thread, array $classification, $progress, array $options) use (&$captured): array {
-            $captured[] = $options['incognito'] ?? null;
+            $captured[] = [$options['incognito'] ?? null, $options[FileAsData::OPTION] ?? null];
 
             return ['metadata' => ['generated_file' => ['path' => '02/notes.docx', 'filename' => 'notes.docx']]];
         });
@@ -109,9 +110,9 @@ final class DocumentGenerationRunnerTest extends TestCase
         $node = new TaskNode('n1', Capability::DocumentGeneration, [], ['prompt' => 'A one-page note about the trip.']);
 
         $runner->run($node, new NodeContext($this->owner(), [], self::OWNER, ['language' => 'en'], ['incognito' => true]));
-        $runner->run($node, new NodeContext($this->owner(), [], self::OWNER, ['language' => 'en']));
+        $runner->run($node, new NodeContext($this->owner(), [], self::OWNER, ['language' => 'en'], ['saved_task' => true]));
 
-        self::assertSame([true, false], $captured);
+        self::assertSame([[true, false], [false, true]], $captured, 'An incognito document stays as ephemeral as the session, and the files of an unattended task are data.');
     }
 
     public function testAFileWithoutTextIsNamedOnTheDocumentStep(): void

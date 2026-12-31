@@ -28,8 +28,9 @@ use Symfony\Component\Messenger\Stamp\DelayStamp;
  *
  * The file is read before the run starts, so a task never sends a mail about a
  * file that no reader could read just now. Such a file is tried again, and
- * says that it was not read after the last try. A file without text is an
- * answer: the task runs, and its steps are told.
+ * says that it was not read after the last try. A damaged or encrypted file
+ * fails at once, also without a run. A file without text is an answer: the
+ * task runs, and its steps are told.
  *
  * A failure is a terminal state. A watch whose task is gone or no longer
  * bound to it stops here and tells the cloud why, instead of failing every
@@ -89,7 +90,11 @@ final readonly class WatchedFileRun
 
             return;
         }
-        $stopped = $this->handle($watch, $item, $now, $attempt);
+        try {
+            $stopped = $this->handle($watch, $item, $now, $attempt);
+        } finally {
+            $this->file->readingEnded($item, $watch);
+        }
         $this->entityManager->flush();
         if ($stopped instanceof ExternalIdentity) {
             $this->publisher->changed($watch, $stopped);
@@ -122,8 +127,15 @@ final readonly class WatchedFileRun
 
             return null;
         }
-        if (!$this->file->read($file)) {
+        $reading = $this->file->read($file);
+        if (TaskReading::NoReader === $reading) {
             $this->notRead($watch, $item, $file, $now, $attempt);
+
+            return null;
+        }
+        if (TaskReading::Unreadable === $reading) {
+            $this->end($watch, $item, CloudWatchItem::REASON_NO_TEXT);
+            $this->file->release($file, false, $now);
 
             return null;
         }

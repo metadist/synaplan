@@ -17,10 +17,8 @@ use App\Repository\FileRepository;
 use App\Service\File\CloudFileState;
 use App\Service\File\CloudFileStatusCache;
 use App\Service\File\FileFailure;
-use App\Service\File\FileUploadService;
 use App\Service\File\ReaderOutage;
 use App\Service\File\UploadRefusal;
-use App\Service\RAG\VectorStorage\VectorStorageFacade;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Messenger\MessageBusInterface;
@@ -51,8 +49,7 @@ final readonly class WatchedFileReading
         private CloudWatchItemRepository $items,
         private CloudWatchRepository $watches,
         private FileRepository $files,
-        private FileUploadService $uploads,
-        private VectorStorageFacade $vectors,
+        private CloudFileReader $reader,
         private CloudFileStatusCache $states,
         private EntityManagerInterface $entityManager,
         private WatchLocks $locks,
@@ -125,6 +122,10 @@ final readonly class WatchedFileReading
         } else {
             $next = $this->index($watch, $item, $file, $user, $attempt) ? $attempt + 1 : null;
         }
+        if (FileIndexingRow::STATUS !== $file->getStatus() || !$this->isCurrent($file, $item)) {
+            // A large file keeps its place until the background part has ended and counted it.
+            $this->reader->ended($file, $user, $item->getVersion());
+        }
         $this->entityManager->flush();
         $this->states->bumpUser($watch->getOwnerId());
 
@@ -138,12 +139,13 @@ final readonly class WatchedFileReading
         if (!$this->isSearchable($file, $item)) {
             // The first try starts from nothing. A later one keeps the text the
             // one before it got, so an outage of the vectors costs no second reading.
-            $this->startOver($file, $attempt > 1);
-            $result = $this->uploads->processFile($file, $user, null, $item->getVersion());
-            $this->entityManager->refresh($file);
+            $result = $this->reader->read($file, $user, $item->getVersion(), $attempt > 1);
+            if (null === $result) {
+                return $this->notRead($watch, $item, $file, true, false);
+            }
             if (!$this->isCurrent($file, $item)) {
                 $item->mark(CloudWatchItem::STATE_SKIPPED, CloudWatchItem::REASON_GONE);
-                $this->makeWayFor($file, $user);
+                $this->reader->makeWayFor($file, $user);
 
                 return false;
             }
@@ -155,47 +157,10 @@ final readonly class WatchedFileReading
                 return true;
             }
         }
+        $this->reader->replaceCopies($file);
         $this->end($watch, $item, null);
 
         return false;
-    }
-
-    /**
-     * A newer version came in while the one before was read. What was read of
-     * that one must not stay among its vectors. The newer one is read next;
-     * when it was already, nobody would do it again, so it is done here.
-     */
-    private function makeWayFor(File $newer, User $user): void
-    {
-        if (in_array($newer->getStatus(), ['extracting', FileIndexingRow::STATUS], true)) {
-            // The person has it read right now. Without its first vectors it would have holes.
-            return;
-        }
-        $version = $newer->getSourceEtag() ?? '';
-        $wasRead = CloudFileState::SEARCHABLE === CloudFileState::of($newer, $version);
-        $this->startOver($newer, false);
-        if (!$wasRead) {
-            return;
-        }
-        $result = $this->uploads->processFile($newer, $user, null, $version);
-        $this->entityManager->refresh($newer);
-        if (true !== $result['success'] && $version === $newer->getSourceEtag() && File::VECTOR_STATE_FAILED !== $newer->getVectorState()) {
-            // It shows as failed, and the person can have it read again.
-            $newer->setVectorState(File::VECTOR_STATE_FAILED, FileFailure::INTERRUPTED);
-        }
-    }
-
-    /** Text and vectors of what was read before must not mix with what is read next. */
-    private function startOver(File $file, bool $keepText): void
-    {
-        $hasText = $keepText && '' !== trim($file->getFileText());
-        if (!$hasText) {
-            $file->setFileText('');
-        }
-        $file->setStatus($hasText ? 'extracted' : 'uploaded');
-        $file->setVectorState(File::VECTOR_STATE_PENDING);
-        $this->entityManager->flush();
-        $this->vectors->deleteByFile($file->getUserId(), (int) $file->getId());
     }
 
     /** @return bool whether the file has to be tried again */

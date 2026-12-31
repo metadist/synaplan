@@ -25,7 +25,10 @@ use App\Repository\CloudWatchItemRepository;
 use App\Repository\CloudWatchRepository;
 use App\Repository\ConfigRepository;
 use App\Repository\FileRepository;
+use App\Service\CloudWatch\CloudFileReader;
+use App\Service\CloudWatch\OutdatedCopies;
 use App\Service\CloudWatch\QuietPeriod;
+use App\Service\CloudWatch\ReadingSlots;
 use App\Service\CloudWatch\TaskFile;
 use App\Service\CloudWatch\WatchedFileReading;
 use App\Service\CloudWatch\WatchedFileRun;
@@ -58,6 +61,7 @@ use App\Tests\Support\KeptMessages;
 use App\Tests\Trait\AuthenticatedTestTrait;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Event\PostPersistEventArgs;
+use Doctrine\ORM\Event\PreUpdateEventArgs;
 use Doctrine\ORM\Events;
 use Psr\Log\NullLogger;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
@@ -511,6 +515,120 @@ final class CloudWatchTest extends WebTestCase
         self::assertStringContainsString('until June', $file->getFileText());
     }
 
+    /** Nothing in the upload says which version is older. The cloud says every hour which one is current. */
+    public function testANewVersionThatALateOlderOneReplacedIsSentAgain(): void
+    {
+        $this->enable();
+        $cloud = $this->cloud('wrongorder');
+        $new = 'The contract runs until June.';
+        $first = $this->searchableWatch($cloud['server'], 'Contracts');
+        $second = $this->searchableWatch($cloud['server'], 'Contracts', 'second');
+        $this->sendWatchFile($first, $cloud['server'], 'doc-1', 'v2', $this->notes($new));
+        $this->sendWatchFile($second, $cloud['server'], 'doc-1', 'v2', $this->notes($new));
+        $this->settle($first);
+        $this->settle($second);
+        $this->sweep();
+        $fileId = (int) $this->itemOf($first, 'doc-1', 'v2')->getFileId();
+        self::assertSame(1, $this->countsOf($first)['done']);
+        self::assertSame(['process' => [], 'forget' => ['doc-1']], $this->reconcile($first, $cloud['server'], 'doc-1', 'v2'));
+
+        $this->sendWatchFile($second, $cloud['server'], 'doc-1', 'v1', $this->notes());
+        $this->em->clear();
+        self::assertSame('v1', $this->em->find(File::class, $fileId)?->getSourceEtag());
+
+        self::assertSame(['process' => ['doc-1'], 'forget' => []], $this->reconcile($first, $cloud['server'], 'doc-1', 'v2'));
+        self::assertSame(0, $this->countsOf($first)['done']);
+        $this->sendWatchFile($first, $cloud['server'], 'doc-1', 'v2', $this->notes($new));
+        self::assertSame('waiting', $this->json()['state'], 'The current version counts as the older one.');
+        $this->settle($first);
+        $this->settle($second);
+        $this->sweep();
+
+        $file = $this->em->find(File::class, $fileId);
+        self::assertInstanceOf(File::class, $file);
+        self::assertSame(['v2', File::VECTOR_STATE_VECTORIZED], [$file->getSourceEtag(), $file->getVectorState()]);
+        self::assertStringContainsString('until June', $file->getFileText());
+        self::assertSame(['process' => [], 'forget' => ['doc-1']], $this->reconcile($first, $cloud['server'], 'doc-1', 'v2'));
+    }
+
+    /** The order in which a version came to somebody else, or to a watch that still waits, must not keep it out. */
+    public function testTheCurrentVersionComesBackWhateverOtherWatchesHaveOfIt(): void
+    {
+        $this->enable();
+        $cloud = $this->cloud('others');
+        $new = 'The contract runs until June.';
+        $colleague = $this->personOn('colleague', $cloud['instance_id'], 'grace');
+        $theirs = $this->searchableWatch($colleague['server'], 'Contracts');
+        $mine = $this->searchableWatch($cloud['server'], 'Contracts');
+        $held = $this->searchableWatch($cloud['server'], 'Contracts', 'second');
+        foreach ([[$theirs, $colleague], [$mine, $cloud], [$held, $cloud]] as [$watchId, $person]) {
+            $this->sendWatchFile($watchId, $person['server'], 'doc-1', 'v2', $this->notes($new));
+            self::assertResponseIsSuccessful();
+        }
+        $this->itemOf($held, 'doc-1', 'v2')->mark(CloudWatchItem::STATE_WAITING, CloudWatchItem::REASON_LIMIT_WAITING);
+        $this->em->flush();
+        static::getContainer()->get(CloudWatchRepository::class)->tally($held, 'waiting');
+        $this->settle($theirs);
+        $this->settle($mine);
+        $this->sweep();
+        $this->sendWatchFile($mine, $cloud['server'], 'doc-1', 'v1', $this->notes());
+        self::assertSame('waiting', $this->json()['state']);
+
+        self::assertSame(['process' => ['doc-1'], 'forget' => []], $this->reconcile($mine, $cloud['server'], 'doc-1', 'v2'));
+        self::assertSame([0, 0], [$this->countsOf($mine)['done'], $this->countsOf($held)['waiting']]);
+        self::assertSame(1, $this->countsOf($theirs)['done'], 'The file of somebody else is not concerned.');
+        $this->sendWatchFile($mine, $cloud['server'], 'doc-1', 'v2', $this->notes($new));
+        self::assertSame('waiting', $this->json()['state'], 'The current version counts as the older one.');
+        $this->settle($mine);
+        $this->sweep();
+
+        $file = $this->em->find(File::class, $this->itemOf($mine, 'doc-1', 'v2')->getFileId());
+        self::assertSame(['v2', File::VECTOR_STATE_VECTORIZED], [$file?->getSourceEtag(), $file?->getVectorState()]);
+        self::assertStringContainsString('until June', (string) $file?->getFileText());
+        self::assertSame(['process' => [], 'forget' => ['doc-1']], $this->reconcile($mine, $cloud['server'], 'doc-1', 'v2'));
+    }
+
+    public function testOnlyAVersionThatIsWantedAndNotAtWorkIsSentAgain(): void
+    {
+        $this->enable();
+        $cloud = $this->cloud('notagain');
+        $watchId = $this->searchableWatch($cloud['server'], 'Contracts');
+        $this->newFile($watchId, $cloud['server'], 'doc-1');
+        $forgotten = ['process' => [], 'forget' => ['doc-1']];
+        $this->em->persist(new CloudWatchItem($watchId, 'doc-1', 'v2', CloudWatchItem::STATE_WAITING));
+        $this->em->flush();
+        $row = ['BWATCHID' => $watchId, 'BVERSION' => 'v2'];
+
+        foreach ([
+            'It is being stored.' => [CloudWatchItem::STATE_WAITING, null],
+            'It is being read.' => [CloudWatchItem::STATE_RUNNING, null],
+            'It is too large, and would be sent every hour.' => [CloudWatchItem::STATE_SKIPPED, CloudWatchItem::REASON_TOO_LARGE],
+            'Synaplan wrote it itself.' => [CloudWatchItem::STATE_SKIPPED, CloudWatchItem::REASON_OWN_WRITE],
+        ] as $why => [$state, $reason]) {
+            self::assertSame(1, (int) $this->em->getConnection()->fetchOne('SELECT COUNT(*) FROM BCLOUDWATCHITEMS WHERE BWATCHID = ? AND BVERSION = ?', array_values($row)));
+            $this->em->getConnection()->update('BCLOUDWATCHITEMS', ['BSTATE' => $state, 'BREASON' => $reason], $row);
+            self::assertSame($forgotten, $this->reconcile($watchId, $cloud['server'], 'doc-1', 'v2'), $why);
+        }
+
+        $this->em->getConnection()->update('BCLOUDWATCHITEMS', ['BSTATE' => CloudWatchItem::STATE_SKIPPED, 'BREASON' => CloudWatchItem::REASON_GONE], $row);
+        $this->em->getConnection()->update('BCLOUDWATCHES', ['BSTATE' => CloudWatch::STATE_PAUSED], ['BID' => $watchId]);
+        self::assertSame($forgotten, $this->reconcile($watchId, $cloud['server'], 'doc-1', 'v2'), 'For a paused watch the app only counts.');
+        $this->em->getConnection()->update('BCLOUDWATCHES', ['BSTATE' => CloudWatch::STATE_ACTIVE], ['BID' => $watchId]);
+        self::assertSame(['process' => ['doc-1'], 'forget' => []], $this->reconcile($watchId, $cloud['server'], 'doc-1', 'v2'));
+    }
+
+    /** Somebody who takes a file out of Synaplan does not want it back an hour later. */
+    public function testADeletedFileIsNotSentAgain(): void
+    {
+        $this->enable();
+        $cloud = $this->cloud('takenout');
+        $watchId = $this->searchableWatch($cloud['server'], 'Contracts');
+        $this->newFile($watchId, $cloud['server'], 'doc-1');
+        $this->em->getConnection()->delete('BFILES', ['BID' => $this->itemOf($watchId, 'doc-1', 'v1')->getFileId()]);
+
+        self::assertSame(['process' => [], 'forget' => ['doc-1']], $this->reconcile($watchId, $cloud['server'], 'doc-1', 'v1'));
+    }
+
     public function testAMessageOfAnEarlierTryDoesNotStartALaterOne(): void
     {
         $this->enable();
@@ -674,6 +792,50 @@ final class CloudWatchTest extends WebTestCase
         self::assertSame(1, $this->countsOf($watchId)['failed']);
     }
 
+    /** The provider was paid for the reading, whatever comes of the run. */
+    public function testAReadFileCountsAlsoWhenItsRunDoesNotStart(): void
+    {
+        $this->enable();
+        $cloud = $this->cloud('notstarted');
+        $task = $this->taskOf($cloud['user']);
+        $watchId = $this->watchFor($task, $cloud['server']);
+        $item = $this->queued($watchId, $cloud['server']);
+        $this->failEveryRunOf($task, true);
+
+        $this->taskRuns(null, new KeptMessages())->run((int) $item->getId(), time());
+
+        self::assertSame(CloudWatchItem::STATE_FAILED, $this->itemOf($watchId, 'doc-1', 'v1')->getState());
+        self::assertSame(1, $this->filesRead($cloud['user']));
+    }
+
+    /** The readers did answer: a task that mails what is in the file would mail that nothing is in it. */
+    public function testATaskDoesNotRunOnAFileNobodyCanOpen(): void
+    {
+        $this->enable();
+        $cloud = $this->cloud('damaged');
+        $task = $this->taskOf($cloud['user']);
+        $watchId = $this->watchFor($task, $cloud['server']);
+        $answers = [
+            'damaged' => ['', ['strategy' => 'chain_exhausted', ReaderOutage::KEY => false, 'refused' => true]],
+            'encrypted-mail' => ['', ['strategy' => 'mail', 'failure' => 'encrypted']],
+            'blank' => ['', ['strategy' => 'chain_exhausted', ReaderOutage::KEY => false, 'refused' => false]],
+        ];
+        foreach ($answers as $id => $answer) {
+            $item = $this->queued($watchId, $cloud['server'], $id);
+            $reader = $this->createStub(FileProcessor::class);
+            $reader->method('extractText')->willReturn($answer);
+            $this->taskRuns($reader, $bus = new KeptMessages())->run((int) $item->getId(), time());
+            self::assertSame([], $bus->sent, 'Trying it again cannot help.');
+            $this->em->clear();
+        }
+
+        $endOf = fn (string $id): array => [$this->itemOf($watchId, $id, 'v1')->getState(), $this->itemOf($watchId, $id, 'v1')->getReason()];
+        self::assertSame([CloudWatchItem::STATE_FAILED, CloudWatchItem::REASON_NO_TEXT], $endOf('damaged'));
+        self::assertSame([CloudWatchItem::STATE_FAILED, CloudWatchItem::REASON_NO_TEXT], $endOf('encrypted-mail'));
+        self::assertSame([CloudWatchItem::STATE_DONE, null], $endOf('blank'), 'A file without text is an answer, and its task runs.');
+        self::assertCount(1, $this->runsOf($task));
+    }
+
     /** Somebody may pause a watch for longer than a copy is kept. */
     public function testTheCopyOfAFileThatWaitsForItsWatchStays(): void
     {
@@ -716,6 +878,217 @@ final class CloudWatchTest extends WebTestCase
         self::assertSame(0, $this->em->find(CloudWatch::class, $watchId)?->getCounts()['waiting']);
     }
 
+    /** Its message was lost, but it is read in this hour: ninety-nine files and three more are not a hundred. */
+    public function testLostFilesShareTheHourOfTheirWatchAndGoFirst(): void
+    {
+        $this->enable();
+        $cloud = $this->cloud('losthour');
+        $watchId = $this->watchFor($this->taskOf($cloud['user']), $cloud['server']);
+        $other = $this->watchFor($this->taskOf($cloud['user']), $cloud['server'], 'other');
+        $now = time();
+        $this->files($watchId, WatchLimits::TASK_PER_HOUR - 1, CloudWatchItem::STATE_DONE, null, $now - 60);
+        $this->files($watchId, 3, CloudWatchItem::STATE_QUEUED, null, $now - 7200);
+        $this->files($watchId, 1, CloudWatchItem::STATE_WAITING, CloudWatchItem::REASON_LIMIT_WAITING, $now - 7200);
+        $this->files($watchId, 1, CloudWatchItem::STATE_WAITING, null, $now - 120);
+        $this->files($other, 1, CloudWatchItem::STATE_QUEUED, null, $now - 7200);
+
+        $this->sweep();
+
+        $items = static::getContainer()->get(CloudWatchItemRepository::class);
+        self::assertSame(WatchLimits::TASK_PER_HOUR, $items->countHandedOnSince([$watchId], $now - 3600));
+        self::assertSame(2, $items->count(['watchId' => $watchId, 'state' => CloudWatchItem::STATE_QUEUED]), 'A lost file that finds no room keeps its place.');
+        self::assertSame(2, $items->count(['watchId' => $watchId, 'reason' => CloudWatchItem::REASON_LIMIT_WAITING]), 'Another file took the turn of a lost one.');
+        self::assertSame(1, $items->countHandedOnSince([$other], $now - 3600), 'A watch that is full kept the files of another watch waiting.');
+    }
+
+    public function testLostFilesShareTheHourOfTheirCloud(): void
+    {
+        $this->enable();
+        $cloud = $this->cloud('lostcloud');
+        $busy = $this->searchableWatch($cloud['server'], 'Contracts');
+        $other = $this->watchFor($this->taskOf($cloud['user']), $cloud['server'], 'other');
+        $now = time();
+        $this->files($busy, WatchLimits::INSTANCE_PER_HOUR - 1, CloudWatchItem::STATE_DONE, null, $now - 60);
+        $this->files($other, 3, CloudWatchItem::STATE_QUEUED, null, $now - 7200);
+
+        $this->sweep();
+
+        self::assertSame(1, static::getContainer()->get(CloudWatchItemRepository::class)->countHandedOnSince([$other], $now - 3600));
+    }
+
+    /** The request that receives a large file can take longer than a file settles. */
+    public function testAFileThatIsStillBeingReceivedIsNotGivenUp(): void
+    {
+        $this->enable();
+        $cloud = $this->cloud('receiving');
+        $watchId = $this->searchableWatch($cloud['server'], 'Contracts');
+        $this->em->persist(new CloudWatchItem($watchId, 'doc-1', 'v1', CloudWatchItem::STATE_WAITING));
+        $this->em->flush();
+        $this->settle($watchId);
+
+        $this->sweep();
+        self::assertSame(CloudWatchItem::STATE_WAITING, $this->itemOf($watchId, 'doc-1', 'v1')->getState());
+
+        $this->age($watchId, 3600);
+        $this->sweep();
+        self::assertSame(['process' => ['doc-1'], 'forget' => []], $this->reconcile($watchId, $cloud['server'], 'doc-1', 'v1'), 'A file whose request died is lost until its next change.');
+    }
+
+    /** The app tries again after an error, and must not hear that the file is there already. */
+    public function testAnUploadThatBreaksAfterTheFileWasStoredCanBeSentAgain(): void
+    {
+        $this->enable();
+        $cloud = $this->cloud('brokeoff');
+        $watchId = $this->searchableWatch($cloud['server'], 'Contracts');
+        $this->client->disableReboot();
+        $this->em->getEventManager()->addEventListener(Events::preUpdate, new class {
+            public function preUpdate(PreUpdateEventArgs $change): void
+            {
+                if ($change->getObject() instanceof CloudWatchItem) {
+                    throw new \RuntimeException('The database went away.');
+                }
+            }
+        });
+
+        $this->sendWatchFile($watchId, $cloud['server'], 'doc-1', 'v1', $this->notes());
+
+        self::assertResponseStatusCodeSame(500);
+        $this->client->enableReboot();
+        $this->client->request('GET', '/api/v1/cloud/watches', server: $cloud['server']);
+        $this->em = static::getContainer()->get(EntityManagerInterface::class);
+        $this->sendWatchFile($watchId, $cloud['server'], 'doc-1', 'v1', $this->notes());
+        self::assertSame('waiting', $this->json()['state']);
+        $this->settle($watchId);
+        $this->sweep();
+        self::assertSame(CloudWatchItem::STATE_DONE, $this->itemOf($watchId, 'doc-1', 'v1')->getState());
+    }
+
+    /** The version before is all there is until the new one is written. */
+    public function testAVersionThatCannotBeWrittenLeavesTheOneBeforeSearchable(): void
+    {
+        $this->enable();
+        $cloud = $this->cloud('notwritten');
+        $watchId = $this->searchableWatch($cloud['server'], 'Contracts');
+        $this->newFile($watchId, $cloud['server'], 'doc-1');
+        $fileId = (int) $this->itemOf($watchId, 'doc-1', 'v1')->getFileId();
+        $before = $this->em->find(File::class, $fileId);
+        self::assertInstanceOf(File::class, $before);
+        $stored = $this->storedFilesBeside($before);
+        self::assertGreaterThan(0, $stored);
+        $this->client->disableReboot();
+        $this->em->getEventManager()->addEventListener(Events::preUpdate, new class {
+            public function preUpdate(PreUpdateEventArgs $change): void
+            {
+                if ($change->getObject() instanceof File && $change->hasChangedField('sourceEtag')) {
+                    throw new \RuntimeException('The database went away.');
+                }
+            }
+        });
+
+        $this->sendWatchFile($watchId, $cloud['server'], 'doc-1', 'v2', $this->notes('The contract runs until June.'));
+
+        self::assertResponseStatusCodeSame(503, 'The cloud takes the file for refused and does not send it again.');
+        $this->client->enableReboot();
+        $this->client->request('GET', '/api/v1/cloud/watches', server: $cloud['server']);
+        $this->em = static::getContainer()->get(EntityManagerInterface::class);
+        self::assertNull(static::getContainer()->get(CloudWatchItemRepository::class)->findVersion($watchId, 'doc-1', 'v2'), 'The cloud cannot send the version again.');
+        $file = $this->em->find(File::class, $fileId);
+        self::assertInstanceOf(File::class, $file);
+        self::assertSame(['v1', File::VECTOR_STATE_VECTORIZED], [$file->getSourceEtag(), $file->getVectorState()]);
+        self::assertTrue(static::getContainer()->get(FileStorageService::class)->fileExists($file->getFilePath()), 'The stored file of the version before is gone.');
+        self::assertSame($stored, $this->storedFilesBeside($file), 'Each try of the cloud leaves another file on the disk.');
+        self::assertSame([$fileId], static::getContainer()->get(VectorStorageFacade::class)->getFileIdsByGroupKey((int) $cloud['user']->getId(), 'Contracts'));
+
+        $this->sendWatchFile($watchId, $cloud['server'], 'doc-1', 'v2', $this->notes('The contract runs until June.'));
+        self::assertResponseIsSuccessful();
+        $this->settle($watchId);
+        $this->sweep();
+        self::assertStringContainsString('until June', (string) $this->em->find(File::class, $fileId)?->getFileText());
+    }
+
+    /** Watches used to store a file for each version, and those are still there. */
+    public function testACopyWithAnOlderVersionLeavesTheSearchAndStaysInTheLibrary(): void
+    {
+        $this->enable();
+        $cloud = $this->cloud('copies');
+        $watchId = $this->searchableWatch($cloud['server'], 'Contracts');
+        $this->newFile($watchId, $cloud['server'], 'doc-1');
+        $oldId = (int) $this->itemOf($watchId, 'doc-1', 'v1')->getFileId();
+        $old = $this->em->find(File::class, $oldId);
+        self::assertInstanceOf(File::class, $old);
+        $newer = (new File())->setFileName('notes.txt')->setFileText('');
+        $newer->setUserId($old->getUserId());
+        $newer->setFilePath('');
+        $newer->setFileType('txt');
+        $newer->setFileSize(1);
+        $newer->setFileMime('text/plain');
+        $newer->setStatus('uploaded');
+        $newer->setGroupKey('Contracts');
+        $newer->setSource($old->getSource());
+        $newer->setSourceId('doc-1');
+        $newer->setSourceInstance($cloud['instance_id']);
+        $newer->setSourceEtag('v1');
+        $this->em->persist($newer);
+        $this->em->flush();
+
+        $this->sendWatchFile($watchId, $cloud['server'], 'doc-1', 'v2', $this->notes('The contract runs until June.'));
+        $this->settle($watchId);
+        $this->sweep();
+
+        $newId = $this->itemOf($watchId, 'doc-1', 'v2')->getFileId();
+        self::assertSame($newer->getId(), $newId);
+        self::assertSame([$newId], static::getContainer()->get(VectorStorageFacade::class)->getFileIdsByGroupKey((int) $cloud['user']->getId(), 'Contracts'), 'The search still answers with what the file said before.');
+        $old = $this->em->find(File::class, $oldId);
+        self::assertInstanceOf(File::class, $old, 'A chat may use this file.');
+        self::assertSame(File::VECTOR_STATE_NONE, $old->getVectorState());
+        self::assertTrue(static::getContainer()->get(FileStorageService::class)->fileExists($old->getFilePath()));
+    }
+
+    /** Two workers ask the limit at the same time, and it counts a file only once it was read. */
+    public function testTheLastPlaceInTheReadingLimitIsTakenOnce(): void
+    {
+        $cloud = $this->cloud('lastplace');
+        static::getContainer()->get(ConfigRepository::class)->setValue(0, 'RATELIMITS_PRO', 'FILE_ANALYSIS_MONTHLY', '1');
+        $slots = static::getContainer()->get(ReadingSlots::class);
+
+        self::assertTrue($slots->take($cloud['user'], 1, 'v1'));
+        self::assertFalse($slots->take($cloud['user'], 2, null), 'A file of a task and a searchable one took the same place.');
+        self::assertFalse($slots->take($cloud['user'], 1, 'v2'), 'Each version counts.');
+        self::assertTrue($slots->take($cloud['user'], 1, 'v1'), 'Another try of the same file took a second place.');
+
+        $slots->release($cloud['user'], 1, 'v1');
+        self::assertTrue($slots->take($cloud['user'], 2, null));
+    }
+
+    public function testAFileThatWasCountedGivesItsPlaceBack(): void
+    {
+        $cloud = $this->cloud('countedplace');
+        static::getContainer()->get(ConfigRepository::class)->setValue(0, 'RATELIMITS_PRO', 'FILE_ANALYSIS_MONTHLY', '3');
+        $slots = static::getContainer()->get(ReadingSlots::class);
+        $rates = static::getContainer()->get(RateLimitService::class);
+        self::assertTrue($slots->take($cloud['user'], 1, null));
+        self::assertTrue($slots->take($cloud['user'], 2, 'v2'));
+
+        $rates->recordFileAnalysisOnce($cloud['user'], 1);
+        self::assertTrue($slots->take($cloud['user'], 3, 'v1'), 'The file counts twice: by its place and by its reading.');
+        $rates->recordFileAnalysisOnce($cloud['user'], 2, [], 'v1');
+        self::assertFalse($slots->take($cloud['user'], 4, 'v1'), 'Another version of the file was read, not the one that has the place.');
+    }
+
+    public function testAFileHeldBackThatANewerVersionReplacesNoLongerCounts(): void
+    {
+        $this->enable();
+        $cloud = $this->cloud('heldreplaced');
+        $watchId = $this->watchFor($this->taskOf($cloud['user']), $cloud['server']);
+        $this->files($watchId, WatchLimits::TASK_PER_HOUR, CloudWatchItem::STATE_DONE, null, time() - 60);
+
+        $this->sendWatchFile($watchId, $cloud['server'], 'doc-1', 'v1', $this->notes());
+        self::assertSame(CloudWatchItem::REASON_LIMIT_WAITING, $this->json()['reason']);
+        $this->sendWatchFile($watchId, $cloud['server'], 'doc-1', 'v2', $this->notes());
+
+        self::assertSame(1, $this->countsOf($watchId)['waiting']);
+    }
+
     public function testAFileTakenOnceIsNotTakenAgain(): void
     {
         $this->enable();
@@ -747,6 +1120,27 @@ final class CloudWatchTest extends WebTestCase
         $this->age($watchId, WatchPromoter::LOST_SECONDS);
         $this->sweep();
         self::assertSame(CloudWatchItem::STATE_DONE, $this->itemOf($watchId, 'doc-1', 'v1')->getState());
+    }
+
+    /** Somebody stored the later version as a file of its own, in another folder. */
+    public function testACopyWithALaterVersionStaysInTheSearch(): void
+    {
+        $this->enable();
+        $cloud = $this->cloud('latercopy');
+        $watchId = $this->searchableWatch($cloud['server'], 'Contracts');
+        $this->newFile($watchId, $cloud['server'], 'doc-1');
+        $current = $this->em->find(File::class, $this->itemOf($watchId, 'doc-1', 'v1')->getFileId());
+        self::assertInstanceOf(File::class, $current);
+        $copy = (new File())->setFileName('notes.txt')->setFileText('');
+        $copy->setUserId($current->getUserId())->setSource($current->getSource())->setSourceId('doc-1')->setSourceInstance($current->getSourceInstance())
+            ->setSourceEtag('v2')->setGroupKey('Archive')->setVectorState(File::VECTOR_STATE_VECTORIZED);
+        $this->em->persist($copy);
+        $this->em->persist(new CloudWatchItem($watchId, 'doc-1', 'v2', CloudWatchItem::STATE_SKIPPED));
+        $this->em->flush();
+
+        static::getContainer()->get(OutdatedCopies::class)->leaveSearch($current);
+
+        self::assertSame(File::VECTOR_STATE_VECTORIZED, $copy->getVectorState());
     }
 
     public function testTheCopyOfATaskIsNeverTakenForTheKnowledgeFile(): void
@@ -843,6 +1237,12 @@ final class CloudWatchTest extends WebTestCase
 
         self::assertResponseIsSuccessful((string) $this->client->getResponse()->getContent());
         self::assertSame(mb_substr($path, 0, 255), $this->em->find(File::class, $this->itemOf($watchId, 'doc-1', 'v1')->getFileId())?->getOriginalName());
+
+        $folder = 'a'.str_repeat('ü', 300);
+        $this->client->request('POST', '/api/v1/cloud/watches', server: $cloud['server'] + ['CONTENT_TYPE' => 'application/json'], content: json_encode(['target_kind' => 'folder', 'target_id' => 'long', 'target_path' => $folder, 'preset' => 'keep_searchable', 'group_key' => $folder], JSON_THROW_ON_ERROR));
+        self::assertResponseIsSuccessful((string) $this->client->getResponse()->getContent());
+        $watch = $this->em->find(CloudWatch::class, $this->json()['id']);
+        self::assertSame([mb_substr($folder, 0, 255), mb_substr($folder, 0, 64)], [$watch?->getTargetPath(), $watch?->getGroupKey()]);
     }
 
     public function testAVersionThatArrivesWhileTheOneBeforeIsReadIsReadItself(): void
@@ -2079,6 +2479,13 @@ final class CloudWatchTest extends WebTestCase
         return $path;
     }
 
+    private function storedFilesBeside(File $file): int
+    {
+        $path = static::getContainer()->get(FileStorageService::class)->getAbsolutePath($file->getFilePath());
+
+        return count(glob(dirname($path).'/*') ?: []);
+    }
+
     /** A file that was handed to the worker and not taken yet. */
     private function queued(int $watchId, array $server, string $sourceId = 'doc-1'): CloudWatchItem
     {
@@ -2097,8 +2504,7 @@ final class CloudWatchTest extends WebTestCase
             $container->get(CloudWatchItemRepository::class),
             $container->get(CloudWatchRepository::class),
             $container->get(FileRepository::class),
-            $uploads,
-            $this->createStub(VectorStorageFacade::class),
+            new CloudFileReader($uploads, $this->createStub(VectorStorageFacade::class), $container->get(ReadingSlots::class), $container->get(OutdatedCopies::class), $this->em),
             $container->get(CloudFileStatusCache::class),
             $this->em,
             $this->locks(),
@@ -2112,7 +2518,7 @@ final class CloudWatchTest extends WebTestCase
         $container = static::getContainer();
         $items = $container->get(CloudWatchItemRepository::class);
         $file = $reader instanceof FileProcessor
-            ? new TaskFile($container->get(FileRepository::class), $container->get(FileStorageService::class), $container->get(RateLimitService::class), $this->em, $items, $reader, new NullLogger())
+            ? new TaskFile($container->get(FileRepository::class), $container->get(FileStorageService::class), $container->get(ReadingSlots::class), $this->em, $items, $reader, new NullLogger(), $container->get(RateLimitService::class))
             : $container->get(TaskFile::class);
 
         return new WatchedFileRun(
@@ -2128,7 +2534,7 @@ final class CloudWatchTest extends WebTestCase
         );
     }
 
-    /** Rows without a stored file, to fill the hour of a watch. */
+    /** Files whose copy is gone, to fill the hour of a watch. */
     private function files(int $watchId, int $count, string $state, ?string $reason, int $at): void
     {
         for ($i = 0; $i < $count; ++$i) {
@@ -2136,6 +2542,7 @@ final class CloudWatchTest extends WebTestCase
                 'BWATCHID' => $watchId,
                 'BSOURCEID' => 'row-'.bin2hex(random_bytes(6)),
                 'BVERSION' => 'v1',
+                'BFILEID' => 0,
                 'BSTATE' => $state,
                 'BREASON' => $reason,
                 'BCREATED' => $at,
@@ -2206,10 +2613,20 @@ final class CloudWatchTest extends WebTestCase
      */
     private function cloud(string $prefix, array $scopes = ['cloud:watch', 'files']): array
     {
-        $user = $this->person($prefix);
         $instanceId = 'pi_'.$prefix.bin2hex(random_bytes(3));
-        $instance = new PlatformInstance('nextcloud', $instanceId, $prefix.'.example', ['https://'.$prefix.'.example/callback'], PlatformInstance::STATUS_ACTIVE);
-        $this->em->persist($instance);
+        $this->em->persist(new PlatformInstance('nextcloud', $instanceId, $prefix.'.example', ['https://'.$prefix.'.example/callback'], PlatformInstance::STATUS_ACTIVE));
+
+        return $this->personOn($prefix, $instanceId, 'ada', $scopes);
+    }
+
+    /**
+     * @param list<string> $scopes
+     *
+     * @return array{user: User, identity: ExternalIdentity, instance_id: string, server: array<string, string>}
+     */
+    private function personOn(string $prefix, string $instanceId, string $externalId, array $scopes = ['cloud:watch', 'files']): array
+    {
+        $user = $this->person($prefix);
         $plain = 'sk_'.bin2hex(random_bytes(29));
         $key = new ApiKey();
         $key->setOwner($user);
@@ -2223,7 +2640,7 @@ final class CloudWatchTest extends WebTestCase
             ->setUserId((int) $user->getId())
             ->setSource('nextcloud')
             ->setInstanceId($instanceId)
-            ->setExternalId('ada')
+            ->setExternalId($externalId)
             ->setApiKeyId((int) $key->getId())
             ->setStatus(ExternalIdentity::STATUS_ACTIVE);
         $this->em->persist($identity);
@@ -2273,6 +2690,19 @@ final class CloudWatchTest extends WebTestCase
             ['file' => new UploadedFile($path, 'notes.txt', 'text/plain', null, true)],
             $server,
         );
+    }
+
+    /**
+     * @param array<string, string> $server
+     *
+     * @return array<string, mixed>
+     */
+    private function reconcile(int $watchId, array $server, string $remoteId, string $version): array
+    {
+        $this->client->request('POST', '/api/v1/cloud/watches/'.$watchId.'/reconcile', server: $server + ['CONTENT_TYPE' => 'application/json'], content: json_encode(['items' => [['id' => $remoteId, 'version' => $version]]], JSON_THROW_ON_ERROR));
+        self::assertResponseIsSuccessful((string) $this->client->getResponse()->getContent());
+
+        return $this->json();
     }
 
     private function recordCopyOut(int $ownerId, int $identityId, string $remoteId): void

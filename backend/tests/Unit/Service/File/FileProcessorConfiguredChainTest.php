@@ -341,6 +341,7 @@ final class FileProcessorConfiguredChainTest extends TestCase
 
         self::assertSame('', $text);
         self::assertSame($down, ReaderOutage::in($meta));
+        self::assertSame($tikaMeta['refused'] ?? false, ReaderOutage::refused($meta));
     }
 
     /** @return iterable<string, array{bool, array<string, mixed>, bool}> */
@@ -350,6 +351,35 @@ final class FileProcessorConfiguredChainTest extends TestCase
         yield 'Tika is down' => [false, ['error' => 'Connection refused'], true];
         yield 'Tika cannot read this file' => [false, ['error' => 'HTTP 422', 'refused' => true], false];
         yield 'a reader before Tika is down' => [true, [], true];
+    }
+
+    /** Tika refuses a scan with a broken text layer, and the pages can be looked at all the same. */
+    public function testAFileThatOneReaderOpenedIsNotRefused(): void
+    {
+        $dir = sys_get_temp_dir();
+        $relative = 'chain-opened-'.uniqid('', true).'.pdf';
+        copy(dirname(__DIR__, 3).'/Fixtures/extraction/files/tiny.pdf', $dir.'/'.$relative);
+        $tika = $this->createStub(TikaClient::class);
+        $tika->method('isEnabled')->willReturn(true);
+        $tika->method('extractText')->willReturn([null, ['error' => 'HTTP 422', 'refused' => true]]);
+
+        foreach ([true, false] as $opens) {
+            $png = $dir.'/page-opened-'.uniqid('', true).'.png';
+            file_put_contents($png, 'png');
+            $rasterizer = $this->createStub(PdfRasterizer::class);
+            $rasterizer->method('pdfToPng')->willReturn($opens ? [$png] : []);
+            $rasterizer->method('getLastEngine')->willReturn('pdftoppm');
+            $ai = $this->createStub(AiFacade::class);
+            $ai->method('analyzeImage')->willReturn(['content' => '', 'provider' => 'groq']);
+
+            [$text, $meta] = $this->processor($dir, ['tika', 'pdf_vision'], tika: $tika, rasterizer: $rasterizer, ai: $ai)->extractText($relative, 'pdf', 1);
+            @unlink($png);
+
+            self::assertSame('', $text);
+            self::assertFalse(ReaderOutage::in($meta));
+            self::assertSame(!$opens, ReaderOutage::refused($meta));
+        }
+        @unlink($dir.'/'.$relative);
     }
 
     /** Office files go through the converter in three steps of the chain. */

@@ -21,6 +21,7 @@ use App\Service\Message\MessageProcessor;
 use App\Service\Multitask\Execution\ReplyLanguage;
 use App\Service\Multitask\TaskPlanExecutor;
 use App\Service\Multitask\TaskPlanStore;
+use App\Service\Prompt\FileAsData;
 use App\Service\RateLimitService;
 use App\Service\SavedTask\Graph\SavedTaskPlanFactory;
 use App\Service\Usage\AiChatUsageMeter;
@@ -258,6 +259,7 @@ final readonly class SavedTaskRunner
             'saved_task' => true,
             'saved_task_id' => (int) $task->getId(),
             'saved_task_name' => $task->getName(),
+            FileAsData::OPTION => true,
             AiChatUsageMeter::USAGE_SOURCE => 'SAVED_TASK',
         ] + ReplyLanguage::optionFor($owner->getPreferredLanguage());
         if ([] !== $triggerPayload) {

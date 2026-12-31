@@ -11,9 +11,9 @@ use App\Repository\CloudWatchRepository;
 use Doctrine\ORM\EntityManagerInterface;
 
 /**
- * The files one sweep may still hand on within the hour. New files and files
- * held back before share the room of their watch, and all watches of a cloud
- * share the room of that cloud.
+ * The files one sweep may still hand on within the hour. New files, files held
+ * back before and files whose message was lost share the room of their watch,
+ * and all watches of a cloud share the room of that cloud.
  */
 final class WatchHour
 {

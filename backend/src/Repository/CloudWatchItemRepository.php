@@ -6,6 +6,7 @@ namespace App\Repository;
 
 use App\Entity\CloudWatch;
 use App\Entity\CloudWatchItem;
+use App\Entity\File;
 use App\Model\WatchTry;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\DBAL\ArrayParameterType;
@@ -16,6 +17,9 @@ use Doctrine\Persistence\ManagerRegistry;
  */
 class CloudWatchItemRepository extends ServiceEntityRepository
 {
+    /** Longer than a request can take to receive and store a file. */
+    private const RECEIVING_SECONDS = 3600;
+
     public function __construct(ManagerRegistry $registry)
     {
         parent::__construct($registry, CloudWatchItem::class);
@@ -110,6 +114,61 @@ class CloudWatchItemRepository extends ServiceEntityRepository
         return $rows;
     }
 
+    /**
+     * Takes the row away, so the cloud may send this version again. Written
+     * past the entities: after a database error they cannot be saved any more.
+     */
+    public function forget(CloudWatchItem $item): void
+    {
+        $this->getEntityManager()->getConnection()->executeStatement('DELETE FROM BCLOUDWATCHITEMS WHERE BID = ?', [$item->getId()]);
+        $this->getEntityManager()->detach($item);
+    }
+
+    /**
+     * The rows of these versions, each of its own file.
+     *
+     * @param list<int>             $watchIds
+     * @param array<string, string> $versions cloud file id => version
+     *
+     * @return array<string, list<CloudWatchItem>> cloud file id => its rows
+     */
+    public function ofVersions(array $watchIds, array $versions): array
+    {
+        if ([] === $watchIds || [] === $versions) {
+            return [];
+        }
+        /** @var list<CloudWatchItem> $rows */
+        $rows = $this->createQueryBuilder('i')
+            ->where('i.watchId IN (:watches)')
+            ->andWhere('i.sourceId IN (:sources)')
+            ->andWhere('i.version IN (:versions)')
+            ->setParameter('watches', $watchIds)
+            ->setParameter('sources', array_map(strval(...), array_keys($versions)))
+            ->setParameter('versions', array_values(array_unique($versions)))
+            ->getQuery()
+            ->getResult();
+        $of = [];
+        foreach ($rows as $row) {
+            if ($row->getVersion() === ($versions[$row->getSourceId()] ?? null)) {
+                $of[$row->getSourceId()][] = $row;
+            }
+        }
+
+        return $of;
+    }
+
+    /**
+     * Files whose request died before they were stored. Their rows go, so the
+     * cloud is told to send them again when it asks the next time.
+     */
+    public function forgetAbandoned(int $now): int
+    {
+        return (int) $this->getEntityManager()->getConnection()->executeStatement(
+            'DELETE i FROM BCLOUDWATCHES w INNER JOIN BCLOUDWATCHITEMS i ON i.BWATCHID = w.BID WHERE i.BSTATE = ? AND i.BUPDATED <= ? AND i.BFILEID IS NULL',
+            [CloudWatchItem::STATE_WAITING, $now - self::RECEIVING_SECONDS],
+        );
+    }
+
     /** Files nobody has started on: for the person, one handed to the worker still waits. */
     public function countWaiting(int $watchId): int
     {
@@ -123,7 +182,12 @@ class CloudWatchItemRepository extends ServiceEntityRepository
             ->getSingleScalarResult();
     }
 
-    /** @return list<CloudWatchItem> */
+    /**
+     * Files that have settled since $cutoff, oldest first. One without a stored
+     * file is still being received.
+     *
+     * @return list<CloudWatchItem>
+     */
     public function due(int $cutoff): array
     {
         /** @var list<CloudWatchItem> $rows */
@@ -134,6 +198,7 @@ class CloudWatchItemRepository extends ServiceEntityRepository
             ->where('i.state = :waiting')
             ->andWhere('i.reason IS NULL')
             ->andWhere('i.updated <= :cutoff')
+            ->andWhere('i.fileId IS NOT NULL')
             ->andWhere('w.state = :active')
             ->setParameter('waiting', CloudWatchItem::STATE_WAITING)
             ->setParameter('cutoff', $cutoff)
@@ -203,20 +268,46 @@ class CloudWatchItemRepository extends ServiceEntityRepository
     }
 
     /**
-     * Files handed to the worker that nobody took: the message was lost.
+     * Watches with files handed to the worker by $cutoff that nobody took, the
+     * one with the oldest such file first.
      *
-     * @return list<CloudWatchItem>
+     * @return list<int>
      */
-    public function lostInQueue(int $cutoff): array
+    public function watchesLostInQueue(int $cutoff): array
     {
-        /** @var list<CloudWatchItem> $rows */
-        $rows = $this->createQueryBuilder('i')
+        /** @var list<int|string> $ids */
+        $ids = $this->createQueryBuilder('i')
+            ->select('i.watchId')
             ->where('i.state = :queued')
             ->andWhere('i.updated <= :cutoff')
             ->setParameter('queued', CloudWatchItem::STATE_QUEUED)
             ->setParameter('cutoff', $cutoff)
+            ->groupBy('i.watchId')
+            ->orderBy('MIN(i.id)', 'ASC')
+            ->getQuery()
+            ->getSingleColumnResult();
+
+        return array_map(static fn (int|string $id): int => (int) $id, $ids);
+    }
+
+    /**
+     * Files of one watch handed to the worker that nobody took: the message
+     * was lost. Oldest first.
+     *
+     * @return list<CloudWatchItem>
+     */
+    public function lostInQueue(int $watchId, int $cutoff, int $limit): array
+    {
+        /** @var list<CloudWatchItem> $rows */
+        $rows = $this->createQueryBuilder('i')
+            ->where('i.watchId = :watch')
+            ->andWhere('i.state = :queued')
+            ->andWhere('i.updated <= :cutoff')
+            ->setParameter('watch', $watchId)
+            ->setParameter('queued', CloudWatchItem::STATE_QUEUED)
+            ->setParameter('cutoff', $cutoff)
             ->orderBy('i.id', 'ASC')
-            ->setMaxResults(100)
+            ->setMaxResults($limit)
             ->getQuery()
             ->getResult();
 

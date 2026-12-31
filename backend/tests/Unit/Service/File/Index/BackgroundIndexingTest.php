@@ -474,6 +474,29 @@ final class BackgroundIndexingTest extends TestCase
         self::assertSame(['a.txt'], $this->storedNames(), 'no text of the old version is put aside');
     }
 
+    /** A reader of the version before was still at it when the new one took its place. */
+    public function testWhatAReaderOfTheVersionBeforeStoredLastDoesNotStay(): void
+    {
+        $this->index = [900 => new VectorChunk(self::USER, self::FILE, 'plans', 0, 900, 1, 1, 'What the file said before.', [0.1])];
+
+        self::assertTrue($this->start(microtime(true) + 60, 'The new text.', 'v2')->success);
+
+        self::assertSame(['The new text.'], array_column($this->entries(), 0));
+    }
+
+    public function testAReaderStopsOnceANewVersionIsThere(): void
+    {
+        $windows = 0;
+        $this->onStore = function () use (&$windows): void {
+            ++$windows;
+            $this->newVersion();
+        };
+
+        self::assertFalse($this->start(microtime(true) + 60, version: 'v1')->success);
+
+        self::assertSame(1, $windows, 'It goes on with a text nobody will search for.');
+    }
+
     /** The text took minutes to read, and nothing was said about the file yet. */
     public function testAVersionReplacedBeforeItIsIndexedIsLeftAlone(): void
     {

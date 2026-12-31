@@ -18,7 +18,6 @@ use App\Service\ModelConfigService;
 use App\Service\Multitask\Execution\FoundOnTheWeb;
 use App\Service\Multitask\Execution\NodeContext;
 use App\Service\Multitask\Execution\NodeResult;
-use App\Service\Multitask\Execution\StepConversation;
 use App\Service\Multitask\Execution\StepPrompt;
 use App\Service\Multitask\Execution\TaskRunner;
 use App\Service\Multitask\Plan\Capability;
@@ -138,7 +137,7 @@ final readonly class ChatRunner implements TaskRunner
 
         $messages = [
             ['role' => 'system', 'content' => $systemPrompt.$prompt->systemRule],
-            ...StepConversation::forStep($node, $context),
+            ...$prompt->turns,
             ['role' => 'user', 'content' => $prompt->text],
         ];
 

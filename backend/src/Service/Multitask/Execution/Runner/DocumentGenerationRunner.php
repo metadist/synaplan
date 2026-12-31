@@ -20,11 +20,13 @@ use App\Service\Multitask\Execution\NodeContext;
 use App\Service\Multitask\Execution\NodeResult;
 use App\Service\Multitask\Execution\Recovery\ModelFallbackRunner;
 use App\Service\Multitask\Execution\StepFiles;
+use App\Service\Multitask\Execution\TaskFileText;
 use App\Service\Multitask\Execution\TaskRunner;
 use App\Service\Multitask\Execution\TurnStop;
 use App\Service\Multitask\Plan\Capability;
 use App\Service\Multitask\Plan\TaskNode;
 use App\Service\Multitask\Skill\SkillDescriptor;
+use App\Service\Prompt\FileAsData;
 use App\Service\Runtime\RuntimeProfile;
 use App\Service\Vision\VisionAttachmentEncoder;
 use Psr\Log\LoggerInterface;
@@ -162,6 +164,7 @@ final readonly class DocumentGenerationRunner implements TaskRunner, ModelFallba
         $options = [
             'disable_memories' => true,
             'document_body' => $documentBody,
+            FileAsData::OPTION => TaskFileText::isUnattended($context),
             // The document of an incognito chat stays as ephemeral as the session.
             'incognito' => !empty($context->options['incognito']),
             // A heartbeat makes the handler read the answer as a stream, so

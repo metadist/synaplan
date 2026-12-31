@@ -25,8 +25,9 @@ final class CloudFileVersion
      * searchable, and a change is only written against what is stored now.
      *
      * @param callable(): void $write
+     * @param callable(): bool $undo  takes away what was stored for the new version, when it could not be written
      */
-    public static function replace(EntityManagerInterface $entityManager, File $file, callable $write): void
+    public static function replace(EntityManagerInterface $entityManager, File $file, callable $write, callable $undo): void
     {
         $entityManager->beginTransaction();
         try {
@@ -36,6 +37,7 @@ final class CloudFileVersion
             $entityManager->commit();
         } catch (\Throwable $error) {
             $entityManager->rollback();
+            $undo();
 
             throw $error;
         }
