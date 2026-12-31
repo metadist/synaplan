@@ -53,3 +53,15 @@ export const savePendingFolders = (owner: number | null, folders: string[]): voi
     console.warn('Failed to persist pending folders', err)
   }
 }
+
+/** Another server numbers its accounts anew: no list may meet a stranger of the same number. */
+export const forgetPendingFolders = (): void => {
+  try {
+    const keys = Array.from({ length: localStorage.length }, (_, index) => localStorage.key(index))
+    for (const key of keys) {
+      if (key?.startsWith(PENDING_FOLDERS_STORAGE_KEY)) localStorage.removeItem(key)
+    }
+  } catch {
+    // A storage that refuses holds no list.
+  }
+}
