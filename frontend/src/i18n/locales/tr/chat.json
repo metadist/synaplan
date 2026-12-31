@@ -1474,7 +1474,8 @@
         "uncited": "Arkasında hiçbir kaynak yok.",
         "number": "Sayı, alıntılanan kaynakta yer almıyor.",
         "name": "İsim, alıntılanan kaynakta yer almıyor.",
-        "unknown_id": "Araştırmanın hiç okumadığı bir kaynağı alıntılıyor."
+        "unknown_id": "Araştırmanın hiç okumadığı bir kaynağı alıntılıyor.",
+        "unchecked": "Doğrulama bunun için bir sonuç vermedi."
       },
       "check": "Doğrulama: {ratio} ifade desteklendi",
       "checkRemoved": "{count} tanesi hiçbir kaynak doğrulamadığı için yanıtın dışında bırakıldı.",

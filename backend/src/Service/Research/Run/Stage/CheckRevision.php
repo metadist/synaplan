@@ -22,9 +22,9 @@ final readonly class CheckRevision
     }
 
     /**
-     * @param array<string, string>                                                                                                                    $passages
-     * @param array{drop: list<array{sentence: string, text: string}>, ask: list<array{id: string, sentence: string, bare: string, passages: string}>} $sorted
-     * @param array<string, array{verdict: string, part: string}>                                                                                      $verdicts
+     * @param array<string, string>                                                                                                                                     $passages
+     * @param array{drop: list<array{sentence: string, text: string}>, ask: list<array{id: string, sentence: string, bare: string, context: string, passages: string}>} $sorted
+     * @param array<string, array{verdict: string, part: string}>                                                                                                       $verdicts
      */
     public function acceptable(string $before, string $after, array $passages, array $sorted, array $verdicts): bool
     {

@@ -86,24 +86,24 @@ final class CheckReport
     }
 
     /**
-     * @param list<array{sentence: string, text: string}>                               $dropped
-     * @param array<string, string>                                                     $verdicts statement id to verdict
-     * @param list<array{id: string, sentence: string, bare: string, passages: string}> $asked
-     * @param array{statements: int, supported: int, removed: int}                      $counts
+     * @param list<array{sentence: string, text: string}>                                                $dropped
+     * @param array<string, string>                                                                      $verdicts statement id to verdict
+     * @param list<array{id: string, sentence: string, bare: string, context: string, passages: string}> $asked
+     * @param array{statements: int, supported: int, removed: int}                                       $counts
      */
     public static function apply(string $report, array $dropped, array $verdicts, array $asked, string $language, array $counts, bool $sameProvider): string
     {
         $listed = [];
         foreach ($dropped as $item) {
             $report = self::cut($report, $item['sentence']);
-            $listed[] = $item['text'];
+            $listed[] = $item['sentence'];
         }
         foreach ($asked as $item) {
             if ('supported' === ($verdicts[$item['id']] ?? 'unsupported')) {
                 continue;
             }
             $report = self::cut($report, $item['sentence']);
-            $listed[] = $item['bare'];
+            $listed[] = $item['sentence'];
         }
 
         $language = isset(self::HEADING[$language]) ? $language : 'en';
@@ -145,18 +145,19 @@ final class CheckReport
 
     /**
      * Deletes a rejected statement wherever it still stands, including a
-     * bullet under Not confirmed. A gap line that is not that statement
-     * stays.
+     * bullet under Not confirmed that dropped the citation. The same words
+     * with other evidence are another statement and stay, and so does a gap
+     * line that is not that statement.
      *
-     * @param list<string> $bares
+     * @param list<string> $sentences
      */
-    public static function excise(string $report, array $bares): string
+    public static function excise(string $report, array $sentences): string
     {
         $banned = [];
-        foreach ($bares as $bare) {
-            $key = PassageText::normalise($bare);
-            if ('' !== $key) {
-                $banned[$key] = true;
+        foreach ($sentences as $sentence) {
+            if ('' !== PassageText::normalise(DraftSentences::bare($sentence))) {
+                $banned[DraftSentences::key($sentence)] = true;
+                $banned[DraftSentences::key(DraftSentences::withoutMarkers($sentence))] = true;
             }
         }
         if ([] === $banned) {
@@ -165,7 +166,7 @@ final class CheckReport
         $kept = [];
         foreach (self::lines($report) as $line) {
             $text = trim((string) preg_replace(self::LIST_MARKER, '', $line));
-            if (isset($banned[PassageText::normalise(DraftSentences::bare($text))])) {
+            if (isset($banned[DraftSentences::key($text)])) {
                 continue;
             }
             $kept[] = $line;

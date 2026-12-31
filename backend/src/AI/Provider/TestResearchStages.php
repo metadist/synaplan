@@ -181,9 +181,9 @@ final class TestResearchStages
 
         return ['verdicts' => array_map(static fn (string $id): array => [
             'statement' => $id,
+            'note' => 'The cited passage states it.',
             'verdict' => 'supported',
             'unsupported_part' => null,
-            'note' => 'The cited passage states it.',
         ], $ids[1])];
     }
 

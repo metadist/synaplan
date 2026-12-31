@@ -51,7 +51,7 @@ final class ResearchRunView
             'brief' => $ledger['brief'],
             'plan' => $ledger['plan'],
             'sources' => $ledger['sources'],
-            'evidence' => $ledger['evidence'],
+            'evidence' => $state->ledger->evidenceShown(),
             'report' => null === $report ? null : ['markdown' => $report, 'version' => 1],
             'check' => $state->ledger->check(),
             'outcome' => self::outcome($state->outcome),

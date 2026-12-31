@@ -40,6 +40,7 @@ final readonly class ResearchFollowUp
         public string $unit,
         public ResearchStatus $status,
         public ?int $searchCap,
+        public bool $priorChecked = false,
     ) {
     }
 
@@ -50,7 +51,7 @@ final readonly class ResearchFollowUp
 
         return match ($kind) {
             self::QUESTION => self::question($ledger, $text, $prior),
-            self::REVISE => self::writing($parent->ref->depth, $ledger, self::REVISE, $text, $prior),
+            self::REVISE => self::writing($parent->ref->depth, $ledger, self::REVISE, $text, $prior, priorChecked: ($parent->ledger->check()['supported'] ?? 0) > 0),
             self::DEEPER => self::deeper($ledger, $text, $prior, $parent->ref->question),
             self::REFRESH => self::refresh($parent->ref->depth, $ledger, $text, $prior),
             default => throw new \InvalidArgumentException('Unknown follow-up: '.$kind),
@@ -135,9 +136,9 @@ final readonly class ResearchFollowUp
         );
     }
 
-    private static function writing(ResearchDepth $depth, EvidenceLedger $ledger, string $kind, string $text, ?string $prior, ?int $searchCap = null): self
+    private static function writing(ResearchDepth $depth, EvidenceLedger $ledger, string $kind, string $text, ?string $prior, ?int $searchCap = null, bool $priorChecked = false): self
     {
-        return new self($depth, $ledger, $kind, $text, $prior, ResearchUnitPlan::WRITE, ResearchStatus::Writing, $searchCap);
+        return new self($depth, $ledger, $kind, $text, $prior, ResearchUnitPlan::WRITE, ResearchStatus::Writing, $searchCap, $priorChecked);
     }
 
     private static function notes(EvidenceLedger $ledger, ?string $prior): string

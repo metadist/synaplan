@@ -48,35 +48,72 @@ final class DraftSentences
      */
     public static function split(string $report): array
     {
+        return array_column(self::placed($report), 'sentence');
+    }
+
+    /**
+     * The statements, each with what it stands under, see ReportOutline:
+     * "At most 5 °C" names no day without its heading.
+     *
+     * @return list<array{sentence: string, context: string}>
+     */
+    public static function placed(string $report): array
+    {
         $lines = preg_split("/\r\n|\r|\n/u", $report) ?: [];
         $out = [];
         $inSources = false;
+        $outline = new ReportOutline();
         $rows = self::tableRows($lines);
         foreach ($lines as $index => $line) {
             $trimmed = trim($line);
             if (str_starts_with($trimmed, '#')) {
                 $inSources = 1 === preg_match(self::SOURCES, $trimmed);
+                $outline->heading(strspn($trimmed, '#'), ltrim($trimmed, '# '));
                 continue;
             }
-            if ($inSources || '' === $trimmed || self::isTableRule($trimmed)) {
+            if ($inSources) {
+                continue;
+            }
+            $isRule = self::isTableRule($trimmed);
+            if ('' === $trimmed || $isRule) {
+                if (!$isRule || !str_contains($trimmed, '|')) {
+                    $outline->blank();
+                }
                 continue;
             }
             // A row stays a row when a dividing line follows it directly.
             if (isset($rows[$index])) {
-                $out[] = $trimmed;
+                $outline->row();
+                $out[] = ['sentence' => $trimmed, 'context' => $outline->context()];
                 continue;
             }
-            if (self::isTableRule(trim($lines[$index + 1] ?? ''))) {
-                continue;
+            $indent = strlen(str_replace("\t", '    ', substr($line, 0, strspn($line, " \t"))));
+            $next = trim($lines[$index + 1] ?? '');
+            if (self::isTableRule($next)) {
+                if (str_contains($trimmed, '|') && str_contains($next, '|')) {
+                    $outline->columns($indent, $trimmed);
+                    continue;
+                }
+                // A line over dashes is a heading, a sentence or list item there stands over a dividing line.
+                if (1 !== preg_match(self::MARKER, $trimmed) && 1 !== preg_match(self::LIST_MARKER, $trimmed) && 1 !== preg_match('/[.!]$/', $trimmed)) {
+                    $outline->heading(2, $trimmed);
+                    continue;
+                }
             }
-            $trimmed = preg_replace(self::LIST_MARKER, '', $trimmed) ?? $trimmed;
+            if (1 === preg_match(self::LIST_MARKER, $trimmed)) {
+                $outline->item($indent);
+                $trimmed = preg_replace(self::LIST_MARKER, '', $trimmed) ?? $trimmed;
+            } else {
+                $outline->text($indent, $trimmed);
+            }
             foreach (self::sentencesOf($trimmed) as $part) {
                 $markersOnly = '' === trim(self::withoutMarkers($part));
                 if ($markersOnly && [] !== $out) {
-                    $out[array_key_last($out)] .= ' '.$part;
+                    $out[array_key_last($out)]['sentence'] .= ' '.$part;
                     continue;
                 }
-                $out[] = $part;
+                $out[] = ['sentence' => $part, 'context' => $outline->context()];
+                $outline->sentence($part);
             }
         }
 
@@ -122,13 +159,25 @@ final class DraftSentences
         return $out;
     }
 
-    /** The sentence without citation markers and the space they left before punctuation. */
     /** The text without its citation markers, a bracket that held only markers included. */
     public static function withoutMarkers(string $text): string
     {
         return (string) preg_replace([self::MARKER_BRACKET, self::MARKER], '', $text);
     }
 
+    /**
+     * Two statements are the same when their words and their evidence are.
+     */
+    public static function key(string $sentence): string
+    {
+        preg_match_all('/e\d+/i', implode(' ', 0 < preg_match_all(self::MARKER, $sentence, $markers) ? $markers[0] : []), $ids);
+        $cited = array_unique(array_map('strtolower', $ids[0]));
+        sort($cited);
+
+        return PassageText::normalise(self::bare($sentence)).'|'.implode(',', $cited);
+    }
+
+    /** The sentence without citation markers and the space they left before punctuation. */
     public static function bare(string $sentence): string
     {
         $text = self::withoutMarkers($sentence);

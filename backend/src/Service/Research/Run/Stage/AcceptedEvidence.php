@@ -17,6 +17,8 @@ use App\Service\Research\Run\Ledger\QuoteMatch;
  */
 final readonly class AcceptedEvidence
 {
+    private const MAX_ABOVE_CHARS = 200;
+    private const MAX_CITED_CHARS = 2400;
     private const MAX_LEADS = 5;
 
     public function __construct(private PassageVerifier $verifier)
@@ -68,7 +70,57 @@ final readonly class AcceptedEvidence
             $passages,
             $this->quote($row['quote'] ?? null, $passages, $map),
             (string) ($row['confidence'] ?? 'medium'),
+            $this->words($passages, $map),
         );
+    }
+
+    /**
+     * The cited passages word for word, which the fact-check reads. They come
+     * in the order of the page, each with the short lines above it: a heading,
+     * a day or the name of a row says what a figure belongs to, and the reader
+     * can take the day from one block and the figures from another. A mark
+     * stands where the page has more between them. The cited words come first
+     * when room is short, and a finding that cites half the page keeps the
+     * beginning, up to a whole word where the text has spaces.
+     *
+     * @param list<string> $passages
+     */
+    private function words(array $passages, PassageMap $map): string
+    {
+        $shown = [];
+        foreach ($map->passages as $index => $passage) {
+            if (in_array($passage->id, $passages, true)) {
+                $shown[$index] = $passage->text;
+            }
+        }
+        $free = self::MAX_CITED_CHARS - mb_strlen(implode(EvidenceCard::GAP, $shown));
+        foreach (array_keys($shown) as $index) {
+            $room = min($free, self::MAX_ABOVE_CHARS);
+            for ($above = $index - 1; $above >= 0 && !isset($shown[$above]); --$above) {
+                $text = EvidenceCard::ABOVE.str_replace("\n", "\n".EvidenceCard::ABOVE, $map->passages[$above]->text);
+                $length = mb_strlen($text.EvidenceCard::GAP);
+                if ($length > $room) {
+                    break;
+                }
+                $shown[$above] = $text;
+                $room -= $length;
+                $free -= $length;
+            }
+        }
+        ksort($shown);
+        $words = '';
+        foreach ($shown as $index => $text) {
+            $words .= match (true) {
+                '' === $words => '',
+                isset($shown[$index - 1]) => "\n",
+                default => EvidenceCard::GAP,
+            }.$text;
+        }
+        if (mb_strlen($words) <= self::MAX_CITED_CHARS) {
+            return $words;
+        }
+
+        return (string) preg_replace('/(?<=\s)\S{1,100}$/u', '', mb_substr($words, 0, self::MAX_CITED_CHARS));
     }
 
     /**

@@ -29,6 +29,9 @@ final class ResearchRunState implements RunState
     /** The parent report, so a revision checks only the sentences that changed. */
     public ?string $priorReport = null;
 
+    /** The parent's check backed what its report says. Otherwise a revision checks every sentence. */
+    public bool $priorChecked = false;
+
     /** The start key, so deleting the run also forgets the retry. */
     public ?string $idempotencyKey = null;
 
@@ -154,6 +157,7 @@ final class ResearchRunState implements RunState
             'follow_up' => $this->followUp,
             'instruction' => $this->instruction,
             'prior_report' => $this->priorReport,
+            'prior_checked' => $this->priorChecked,
             'idempotency_key' => $this->idempotencyKey,
             'strategy_hint' => $this->strategyHint,
             'conversation' => $this->conversation->toArray(),
@@ -259,6 +263,7 @@ final class ResearchRunState implements RunState
         $state->instruction = is_string($instruction) ? $instruction : '';
         $prior = $data['prior_report'] ?? null;
         $state->priorReport = is_string($prior) && '' !== trim($prior) ? $prior : null;
+        $state->priorChecked = true === ($data['prior_checked'] ?? false);
         $idempotency = $data['idempotency_key'] ?? null;
         $state->idempotencyKey = is_string($idempotency) && '' !== $idempotency ? $idempotency : null;
         $state->strategyHint = true === ($data['strategy_hint'] ?? false);

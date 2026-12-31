@@ -318,6 +318,7 @@ final readonly class ResearchRunService
             $state->followUp = $plan->kind;
             $state->instruction = $plan->instruction;
             $state->priorReport = $plan->priorReport;
+            $state->priorChecked = $plan->priorChecked;
             $unit = $plan->unit;
             if (ResearchStatus::Briefing !== $plan->status) {
                 $state->advance($plan->status);

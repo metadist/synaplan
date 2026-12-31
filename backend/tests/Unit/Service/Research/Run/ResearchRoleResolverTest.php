@@ -174,6 +174,7 @@ final class ResearchRoleResolverTest extends TestCase
         ))->resolve($this->user(), ResearchDepth::Standard, new ResearchWorld(false), new ResearchModelHints(), 9);
 
         $this->assertSame(['code' => 'short_context', 'role' => 'reader', 'tokens' => 18300], $roles->disclosures[0]);
+        $this->assertSame(33000, $roles->checkerWindow);
     }
 
     /** The sorter comes from a hint so the reader's own chain is what is tested. */

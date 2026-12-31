@@ -4,38 +4,43 @@ declare(strict_types=1);
 
 namespace App\Service\Research\Run\Stage;
 
-use App\AI\StructuredOutput\Schema\ResearchCheckSchema;
+use App\Service\Research\Run\Ledger\EvidenceCard;
 use App\Service\Research\Run\Ledger\PassageText;
 use App\Service\Research\Run\ResearchDepth;
 use App\Service\Research\Run\ResearchFollowUp;
-use App\Service\Research\Run\ResearchInputBudget;
 use App\Service\Research\Run\ResearchStatus;
 
 /**
  * Checks the report. The free check runs first and costs nothing. The
- * checker model then judges every cited statement that passed it, in
- * batches that fit its input budget. A statement that is not supported is
- * removed and listed. When a thorough run has a partial statement, it
- * tries one revision that keeps the supported part; if that revision adds
- * a fact or keeps a rejected statement, the removal stands. Without a
- * partial statement a revision could only remove, so no call is made. The
- * report ends with the count. A rejected statement is deleted. It is not
- * written back under Not confirmed. When the budget runs out after the
- * first batch, the statements not yet checked are removed the same way,
- * and the paid report is still delivered. When the checker does not
- * answer at all, sentences the draft check already rejected leave and the
- * rest stay. When the checker is the same model family as the writer,
- * there is no second opinion: a sentence stays only when a source quote
- * inside the brief's dates supports it.
+ * checker model then judges every cited statement that passed it, a few per
+ * call. A statement that is not supported is deleted, not written back under
+ * Not confirmed, and the report ends with the count.
+ *
+ * When a thorough run has a partial statement, it tries one revision that
+ * keeps the supported part, and the checker reads what changed. If that
+ * revision adds a fact, keeps a rejected statement or is not supported, the
+ * removal stands. Without a partial statement a revision could only remove,
+ * so no call is made.
+ *
+ * A statement the checker did not get to (the budget ran out, the person
+ * stopped the run, or no answer came) is removed the same way, and the paid
+ * report is still delivered. When the checker does not answer at all,
+ * sentences the draft check rejects against the passages or the quotes leave
+ * and the rest stay.
+ *
+ * When the checker is the same model family as the writer, there is no
+ * second opinion: a sentence stays only when a source quote inside the
+ * brief's dates supports it.
  */
 final readonly class CheckStage implements ResearchStage
 {
+    /** One call writes the revision, one reads what it changed. */
+    private const REVISION_CALLS = 2;
+
     public function __construct(
         private StageCall $calls,
         private DraftCheck $draft,
-        private ResearchInputBudget $budgets,
-        private CheckBatches $batches = new CheckBatches(),
-        private int $batchChars = 0,
+        private CheckJudge $judge,
         private CheckRevision $revision = new CheckRevision(new DraftCheck()),
     ) {
     }
@@ -58,44 +63,30 @@ final readonly class CheckStage implements ResearchStage
 
         $passages = $this->passages($ctx);
         $sorted = $this->withoutPlan(
-            $this->sort(CheckReport::withoutNotConfirmed($original), $passages, EvidenceWindow::freshIds($ctx->state->ledger)),
+            $this->sort(CheckReport::withoutNotConfirmed($original), $passages, EvidenceWindow::freshIds($ctx->state->ledger), $this->readerNotes($ctx)),
             $prepared['plan'],
             $original,
         );
         $ask = $sorted['ask'];
         $carried = [];
-        if (ResearchFollowUp::REVISE === $ctx->state->followUp) {
+        if (ResearchFollowUp::REVISE === $ctx->state->followUp && $ctx->state->priorChecked) {
             [$ask, $carried] = ChangedSentences::split($ctx->state->priorReport ?? '', $sorted['ask']);
         }
-        $verdicts = [];
-        foreach ($this->batches->groups($ask, $this->chars()) as $index => $group) {
-            if ($index > 0 && !$ctx->state->budget->canCall() && !$ctx->stop->requested()) {
-                break;
-            }
-            $called = $this->calls->once(
-                $ctx,
-                'checker',
-                $ctx->roles->checker,
-                ResearchPrompts::fill('tools:research_check', []),
-                CheckVerdicts::ask($group),
-                ResearchCheckSchema::build(array_column($group, 'id')),
-            );
-            if ($called->stop instanceof StageResult) {
-                return $called->stop;
-            }
-            $parsed = CheckVerdicts::parse($called->reply?->data, $group);
-            if (null === $parsed) {
-                break;
-            }
-            $verdicts += $parsed;
+        if ([] !== $ask && !$ctx->state->budget->canCall()) {
+            $ctx->state->noteLimitHit();
+        }
+        $verdicts = $this->judge->verdicts($ctx, $ask);
+        if ($verdicts instanceof StageResult) {
+            return $verdicts;
         }
         foreach ($carried as $item) {
             $verdicts[$item['id']] = ['verdict' => 'supported', 'part' => ''];
         }
         if ([] === $verdicts && [] !== $sorted['ask']) {
-            return $this->deliverUnchecked($ctx, $original, $sorted);
+            return $this->deliverUnchecked($ctx, $original, $prepared['plan']);
         }
 
+        $verdicts = CheckVerdicts::onePerStatement($sorted['ask'], $verdicts);
         CheckVerdictEvents::announce($ctx, $sorted, $verdicts);
         $counts = $this->counts($sorted, $verdicts);
         $brief = $ctx->state->ledger->brief();
@@ -158,13 +149,26 @@ final readonly class CheckStage implements ResearchStage
     }
 
     /**
-     * The checker did not answer. Sentences the draft check already rejected
-     * still leave. The rest stay, and they are not counted as backed.
+     * The checker did not answer. A sentence stays when the cited words cover
+     * it and the quote does too, or the reader's own sentence where there is
+     * no quote: nobody read whether another figure of the passage belongs to
+     * it. The lines above the passage do not count, for the same reason. What
+     * stays is not counted as backed.
      *
-     * @param array{drop: list<array{sentence: string, text: string}>, ask: list<array{id: string, sentence: string, bare: string, passages: string}>} $sorted
+     * @param array<string, true> $plan
      */
-    private function deliverUnchecked(StageContext $ctx, string $original, array $sorted): StageResult
+    private function deliverUnchecked(StageContext $ctx, string $original, array $plan): StageResult
     {
+        $draft = CheckReport::withoutNotConfirmed($original);
+        $freshIds = EvidenceWindow::freshIds($ctx->state->ledger);
+        $known = array_column($this->sort($draft, $this->passages($ctx, above: false), $freshIds)['drop'], null, 'sentence');
+        $sorted = $this->withoutPlan($this->sort($draft, $this->passages($ctx, cited: false), $freshIds), $plan, $original);
+        foreach ($sorted['ask'] as $index => $item) {
+            if (isset($known[$item['sentence']])) {
+                $sorted['drop'][] = $known[$item['sentence']];
+                unset($sorted['ask'][$index]);
+            }
+        }
         $counts = [
             'statements' => count($sorted['drop']) + count($sorted['ask']),
             'supported' => 0,
@@ -182,10 +186,11 @@ final readonly class CheckStage implements ResearchStage
     /**
      * @param array<string, string> $passages
      * @param list<string>|null     $freshIds evidence inside the brief's dates, or null when the brief sets no dates
+     * @param array<string, string> $notes    what the checker is told beside the passages; the draft check never sees it
      *
-     * @return array{drop: list<array{sentence: string, text: string, reason: string}>, ask: list<array{id: string, sentence: string, bare: string, passages: string}>}
+     * @return array{drop: list<array{sentence: string, text: string, reason: string}>, ask: list<array{id: string, sentence: string, bare: string, context: string, passages: string}>}
      */
-    private function sort(string $report, array $passages, ?array $freshIds = null): array
+    private function sort(string $report, array $passages, ?array $freshIds = null, array $notes = []): array
     {
         $flagged = [];
         foreach ($this->draft->check($report, $passages) as $issue) {
@@ -194,7 +199,7 @@ final readonly class CheckStage implements ResearchStage
         $drop = [];
         $ask = [];
         $number = 0;
-        foreach (DraftSentences::split($report) as $sentence) {
+        foreach (DraftSentences::placed($report) as ['sentence' => $sentence, 'context' => $context]) {
             $key = PassageText::normalise(DraftSentences::withoutMarkers($sentence));
             $bare = DraftSentences::bare($sentence);
             $reason = $flagged[$key] ?? null;
@@ -214,7 +219,8 @@ final readonly class CheckStage implements ResearchStage
                 'id' => 'c'.$number,
                 'sentence' => $sentence,
                 'bare' => $bare,
-                'passages' => $this->citedText($this->ids($sentence), $passages),
+                'context' => $context,
+                'passages' => $this->citedText($this->ids($sentence), $passages, $notes),
             ];
         }
 
@@ -225,10 +231,10 @@ final readonly class CheckStage implements ResearchStage
      * A sentence cited only as a plan point is not evidence. It leaves,
      * even when it names no number the draft check would catch.
      *
-     * @param array{drop: list<array{sentence: string, text: string, reason: string}>, ask: list<array{id: string, sentence: string, bare: string, passages: string}>} $sorted
-     * @param array<string, true>                                                                                                                                      $plan
+     * @param array{drop: list<array{sentence: string, text: string, reason: string}>, ask: list<array{id: string, sentence: string, bare: string, context: string, passages: string}>} $sorted
+     * @param array<string, true>                                                                                                                                                       $plan
      *
-     * @return array{drop: list<array{sentence: string, text: string, reason: string}>, ask: list<array{id: string, sentence: string, bare: string, passages: string}>}
+     * @return array{drop: list<array{sentence: string, text: string, reason: string}>, ask: list<array{id: string, sentence: string, bare: string, context: string, passages: string}>}
      */
     private function withoutPlan(array $sorted, array $plan, string $report): array
     {
@@ -263,8 +269,8 @@ final readonly class CheckStage implements ResearchStage
     }
 
     /**
-     * @param array{drop: list<array{sentence: string, text: string}>, ask: list<array{id: string, sentence: string, bare: string, passages: string}>} $sorted
-     * @param array<string, array{verdict: string, part: string}>                                                                                      $verdicts
+     * @param array{drop: list<array{sentence: string, text: string}>, ask: list<array{id: string, sentence: string, bare: string, context: string, passages: string}>} $sorted
+     * @param array<string, array{verdict: string, part: string}>                                                                                                       $verdicts
      *
      * @return list<string>
      */
@@ -272,21 +278,21 @@ final readonly class CheckStage implements ResearchStage
     {
         $text = [];
         foreach ($sorted['drop'] as $item) {
-            $text[] = $item['text'];
+            $text[] = $item['sentence'];
         }
         foreach ($sorted['ask'] as $item) {
             if ('supported' === ($verdicts[$item['id']]['verdict'] ?? 'unsupported')) {
                 continue;
             }
-            $text[] = $item['bare'];
+            $text[] = $item['sentence'];
         }
 
         return $text;
     }
 
     /**
-     * @param array{drop: list<array{sentence: string, text: string}>, ask: list<array{id: string, sentence: string, bare: string, passages: string}>} $sorted
-     * @param array<string, array{verdict: string, part: string}>                                                                                      $verdicts
+     * @param array{drop: list<array{sentence: string, text: string}>, ask: list<array{id: string, sentence: string, bare: string, context: string, passages: string}>} $sorted
+     * @param array<string, array{verdict: string, part: string}>                                                                                                       $verdicts
      *
      * @return array{statements: int, supported: int, removed: int}
      */
@@ -323,8 +329,8 @@ final readonly class CheckStage implements ResearchStage
     }
 
     /**
-     * @param array{drop: list<array{sentence: string, text: string}>, ask: list<array{id: string, sentence: string, bare: string, passages: string}>} $sorted
-     * @param array<string, array{verdict: string, part: string}>                                                                                      $verdicts
+     * @param array{drop: list<array{sentence: string, text: string}>, ask: list<array{id: string, sentence: string, bare: string, context: string, passages: string}>} $sorted
+     * @param array<string, array{verdict: string, part: string}>                                                                                                       $verdicts
      *
      * @return array{statements: int, supported: int, softened: int, removed: int}
      */
@@ -368,9 +374,9 @@ final readonly class CheckStage implements ResearchStage
     }
 
     /**
-     * @param array<string, string>                                                                                                                    $passages
-     * @param array{drop: list<array{sentence: string, text: string}>, ask: list<array{id: string, sentence: string, bare: string, passages: string}>} $sorted
-     * @param array<string, array{verdict: string, part: string}>                                                                                      $verdicts
+     * @param array<string, string>                                                                                                                                     $passages
+     * @param array{drop: list<array{sentence: string, text: string}>, ask: list<array{id: string, sentence: string, bare: string, context: string, passages: string}>} $sorted
+     * @param array<string, array{verdict: string, part: string}>                                                                                                       $verdicts
      */
     private function revise(StageContext $ctx, string $original, array $passages, array $sorted, array $verdicts, string $language, string $fallback): string|StageResult|null
     {
@@ -396,16 +402,42 @@ final readonly class CheckStage implements ResearchStage
             return null;
         }
 
-        return $called->text;
+        return $this->changedPartsHold($ctx, $original, $called->text, $passages);
     }
 
     /**
-     * @param array{drop: list<array{sentence: string, text: string}>, ask: list<array{id: string, sentence: string, bare: string, passages: string}>} $sorted
-     * @param array<string, array{verdict: string, part: string}>                                                                                      $verdicts
+     * The revised text, or null when the checker does not support a cited
+     * sentence the writer changed. The free comparison alone would let a figure pass
+     * that the passage states about something else.
+     *
+     * @param array<string, string> $passages
+     */
+    private function changedPartsHold(StageContext $ctx, string $original, string $revised, array $passages): string|StageResult|null
+    {
+        [$changed] = ChangedSentences::split($original, $this->sort(CheckReport::withoutNotConfirmed($revised), $passages, null, $this->readerNotes($ctx))['ask']);
+        $verdicts = $this->judge->verdicts($ctx, $changed);
+        if ($verdicts instanceof StageResult) {
+            return $verdicts;
+        }
+        foreach ($changed as $item) {
+            if (CheckVerdicts::SUPPORTED !== ($verdicts[$item['id']]['verdict'] ?? null)) {
+                return null;
+            }
+        }
+
+        return $revised;
+    }
+
+    /**
+     * @param array{drop: list<array{sentence: string, text: string}>, ask: list<array{id: string, sentence: string, bare: string, context: string, passages: string}>} $sorted
+     * @param array<string, array{verdict: string, part: string}>                                                                                                       $verdicts
      */
     private function wantsRevision(StageContext $ctx, array $sorted, array $verdicts): bool
     {
-        if (ResearchDepth::Thorough !== $ctx->state->ref->depth || !$ctx->state->budget->canCall() || $ctx->stop->requested()) {
+        if (ResearchDepth::Thorough !== $ctx->state->ref->depth
+            || !$ctx->state->budget->canCall()
+            || $ctx->state->budget->callsLeft() < self::REVISION_CALLS
+            || $ctx->stop->requested()) {
             return false;
         }
         foreach ($sorted['ask'] as $item) {
@@ -418,8 +450,8 @@ final readonly class CheckStage implements ResearchStage
     }
 
     /**
-     * @param array{drop: list<array{sentence: string, text: string}>, ask: list<array{id: string, sentence: string, bare: string, passages: string}>} $sorted
-     * @param array<string, array{verdict: string, part: string}>                                                                                      $verdicts
+     * @param array{drop: list<array{sentence: string, text: string}>, ask: list<array{id: string, sentence: string, bare: string, context: string, passages: string}>} $sorted
+     * @param array<string, array{verdict: string, part: string}>                                                                                                       $verdicts
      */
     private function verdictBlock(array $sorted, array $verdicts): string
     {
@@ -457,7 +489,7 @@ final readonly class CheckStage implements ResearchStage
                     }
                 }
                 if ([] !== $parts) {
-                    $out[(string) $card['id']] = implode("\n", $parts);
+                    $out[(string) $card['id']] = implode(EvidenceCard::GAP, $parts);
                 }
             }
         }
@@ -466,9 +498,16 @@ final readonly class CheckStage implements ResearchStage
     }
 
     /**
+     * What each piece of evidence rests on: its quote and the words of the
+     * passages it cites. Without either, the reader's own sentence stands in.
+     *
+     * @param bool $cited false leaves the passages out: a whole passage holds figures of other
+     *                    things too, so it only counts when the checker reads the statement as well
+     * @param bool $above false leaves out the lines above the passages
+     *
      * @return array<string, string>
      */
-    private function passages(StageContext $ctx): array
+    private function passages(StageContext $ctx, bool $cited = true, bool $above = true): array
     {
         $out = [];
         foreach ($ctx->state->ledger->evidenceForWriter() as $cards) {
@@ -479,10 +518,35 @@ final readonly class CheckStage implements ResearchStage
                         $parts[] = $quote['text'];
                     }
                 }
+                if ($cited && is_string($card['cited'] ?? null) && '' !== $card['cited']) {
+                    $parts[] = $above ? $card['cited'] : EvidenceCard::withoutLinesAbove($card['cited']);
+                }
                 if ([] === $parts && is_string($card['fact'] ?? null)) {
                     $parts[] = $card['fact'];
                 }
-                $out[(string) $card['id']] = implode("\n", $parts);
+                $out[(string) $card['id']] = implode(EvidenceCard::GAP, $parts);
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * What the reader took from the passages, so the checker finds the place
+     * in a long one. The prompt says that a note proves nothing. Evidence
+     * that has only the reader's sentence gets none: there it is the passage.
+     *
+     * @return array<string, string>
+     */
+    private function readerNotes(StageContext $ctx): array
+    {
+        $out = [];
+        foreach ($ctx->state->ledger->evidenceForWriter() as $cards) {
+            foreach ($cards as $card) {
+                $fact = $card['fact'] ?? null;
+                if (is_string($fact) && '' !== $fact && ([] !== $card['quotes'] || '' !== $card['cited'])) {
+                    $out[(string) $card['id']] = $fact;
+                }
             }
         }
 
@@ -492,12 +556,13 @@ final readonly class CheckStage implements ResearchStage
     /**
      * @param list<string>          $ids
      * @param array<string, string> $passages
+     * @param array<string, string> $notes
      */
-    private function citedText(array $ids, array $passages): string
+    private function citedText(array $ids, array $passages, array $notes): string
     {
         $parts = [];
         foreach ($ids as $id) {
-            $parts[] = $id.': '.($passages[$id] ?? '');
+            $parts[] = $id.': '.($passages[$id] ?? '').(isset($notes[$id]) ? "\nREADER'S NOTE: ".$notes[$id] : '');
         }
 
         return implode("\n", $parts);
@@ -521,10 +586,5 @@ final readonly class CheckStage implements ResearchStage
         preg_match_all(DraftSentences::MARKER, $sentence, $markers);
 
         return $markers[0];
-    }
-
-    private function chars(): int
-    {
-        return $this->batchChars > 0 ? $this->batchChars : $this->budgets->tokens('checker', null) * 4;
     }
 }

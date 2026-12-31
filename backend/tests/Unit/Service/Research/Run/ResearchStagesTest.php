@@ -33,6 +33,7 @@ use App\Service\Research\Run\ResearchStateStore;
 use App\Service\Research\Run\ResearchStatus;
 use App\Service\Research\Run\Stage\AcceptedEvidence;
 use App\Service\Research\Run\Stage\BriefStage;
+use App\Service\Research\Run\Stage\CheckJudge;
 use App\Service\Research\Run\Stage\CheckStage;
 use App\Service\Research\Run\Stage\DeliverStage;
 use App\Service\Research\Run\Stage\DraftCheck;
@@ -1150,7 +1151,7 @@ final class ResearchStagesTest extends TestCase
 
         self::assertSame('write', (new ReadStage($calls, $pages, new PassageSplitter(), new AcceptedEvidence(new PassageVerifier()), $this->store()))->run($ctx)->next);
         self::assertSame('check', (new WriteStage($calls))->run($ctx)->next);
-        self::assertSame('deliver', (new CheckStage($calls, new DraftCheck(), new ResearchInputBudget()))->run($ctx)->next);
+        self::assertSame('deliver', (new CheckStage($calls, new DraftCheck(), new CheckJudge($calls, new ResearchInputBudget())))->run($ctx)->next);
         (new DeliverStage())->run($ctx);
 
         self::assertCount(3, $caller->seen);
@@ -1311,7 +1312,7 @@ final class ResearchStagesTest extends TestCase
         self::assertStringContainsString('The unit price is 12.40 EUR.', (string) $ctx->state->ledger->report());
 
         $calls = new StageCall($caller);
-        self::assertSame('deliver', (new CheckStage($calls, new DraftCheck(), new ResearchInputBudget()))->run($ctx)->next);
+        self::assertSame('deliver', (new CheckStage($calls, new DraftCheck(), new CheckJudge($calls, new ResearchInputBudget())))->run($ctx)->next);
         self::assertSame([], $caller->seen);
         self::assertSame('done', (new DeliverStage())->run($ctx)->next);
 

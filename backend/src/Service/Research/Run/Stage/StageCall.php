@@ -32,6 +32,9 @@ final readonly class StageCall
 
     /**
      * @param \Closure(string): void|null $onText hears a plain answer piece by piece as the model writes it
+     * @param bool                        $begun  the call finishes work the budget already let begin: the budget is not
+     *                                            asked again, and the call still counts. After a stop it is not made
+     *                                            and comes back unanswered, so the caller can finish what it has
      */
     public function once(
         StageContext $ctx,
@@ -41,8 +44,9 @@ final readonly class StageCall
         string $user,
         ?StructuredOutputSchema $schema,
         ?\Closure $onText = null,
+        bool $begun = false,
     ): StageCallResult {
-        $reply = $this->attempt($ctx, $role, $modelId, $system, $user, $schema, $onText);
+        $reply = $this->attempt($ctx, $role, $modelId, $system, $user, $schema, $onText, $begun);
         if ($reply instanceof StageResult) {
             return StageCallResult::stop($reply);
         }
@@ -53,7 +57,7 @@ final readonly class StageCall
             return StageCallResult::reply($reply);
         }
 
-        $retry = $this->attempt($ctx, $role, $modelId, $system."\n\nReturn JSON only, in the required shape.", $user, $schema);
+        $retry = $this->attempt($ctx, $role, $modelId, $system."\n\nReturn JSON only, in the required shape.", $user, $schema, begun: $begun);
         if ($retry instanceof StageResult) {
             return StageCallResult::stop($retry);
         }
@@ -69,18 +73,23 @@ final readonly class StageCall
         string $user,
         ?StructuredOutputSchema $schema,
         ?\Closure $onText = null,
+        bool $begun = false,
     ): ResearchModelReply|StageResult {
+        if ($begun && $ctx->stop->requested()) {
+            return ResearchModelReply::failed();
+        }
         // Writing and checking keep the run alive on a spent budget: no
-        // new paid call goes over the cap, and the caller falls back to
-        // what the run already has. A stop still ends the run below.
-        if (!$ctx->stop->requested()
+        // work begins over the cap, and the caller falls back to what the
+        // run already has. A stop still ends the run below.
+        if (!$begun
+            && !$ctx->stop->requested()
             && !$ctx->state->budget->canCall()
             && in_array($ctx->state->status, [ResearchStatus::Writing, ResearchStatus::Checking], true)) {
             $ctx->state->noteLimitHit();
 
             return ResearchModelReply::failed();
         }
-        $blocked = StageEnds::beforeCall($ctx);
+        $blocked = $begun ? null : StageEnds::beforeCall($ctx);
         if ($blocked instanceof StageResult) {
             return $blocked;
         }

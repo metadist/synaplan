@@ -1531,7 +1531,8 @@
         "uncited": "Keine Quelle steht dahinter.",
         "number": "Die Zahl steht nicht in der zitierten Quelle.",
         "name": "Der Name steht nicht in der zitierten Quelle.",
-        "unknown_id": "Es zitiert eine Quelle, die die Recherche nie gelesen hat."
+        "unknown_id": "Es zitiert eine Quelle, die die Recherche nie gelesen hat.",
+        "unchecked": "Die Prüfung hat dazu kein Ergebnis geliefert."
       },
       "check": "Faktencheck: {ratio} Aussagen belegt",
       "checkRemoved": "{count} aus der Antwort gelassen, weil keine Quelle sie bestätigt hat.",

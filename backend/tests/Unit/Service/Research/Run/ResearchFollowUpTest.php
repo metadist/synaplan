@@ -22,6 +22,7 @@ use App\Service\Research\Run\ResearchRunView;
 use App\Service\Research\Run\ResearchStatus;
 use App\Service\Research\Run\ResearchUnitPlan;
 use App\Service\Research\Run\Stage\FollowUpTask;
+use PHPUnit\Framework\Attributes\TestWith;
 
 final class ResearchFollowUpTest extends ResearchUnitCase
 {
@@ -127,6 +128,24 @@ final class ResearchFollowUpTest extends ResearchUnitCase
         $next->finish(ResearchStatus::Stopped, new ResearchOutcome(ResearchOutcome::STOPPED_BY_USER));
 
         self::assertFalse(ResearchRunView::one($next, false, false, null)['can_add_to_report']);
+    }
+
+    #[TestWith([null, false])]
+    #[TestWith([0, false])]
+    #[TestWith([2, true])]
+    public function testARevisionKnowsWhetherTheParentsReportWasChecked(?int $supported, bool $checked): void
+    {
+        $parent = $this->finished();
+        $parent->ledger->setReport('The price is 12. [e1]');
+        if (null !== $supported) {
+            $parent->ledger->setCheck(2, $supported, 0);
+        }
+        $this->store->save($parent);
+
+        $next = $this->runs->followUp($this->user, $parent->ref->id, ['type' => 'revise', 'text' => 'Make it shorter.']);
+
+        self::assertSame($checked, $next->priorChecked);
+        self::assertSame($checked, ResearchRunState::decode($next->encode())?->priorChecked);
     }
 
     public function testARevisionWritesFromThePriorReport(): void

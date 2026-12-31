@@ -102,12 +102,15 @@ Every report is verified before delivery, one statement at a time. A statement i
 
 1. **Stage 1 — Free deterministic check:**
    - Every cited statement must reference an evidence ID that actually exists (`p1` plan-point references are not valid sources).
-   - Numbers, dates, and proper names in the statement must appear in the cited evidence.
+   - Numbers, dates, and proper names in the statement must appear in the passages of the page that the cited evidence rests on, not only in its short quote.
    - Uncited factual statements and statements backed only by web sources outside the brief's time frame are removed.
 2. **Stage 2 — Model verification (the "Choosing a topic" model, `DEFAULTMODEL.SORT`):**
-   - A second model reads each remaining cited statement alongside its evidence passages and grades it `supported`, `partial`, `unsupported`, or `contradicted` (in batches of up to 30 statements).
+   - A second model reads each remaining cited statement next to the passages of the page it cites and grades it `supported`, `partial`, `unsupported`, or `contradicted`. It compares every name, date, and number item by item. With each statement it reads the headings, column titles and preceding text the statement stands under, because "at most 5 °C" does not name its day; only a contradiction to them counts, not that the page leaves them out. Passages come in the order of the page, each with the short lines above it (marked with `↥`, at most 200 characters), because a heading or a day says what a figure belongs to. A line `[…]` marks where the page has more between them. The sentence the reading model wrote about the passage comes along as a hint and proves nothing.
+   - One call holds up to 5 statements: with a longer list the checker misses more wrong names and numbers. The run's limits (calls, time, cost) are asked once for every 6 calls, and a check that has begun is finished. A run can therefore end above its limit, by 6 calls as a rule and 18 at most, when calls have to be repeated.
+   - A call without an answer is repeated once after the others. The check ends after two such calls in a row, or after one when the run's time is up. A stop ends it before the next paid call. Statements the checker did not get to are removed, with the reason `unchecked`.
+   - If the checker answers nothing at all, only the free check decides, and it is stricter then: a statement must be covered by the cited passages without the lines above them, and by the short quote (or the reading model's sentence where a finding has no quote). Everything else stays out, and the report counts no statement as backed.
    - **Standard & Quick runs** keep only `supported` statements and delete rejected ones (they are never moved into the writer's *"Not confirmed"* section, and any cited claim hidden inside *"Not confirmed"* is checked too).
-   - **Thorough runs** attempt one revision pass for `partial` statements: keeping only the supported portion and reporting how many claims were shortened. If the revision introduces a new fact or keeps an unsupported citation, the removal stands.
+   - **Thorough runs** attempt one revision pass for `partial` statements: keeping only the supported portion and reporting how many claims were shortened. The checker reads every cited sentence the revision changed or moved under another heading. If one is not supported, or the revision introduces a new fact or keeps an unsupported citation, the removal stands.
    - **Same-family safeguard:** If the checker and writer resolve to the same model lab (`meta.family`), the model checker is skipped; a statement survives only when backed by a verified quote within the time frame, and the report notes that the workspace has a single model family.
 
 ### Lead Tool Mode & Conformance Suite
@@ -145,7 +148,7 @@ A follow-up creates a new run that inherits the parent's sources, numbering, and
 | Type | `text` Required? | What It Does |
 | ---- | ---------------- | ------------ |
 | `question` | Yes | Runs a `quick` pass: answers directly from existing findings if ≥50% of query words match, otherwise searches once. Sets `can_add_to_report` on completion. |
-| `revise` | Yes | Rewrites the parent report per instruction (shorter, board summary, translation, table). Unchanged cited sentences keep their verification verdict; modified sentences are re-checked. (`409` if parent has no report) |
+| `revise` | Yes | Rewrites the parent report per instruction (shorter, board summary, translation, table). Unchanged cited sentences keep their verification verdict; modified sentences are re-checked. If the parent's check backed nothing, because it was stopped or the checker did not answer, every sentence is checked. (`409` if parent has no report) |
 | `deeper` | Optional | Runs with the `thorough` budget, turning each item under *"Not confirmed"* (up to 8) plus `text` into plan points. |
 | `refresh` | Optional | Re-reads sources dated before the brief's time frame (or all read sources if undated) and reports what changed. |
 
@@ -172,7 +175,7 @@ When a run has a `chat_id`, the server writes one assistant message into that ch
 | `point` | `note` | Lead or reflection status note on a plan point. |
 | `round` | `reason` | Why the round ended (`covered`, `budget`, `no_progress`, or lead sentence). |
 | `draft` | `text` | Streamed report draft chunks until replaced by the verified report. |
-| `verdict` | `statement`, `verdict`, `note`, `part`, `reason` | Up to 8 claims that verification softened (`partial`), dropped (`contradicted`, `unsupported`), or failed in draft check (`uncited`, `number`, `name`, `unknown_id`). |
+| `verdict` | `statement`, `verdict`, `note`, `part`, `reason` | Up to 8 claims that verification softened (`partial`), dropped (`contradicted`, `unsupported`), failed in the draft check (`uncited`, `number`, `name`, `unknown_id`), or never judged (`unchecked`). |
 
 ---
 

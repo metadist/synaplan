@@ -1533,7 +1533,8 @@
         "uncited": "No source stands behind it.",
         "number": "The number is not in the cited source.",
         "name": "The name is not in the cited source.",
-        "unknown_id": "It cites a source the research never read."
+        "unknown_id": "It cites a source the research never read.",
+        "unchecked": "The fact-check gave no result for it."
       },
       "check": "Fact-check: {ratio} statements backed",
       "checkRemoved": "{count} left out of the answer because no source confirmed them.",

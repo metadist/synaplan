@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Service\Research\Run;
 
+use App\Service\Research\Run\Ledger\EvidenceCard;
+use App\Service\Research\Run\Ledger\EvidenceLedger;
+use App\Service\Research\Run\Ledger\Source;
 use App\Service\Research\Run\ResearchOutcome;
 use App\Service\Research\Run\ResearchRunState;
 use App\Service\Research\Run\ResearchRunView;
@@ -57,6 +60,20 @@ final class ResearchRunViewTest extends ResearchUnitCase
         self::assertSame(['statements' => 35, 'supported' => 33], $view['outcome']['params']);
         self::assertSame(ResearchOutcome::COMPLETE, $view['outcome']['code']);
         self::assertNotSame('', $view['outcome']['text']);
+    }
+
+    public function testTheWordsOfAPageStayWithTheRunAndOutOfTheView(): void
+    {
+        $state = $this->openRun();
+        $state->ledger->addPoint('Unit price');
+        $source = $state->ledger->addSource(Source::web('https://maker.example/price', 'Price list'));
+        $state->ledger->addEvidence(new EvidenceCard('', $source, 'p1', 'It costs 12.40 EUR.', ['§1'], [], cited: 'The whole passage.'));
+
+        $stored = EvidenceLedger::fromArray($state->ledger->toArray());
+
+        self::assertSame('The whole passage.', $stored->evidenceForWriter()['p1'][0]['cited']);
+        self::assertStringNotContainsString('The whole passage.', $this->encode($state));
+        self::assertStringContainsString('It costs 12.40 EUR.', $this->encode($state));
     }
 
     private function encode(ResearchRunState $state): string

@@ -44,6 +44,7 @@ final readonly class ResearchRoleResolver
             checker: $checker['choice']->id,
             checkerSameFamily: $checker['sameFamily'],
             disclosures: $this->disclosures($reader, $checker['sameFamily']),
+            checkerWindow: $checker['choice']->contextWindow,
         );
     }
 
