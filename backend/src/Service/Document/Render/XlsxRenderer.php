@@ -25,7 +25,11 @@ use PhpOffice\PhpSpreadsheet\Writer\Xlsx as XlsxWriter;
  */
 final class XlsxRenderer
 {
-    public function render(SpreadsheetModel $model, string $absolutePath): void
+    /**
+     * @param bool $withResults Calculates the formulas in this process. Only {@see \App\Service\File\Office\FormulaEngine}
+     *                          may ask for it. Without results the program that opens the file calculates them.
+     */
+    public function render(SpreadsheetModel $model, string $absolutePath, bool $withResults = false): void
     {
         $spreadsheet = new Spreadsheet();
         $spreadsheet->removeSheetByIndex(0);
@@ -55,6 +59,9 @@ final class XlsxRenderer
 
         $writer = new XlsxWriter($spreadsheet);
         $writer->setIncludeCharts(true);
+        $writer->setPreCalculateFormulas($withResults || !$model->needsCalculation());
+        // Without results Excel calculates once, when it opens the file, and not again at every change.
+        $writer->setForceFullCalc(false);
         $writer->save($absolutePath);
         $spreadsheet->disconnectWorksheets();
     }

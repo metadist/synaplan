@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { createPinia, setActivePinia } from 'pinia'
 import { nextTick, ref } from 'vue'
 import { useProjectQuickAdd } from '@/composables/useProjectQuickAdd'
 import { ApiError } from '@/services/api/httpClient'
@@ -14,6 +15,7 @@ const milk = boardItem({ id: 'milk', title: 'Buy milk' })
 
 describe('the lines to add a task or a date', () => {
   beforeEach(() => {
+    setActivePinia(createPinia())
     api.quick.mockReset()
     api.quick.mockResolvedValue({ items: [milk], asTyped: false })
   })

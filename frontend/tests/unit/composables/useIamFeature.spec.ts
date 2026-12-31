@@ -12,6 +12,7 @@ import {
   isIamPartnersEnabled,
   isIamPoliciesEnabled,
   isIamSharingEnabled,
+  isProjectSharingEnabled,
 } from '@/composables/useIamFeature'
 
 describe('useIamFeature', () => {
@@ -27,6 +28,7 @@ describe('useIamFeature', () => {
     expect(isIamImpersonationDisabled()).toBe(false)
     expect(isIamPoliciesEnabled()).toBe(false)
     expect(isIamPartnersEnabled()).toBe(false)
+    expect(isProjectSharingEnabled()).toBe(false)
   })
 
   it('reads iamPartners from runtime config', () => {
@@ -45,6 +47,15 @@ describe('useIamFeature', () => {
     getConfigSync.mockReturnValue({ features: { iamImpersonationDisabled: true } })
 
     expect(isIamImpersonationDisabled()).toBe(true)
+  })
+
+  it('needs both switches for sharing projects', () => {
+    getConfigSync.mockReturnValue({ features: { projectSharing: true } })
+    expect(isProjectSharingEnabled()).toBe(false)
+    getConfigSync.mockReturnValue({ features: { iamSharing: true } })
+    expect(isProjectSharingEnabled()).toBe(false)
+    getConfigSync.mockReturnValue({ features: { iamSharing: true, projectSharing: true } })
+    expect(isProjectSharingEnabled()).toBe(true)
   })
 
   it('reads iamSharing from runtime config', () => {

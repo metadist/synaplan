@@ -1,7 +1,16 @@
 <template>
   <section class="space-y-4" data-testid="section-project-instructions">
-    <p class="text-sm txt-secondary">{{ $t('projects.instructions.intro') }}</p>
-    <div class="space-y-2">
+    <p v-if="owns" class="text-sm txt-secondary">{{ $t('projects.instructions.intro') }}</p>
+    <template v-if="!owns">
+      <p
+        class="whitespace-pre-wrap rounded-xl surface-card border border-light-border/30 dark:border-dark-border/20 px-3 py-2 text-sm txt-primary [overflow-wrap:anywhere]"
+        data-testid="text-project-instructions"
+      >
+        {{ project.instructions?.trim() || $t('projects.instructions.none') }}
+      </p>
+      <p class="text-sm txt-secondary">{{ $t('projects.instructions.readOnly') }}</p>
+    </template>
+    <div v-if="owns" class="space-y-2">
       <label class="block text-sm font-medium txt-primary" :for="fieldId">
         {{ $t('projects.instructions.label') }}
       </label>
@@ -18,7 +27,7 @@
         {{ draft.length }} / {{ maxChars }}
       </p>
     </div>
-    <div class="flex items-center justify-end gap-3">
+    <div v-if="owns" class="flex items-center justify-end gap-3">
       <p
         v-if="saved"
         class="text-sm txt-secondary"
@@ -47,6 +56,7 @@
 import { computed, ref, useId, watch } from 'vue'
 import { useProjectsStore } from '@/stores/projects'
 import type { ProjectItem } from '@/services/api/projectsApi'
+import { ownsProject } from '@/utils/projectAccess'
 
 /** The server's default for PROJECTS.INSTRUCTIONS_MAX_CHARS. A longer text is cut there. */
 const maxChars = 4000
@@ -56,6 +66,7 @@ const props = defineProps<{ project: ProjectItem }>()
 const store = useProjectsStore()
 const fieldId = `project-instructions-${useId()}`
 
+const owns = computed(() => ownsProject(props.project))
 const draft = ref(props.project.instructions ?? '')
 const saving = ref(false)
 const saved = ref(false)

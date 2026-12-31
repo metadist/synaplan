@@ -1,4 +1,5 @@
 import { computed, ref, type Ref } from 'vue'
+import { useProjectsStore } from '@/stores/projects'
 import {
   projectBoardApi,
   type BoardItem,
@@ -64,6 +65,7 @@ function inTurn(read: () => Promise<void>) {
  * when it is complete; what is on the page stays when it fails.
  */
 export function useProjectItemList(projectId: Ref<string>) {
+  const projects = useProjectsStore()
   const items = ref<BoardItem[]>([])
   const held = ref<'nothing' | 'open' | 'all'>('nothing')
   const reading = ref(false)
@@ -103,6 +105,8 @@ export function useProjectItemList(projectId: Ref<string>) {
       } while (after !== null)
       show(found, 'all')
     } catch {
+      // Somebody who was taken out of the project meanwhile gets no "could not be loaded".
+      if (!(await projects.stillThere(project))) return
       if (mine === visit && items.value.length === 0) held.value = 'nothing'
     } finally {
       if (mine === visit) reading.value = false

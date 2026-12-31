@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { ApiError } from '@/services/api/httpClient'
+import type { ProjectItem } from '@/services/api/projectsApi'
 import {
   projectBoardApi,
   type BoardAnswer,
@@ -95,10 +96,14 @@ const SETTLE_MS = 300
 /** The server reads at most this many answers in one call. */
 const PAGE = 100
 
+/** What a project says of itself; missing from a server that is older than the app. */
+type Says = Pick<ProjectItem, 'board' | 'calendarFiles'> | undefined
+
 /**
  * Whether the project board is on for the signed-in person. The project
  * list says so each time it is read; off until then. The same holds for
- * dates as calendar files.
+ * dates as calendar files. A project of somebody else goes by its owner, so
+ * wherever a project is at hand it is asked itself.
  */
 export const useProjectBoardSwitch = defineStore('projectBoardSwitch', () => {
   const on = ref(false)
@@ -109,7 +114,15 @@ export const useProjectBoardSwitch = defineStore('projectBoardSwitch', () => {
     calendarFiles.value = list.calendarFiles
   }
 
-  return { on, calendarFiles, take }
+  function onIn(project: Says): boolean {
+    return project?.board ?? on.value
+  }
+
+  function calendarFilesIn(project: Says): boolean {
+    return project?.calendarFiles ?? calendarFiles.value
+  }
+
+  return { on, calendarFiles, take, onIn, calendarFilesIn }
 })
 
 /**
@@ -119,8 +132,8 @@ export const useProjectBoardSwitch = defineStore('projectBoardSwitch', () => {
  */
 export const useProjectBoardStore = defineStore('projectBoard', () => {
   const byAnswer = ref<Record<number, BoardChange[]>>({})
-  /** The board is off for this person: nothing is asked again. */
-  const off = ref(false)
+  /** The projects without a board: nothing is asked of them again. */
+  const off = ref(new Set<string>())
   /** Counts up when an answer's line changed the board: lists of items read again. */
   const revision = ref(0)
 
@@ -131,7 +144,7 @@ export const useProjectBoardStore = defineStore('projectBoard', () => {
   }
 
   async function read(projectId: string, messageIds: number[]): Promise<void> {
-    if (off.value || messageIds.length === 0) return
+    if (off.value.has(projectId) || messageIds.length === 0) return
     try {
       const answers = await projectBoardApi.changes(projectId, messageIds)
       const next = { ...byAnswer.value }
@@ -144,7 +157,9 @@ export const useProjectBoardStore = defineStore('projectBoard', () => {
     } catch (error) {
       // The line is an extra: an answer without it is still the answer.
       // A project that is gone answers 404 too: only the switch turns the line off.
-      if (error instanceof ApiError && isBoardOff(error)) off.value = true
+      if (error instanceof ApiError && isBoardOff(error)) {
+        off.value = new Set(off.value).add(projectId)
+      }
     }
   }
 
@@ -152,7 +167,7 @@ export const useProjectBoardStore = defineStore('projectBoard', () => {
 
   /** Ask for one answer's changes. */
   function load(projectId: string, messageId: number): void {
-    if (!off.value) ask(projectId, messageId)
+    if (!off.value.has(projectId)) ask(projectId, messageId)
   }
 
   /**

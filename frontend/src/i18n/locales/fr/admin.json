@@ -1769,6 +1769,9 @@
           "read": "Peut voir — ils peuvent ouvrir les réglages du widget.",
           "edit": "Peut modifier — ils peuvent changer les réglages du widget.",
           "manage": "Peut gérer — ils peuvent partager ce widget avec d'autres."
+        },
+        "project": {
+          "edit": "Elles voient les fichiers du projet, ce qui a été mis à la main sur le tableau et les conversations déjà partagées avec le projet, et peuvent y ajouter des éléments. Inviter ne partage aucune autre conversation : vos autres conversations et ce qui en est issu restent privés."
         }
       },
       "find": {
@@ -1776,11 +1779,20 @@
         "knowledge_folder": "Il apparaît chez eux sous Sources comme partagé.",
         "assistant": "Ils le trouveront sous Agents → Partagé avec moi.",
         "saved_task": "Ils peuvent l'utiliser comme modèle sous Automatisations.",
-        "widget": "Ils le trouveront sous Widgets de chat."
+        "widget": "Ils le trouveront sous Widgets de chat.",
+        "project": "Elles le trouveront sous Projets."
       },
       "writerSeesAll": "Elle verra tout ce qui a été écrit dans ce chat jusqu’ici.",
       "writeNotPossible": "On ne peut écrire à plusieurs que dans un chat d’un projet. Rien n’a été modifié.",
-      "removeConfirmWriter": "Retirer {name} ? Cette personne perd ce chat. Ce qu’elle a écrit reste."
+      "removeConfirmWriter": "Retirer {name} ? Cette personne perd ce chat. Ce qu’elle a écrit reste.",
+      "removeConfirmProject": "Retirer {name} ? L’accès au projet prend fin. Les conversations privées partent comme conversations ordinaires, les conversations partagées restent et vous reviennent, et les fichiers quittent le projet et restent dans la bibliothèque de la personne qui les a ajoutés. Une personne qui y est aussi via un groupe y reste tant que ce groupe n’est pas retiré.",
+      "inviteChats": {
+        "share": "Partager aussi mes conversations jusqu’ici",
+        "shareHint": "Toutes les personnes invitées pourront les lire, ainsi que ce qui en est issu.",
+        "failed": "L’invitation est envoyée, mais vos conversations n’ont pas pu être partagées.",
+        "retry": "Partager mes conversations maintenant",
+        "done": "Vos conversations jusqu’ici sont partagées avec le projet."
+      }
     }
   },
   "modules": {

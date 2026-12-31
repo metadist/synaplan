@@ -6,19 +6,26 @@ import { createI18n } from 'vue-i18n'
 import { useProjectActions } from '@/composables/useProjectActions'
 import { asI18nSchema, loadAllMessages } from '@/i18n/loadAllMessages'
 import type { SupportedLanguage } from '@/i18n/shared'
+import { ApiError } from '@/services/api/httpClient'
 import type { ProjectItem } from '@/services/api/projectsApi'
 import { useProjectBoardSwitch } from '@/stores/projectBoard'
 import { useProjectChatsStore } from '@/stores/projectChats'
 
-const api = vi.hoisted(() => ({ remove: vi.fn() }))
-const dialog = vi.hoisted(() => ({ confirm: vi.fn(), choose: vi.fn(), prompt: vi.fn() }))
+const api = vi.hoisted(() => ({ remove: vi.fn(), members: vi.fn(), leave: vi.fn(), get: vi.fn() }))
+const dialog = vi.hoisted(() => ({
+  alert: vi.fn(),
+  confirm: vi.fn(),
+  choose: vi.fn(),
+  prompt: vi.fn(),
+}))
 const loadChats = vi.hoisted(() => vi.fn())
 const error = vi.hoisted(() => vi.fn())
+const success = vi.hoisted(() => vi.fn())
 
 vi.mock('@/services/api/projectsApi', () => ({ projectsApi: api }))
 vi.mock('@/stores/chats', () => ({ useChatsStore: () => ({ loadChats }) }))
 vi.mock('@/composables/useDialog', () => ({ useDialog: () => dialog }))
-vi.mock('@/composables/useNotification', () => ({ useNotification: () => ({ error }) }))
+vi.mock('@/composables/useNotification', () => ({ useNotification: () => ({ error, success }) }))
 vi.mock('vue-router', () => ({
   useRouter: () => ({ currentRoute: { value: { params: {} } }, push: vi.fn() }),
 }))
@@ -145,5 +152,40 @@ describe('deleting a project', () => {
     api.remove.mockRejectedValue(new Error('no'))
     await actionsIn('en', 0).deleteProject(project)
     expect(error).toHaveBeenCalledWith('The project could not be deleted.')
+  })
+})
+
+describe('leaving a project of somebody else', () => {
+  const anas = { id: 'p1', name: 'House', role: 'member' } as ProjectItem
+  const me = (groups: { id: number; name: string }[]) => [{ isYou: true, groups }]
+
+  beforeEach(() => {
+    dialog.confirm.mockResolvedValue(true)
+    api.leave.mockReset().mockResolvedValue(undefined)
+    api.members.mockReset().mockResolvedValue(me([]))
+  })
+
+  it('says what goes along and what stays, then leaves and reads the chats again', async () => {
+    await actionsIn('en', 0).leaveProject(anas)
+    const { message } = dialog.confirm.mock.calls.at(-1)?.[0] ?? {}
+    expect(message).toMatch(/private chats go along/)
+    expect(message).toMatch(/pass to the owner/)
+    expect(message).toMatch(/own library/)
+    expect(api.leave).toHaveBeenCalledWith('p1')
+    expect(loadChats).toHaveBeenCalled()
+  })
+
+  it('names the group that brings the person in, and does not try', async () => {
+    api.members.mockResolvedValue(me([{ id: 4, name: 'Family' }]))
+    await actionsIn('en', 0).leaveProject(anas)
+    expect(dialog.alert.mock.calls.at(-1)?.[0].message).toContain('Family')
+    expect(api.leave).not.toHaveBeenCalled()
+  })
+
+  it('names it also when the group came between the question and the answer', async () => {
+    api.members.mockResolvedValueOnce(me([])).mockResolvedValue(me([{ id: 4, name: 'Work' }]))
+    api.leave.mockRejectedValue(new ApiError(409, 'x', 'member_by_group'))
+    await actionsIn('en', 0).leaveProject(anas)
+    expect(dialog.alert.mock.calls.at(-1)?.[0].message).toContain('Work')
   })
 })

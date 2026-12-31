@@ -201,7 +201,7 @@ describe('ProjectBoardLine', () => {
     })
     await flushPromises()
 
-    expect(useProjectBoardStore().off).toBe(true)
+    expect(useProjectBoardStore().off.size).toBe(1)
     expect(line.find('[data-testid="project-board-line"]').exists()).toBe(false)
     useProjectBoardStore().load(PROJECT, 8)
     await flushPromises()
@@ -215,7 +215,7 @@ describe('ProjectBoardLine', () => {
     useProjectBoardStore().load(PROJECT, 8)
     await flushPromises()
 
-    expect(useProjectBoardStore().off).toBe(false)
+    expect(useProjectBoardStore().off.size).toBe(0)
     expect(api.changes).toHaveBeenCalledTimes(2)
   })
 

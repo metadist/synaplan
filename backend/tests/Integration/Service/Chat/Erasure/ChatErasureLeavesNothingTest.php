@@ -90,7 +90,12 @@ final class ChatErasureLeavesNothingTest extends KernelTestCase
         yield 'in the chat list' => [static function (self $test): array {
             $chat = $test->chat($test->owner);
 
-            return [$chat, fn () => $test->service(ChatDeletionService::class)->deleteOwnedChat((int) $test->owner->getId(), $chat)];
+            return [$chat, fn () => self::assertTrue($test->service(ChatDeletionService::class)->deleteOwnedChat((int) $test->owner->getId(), $chat))];
+        }];
+        yield 'in the chat list, a chat of a visitor' => [static function (self $test): array {
+            [, $chat] = $test->visitorChat('sess_list');
+
+            return [$chat, fn () => $test->service(VisitorChatDeletion::class)->deleteChat((int) $test->owner->getId(), $chat)];
         }];
         yield 'an empty chat the app tidies away' => [static function (self $test): array {
             $chat = $test->chat($test->owner);
@@ -208,7 +213,9 @@ final class ChatErasureLeavesNothingTest extends KernelTestCase
 
     /**
      * How a row of each table hangs on the chat. The columns that are not
-     * named here get the word, or a value that means nothing.
+     * named here get the word, or a value that means nothing. An approval and
+     * the session of a visitor stay as rows: of those the tool, how it ended,
+     * and the ids of widget and visitor are named, because they may stay too.
      *
      * @return array<string, (\Closure(): array<string, int|string>)|null> null: an empty chat has none
      */
@@ -232,6 +239,16 @@ final class ChatErasureLeavesNothingTest extends KernelTestCase
             'BRUNS' => static fn (): array => ['BCHATID' => $chatId, 'BUSERID' => $ownerId, 'BKIND' => 'chat', 'BUUID' => $runId, 'BSTATUS' => 'completed'],
             'BRUNSTEPS' => static fn (): array => ['BRUNID' => $runId],
             'BSHARES' => $isEmpty ? null : static fn (): array => ['BRESOURCEKIND' => 'conversation', 'BRESOURCEID' => (string) $chatId, 'BSUBJECTTYPE' => 'user', 'BSUBJECTID' => 1],
+            'BAPPROVALS' => static fn (): array => ['BOWNERID' => $ownerId, 'BREQUESTEDBY' => $isEmpty ? 'chat_run:'.$runId : 'chat:'.$messageId(), 'BTOOL' => 'custom:mail', 'BSIDEEFFECT' => 'external', 'BSTATUS' => 'executed', 'BRESULTREF' => 'http_200'],
+            'BDESKTOPJOBS' => static fn (): array => ['BOWNERID' => $ownerId, 'BCHATID' => $chatId, 'BSTATUS' => 'succeeded'],
+            'BMESSAGEDIGESTS' => $isEmpty ? null : static fn (): array => ['BID' => $chatId, 'BUSERID' => $ownerId, 'BCHATID' => $chatId, 'BMESSAGEID' => $messageId(), 'BCHANNEL' => 'web'],
+            'BWIDGET_SESSIONS' => function () use ($chatId): array {
+                // The visitor's own session, when there is one: a second one would keep the chat.
+                $session = $this->db->fetchAssociative('SELECT BID, BWIDGETID, BSESSIONID, BLASTMESSAGE, BCREATED FROM BWIDGET_SESSIONS WHERE BCHATID = ?', [$chatId]);
+                $this->db->delete('BWIDGET_SESSIONS', ['BCHATID' => $chatId]);
+
+                return (false !== $session ? $session : ['BWIDGETID' => 'wdg_deleted', 'BSESSIONID' => 'sess_'.$chatId]) + ['BCHATID' => $chatId];
+            },
             'BSEARCHINDEX' => static fn (): array => ['BUSERID' => $ownerId, 'BKIND' => 'chat', 'BREFID' => (string) $chatId],
         ];
     }

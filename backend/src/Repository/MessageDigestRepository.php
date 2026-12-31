@@ -20,6 +20,8 @@ use Doctrine\Persistence\ManagerRegistry;
  */
 class MessageDigestRepository extends ServiceEntityRepository
 {
+    private const WRITTEN_AT_ONCE = 500;
+
     public function __construct(ManagerRegistry $registry)
     {
         parent::__construct($registry, MessageDigest::class);
@@ -612,6 +614,48 @@ class MessageDigestRepository extends ServiceEntityRepository
             ->setParameter('chatIds', $chatIds)
             ->getQuery()
             ->getSingleColumnResult());
+    }
+
+    /**
+     * Takes the titles off the digests of chats that go away, whoever they
+     * belong to and also those that are inactive, and takes them out of the
+     * search. A chat that changed hands can have some of an earlier owner. The
+     * rows stay until their points are gone ({@see self::deleteByIds()}). No
+     * index leads from a chat to them, so they are looked up without a lock.
+     *
+     * @param list<int> $chatIds
+     *
+     * @return array<int, int> whose they are, by digest id
+     */
+    public function forgetTitlesOfChats(array $chatIds): array
+    {
+        if ([] === $chatIds) {
+            return [];
+        }
+        $connection = $this->getEntityManager()->getConnection();
+        $owners = [];
+        foreach ($connection->fetchAllKeyValue(
+            'SELECT BID, BUSERID FROM BMESSAGEDIGESTS WHERE BCHATID IN (:chats)',
+            ['chats' => $chatIds],
+            ['chats' => ArrayParameterType::INTEGER],
+        ) as $id => $userId) {
+            $owners[(int) $id] = (int) $userId;
+        }
+        foreach (array_chunk(array_keys($owners), self::WRITTEN_AT_ONCE) as $ids) {
+            $connection->executeStatement("UPDATE BMESSAGEDIGESTS SET BTITLE = '', BACTIVE = 0 WHERE BID IN (:ids)", ['ids' => $ids], ['ids' => ArrayParameterType::INTEGER]);
+        }
+
+        return $owners;
+    }
+
+    /**
+     * @param list<int> $digestIds
+     */
+    public function deleteByIds(array $digestIds): void
+    {
+        foreach (array_chunk($digestIds, self::WRITTEN_AT_ONCE) as $ids) {
+            $this->getEntityManager()->getConnection()->executeStatement('DELETE FROM BMESSAGEDIGESTS WHERE BID IN (:ids)', ['ids' => $ids], ['ids' => ArrayParameterType::INTEGER]);
+        }
     }
 
     /**

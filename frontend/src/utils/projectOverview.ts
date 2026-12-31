@@ -34,8 +34,11 @@ export interface ProposalSource {
   key: string
   /** The file they were read from; null for everything else */
   file: { id: number; name: string } | null
-  /** `pasted`: a text or a file inside a chat, so not the person's own words */
-  from: 'file' | 'goneFile' | 'pasted' | 'chat'
+  /**
+   * `hiddenFile`: a file of the project the reader cannot see, so no word about it.
+   * `pasted`: a text or a file inside a chat, so not the person's own words
+   */
+  from: 'file' | 'goneFile' | 'hiddenFile' | 'pasted' | 'chat'
   items: BoardItem[]
 }
 
@@ -53,7 +56,8 @@ export function proposalSources(items: BoardItem[]): ProposalSource[] {
     const fromFile = isNew ? item.sourceKind === 'file' : item.proposedChangeFileGone
     const file = isNew ? (fromFile ? item.sourceFile : null) : (item.proposedChangeFile ?? null)
     const outside = isNew && !item.sourceFileGone ? 'pasted' : 'goneFile'
-    const from = file ? 'file' : fromFile ? outside : 'chat'
+    const hidden = isNew ? item.sourceFileHidden : item.proposedChangeFileHidden
+    const from = file ? 'file' : hidden ? 'hiddenFile' : fromFile ? outside : 'chat'
     const key = file ? `file-${file.id}` : from
     const group = groups.get(key)
     if (group) group.items.push(item)

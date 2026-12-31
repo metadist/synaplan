@@ -16,6 +16,7 @@ use App\Service\Email\Turn\EmailThread;
 use App\Service\Email\Turn\EmailVoiceReply;
 use App\Service\Email\Turn\InboundEmail;
 use App\Service\Email\Turn\StoredInboundEmail;
+use App\Service\Media\SpokenReply;
 use App\Service\Message\ChatErrorPresenter;
 use App\Service\Message\ChatErrorView;
 use App\Service\Message\ExternalReplyReferences;
@@ -49,7 +50,7 @@ final class EmailReplyTest extends TestCase
         $this->reply($answer)->answer($this->email(), $this->stored(voiceReply: true));
         $this->reply($answer)->answer($this->email(), $this->stored());
 
-        self::assertSame([['usage'], ['voice'], ['store', 'Hello.'], ['mail', 'linked: Hello.', '<m1@example.com>', null, null, '/uploads/voice.mp3'], ['usage'], ['store', 'Hello.'], ['mail', 'linked: Hello.', '<m1@example.com>', null, null, null]], $this->steps);
+        self::assertSame([['usage'], ['voice'], ['store', 'Hello.', 'voice.mp3'], ['mail', 'linked: Hello.', '<m1@example.com>', null, null, '/uploads/voice.mp3'], ['usage'], ['store', 'Hello.'], ['mail', 'linked: Hello.', '<m1@example.com>', null, null, null]], $this->steps);
     }
 
     public function testAFailedAnswerStillTellsTheSenderAndIsNotRetried(): void
@@ -96,10 +97,10 @@ final class EmailReplyTest extends TestCase
         $processor->method('process')->willReturn($result);
 
         $voice = $this->createStub(EmailVoiceReply::class);
-        $voice->method('attachment')->willReturnCallback(function (): string {
+        $voice->method('attachment')->willReturnCallback(function (): SpokenReply {
             $this->steps[] = ['voice'];
 
-            return '/uploads/voice.mp3';
+            return SpokenReply::of(['relativePath' => 'voice.mp3']);
         });
         $answers = $this->createStub(EmailAnswerStore::class);
         $answers->method('recordUsage')->willReturnCallback(function (): RecordedUsage {
@@ -107,8 +108,8 @@ final class EmailReplyTest extends TestCase
 
             return new RecordedUsage('0', '0', 0, 0, 0);
         });
-        $answers->method('store')->willReturnCallback(function (InboundEmail $email, StoredInboundEmail $stored, string $answer): void {
-            $this->steps[] = ['store', $answer];
+        $answers->method('store')->willReturnCallback(function (InboundEmail $email, StoredInboundEmail $stored, string $answer, array $result, RecordedUsage $usage, ?SpokenReply $spoken = null): void {
+            $this->steps[] = null === $spoken ? ['store', $answer] : ['store', $answer, $spoken->relativePath];
         });
 
         $mailer = $this->createStub(InternalEmailService::class);

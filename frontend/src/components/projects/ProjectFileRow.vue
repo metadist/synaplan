@@ -6,6 +6,7 @@
     :data-state="shownState"
   >
     <input
+      v-if="!fixed"
       type="checkbox"
       class="checkbox-brand mt-1 flex-shrink-0"
       :checked="selected"
@@ -101,7 +102,7 @@
 
     <div class="flex flex-shrink-0 basis-full items-center justify-end gap-1 sm:basis-auto">
       <button
-        v-if="shownState === 'unread'"
+        v-if="!fixed && shownState === 'unread'"
         type="button"
         class="btn-secondary min-h-9 px-3 py-1.5 text-xs font-medium"
         :disabled="busy"
@@ -111,7 +112,7 @@
         {{ $t('projects.files.readNow') }}
       </button>
       <button
-        v-else-if="canRetry"
+        v-else-if="!fixed && canRetry"
         type="button"
         class="btn-secondary min-h-9 px-3 py-1.5 text-xs font-medium"
         :disabled="busy"
@@ -155,6 +156,8 @@ const props = defineProps<{
   mailDate?: string | null
   selected?: boolean
   busy?: boolean
+  /** The person reads it and changes nothing. */
+  fixed?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -273,6 +276,7 @@ const actions = computed<FileRowAction[]>(() => {
       onSelect: () => emit('download', id),
     })
   }
+  if (props.fixed) return list
   list.push(
     {
       id: 'move',

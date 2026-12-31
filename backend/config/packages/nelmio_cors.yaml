@@ -1,4 +1,8 @@
 nelmio_cors:
+    # A header listed here may be sent by any website. It must grant nothing by
+    # itself: the X-Widget-*-Mode headers count only with a signed-in user
+    # (WidgetTestAccess, WidgetSessionResolver). allow_credentials stays off, so
+    # another site cannot send the visitor's session along.
     defaults:
         allow_origin: ['*']
         allow_methods: ['GET', 'OPTIONS', 'POST', 'PUT', 'PATCH', 'DELETE']

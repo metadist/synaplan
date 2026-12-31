@@ -9,7 +9,6 @@ use App\Entity\Message;
 use App\Entity\User;
 use App\Entity\Widget;
 use App\Entity\WidgetSession;
-use App\Service\Message\AiResponseSanitizer;
 use App\Tests\Trait\AuthenticatedTestTrait;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 
@@ -63,16 +62,9 @@ final class WidgetSessionScratchpadTest extends WebTestCase
 
         $visitorSession = $this->session($widget, $visitorChat);
         $aiSession = $this->session($widget, $aiChat);
-        $visitorSession->setLastMessagePreview(self::VISITOR);
-        $aiSession->setLastMessagePreview(AiResponseSanitizer::stripForDisplay(self::AI));
         $em->persist($visitorSession);
         $em->persist($aiSession);
         $em->flush();
-
-        $em->refresh($visitorSession);
-        self::assertStringContainsString('example', (string) $visitorSession->getLastMessagePreview());
-        self::assertStringNotContainsString('<think>', (string) $aiSession->getLastMessagePreview());
-        self::assertStringContainsString('Hi there!', (string) $aiSession->getLastMessagePreview());
 
         $this->authenticateClient($client, $user);
         $client->request('GET', '/api/v1/widgets/'.$widget->getWidgetId().'/sessions');

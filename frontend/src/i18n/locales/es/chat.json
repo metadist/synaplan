@@ -269,6 +269,7 @@
     "renameSuccess": "Chat renombrado correctamente",
     "delete": "Eliminar Chat",
     "deleteConfirm": "¿Eliminar este chat? La conversación se elimina de forma permanente. Los archivos que subiste o generaste en él permanecen en tu gestor de archivos.",
+    "deleteVisitorConfirm": "¿Eliminar este chat? La conversación se elimina de forma permanente, junto con los archivos que subió el visitante.",
     "notFound": "El chat ya no existe",
     "goneDeleted": "Este chat se ha eliminado.",
     "goneUnshared": "Este chat ya no está compartido contigo.",
@@ -308,6 +309,7 @@
       "deleteSelected": "Eliminar seleccionados",
       "deleteMultiple": "Eliminar múltiples chats",
       "deleteMultipleConfirm": "¿Eliminar {count} chats? Las conversaciones se eliminan de forma permanente. Los archivos que subiste o generaste en ellos permanecen en tu gestor de archivos.",
+      "deleteMultipleVisitorFiles": "También se eliminarán los archivos que los visitantes subieron en ellos.",
       "deleteCount": "Eliminar {count} chats",
       "deletedCount": "{count} chats eliminados exitosamente",
       "chatDeleted": "Chat eliminado exitosamente",
@@ -1295,6 +1297,7 @@
     "approvedToast": "Aprobado. Continuará.",
     "rejectedToast": "Rechazado.",
     "decideFailed": "No se pudo decidir. Inténtalo de nuevo.",
+    "notOpen": "Esta solicitud ya no está abierta. Ya se decidió, caducó o se eliminó su chat.",
     "openContext": "Abrir de dónde viene",
     "notify": "Cómo te enteras de las solicitudes nuevas",
     "notifyInstant": "Avísame por correo en cuanto algo espere",
@@ -1522,7 +1525,8 @@
       "chat": "Chat",
       "tasks": "Tareas",
       "calendar": "Calendario",
-      "overview": "Resumen"
+      "overview": "Resumen",
+      "people": "Personas"
     },
     "panes": {
       "chat": "Chat del proyecto",
@@ -1635,7 +1639,9 @@
         "cc": "Cc",
         "date": "Fecha",
         "subject": "Asunto"
-      }
+      },
+      "readOnly": "Solo el propietario puede añadir, mover o quitar archivos aquí.",
+      "emptyMember": "Aún no hay archivos en este proyecto"
     },
     "ai": {
       "memoryRule": "Este proyecto solo usa lo que hay en él. Tus recuerdos personales se quedan fuera.",
@@ -1655,14 +1661,18 @@
       "leaveTitle": "¿Quitar el chat del proyecto?",
       "leaveMessage": "El chat se conserva, pero ya no ve los archivos ni las instrucciones del proyecto.",
       "left": "Chat quitado del proyecto.",
-      "leaveFailed": "No se pudo quitar el chat."
+      "leaveFailed": "No se pudo quitar el chat.",
+      "shared": "Todos en el proyecto ven este chat",
+      "private": "Solo tú ves este chat"
     },
     "instructions": {
       "intro": "Indica a los chats de este proyecto cómo trabajar, por ejemplo el tono o el formato de las respuestas.",
       "label": "Cómo debe responder la IA en este proyecto",
       "placeholder": "Responde con brevedad y cita el archivo.",
       "saved": "Guardado",
-      "saveFailed": "No se pudieron guardar las instrucciones."
+      "saveFailed": "No se pudieron guardar las instrucciones.",
+      "readOnly": "Solo el propietario puede cambiar las instrucciones.",
+      "none": "Aún no hay instrucciones."
     },
     "board": {
       "added": "Añadido al proyecto: {items}",
@@ -1947,7 +1957,48 @@
       "offMessage": "Deja de funcionar al instante y no se puede recuperar. Las fechas que tu calendario ya ha cargado pueden seguir ahí hasta que elimines la suscripción en tu aplicación de calendario. Puedes crear una dirección nueva cuando quieras.",
       "isOff": "Dirección desactivada.",
       "offFailed": "No se pudo desactivar la dirección. Sigue funcionando."
-    }
+    },
+    "from": "de {name}",
+    "people": {
+      "intro": "Todos aquí ven los archivos y el tablero del proyecto y pueden escribir en él.",
+      "introFiles": "Todos aquí ven los archivos del proyecto.",
+      "invite": "Invitar",
+      "onlyYou": "Por ahora solo tú",
+      "onlyYouHint": "Invita a personas o grupos a trabajar contigo en este proyecto.",
+      "owner": "Propietario",
+      "member": "Miembro",
+      "you": "{name} (tú)",
+      "through": "a través del grupo {groups}",
+      "groups": "Grupos",
+      "groupHint": "Todos los del grupo están en el proyecto. Un grupo se quita entero.",
+      "remove": "Quitar",
+      "removeLabel": "Quitar a {name}",
+      "removeTitle": "¿Quitar a {name}?",
+      "removeMessage": "{name} pierde el acceso al proyecto. Sus chats privados se van como chats normales. Los chats que compartió se quedan y pasan a ti. Los archivos que añadió salen del proyecto y se quedan en su propia biblioteca.",
+      "removeStays": "{name} también está en el proyecto a través del grupo {groups} y seguirá en él hasta que quites ese grupo.",
+      "removeGroupMessage": "Quien está en el proyecto solo a través de este grupo pierde el acceso. Los chats privados se van como chats normales. Los chats compartidos se quedan y pasan a ti. Los archivos añadidos salen del proyecto y se quedan en la biblioteca de cada persona.",
+      "removed": "Se ha quitado a {name}.",
+      "removeFailed": "No se ha podido quitar a {name}.",
+      "loadFailed": "No se han podido cargar las personas de este proyecto.",
+      "retry": "Reintentar",
+      "loading": "Cargando personas",
+      "leave": "Salir del proyecto",
+      "leaveTitle": "¿Salir de «{name}»?",
+      "leaveMessage": "Pierdes el acceso al proyecto. Tus chats privados se van contigo como chats normales. Los chats que compartiste con el proyecto se quedan en él y pasan al propietario. Los archivos que añadiste salen del proyecto y se quedan en tu biblioteca.",
+      "left": "Has salido de «{name}».",
+      "leaveFailed": "No se ha podido salir del proyecto. Inténtalo de nuevo.",
+      "byGroup": "Estás en este proyecto a través del grupo {groups}. Para salir del proyecto, sal del grupo.",
+      "byGroupLink": "Mis grupos"
+    },
+    "lost": {
+      "title": "Ya no tienes acceso a «{name}»",
+      "hint": "Tus chats privados de este proyecto están ahora entre tus chats.",
+      "typed": "Todavía no habías enviado esto:",
+      "copy": "Copiar texto",
+      "copied": "Texto copiado.",
+      "toChats": "Ir a mis chats"
+    },
+    "deleteShared": "Todos los que están en él pierden el acceso y conservan sus propios chats."
   },
   "promoTips": {
     "upgradePro": {

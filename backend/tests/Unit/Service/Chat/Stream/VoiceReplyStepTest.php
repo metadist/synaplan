@@ -8,6 +8,7 @@ use App\AI\Service\AiFacade;
 use App\Entity\File;
 use App\Entity\Message;
 use App\Entity\User;
+use App\Repository\ChatRepository;
 use App\Repository\FileRepository;
 use App\Service\Chat\Stream\StreamCompleteEvent;
 use App\Service\Chat\Stream\StreamMessageMeta;
@@ -22,6 +23,7 @@ use App\Service\Usage\TurnUsageRows;
 use App\Service\Usage\UsageStatsService;
 use App\Service\Usage\UsageTaximeterConfig;
 use Doctrine\ORM\EntityManagerInterface;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
@@ -38,6 +40,7 @@ final class VoiceReplyStepTest extends TestCase
     private VoiceReplyStep $voiceReply;
     private MediaCancellationStore $stops;
     private FileRepository&MockObject $files;
+    private bool $chatIsDeleted = false;
 
     protected function setUp(): void
     {
@@ -46,6 +49,9 @@ final class VoiceReplyStepTest extends TestCase
         $this->em = $this->createMock(EntityManagerInterface::class);
         $this->stops = new MediaCancellationStore(new ArrayAdapter());
         $this->files = $this->createMock(FileRepository::class);
+
+        $chats = $this->createStub(ChatRepository::class);
+        $chats->method('isDeleted')->willReturnCallback(fn (): bool => $this->chatIsDeleted);
 
         $this->voiceReply = new VoiceReplyStep(
             $this->rateLimitService,
@@ -56,6 +62,7 @@ final class VoiceReplyStepTest extends TestCase
             new StreamUsageRecorder($this->rateLimitService, $this->createStub(UsageStatsService::class), $this->createStub(UsageTaximeterConfig::class), $this->em),
             new NullLogger(),
             $this->stops,
+            $chats,
         );
     }
 
@@ -75,14 +82,20 @@ final class VoiceReplyStepTest extends TestCase
         self::assertSame(0, $message->getFile());
     }
 
-    public function testAStopDuringSynthesisKeepsTheReplySilentButCountsTheAudio(): void
+    /** A deleted chat takes no player any more, so its audio would stay for good. */
+    #[TestWith([true])]
+    #[TestWith([false])]
+    public function testAStopOrADeletedChatDuringSynthesisKeepsTheReplySilentButCountsTheAudio(bool $isStopped): void
     {
         $user = $this->createUser(7);
         $message = $this->createPersistedMessage();
 
         $this->rateLimitService->method('checkLimit')->willReturn(['allowed' => true]);
-        $this->aiFacade->method('synthesize')->willReturnCallback(function (): array {
-            $this->stops->requestCancel(7, '123');
+        $this->aiFacade->method('synthesize')->willReturnCallback(function () use ($isStopped): array {
+            if ($isStopped) {
+                $this->stops->requestCancel(7, '123');
+            }
+            $this->chatIsDeleted = !$isStopped;
 
             return ['relativePath' => '7/audio.mp3', 'provider' => 'openai', 'model' => 'tts-1', 'text_length' => 12];
         });

@@ -225,6 +225,8 @@ convenience edit.
 - Flag on; the device is owned by the user and `active`.
 - `type` ∈ `{ skill.run }` (the only type in v1 — no `shell.exec`, ever).
 - `input.skill` matches `^[a-z0-9-]{1,64}$`; prompt capped at 8k chars.
+- `chatId` may be left out. A chat that does not exist (any more) answers 404,
+  because a job is deleted with its chat.
 - The server does **not** verify the computer has the skill (it cannot). An
   uninstalled skill fails honestly on the device.
 

@@ -92,7 +92,7 @@ final readonly class ProjectViews
     /**
      * What a project says that depends on its owner alone.
      *
-     * @return array{owner: array{id: int, name: string}|null, board: bool, calendarFiles: bool, export: bool}
+     * @return array{owner: array{id: int, name: string}|null, board: bool, calendarFiles: bool, export: bool, sharing: bool}
      */
     private function byOwner(int $ownerId, int $viewerId): array
     {
@@ -101,6 +101,7 @@ final readonly class ProjectViews
             'board' => $this->door->has($ownerId, ProjectFeature::Board),
             'calendarFiles' => $this->door->has($ownerId, ProjectFeature::Calendar),
             'export' => $this->door->has($ownerId, ProjectFeature::Export),
+            'sharing' => $this->door->has($ownerId, ProjectFeature::Sharing),
         ];
     }
 

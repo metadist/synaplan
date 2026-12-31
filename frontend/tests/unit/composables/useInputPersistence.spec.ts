@@ -12,6 +12,7 @@ import {
   useAttachmentPersist,
   useAutoPersist,
   usePastedBlocksPersist,
+  type PersistedChatAttachment,
 } from '@/composables/useInputPersistence'
 
 const STORAGE_PREFIX = 'synaplan_input_'
@@ -393,5 +394,50 @@ describe('usePastedBlocksPersist — chatId watcher', () => {
     await nextTick()
 
     expect(blocks.value).toEqual([])
+  })
+})
+
+describe('a composer that goes away in the moment its chat is replaced', () => {
+  const Composer = defineComponent({
+    setup() {
+      const text = ref('')
+      const files = ref<PersistedChatAttachment[]>([])
+      const blocks = ref<Array<{ id: string; content: string }>>([])
+      useAutoPersist(text, 'chat', shown)
+      useAttachmentPersist(files, 'chat', shown)
+      usePastedBlocksPersist(blocks, 'chat', shown)
+      return { text, files, blocks }
+    },
+    template: '<div />',
+  })
+  const shown = ref<number | null>(null)
+  const kept = (id: number | null) =>
+    ['', 'attach_', 'pasted_'].filter((kind) =>
+      localStorage.getItem(`${STORAGE_PREFIX}${kind}chat${id === null ? '' : `_${id}`}`)
+    )
+
+  function leaveFor(from: number | null, to: number | null) {
+    localStorage.clear()
+    shown.value = from
+    const wrapper = mount(Composer)
+    wrapper.vm.text = 'half a sentence'
+    wrapper.vm.files = [{ file_id: 3, filename: 'a.pdf', file_type: 'pdf' }]
+    wrapper.vm.blocks = [{ id: 'b1', content: 'log' }]
+    shown.value = to
+    wrapper.unmount()
+  }
+
+  it('leaves its content with the chat it was written for', () => {
+    leaveFor(1, 2)
+    expect(kept(1)).toHaveLength(3)
+    expect(kept(2)).toEqual([])
+    leaveFor(1, null)
+    expect(kept(1)).toHaveLength(3)
+    expect(kept(null)).toEqual([])
+  })
+
+  it('gives what was written before there was a chat to the new one', () => {
+    leaveFor(null, 2)
+    expect(kept(2)).toHaveLength(3)
   })
 })

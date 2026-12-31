@@ -311,6 +311,28 @@ final class SharedProjectPrivacyTest extends WebTestCase
         self::assertResponseStatusCodeSame(404);
     }
 
+    /** The item of a private file that is shown to everybody: the page can say nothing instead of something wrong. */
+    public function testAnItemSaysThatItsFileIsHiddenAndNamesNone(): void
+    {
+        $this->shareProject($this->project, $this->ana, $this->ben);
+        $item = $this->item(ProjectItem::KIND_TASK, 'Taste it', ProjectItem::SOURCE_FILE, (int) $this->privateFile->getId());
+        $item->setProposedChange(['fields' => ['title' => 'Taste it twice'], 'stage' => 1, 'messageId' => 1, 'fileId' => (int) $this->privateFile->getId()]);
+        $pasted = $this->item(ProjectItem::KIND_TASK, 'Pasted', ProjectItem::SOURCE_FILE, null);
+        $this->em->flush();
+        $read = function (User $who, ProjectItem $item): array {
+            $this->authenticateClient($this->client, $who);
+            $this->client->request('GET', '/api/v1/projects/'.$this->project->getUuid().'/items/'.$item->getUuid());
+            self::assertResponseIsSuccessful();
+            $shape = $this->answer()['item'];
+
+            return [$shape['sourceFileHidden'], $shape['proposedChangeFileHidden'], $shape['sourceFileGone'], $shape['proposedChangeFileGone'], $shape['sourceFile']['name'] ?? null, $shape['proposedChangeFile']['name'] ?? null];
+        };
+
+        self::assertSame([true, true, false, false, null, null], $read($this->ben, $item));
+        self::assertSame([false, false, false, false, 'zebra-offer.txt', 'zebra-offer.txt'], $read($this->ana, $item));
+        self::assertSame([false, false, false, false, null, null], $read($this->ben, $pasted), 'A text inside a chat is no hidden file.');
+    }
+
     public function testNothingIsSharedInAProjectWithNobodyElse(): void
     {
         $this->patchChat($this->ana, true);

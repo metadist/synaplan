@@ -25,6 +25,7 @@
         <ChevronDownIcon :class="chevronClass" aria-hidden="true" />
       </button>
       <button
+        v-if="store.canCreate"
         type="button"
         class="project-new-btn absolute right-3 top-1/2 z-10 inline-flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-md txt-secondary hover:text-[var(--txt-primary)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)] pointer-events-none opacity-0 transition-opacity focus-visible:pointer-events-auto focus-visible:opacity-100 group-hover/section:pointer-events-auto group-hover/section:opacity-100"
         :title="$t('projects.new')"
@@ -56,7 +57,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, useId, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { ChevronDownIcon, FolderIcon, PlusIcon } from '@heroicons/vue/24/outline'
@@ -157,6 +158,13 @@ async function createProject(): Promise<void> {
     showError(t('projects.createFailed'))
   }
 }
+
+/** Back on the page: somebody may have shared a project meanwhile. */
+function onVisibility(): void {
+  if (document.visibilityState === 'visible' && signedIn.value) void store.lookForNews()
+}
+onMounted(() => document.addEventListener('visibilitychange', onVisibility))
+onBeforeUnmount(() => document.removeEventListener('visibilitychange', onVisibility))
 
 // Also after the store was emptied for another account, which leaves
 // `loaded` false while the person stays signed in.

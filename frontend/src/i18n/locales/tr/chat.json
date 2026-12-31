@@ -269,6 +269,7 @@
     "renameSuccess": "Sohbet başarıyla yeniden adlandırıldı",
     "delete": "Sohbeti Sil",
     "deleteConfirm": "Bu sohbet silinsin mi? Konuşma kalıcı olarak kaldırılır. Bu sohbette yüklediğiniz veya oluşturduğunuz dosyalar dosya yöneticinizde kalır.",
+    "deleteVisitorConfirm": "Bu sohbet silinsin mi? Konuşma, ziyaretçinin yüklediği dosyalarla birlikte kalıcı olarak kaldırılır.",
     "notFound": "Sohbet artık mevcut değil",
     "goneDeleted": "Bu sohbet silindi.",
     "goneUnshared": "Bu sohbet artık sizinle paylaşılmıyor.",
@@ -308,6 +309,7 @@
       "deleteSelected": "Seçilenleri sil",
       "deleteMultiple": "Birden fazla sohbeti sil",
       "deleteMultipleConfirm": "{count} sohbet silinsin mi? Konuşmalar kalıcı olarak kaldırılır. Bu sohbetlerde yüklediğiniz veya oluşturduğunuz dosyalar dosya yöneticinizde kalır.",
+      "deleteMultipleVisitorFiles": "Ziyaretçilerin bu sohbetlerde yüklediği dosyalar da silinir.",
       "deleteCount": "{count} sohbeti sil",
       "deletedCount": "{count} sohbet başarıyla silindi",
       "chatDeleted": "Sohbet başarıyla silindi",
@@ -1295,6 +1297,7 @@
     "approvedToast": "Onaylandı. Devam edecek.",
     "rejectedToast": "Reddedildi.",
     "decideFailed": "Karar verilemedi. Lütfen tekrar dene.",
+    "notOpen": "Bu istek artık açık değil. Zaten karara bağlandı, süresi doldu ya da sohbeti silindi.",
     "openContext": "Nereden geldiğini aç",
     "notify": "Yeni istekleri nasıl duyarsın",
     "notifyInstant": "Bir şey bekler bekmez e-posta gönder",
@@ -1522,7 +1525,8 @@
       "chat": "Sohbet",
       "tasks": "Görevler",
       "calendar": "Takvim",
-      "overview": "Genel bakış"
+      "overview": "Genel bakış",
+      "people": "Kişiler"
     },
     "panes": {
       "chat": "Proje sohbeti",
@@ -1635,7 +1639,9 @@
         "cc": "Bilgi",
         "date": "Tarih",
         "subject": "Konu"
-      }
+      },
+      "readOnly": "Burada yalnızca projenin sahibi dosya ekleyebilir, taşıyabilir veya kaldırabilir.",
+      "emptyMember": "Bu projede henüz dosya yok"
     },
     "ai": {
       "memoryRule": "Bu proje yalnızca içindekileri kullanır. Kişisel anıların dışarıda kalır.",
@@ -1655,14 +1661,18 @@
       "leaveTitle": "Sohbet projeden çıkarılsın mı?",
       "leaveMessage": "Sohbet kalır, ancak projenin dosyalarını ve talimatlarını artık görmez.",
       "left": "Sohbet projeden çıkarıldı.",
-      "leaveFailed": "Sohbet çıkarılamadı."
+      "leaveFailed": "Sohbet çıkarılamadı.",
+      "shared": "Projedeki herkes bu sohbeti görür",
+      "private": "Bu sohbeti yalnızca siz görürsünüz"
     },
     "instructions": {
       "intro": "Bu projedeki sohbetlere nasıl çalışacaklarını söyle, örneğin yanıtların tonu veya biçimi.",
       "label": "Yapay zekâ bu projede nasıl yanıt vermeli",
       "placeholder": "Kısa yanıt ver ve dosyayı belirt.",
       "saved": "Kaydedildi",
-      "saveFailed": "Talimatlar kaydedilemedi."
+      "saveFailed": "Talimatlar kaydedilemedi.",
+      "readOnly": "Talimatları yalnızca projenin sahibi değiştirebilir.",
+      "none": "Henüz talimat yok."
     },
     "board": {
       "added": "Projeye eklendi: {items}",
@@ -1947,7 +1957,48 @@
       "offMessage": "Hemen çalışmayı bırakır ve geri gelmez. Takviminin önceden yüklediği tarihler, takvim uygulamandan aboneliği kaldırana kadar orada kalabilir. İstediğin zaman yeni bir adres oluşturabilirsin.",
       "isOff": "Adres devre dışı bırakıldı.",
       "offFailed": "Adres devre dışı bırakılamadı. Hâlâ çalışıyor."
-    }
+    },
+    "from": "{name} tarafından",
+    "people": {
+      "intro": "Buradaki herkes projenin dosyalarını ve panosunu görür ve projeye yazabilir.",
+      "introFiles": "Buradaki herkes projenin dosyalarını görür.",
+      "invite": "Davet et",
+      "onlyYou": "Şimdilik yalnızca siz",
+      "onlyYouHint": "Bu projede birlikte çalışmak için kişileri veya grupları davet edin.",
+      "owner": "Sahip",
+      "member": "Üye",
+      "you": "{name} (siz)",
+      "through": "{groups} grubu aracılığıyla",
+      "groups": "Gruplar",
+      "groupHint": "Gruptaki herkes projededir. Bir grup bütün olarak kaldırılır.",
+      "remove": "Kaldır",
+      "removeLabel": "{name} kişisini kaldır",
+      "removeTitle": "{name} kaldırılsın mı?",
+      "removeMessage": "{name} projeye erişimini kaybeder. Özel sohbetleri sıradan sohbetler olarak kendisinde kalır. Paylaştığı sohbetler projede kalır ve size geçer. Eklediği dosyalar projeden çıkar ve kendi kitaplığında kalır.",
+      "removeStays": "{name} ayrıca {groups} grubu aracılığıyla projededir ve bu grup kaldırılana kadar projede kalır.",
+      "removeGroupMessage": "Projede yalnızca bu grup aracılığıyla bulunan herkes erişimini kaybeder. Özel sohbetler sıradan sohbetler olarak kendilerinde kalır. Paylaşılan sohbetler projede kalır ve size geçer. Eklenen dosyalar projeden çıkar ve ekleyenin kitaplığında kalır.",
+      "removed": "{name} kaldırıldı.",
+      "removeFailed": "{name} kaldırılamadı.",
+      "loadFailed": "Bu projedeki kişiler yüklenemedi.",
+      "retry": "Tekrar dene",
+      "loading": "Kişiler yükleniyor",
+      "leave": "Projeden ayrıl",
+      "leaveTitle": "“{name}” projesinden ayrılınsın mı?",
+      "leaveMessage": "Projeye erişiminizi kaybedersiniz. Özel sohbetleriniz sıradan sohbetler olarak sizde kalır. Projeyle paylaştığınız sohbetler projede kalır ve sahibine geçer. Eklediğiniz dosyalar projeden çıkar ve kendi kitaplığınızda kalır.",
+      "left": "“{name}” projesinden ayrıldınız.",
+      "leaveFailed": "Projeden ayrılınamadı. Lütfen tekrar deneyin.",
+      "byGroup": "Bu projede {groups} grubu aracılığıyla bulunuyorsunuz. Projeden ayrılmak için gruptan ayrılın.",
+      "byGroupLink": "Gruplarım"
+    },
+    "lost": {
+      "title": "“{name}” projesine artık erişiminiz yok",
+      "hint": "Bu projedeki özel sohbetleriniz artık sohbetlerinizin arasında.",
+      "typed": "Bunu henüz göndermemiştiniz:",
+      "copy": "Metni kopyala",
+      "copied": "Metin kopyalandı.",
+      "toChats": "Sohbetlerime git"
+    },
+    "deleteShared": "Projedeki herkes erişimini kaybeder ve kendi sohbetlerini korur."
   },
   "promoTips": {
     "upgradePro": {

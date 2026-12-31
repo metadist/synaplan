@@ -6,6 +6,7 @@ namespace App\Tests\Support;
 
 use App\AI\Service\AiFacade;
 use App\Controller\WebhookController;
+use App\Repository\ChatRepository;
 use App\Service\Auth\AccountActivityRecorder;
 use App\Service\Chat\ConversationSummaryRefreshDispatcher;
 use App\Service\Email\EmailChatService;
@@ -23,6 +24,7 @@ use App\Service\Email\Turn\EmailTurn;
 use App\Service\Email\Turn\EmailVoiceReply;
 use App\Service\Email\Turn\InboundEmailIntake;
 use App\Service\Media\GeneratedFileMetadataNormalizer;
+use App\Service\Media\GeneratedFileRegistrar;
 use App\Service\Message\ChatErrorPresenter;
 use App\Service\Message\ExternalReplyReferences;
 use App\Service\Message\MessageProcessor;
@@ -71,6 +73,8 @@ final class EmailWebhookControllerFactory
      *     mime: RawMimeEmailParser,
      *     attachments: InboundEmailAttachmentStore,
      *     summaries: ConversationSummaryRefreshDispatcher,
+     *     generatedFiles: GeneratedFileRegistrar,
+     *     chats: ChatRepository,
      *     errors: ChatErrorPresenter,
      *     references: ExternalReplyReferences,
      *     whatsApp: WhatsAppTurn,
@@ -99,8 +103,8 @@ final class EmailWebhookControllerFactory
                 $doubles['injection'],
                 new EmailReply(
                     $doubles['processor'],
-                    new EmailVoiceReply($doubles['ai'], $doubles['models'], $doubles['limits'], $files, $doubles['discord'], $logger),
-                    new EmailAnswerStore($doubles['limits'], new GeneratedFileMetadataNormalizer(), $doubles['summaries'], $doubles['em']),
+                    new EmailVoiceReply($doubles['ai'], $doubles['models'], $doubles['limits'], $doubles['discord'], $logger),
+                    new EmailAnswerStore($doubles['limits'], new GeneratedFileMetadataNormalizer(), $doubles['summaries'], $doubles['em'], $doubles['generatedFiles'], $doubles['chats']),
                     $files,
                     $doubles['mailer'],
                     $doubles['references'],

@@ -56,9 +56,7 @@ final readonly class HumanTakeoverService
         $systemMessage = 'You are now connected with a person from our team.';
         $message = $this->createSystemMessage($session, $operator, $systemMessage);
 
-        // Update session's last message preview
         $session->setLastMessage(time());
-        $session->setLastMessagePreview($systemMessage);
         $this->em->flush();
 
         // Create event for the widget user (include messageId to prevent duplicates)
@@ -96,9 +94,7 @@ final readonly class HumanTakeoverService
         $systemMessage = 'You are now chatting with our AI assistant.';
         $message = $this->createSystemMessage($session, $operator, $systemMessage);
 
-        // Update session's last message preview
         $session->setLastMessage(time());
-        $session->setLastMessagePreview($systemMessage);
         $this->em->flush();
 
         // Create event for the widget user (include messageId to prevent duplicates)
@@ -200,11 +196,10 @@ final readonly class HumanTakeoverService
             }
         }
 
-        // Update session's last message time, preview, and the persisted-message
+        // Update session's last message time and the persisted-message
         // counter so dashboard/export totals reflect operator activity.
         $session->incrementMessageCount();
         $session->setLastMessage(time());
-        $session->setLastMessagePreview($text);
         $session->updateLastHumanActivity();
 
         // Set mode back to 'human' when operator responds (was 'waiting' while visitor was waiting)

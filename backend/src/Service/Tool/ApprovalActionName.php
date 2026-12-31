@@ -16,7 +16,7 @@ use Symfony\Contracts\Translation\TranslatorInterface;
  *
  * A built-in action has its name in the mail catalog; every other tool brings
  * its own title. The tool's internal name (`skill:email_me`, `mcp:17:search`)
- * is never shown.
+ * is never shown as it is.
  */
 final readonly class ApprovalActionName
 {
@@ -25,6 +25,8 @@ final readonly class ApprovalActionName
     private const UNNAMED_KEY = 'email.approval_request.unnamed_tool';
     /** The title of a skill is its capability code, not a name. */
     private const SKILL_PREFIX = 'skill:';
+    /** Where a tool comes from, with the number of its connection: `custom:`, `mcp:17:`. */
+    private const SOURCE_PREFIX = '~^(?:mcp:[^:]+|[a-z_]+):~';
     /** The notice is rendered from Markdown, and a title is free text of another person: `of()` never returns a link. Everything else shows `ofStored()` as plain text. */
     private const LINK_MARKUP = '~[\[\]<>]|\(?[a-z][a-z0-9+.-]*://[^\s)]*\)?~iu';
     private const MAX_CHARS = 120;
@@ -57,6 +59,17 @@ final readonly class ApprovalActionName
 
         return $this->ofBuiltIn(self::action($approval), $locale)
             ?? ('' === trim($title) || $title === $approval->getTool() ? $this->unnamed($locale) : $title);
+    }
+
+    /**
+     * The name of an approval whose content went with its chat, the title
+     * included: what the tool itself is called, so the person still sees which
+     * one ran.
+     */
+    public function ofEmptied(Approval $approval, string $locale): string
+    {
+        return $this->ofBuiltIn($approval->getTool(), $locale)
+            ?? (string) preg_replace(self::SOURCE_PREFIX, '', $approval->getTool());
     }
 
     /** The action a person approves: the tool, or the one of Synaplan that uses it. */

@@ -6,7 +6,10 @@ use App\DTO\WhatsApp\IncomingMessageDto;
 use App\Entity\Chat;
 use App\Entity\Message;
 use App\Entity\User;
+use App\Repository\ChatRepository;
 use App\Service\Chat\ConversationSummaryRefreshDispatcher;
+use App\Service\Media\GeneratedFileRegistrar;
+use App\Service\Media\SpokenReply;
 use App\Service\SelfAware\Docs\PlatformDocReferenceResolver;
 use App\Service\Usage\FacadeMeteredChat;
 use App\Service\Usage\RecordedUsage;
@@ -22,7 +25,20 @@ final readonly class WhatsAppAnswerStore
     public function __construct(
         private EntityManagerInterface $em,
         private ConversationSummaryRefreshDispatcher $summaryRefreshDispatcher,
+        private GeneratedFileRegistrar $files,
+        private ChatRepository $chats,
     ) {
+    }
+
+    /**
+     * Speech that did not reach the phone: the answer goes out and is stored
+     * as text, so no message names the audio.
+     *
+     * @param int $userId the account whose folder holds it
+     */
+    public function dropSpeech(SpokenReply $spoken, int $userId): void
+    {
+        $spoken->keepForTheReaper($this->files, $userId);
     }
 
     /**
@@ -56,6 +72,9 @@ final readonly class WhatsAppAnswerStore
      *                                                                    model, model_id, usage)
      * @param array<string, mixed>|null                   $classification sorter metadata for
      *                                                                    ai_sorting_* MessageMeta
+     * @param SpokenReply|null                            $spoken         the audio the answer was
+     *                                                                    sent as, in place of a
+     *                                                                    generated file
      */
     public function store(
         User $user,
@@ -67,6 +86,7 @@ final readonly class WhatsAppAnswerStore
         ?array $generatedFile = null,
         ?array $aiMetadata = null,
         ?array $classification = null,
+        ?SpokenReply $spoken = null,
     ): void {
         $outgoingMessage = new Message();
         $outgoingMessage->setUserId($user->getId());
@@ -86,6 +106,12 @@ final readonly class WhatsAppAnswerStore
         $outgoingMessage->setText($text);
         $outgoingMessage->setDirection('OUT');
         $outgoingMessage->setStatus('sent');
+        if (null !== $chat && $this->chats->isDeleted((int) $chat->getId())) {
+            // Deleted while the answer was sent: no message is stored in it.
+            $spoken?->keepForTheReaper($this->files, (int) $user->getId());
+        } else {
+            $spoken?->attachTo($outgoingMessage);
+        }
 
         $this->em->persist($outgoingMessage);
         $this->em->flush();

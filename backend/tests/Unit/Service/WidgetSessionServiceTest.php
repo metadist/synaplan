@@ -32,6 +32,7 @@ class WidgetSessionServiceTest extends TestCase
      *   em?: EntityManagerInterface,
      *   sessionRepository?: WidgetSessionRepository,
      *   messageRepository?: MessageRepository,
+     *   titles?: ChatTitleService,
      * } $overrides
      */
     private function createService(array $overrides = []): WidgetSessionService
@@ -40,9 +41,29 @@ class WidgetSessionServiceTest extends TestCase
             $overrides['em'] ?? $this->createStub(EntityManagerInterface::class),
             $overrides['sessionRepository'] ?? $this->createStub(WidgetSessionRepository::class),
             $overrides['messageRepository'] ?? $this->createStub(MessageRepository::class),
-            $this->createStub(ChatTitleService::class),
+            $overrides['titles'] ?? $this->createStub(ChatTitleService::class),
             $this->createStub(LoggerInterface::class),
         );
+    }
+
+    /** The title is made of what was said in the chat, and the model needs a while for it. */
+    public function testAChatDeletedWhileItsTitleIsMadeLeavesNoTitle(): void
+    {
+        foreach ([42 => 'Order 4711', 0 => null] as $chatAfterwards => $title) {
+            $session = $this->session(5)->setChatId(42);
+            $messages = $this->createStub(MessageRepository::class);
+            $messages->method('findChatHistory')->willReturn(array_fill(0, 5, (new Message())->setDirection('IN')->setText('Where is order 4711?')));
+            $titles = $this->createStub(ChatTitleService::class);
+            $titles->method('generate')->willReturn('Order 4711');
+            $em = $this->createStub(EntityManagerInterface::class);
+            $em->method('refresh')->willReturnCallback(static function () use ($session, $chatAfterwards): void {
+                0 === $chatAfterwards ? $session->forgetContent() : null;
+            });
+
+            $this->createService(['em' => $em, 'messageRepository' => $messages, 'titles' => $titles])->generateTitleIfNeeded($session, 7);
+
+            self::assertSame($title, $session->getTitle());
+        }
     }
 
     public function testCheckSessionLimitAllowsFreshSessionWithoutChat(): void

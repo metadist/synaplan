@@ -13,6 +13,7 @@ import {
   type NoteFields,
 } from '@/services/api/projectBoardApi'
 import { useProjectBoardStore, useProjectBoardSwitch } from '@/stores/projectBoard'
+import { useProjectsStore } from '@/stores/projects'
 
 /** How long "Removed · Undo" stays: long enough to reach it with the keyboard. */
 const UNDO_TOAST_MS = 12000
@@ -105,6 +106,7 @@ function useProposalAnswers(
   const { t } = useI18n()
   const notify = useNotification()
   const board = useProjectBoardStore()
+  const projects = useProjectsStore()
 
   /** The items the server changed; null when the call failed. */
   async function send(
@@ -124,6 +126,7 @@ function useProposalAnswers(
       if (kept > 0) notify.warning(t('projects.items.answerKept', { count: kept }, kept))
       return items
     } catch {
+      if (!(await projects.stillThere(project))) return null
       notify.error(t('projects.board.failed'))
       if (project === projectId.value) await list.load()
       return null
@@ -156,16 +159,21 @@ function useDateFiles(projectId: Ref<string>): Pick<ProjectItems, 'savesDates' |
   const { t } = useI18n()
   const notify = useNotification()
   const access = useProjectBoardSwitch()
+  const projects = useProjectsStore()
 
   async function saveDate(item: BoardItem): Promise<void> {
+    const project = projectId.value
     try {
-      await projectBoardApi.saveDate(projectId.value, item.id)
+      await projectBoardApi.saveDate(project, item.id)
     } catch {
+      if (!(await projects.stillThere(project))) return
       notify.error(t('projects.files.downloadFailed'))
     }
   }
 
-  return { savesDates: computed(() => access.calendarFiles), saveDate }
+  const savesDates = computed(() => access.calendarFilesIn(projects.projectById(projectId.value)))
+
+  return { savesDates, saveDate }
 }
 
 /**
@@ -177,6 +185,7 @@ export function useProjectItems(projectId: Ref<string>): ProjectItems {
   const { t } = useI18n()
   const notify = useNotification()
   const board = useProjectBoardStore()
+  const projects = useProjectsStore()
 
   const list = useProjectItemList(projectId)
   const { items, loading, failed, rest, load, arrived, put, add } = list
@@ -201,6 +210,7 @@ export function useProjectItems(projectId: Ref<string>): ProjectItems {
       if (project === projectId.value) put([changed])
       return changed
     } catch {
+      if (!(await projects.stillThere(project))) return null
       notify.error(t('projects.board.failed'))
       // The list may be behind the board: an item someone else changed or removed.
       if (project === projectId.value) await load()

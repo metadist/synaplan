@@ -6,6 +6,7 @@ namespace App\Service\Desktop;
 
 use App\Entity\DesktopDevice;
 use App\Entity\DesktopJob;
+use App\Repository\ChatRepository;
 use App\Repository\DesktopJobRepository;
 use App\Service\Desktop\Exception\ResultTooLargeException;
 use Doctrine\ORM\EntityManagerInterface;
@@ -40,6 +41,7 @@ final class DesktopJobStore
     public function __construct(
         private readonly DesktopJobRepository $jobRepository,
         private readonly EntityManagerInterface $em,
+        private readonly ChatRepository $chats,
     ) {
     }
 
@@ -89,16 +91,33 @@ final class DesktopJobStore
     /**
      * Atomically lease the next job for a device, or null if none is waiting.
      * The returned job is `leased` with a fresh lease token and expiry.
+     *
+     * A job goes with its chat. One that was queued while the chat was being
+     * deleted is still there: it is deleted here, and the next one is looked
+     * for in a transaction of its own.
      */
     public function leaseForDevice(DesktopDevice $device): ?DesktopJob
     {
-        $deviceId = (int) $device->getId();
-        $ownerId = $device->getOwnerId();
+        do {
+            $ofDeletedChat = false;
+            $leased = $this->leaseNext((int) $device->getId(), $device->getOwnerId(), $ofDeletedChat);
+        } while ($ofDeletedChat);
 
-        /** @var DesktopJob|null $leased */
-        $leased = $this->em->wrapInTransaction(function () use ($ownerId, $deviceId): ?DesktopJob {
+        return $leased;
+    }
+
+    private function leaseNext(int $deviceId, int $ownerId, bool &$ofDeletedChat): ?DesktopJob
+    {
+        return $this->em->wrapInTransaction(function () use ($ownerId, $deviceId, &$ofDeletedChat): ?DesktopJob {
             $job = $this->jobRepository->findNextLeasable($ownerId, $deviceId);
             if (null === $job) {
+                return null;
+            }
+            $chatId = (int) $job->getChatId();
+            if ($chatId > 0 && $this->chats->isDeleted($chatId)) {
+                $ofDeletedChat = true;
+                $this->em->remove($job);
+
                 return null;
             }
 
@@ -114,8 +133,6 @@ final class DesktopJobStore
 
             return $job;
         });
-
-        return $leased;
     }
 
     /**

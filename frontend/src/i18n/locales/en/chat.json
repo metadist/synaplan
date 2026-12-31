@@ -269,6 +269,7 @@
     "renameSuccess": "Chat renamed successfully",
     "delete": "Delete chat",
     "deleteConfirm": "Delete this chat? The conversation is removed permanently. Files you uploaded or generated in it stay in your file manager.",
+    "deleteVisitorConfirm": "Delete this chat? The conversation is removed permanently, with the files the visitor uploaded.",
     "notFound": "The chat no longer exists",
     "goneDeleted": "This chat was deleted.",
     "goneUnshared": "This chat is no longer shared with you.",
@@ -308,6 +309,7 @@
       "deleteSelected": "Delete selected",
       "deleteMultiple": "Delete multiple chats",
       "deleteMultipleConfirm": "Delete {count} chats? The conversations are removed permanently. Files you uploaded or generated in them stay in your file manager.",
+      "deleteMultipleVisitorFiles": "The files visitors uploaded in them are deleted too.",
       "deleteCount": "Delete {count} chats",
       "deletedCount": "{count} chats deleted successfully",
       "chatDeleted": "Chat deleted successfully",
@@ -1354,6 +1356,7 @@
     "approvedToast": "Approved. It will continue.",
     "rejectedToast": "Rejected.",
     "decideFailed": "This could not be decided. Try again.",
+    "notOpen": "This request is no longer open. It was already decided, has expired, or its chat was deleted.",
     "openContext": "Open where this came from",
     "notify": "How you hear about new requests",
     "notifyInstant": "Email me as soon as something waits",
@@ -1581,7 +1584,8 @@
       "chat": "Chat",
       "tasks": "Tasks",
       "calendar": "Calendar",
-      "overview": "Overview"
+      "overview": "Overview",
+      "people": "People"
     },
     "panes": {
       "chat": "Project chat",
@@ -1694,7 +1698,9 @@
         "cc": "Cc",
         "date": "Date",
         "subject": "Subject"
-      }
+      },
+      "readOnly": "Only the owner can add, move or remove files here.",
+      "emptyMember": "No files in this project yet"
     },
     "ai": {
       "memoryRule": "This project uses only what is in it. Your personal memories stay out.",
@@ -1714,14 +1720,18 @@
       "leaveTitle": "Remove chat from project?",
       "leaveMessage": "The chat stays, but no longer sees the project's files or instructions.",
       "left": "Chat removed from the project.",
-      "leaveFailed": "The chat could not be removed."
+      "leaveFailed": "The chat could not be removed.",
+      "shared": "Everyone in the project sees this chat",
+      "private": "Only you see this chat"
     },
     "instructions": {
       "intro": "Tell the chats in this project how to work, for example the tone or the format of answers.",
       "label": "How the AI should answer in this project",
       "placeholder": "Answer briefly and name the file.",
       "saved": "Saved",
-      "saveFailed": "The instructions could not be saved."
+      "saveFailed": "The instructions could not be saved.",
+      "readOnly": "Only the owner can change the instructions.",
+      "none": "No instructions yet."
     },
     "board": {
       "added": "Added to the project: {items}",
@@ -2006,6 +2016,47 @@
       "offMessage": "It stops working at once and does not come back. Dates your calendar has already loaded can stay there until you remove the subscription in your calendar app. You can create a new address at any time.",
       "isOff": "Address switched off.",
       "offFailed": "The address could not be switched off. It still works."
-    }
+    },
+    "from": "from {name}",
+    "people": {
+      "intro": "Everyone here sees the project’s files and board and can write in it.",
+      "introFiles": "Everyone here sees the project’s files.",
+      "invite": "Invite",
+      "onlyYou": "Only you so far",
+      "onlyYouHint": "Invite people or groups to work on this project with you.",
+      "owner": "Owner",
+      "member": "Member",
+      "you": "{name} (you)",
+      "through": "through group {groups}",
+      "groups": "Groups",
+      "groupHint": "Everyone in the group is in the project. A group is removed as a whole.",
+      "remove": "Remove",
+      "removeLabel": "Remove {name}",
+      "removeTitle": "Remove {name}?",
+      "removeMessage": "{name} loses access to the project. Their private chats go along as ordinary chats. Chats they shared stay and pass to you. Files they added leave the project and stay in their own library.",
+      "removeStays": "{name} is also in the project through group {groups} and stays in it until that group is removed.",
+      "removeGroupMessage": "Everyone who is in the project only through this group loses access. Their private chats go along as ordinary chats. Chats they shared stay and pass to you. Files they added leave the project and stay in their own library.",
+      "removed": "{name} was removed.",
+      "removeFailed": "{name} could not be removed.",
+      "loadFailed": "The people in this project could not be loaded.",
+      "retry": "Try again",
+      "loading": "Loading people",
+      "leave": "Leave project",
+      "leaveTitle": "Leave \"{name}\"?",
+      "leaveMessage": "You lose access to the project. Your private chats go along as ordinary chats. Chats you shared with the project stay in it and pass to the owner. Files you added leave the project and stay in your own library.",
+      "left": "You left \"{name}\".",
+      "leaveFailed": "You could not leave the project. Please try again.",
+      "byGroup": "You are in this project through group {groups}. To leave the project, leave the group.",
+      "byGroupLink": "My groups"
+    },
+    "lost": {
+      "title": "You no longer have access to \"{name}\"",
+      "hint": "Your private chats from this project are among your chats now.",
+      "typed": "You had not sent this yet:",
+      "copy": "Copy text",
+      "copied": "Text copied.",
+      "toChats": "Go to my chats"
+    },
+    "deleteShared": "Everyone in it loses access and keeps their own chats."
   }
 }

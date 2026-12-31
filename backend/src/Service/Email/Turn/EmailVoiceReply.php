@@ -8,6 +8,7 @@ use App\AI\Exception\NoSpeakableTextException;
 use App\AI\Service\AiFacade;
 use App\Entity\Message;
 use App\Model\SpeechTokenUsage;
+use App\Service\Media\SpokenReply;
 use App\Service\Message\GeneratedMediaTextRenderer;
 use App\Service\ModelConfigService;
 use App\Service\Notification\DiscordNotificationService;
@@ -26,7 +27,6 @@ final readonly class EmailVoiceReply
         private AiFacade $ai,
         private ModelConfigService $models,
         private RateLimitService $rateLimits,
-        private EmailReplyAttachments $files,
         private DiscordNotificationService $discord,
         private LoggerInterface $logger,
         private ?GeneratedMediaTextRenderer $mediaText = null,
@@ -36,11 +36,11 @@ final readonly class EmailVoiceReply
     /**
      * @param array<string, mixed> $result the processor's result
      *
-     * @return string|null the MP3's absolute path
+     * @return SpokenReply|null the MP3, or null when the reply stays text
      */
-    public function attachment(InboundEmail $email, Message $message, string $answer, array $result): ?string
+    public function attachment(InboundEmail $email, Message $message, string $answer, array $result): ?SpokenReply
     {
-        $path = null;
+        $spoken = null;
         try {
             $language = is_string($result['classification']['language'] ?? null)
                 ? (string) $result['classification']['language']
@@ -58,7 +58,7 @@ final readonly class EmailVoiceReply
                 'format' => 'mp3',
                 'provider' => $provider ? strtolower($provider) : null,
             ]);
-            $path = $this->files->uploaded($speech['relativePath']);
+            $spoken = SpokenReply::of($speech);
 
             \App\Service\Usage\LegacyUsageWriter::record($this->rateLimits, $email->user, 'AUDIOS', [
                 'provider' => $speech['provider'] ?? 'unknown',
@@ -76,6 +76,6 @@ final readonly class EmailVoiceReply
             }
         }
 
-        return $path;
+        return $spoken;
     }
 }

@@ -15,6 +15,7 @@ use App\Model\SpeechTokenUsage;
 use App\Repository\ModelRepository;
 use App\Repository\UserRepository;
 use App\Service\File\UserUploadPathBuilder;
+use App\Service\Media\SpokenReply;
 use App\Service\Notification\DiscordNotificationService;
 use App\Service\RateLimitService;
 use App\Service\Usage\AiPipelineMeter;
@@ -34,11 +35,13 @@ final class WhatsAppReplyDeliveryTest extends TestCase
 {
     /** @var list<array{string, string}> */
     private array $sent = [];
-    /** @var list<array{string, string, array<string, string>|null}> */
+    /** @var list<array{string, string, array<string, string>|string|null}> the text, the channel's id, and the file or the speech */
     private array $stored = [];
     /** @var list<array{int, string, array<string, mixed>}> the usage rows, as [account, action, metadata] */
     private array $rows = [];
     private int $synthesized = 0;
+    /** @var list<array{int, string}> speech that did not reach the phone, by the account whose folder holds it */
+    private array $dropped = [];
 
     protected function tearDown(): void
     {
@@ -51,7 +54,16 @@ final class WhatsAppReplyDeliveryTest extends TestCase
         self::assertTrue($this->deliver(answersBySpeech: true));
 
         self::assertSame([['audio', 'https://app.example.com/api/v1/files/uploads/7/tts/answer.mp3']], $this->sent);
-        self::assertSame([['Answer', 'wamid.1', ['path' => '/api/v1/files/uploads/7/tts/answer.mp3', 'type' => 'audio']]], $this->stored);
+        self::assertSame([['Answer', 'wamid.1', '/api/v1/files/uploads/7/tts/answer.mp3 by google']], $this->stored);
+    }
+
+    public function testSpeechThePhoneDoesNotGetIsDroppedAndTheTextGoesOut(): void
+    {
+        self::assertTrue($this->deliver(answersBySpeech: true, mediaFails: true, effectiveUserId: 99));
+
+        self::assertSame(['audio', 'text'], array_column($this->sent, 0));
+        self::assertSame([['Answer', 'wamid.2', null]], $this->stored);
+        self::assertSame([[99, '7/tts/answer.mp3']], $this->dropped);
     }
 
     public function testSpeechThatCannotBeSynthesizedFallsBackToText(): void
@@ -155,8 +167,11 @@ final class WhatsAppReplyDeliveryTest extends TestCase
             return $mediaFails ? ['success' => false, 'error' => 'Meta refused'] : ['success' => true, 'message_id' => 'wamid.'.count($this->sent)];
         });
         $answers = $this->createStub(WhatsAppAnswerStore::class);
-        $answers->method('store')->willReturnCallback(function (User $user, IncomingMessageDto $dto, string $text, string $externalId, ?Chat $chat = null, ?array $searchResults = null, ?array $generatedFile = null): void {
-            $this->stored[] = [$text, $externalId, $generatedFile];
+        $answers->method('store')->willReturnCallback(function (User $user, IncomingMessageDto $dto, string $text, string $externalId, ?Chat $chat = null, ?array $searchResults = null, ?array $generatedFile = null, ?array $metadata = null, ?array $classification = null, ?SpokenReply $spoken = null): void {
+            $this->stored[] = [$text, $externalId, null !== $spoken ? $spoken->url().' by '.$spoken->provider : $generatedFile];
+        });
+        $answers->method('dropSpeech')->willReturnCallback(function (SpokenReply $spoken, int $userId): void {
+            $this->dropped[] = [$userId, $spoken->relativePath];
         });
         $ai = $this->createStub(AiFacade::class);
         $ai->method('synthesize')->willReturnCallback(function () use ($synthesizes): array {

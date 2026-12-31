@@ -58,7 +58,6 @@ final readonly class WidgetConversation
         // a worker that dies here leaves all of them or none. A later refund
         // goes by that note and takes back exactly the count this message added.
         $this->sessions->countVisitorMessage($turn->session, $message);
-        $turn->session->setLastMessagePreview($turn->text);
         $this->sessions->attachChat($turn->session, $chat, false);
         $this->em->flush();
 
@@ -89,7 +88,6 @@ final readonly class WidgetConversation
         $session = $turn->session;
         $stored->message->setStatus('complete');
         $session->setLastMessage(time());
-        $session->setLastMessagePreview($turn->text);
         if (WidgetSession::MODE_HUMAN === $session->getMode()) {
             $session->setWaitingForHuman();
         }

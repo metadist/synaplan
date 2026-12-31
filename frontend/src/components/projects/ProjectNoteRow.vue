@@ -163,6 +163,7 @@
           <PencilIcon class="h-5 w-5" aria-hidden="true" />
         </button>
         <button
+          v-if="!keeps"
           type="button"
           :class="ICON"
           :disabled="busy"
@@ -200,6 +201,8 @@ const props = defineProps<{
   item: BoardItem
   /** The note waits for the server. */
   busy?: boolean
+  /** The person cannot remove it: another member wrote it. */
+  keeps?: boolean
   /** Stores a correction; false when it was not stored. */
   save: (fields: NoteFields) => Promise<boolean>
 }>()
@@ -244,6 +247,8 @@ const chatTitle = computed(() => props.item.sourceChat?.title || t('chat.newChat
 const said = computed(() => {
   const day = boardDayText(new Date(props.item.createdAt), locale.value, now.value)
   if (props.item.sourceFile) return t('projects.notes.fromFile', { day })
+  // Somebody else's note, or one from a file the reader cannot see: only the day is said.
+  if (props.item.mine === false || props.item.sourceFileHidden) return day
   // Read out of a pasted text: not the person's own words.
   return t(props.item.sourceKind === 'file' ? 'projects.notes.fromText' : 'projects.notes.byYou', {
     day,

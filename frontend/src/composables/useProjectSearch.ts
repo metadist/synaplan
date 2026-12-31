@@ -2,6 +2,7 @@ import { computed, onScopeDispose, ref, watch, type Ref } from 'vue'
 import { ApiError } from '@/services/api/httpClient'
 import { projectSearchApi, type ProjectSearchAnswer } from '@/services/api/projectSearchApi'
 import { isDefaultChatTitle } from '@/stores/chats'
+import { useProjectsStore } from '@/stores/projects'
 
 /** A pause in the typing this long starts the search. */
 const TYPING_PAUSE_MS = 250
@@ -19,6 +20,7 @@ const NOTHING: ProjectSearchAnswer = {
 
 /** What is typed into the search field of a project, and what it finds; the last search wins. */
 export function useProjectSearch(projectId: Ref<string>) {
+  const projects = useProjectsStore()
   const query = ref('')
   const found = ref<ProjectSearchAnswer>(NOTHING)
   const state = ref<ProjectSearchState>('idle')
@@ -64,7 +66,7 @@ export function useProjectSearch(projectId: Ref<string>) {
       found.value = { ...answer, chats }
       state.value = 'ready'
     } catch (error) {
-      if (search !== searches) return
+      if (!(await projects.stillThere(projectId.value)) || search !== searches) return
       found.value = NOTHING
       state.value = error instanceof ApiError && error.status === 429 ? 'limited' : 'failed'
     }

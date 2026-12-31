@@ -117,7 +117,12 @@ async function keepFocus(): Promise<void> {
 }
 
 /** The project list was read, projects exist here, and it said the board is on. */
-const boardOn = computed(() => projects.loaded && projects.available && boardSwitch.on)
+const boardOn = computed(
+  () =>
+    projects.loaded &&
+    projects.available &&
+    boardSwitch.onIn(projects.projectOfChat(chats.activeChatId))
+)
 
 /** The chat's project, while the board is on for this person: nothing is asked otherwise. */
 const projectId = computed(() =>
@@ -233,6 +238,7 @@ async function undo(): Promise<void> {
     takenBack.value = result.restored > 0 && written.value.length === 0 && open.value.length === 0
     if (result.kept > 0) success(t('projects.board.undoKept', { count: result.kept }, result.kept))
   } catch {
+    if (projectId.value && !(await projects.stillThere(projectId.value))) return
     notifyError(t('projects.board.failed'))
   } finally {
     busy.value = false
@@ -251,6 +257,7 @@ async function decide(change: BoardChange, yes: boolean): Promise<void> {
     await board.decide(projectId.value, change.item.id, decision)
     if (yes && change.action === 'suggested') accepted.value = [...accepted.value, change.item.id]
   } catch {
+    if (projectId.value && !(await projects.stillThere(projectId.value))) return
     notifyError(t('projects.board.failed'))
     load()
   } finally {

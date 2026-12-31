@@ -1,6 +1,7 @@
 import type { Ref } from 'vue'
 import {
   hasPersistedDraft,
+  movePersistedDraft,
   useAttachmentPersist,
   useAutoPersist,
   usePastedBlocksPersist,
@@ -12,6 +13,11 @@ const CHAT_DRAFTS = 'chat'
 /** Whether the chat composer holds something unsent for this chat in this browser. */
 export function hasComposerDraft(chatId: number): boolean {
   return hasPersistedDraft(CHAT_DRAFTS, chatId)
+}
+
+/** The chat it was written for cannot be opened any more: another one gets what is unsent. */
+export function moveComposerDraft(fromChatId: number, toChatId: number): void {
+  movePersistedDraft(CHAT_DRAFTS, fromChatId, toChatId)
 }
 
 interface ComposerDraft<T extends PersistedChatAttachment> {

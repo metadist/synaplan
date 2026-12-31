@@ -264,6 +264,7 @@
     "renameSuccess": "Chat erfolgreich umbenannt",
     "delete": "Chat löschen",
     "deleteConfirm": "Diesen Chat löschen? Die Unterhaltung wird dauerhaft entfernt. Dateien, die du darin hochgeladen oder erzeugt hast, bleiben in deiner Dateiverwaltung.",
+    "deleteVisitorConfirm": "Diesen Chat löschen? Die Unterhaltung wird dauerhaft entfernt, mit den Dateien, die der Besucher hochgeladen hat.",
     "notFound": "Der Chat existiert nicht mehr",
     "goneDeleted": "Dieser Chat wurde gelöscht.",
     "goneUnshared": "Dieser Chat ist nicht mehr für dich freigegeben.",
@@ -303,6 +304,7 @@
       "deleteSelected": "Ausgewählte löschen",
       "deleteMultiple": "Mehrere Chats löschen",
       "deleteMultipleConfirm": "{count} Chats löschen? Die Unterhaltungen werden dauerhaft entfernt. Dateien, die du darin hochgeladen oder erzeugt hast, bleiben in deiner Dateiverwaltung.",
+      "deleteMultipleVisitorFiles": "Die Dateien, die Besucher darin hochgeladen haben, werden mitgelöscht.",
       "deleteCount": "{count} Chats löschen",
       "deletedCount": "{count} Chats erfolgreich gelöscht",
       "chatDeleted": "Chat erfolgreich gelöscht",
@@ -1352,6 +1354,7 @@
     "approvedToast": "Freigegeben. Es geht weiter.",
     "rejectedToast": "Abgelehnt.",
     "decideFailed": "Das konnte nicht entschieden werden. Bitte erneut versuchen.",
+    "notOpen": "Diese Anfrage ist nicht mehr offen. Sie wurde schon entschieden, ist abgelaufen oder ihr Chat wurde gelöscht.",
     "openContext": "Öffnen, woher das kommt",
     "notify": "Wie du von neuen Anfragen erfährst",
     "notifyInstant": "Per E-Mail, sobald etwas wartet",
@@ -1579,7 +1582,8 @@
       "chat": "Chat",
       "tasks": "Aufgaben",
       "calendar": "Kalender",
-      "overview": "Übersicht"
+      "overview": "Übersicht",
+      "people": "Personen"
     },
     "panes": {
       "chat": "Projekt-Chat",
@@ -1692,7 +1696,9 @@
         "cc": "Cc",
         "date": "Datum",
         "subject": "Betreff"
-      }
+      },
+      "readOnly": "Nur der Eigentümer kann hier Dateien hinzufügen, verschieben oder entfernen.",
+      "emptyMember": "Noch keine Dateien in diesem Projekt"
     },
     "ai": {
       "memoryRule": "Dieses Projekt nutzt nur, was in ihm liegt. Deine persönlichen Erinnerungen bleiben draußen.",
@@ -1712,14 +1718,18 @@
       "leaveTitle": "Chat aus dem Projekt entfernen?",
       "leaveMessage": "Der Chat bleibt erhalten, sieht aber die Dateien und Anweisungen des Projekts nicht mehr.",
       "left": "Chat aus dem Projekt entfernt.",
-      "leaveFailed": "Der Chat konnte nicht entfernt werden."
+      "leaveFailed": "Der Chat konnte nicht entfernt werden.",
+      "shared": "Alle im Projekt sehen diesen Chat",
+      "private": "Nur du siehst diesen Chat"
     },
     "instructions": {
       "intro": "Sag den Chats in diesem Projekt, wie sie arbeiten sollen, etwa Ton oder Format der Antworten.",
       "label": "So soll die KI in diesem Projekt antworten",
       "placeholder": "Antworte kurz und nenne die Datei.",
       "saved": "Gespeichert",
-      "saveFailed": "Die Anweisungen konnten nicht gespeichert werden."
+      "saveFailed": "Die Anweisungen konnten nicht gespeichert werden.",
+      "readOnly": "Nur der Eigentümer kann die Anweisungen ändern.",
+      "none": "Noch keine Anweisungen."
     },
     "board": {
       "added": "Zum Projekt hinzugefügt: {items}",
@@ -2004,6 +2014,47 @@
       "offMessage": "Sie funktioniert sofort nicht mehr und kommt nicht zurück. Termine, die dein Kalender schon geladen hat, können dort stehen bleiben, bis du das Abo in deiner Kalender-App löschst. Du kannst jederzeit eine neue Adresse erstellen.",
       "isOff": "Adresse abgeschaltet.",
       "offFailed": "Die Adresse konnte nicht abgeschaltet werden. Sie funktioniert weiter."
-    }
+    },
+    "from": "von {name}",
+    "people": {
+      "intro": "Alle hier sehen die Dateien und das Board des Projekts und können darin schreiben.",
+      "introFiles": "Alle hier sehen die Dateien des Projekts.",
+      "invite": "Einladen",
+      "onlyYou": "Bisher nur du",
+      "onlyYouHint": "Lade Personen oder Gruppen ein, um gemeinsam an diesem Projekt zu arbeiten.",
+      "owner": "Eigentümer",
+      "member": "Mitglied",
+      "you": "{name} (du)",
+      "through": "über Gruppe {groups}",
+      "groups": "Gruppen",
+      "groupHint": "Alle in der Gruppe sind im Projekt. Eine Gruppe wird als Ganzes entfernt.",
+      "remove": "Entfernen",
+      "removeLabel": "{name} entfernen",
+      "removeTitle": "{name} entfernen?",
+      "removeMessage": "{name} verliert den Zugriff auf das Projekt. Private Chats gehen als gewöhnliche Chats mit. Geteilte Chats bleiben und gehen an dich über. Hinzugefügte Dateien verlassen das Projekt und bleiben in der eigenen Bibliothek der Person.",
+      "removeStays": "{name} ist auch über Gruppe {groups} im Projekt und bleibt darin, bis diese Gruppe entfernt wird.",
+      "removeGroupMessage": "Wer nur über diese Gruppe im Projekt ist, verliert den Zugriff. Private Chats gehen als gewöhnliche Chats mit. Geteilte Chats bleiben und gehen an dich über. Hinzugefügte Dateien verlassen das Projekt und bleiben in der eigenen Bibliothek der jeweiligen Person.",
+      "removed": "{name} wurde entfernt.",
+      "removeFailed": "{name} konnte nicht entfernt werden.",
+      "loadFailed": "Die Personen in diesem Projekt konnten nicht geladen werden.",
+      "retry": "Erneut versuchen",
+      "loading": "Personen werden geladen",
+      "leave": "Projekt verlassen",
+      "leaveTitle": "„{name}“ verlassen?",
+      "leaveMessage": "Du verlierst den Zugriff auf das Projekt. Deine privaten Chats gehen als gewöhnliche Chats mit. Chats, die du mit dem Projekt geteilt hast, bleiben darin und gehen an den Eigentümer über. Dateien, die du hinzugefügt hast, verlassen das Projekt und bleiben in deiner Bibliothek.",
+      "left": "Du hast „{name}“ verlassen.",
+      "leaveFailed": "Das Projekt konnte nicht verlassen werden. Bitte versuche es erneut.",
+      "byGroup": "Du bist über Gruppe {groups} in diesem Projekt. Um das Projekt zu verlassen, verlasse die Gruppe.",
+      "byGroupLink": "Meine Gruppen"
+    },
+    "lost": {
+      "title": "Du hast keinen Zugriff mehr auf „{name}“",
+      "hint": "Deine privaten Chats aus diesem Projekt findest du jetzt unter deinen Chats.",
+      "typed": "Das hattest du noch nicht gesendet:",
+      "copy": "Text kopieren",
+      "copied": "Text kopiert.",
+      "toChats": "Zu meinen Chats"
+    },
+    "deleteShared": "Alle darin verlieren den Zugriff und behalten ihre eigenen Chats."
   }
 }
