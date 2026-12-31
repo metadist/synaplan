@@ -105,6 +105,7 @@ import { isDocumentToolsEnabled } from '@/composables/useDocumentToolsFeature'
 import { kindFromExtension, extensionOf } from '@/services/filePreview'
 import * as filesService from '@/services/filesService'
 import { useNotification } from '@/composables/useNotification'
+import { usableSpan } from '@/utils/usableSpan'
 import { ApiError } from '@/services/api/httpClient'
 import FileRevisionsPanel from '@/components/files/FileRevisionsPanel.vue'
 import {
@@ -183,7 +184,7 @@ const updateMenuPosition = () => {
   const placed = placeOfficeActionsMenu({
     trigger: { top: rect.top, bottom: rect.bottom, right: rect.right },
     menuHeight: menuRef.value?.offsetHeight ?? 0,
-    innerWidth: window.innerWidth,
+    span: usableSpan(),
     innerHeight: window.innerHeight,
     keyboardInsetPx: keyboardInsetPx(),
     visualViewport: vv ? { offsetTop: vv.offsetTop, height: vv.height } : null,

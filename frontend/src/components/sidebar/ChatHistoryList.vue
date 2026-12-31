@@ -512,9 +512,10 @@ const startMarquee = (id: number) => {
 const placePreview = (chat: HistoryChat, row: HTMLElement) => {
   if (menuChatId.value === chat.id) return
   const rect = row.getBoundingClientRect()
+  const span = usableSpan()
   let left = rect.right + PREVIEW_GAP
-  if (left + PREVIEW_WIDTH > usableSpan().right - PREVIEW_GAP) {
-    left = Math.max(PREVIEW_GAP, rect.left - PREVIEW_WIDTH - PREVIEW_GAP)
+  if (left + PREVIEW_WIDTH > span.right - PREVIEW_GAP) {
+    left = Math.max(span.left + PREVIEW_GAP, rect.left - PREVIEW_WIDTH - PREVIEW_GAP)
   }
   let top = rect.top
   const estimatedHeight = props.projectNameOf?.(chat) ? 124 : 96

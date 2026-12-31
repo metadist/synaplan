@@ -7,12 +7,16 @@ import { describe, expect, it } from 'vitest'
 /**
  * The iPhone Duo shows the clock, Wi-Fi and battery in a strip at the side of
  * the window (`--edge-bar-*` in style.css). Whatever covers the whole window
- * lies under that strip unless it carries `.modal-overlay` or `.edge-safe`.
+ * lies under that strip unless it carries `.modal-overlay` or `.edge-safe`, or
+ * takes both widths into its own padding.
  */
 const src = fileURLToPath(new URL('../../../src/', import.meta.url))
 const css = readFileSync(join(src, 'style.css'), 'utf8')
 
-/** Layers with nothing to read or tap at the edge: a click catcher, a dimmer, a picture. */
+/**
+ * Layers with nothing to read or tap at the edge: a click catcher, a dimmer, a
+ * picture. The two palettes open inside the composer card, which is clear.
+ */
 const NO_CONTENT = [
   'components/AmbientBackground.vue',
   'components/CommandPalette.vue',
@@ -37,8 +41,15 @@ function unprotectedLayers(): string[] {
     for (const [, , classes] of text.matchAll(/(["'])((?:(?!\1)[^\n])*)\1/g)) {
       const names = classes.split(/[\s'"]+/)
       if (!names.includes('fixed')) continue
-      if (!names.includes('inset-0') && !names.includes('inset-x-0')) continue
+      const spansWindow =
+        names.includes('inset-0') ||
+        names.includes('inset-x-0') ||
+        (names.includes('left-0') && names.includes('right-0'))
+      if (!spansWindow) continue
       if (names.includes('modal-overlay') || names.includes('edge-safe')) continue
+      if (classes.includes('var(--edge-bar-left)') && classes.includes('var(--edge-bar-right)')) {
+        continue
+      }
       found.add(relative(src, join(src, entry)))
     }
   }
@@ -51,7 +62,9 @@ describe('side system bar', () => {
   })
 
   it('counts only what one side has more than the other, and only on iOS', () => {
-    const rule = css.match(/@supports \(-webkit-touch-callout: none\) \{\s*:root \{([^}]*)\}/)?.[1]
+    const rule = css.match(
+      /@supports \(-webkit-touch-callout: none\) \{\s*:root,\s*:host \{([^}]*)\}/
+    )?.[1]
     const compact = (rule ?? '').replace(/\s+/g, '')
 
     // An iPhone in landscape has the same inset on both sides: 0 is left.

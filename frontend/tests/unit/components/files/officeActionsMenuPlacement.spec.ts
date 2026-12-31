@@ -9,7 +9,7 @@ import {
 } from '@/components/files/officeActionsMenuPlacement'
 
 const desktop = {
-  innerWidth: 1280,
+  span: { left: 0, right: 1280 },
   innerHeight: 800,
   keyboardInsetPx: 0,
   visualViewport: null,
@@ -139,5 +139,18 @@ describe('placeOfficeActionsMenu', () => {
       trigger: { top: 400, bottom: 432, right: 1280 },
     })
     expect(wide.left).toBe(1280 - MENU_WIDTH_PX - 8)
+  })
+
+  it('stays clear of a system bar at either side', () => {
+    const at = (span: { left: number; right: number }, right: number) =>
+      placeOfficeActionsMenu({
+        ...desktop,
+        span,
+        menuHeight,
+        trigger: { top: 400, bottom: 432, right },
+      }).left
+
+    expect(at({ left: 0, right: 382 }, 466)).toBe(382 - MENU_WIDTH_PX - 8)
+    expect(at({ left: 84, right: 678 }, 200)).toBe(84 + 8)
   })
 })
