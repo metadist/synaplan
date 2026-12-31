@@ -750,7 +750,9 @@ the mark (WhatsApp and mail) keep their audio.
 `ChatErasureCoverageTest` puts every table of the database on exactly one
 list: it goes with a chat (an eraser's `covers()`), it stays (with the
 reason), or it has nothing to do with chats. A new table on none of them
-turns it red. `ChatErasureLeavesNothingTest` writes a marker into every text
+turns it red. `ChatStoresAreListedTest` asks the same of every class that
+gets Redis or the cache or writes files, and of every collection of Qdrant;
+the answers stand in `ChatStores`. `ChatErasureLeavesNothingTest` writes a marker into every text
 column of the tables that go, deletes the chat in each of the ways above,
 and searches the whole database for it. `ChatsAreDeletedInOnePlaceTest`
 searches the code for a second place that deletes the row of a chat: by query,
