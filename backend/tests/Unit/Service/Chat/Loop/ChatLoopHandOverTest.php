@@ -550,14 +550,21 @@ final class ChatLoopHandOverTest extends ChatLoopCase
         self::assertSame($mark, $this->persisted[0]->getMeta(ChatRunFilesFirst::WEB_ASKED));
     }
 
-    /** The first answer was written in the request, before the run had a step that could see the project: the chat may have left by then. */
-    #[TestWith([true])]
-    #[TestWith([false])]
-    public function testTheRunKnowsWhetherItsFirstAnswerWasWrittenInAProject(bool $inProject): void
+    /**
+     * The first answer was written in the request, before the run had a step
+     * that could see the project: the chat may have left by then. It may
+     * also have left while the turn was prepared, after the project had
+     * filled the prompt and before the tools of the call were chosen.
+     */
+    #[TestWith([true, true, true])]
+    #[TestWith([true, false, true])]
+    #[TestWith([false, true, true])]
+    #[TestWith([false, false, false])]
+    public function testTheRunKnowsWhetherItsFirstAnswerWasWrittenInAProject(bool $promptHadIt, bool $toolsHadIt, bool $known): void
     {
         $this->model(new ScriptedChatRunModel(ScriptedChatRunModel::says('The release fixed the login.')));
-        $turn = $this->turn('1', $inProject ? new ProjectTurnContext('grp_p1', 'Kitchen', null) : null);
-        $chatTurn = $this->chatTurn();
+        $turn = $this->turn('1', $toolsHadIt ? new ProjectTurnContext('grp_p1', 'Kitchen', null) : null);
+        $chatTurn = $this->chatTurn(options: $promptHadIt ? [ProjectTurnContext::TURN_OPTION => true] : []);
         $call = $turn->prepare($chatTurn, $this->choice(), $this->messages(), [], $this->options());
         self::assertNotNull($call);
 
@@ -565,7 +572,7 @@ final class ChatLoopHandOverTest extends ChatLoopCase
 
         self::assertInstanceOf(ChatRunScope::class, $this->world->now);
         self::assertNull($this->world->now->project, 'no step of the run sees a project');
-        self::assertSame($inProject, $this->stored((string) $meta[ChatRunDelivery::META])->filesFirst);
+        self::assertSame($known, $this->stored((string) $meta[ChatRunDelivery::META])->filesFirst);
     }
 
     /** The first answer already wrote everything and ticked its plan: it is the answer, not a sentence of the step list. */

@@ -193,7 +193,7 @@ final readonly class ChatLoopTurn
                 new ChatRunPrompt($model->provider, $model->modelName, $turn->language(), $call->basePrompt, $call->transcript, $this->gate->rates($model->model), new ChatRunTokenLimits($model->model?->getContextWindowTokens(), self::maxOutput($call->aiOptions), ChatRunThinkingLevel::of($call->aiOptions)), $remembers && !$scope->isAccountFree(), self::incognito($scope), $scope->shared),
                 $scope->isIncognito() ? '' : mb_substr($message->getText(), 0, 500),
                 self::idempotencyKey($message, $turn, $scope),
-                new ChatRunReply($preamble, ChatRunCalls::read($this->parser, $reply->toolCalls), FacadeChatRunModel::micro($reply->metadata['facade_charged_cost'] ?? null), $reply->thought, $reply->thoughtMs, FacadeChatRunModel::tokens($reply->metadata['usage'] ?? null), FacadeChatRunModel::promptTokens($reply->metadata['usage'] ?? null), null !== $scope->project),
+                new ChatRunReply($preamble, ChatRunCalls::read($this->parser, $reply->toolCalls), FacadeChatRunModel::micro($reply->metadata['facade_charged_cost'] ?? null), $reply->thought, $reply->thoughtMs, FacadeChatRunModel::tokens($reply->metadata['usage'] ?? null), FacadeChatRunModel::promptTokens($reply->metadata['usage'] ?? null), self::readAProject($turn, $scope)),
                 $row?->getId(),
             ));
         } catch (\Throwable $e) {
@@ -238,6 +238,17 @@ final readonly class ChatLoopTurn
         }
 
         return [self::REPLY_ID => $row->getId(), ChatRunDelivery::META => $start->runId];
+    }
+
+    /**
+     * Whether the first call read a project. Its prompt was filled when the
+     * turn was prepared, its tools come from the scope that was read just
+     * before the call: the chat, or the person's access, may have left the
+     * project between the two, and what the prompt held is in the answer.
+     */
+    private static function readAProject(ChatTurn $turn, ChatRunScope $scope): bool
+    {
+        return null !== $scope->project || ProjectFilesFirst::inProject($turn->options);
     }
 
     /** An incognito run belongs to the tab's session and keeps the turn's "Use saved memories and knowledge". */

@@ -258,8 +258,12 @@ final class RegistryChatRunToolboxTest extends TestCase
         self::assertSame(RegistryChatRunToolbox::NOT_AVAILABLE, $result->text);
     }
 
-    public function testAWebCallOfAProjectChatThatThePersonDidNotAskForNeverReachesItsTool(): void
+    /** A question that cannot be read counts as one that asks for nothing. */
+    #[TestWith(['Is the offer of Kessler AG within our budget?'])]
+    #[TestWith([null])]
+    public function testAWebCallOfAProjectChatThatThePersonDidNotAskForNeverReachesItsTool(?string $question): void
     {
+        $this->question = $question;
         $invoker = $this->createMock(ToolInvoker::class);
         $invoker->expects(self::never())->method('invoke');
         $toolbox = $this->toolbox(registry: true, invoker: $invoker, extra: [self::descriptor(WebFetchTool::NAME, ToolSource::Builtin)]);

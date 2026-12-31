@@ -6638,7 +6638,10 @@ messages, so it keeps the rule.
 That a run worked in a project stands in its state from its first call on
 (`ChatRunState::$filesFirst`), and "Keep going" takes it over. A chat can
 leave its project while the run works, and what the run read there is still
-in it. So the run keeps to the rule until it ends. A run stored by an
+in it. So the run keeps to the rule until it ends. The first call counts by
+what filled its prompt as well as by its tools: the prompt is filled when
+the turn is prepared, the project is read again seconds later for the
+tools, and the chat may have left in between. A run stored by an
 earlier release does not say it itself (a run may wait days for an
 approval). It is known by its stored system prompt, which tells the model
 in every project chat that the chat belongs to a project
