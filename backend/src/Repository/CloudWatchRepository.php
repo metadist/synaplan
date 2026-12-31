@@ -31,6 +31,20 @@ class CloudWatchRepository extends ServiceEntityRepository
         }
     }
 
+    /**
+     * Counts files of a watch as done, failed or waiting. One statement, so two
+     * workers that end a file at the same time are both counted.
+     *
+     * @param 'done'|'failed'|'waiting' $bucket
+     */
+    public function tally(int $watchId, string $bucket, int $by = 1): void
+    {
+        $this->getEntityManager()->getConnection()->executeStatement(
+            'UPDATE BCLOUDWATCHES SET BCOUNTS = JSON_SET(COALESCE(BCOUNTS, :none), :path, GREATEST(0, CAST(COALESCE(JSON_VALUE(BCOUNTS, :path), 0) AS SIGNED) + :by)), BUPDATED = :now WHERE BID = :id',
+            ['none' => '{"searchable":0,"done":0,"failed":0,"waiting":0}', 'path' => '$.'.$bucket, 'by' => $by, 'now' => time(), 'id' => $watchId],
+        );
+    }
+
     public function deleteByOwner(int $ownerId): void
     {
         /** @var list<array{id: int|string, instanceId: string}> $rows */
@@ -215,6 +229,27 @@ class CloudWatchRepository extends ServiceEntityRepository
         $ids = $this->scoped($instanceId)
             ->select('w.id')
             ->andWhere('w.state != :stopped')
+            ->setParameter('stopped', CloudWatch::STATE_STOPPED)
+            ->getQuery()
+            ->getSingleColumnResult();
+
+        return array_map(static fn (int|string $id): int => (int) $id, $ids);
+    }
+
+    /**
+     * The running and paused watches of one person that keep files of this
+     * cloud searchable. They share one file in Synaplan for each cloud file.
+     *
+     * @return list<int>
+     */
+    public function searchableIdsOf(int $ownerId, string $instanceId): array
+    {
+        /** @var list<int|string> $ids */
+        $ids = $this->scoped($instanceId)
+            ->select('w.id')
+            ->andWhere('w.ownerId = :owner AND w.action = :searchable AND w.state != :stopped')
+            ->setParameter('owner', $ownerId)
+            ->setParameter('searchable', CloudWatch::ACTION_SEARCHABLE)
             ->setParameter('stopped', CloudWatch::STATE_STOPPED)
             ->getQuery()
             ->getSingleColumnResult();

@@ -35,7 +35,7 @@ final class WatchLimits
 
     public function personSentence(int $cap): string
     {
-        return 'You already watch '.$this->number($cap).' folders and files with Synaplan, the most allowed. Stop one in Tasks → Watched folders to start another.';
+        return 'You already watch '.$this->number($cap).' folders and files with Synaplan, the most allowed. Stop one of them to start another.';
     }
 
     public function instanceSentence(string $host, int $cap): string

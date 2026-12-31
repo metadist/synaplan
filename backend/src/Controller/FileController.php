@@ -238,7 +238,7 @@ class FileController extends AbstractController
             new OA\Response(response: 401, description: 'Not authenticated'),
         ]
     )]
-    public function uploadFiles(Request $request, #[CurrentUser] ?User $user, \App\Service\PlatformLink\SourceInstanceResolver $instances): JsonResponse
+    public function uploadFiles(Request $request, #[CurrentUser] ?User $user, \App\Service\PlatformLink\SourceInstanceResolver $instances, \App\Service\CloudWatch\CloudFileUploads $uploads): JsonResponse
     {
         if (!$user) {
             return $this->json(['error' => 'Not authenticated'], Response::HTTP_UNAUTHORIZED);
@@ -307,7 +307,7 @@ class FileController extends AbstractController
             return $this->json(['error' => 'No files uploaded. Use form-data with files[] field'], Response::HTTP_BAD_REQUEST);
         }
 
-        $result = $this->uploadService->uploadBatch($uploadedFiles, $user, $groupKey, $processLevel, $options);
+        $result = $uploads->upload($uploadedFiles, $user, $groupKey, $processLevel, $options);
 
         return $this->json($result, $result['success'] ? Response::HTTP_OK : Response::HTTP_PARTIAL_CONTENT);
     }

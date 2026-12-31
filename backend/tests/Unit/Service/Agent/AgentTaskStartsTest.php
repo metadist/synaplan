@@ -85,6 +85,15 @@ final class AgentTaskStartsTest extends TestCase
         self::assertSame(['m1' => 'Mail · 4:7'], $this->starts($agent)->live($agent));
     }
 
+    /** Also when its schedule was removed on the page of the agent before the task was deleted. */
+    public function testARestoreLeavesADeletedTaskDeleted(): void
+    {
+        $agent = $this->agent([self::MAIL], [self::WEEKLY], [], []);
+        $agent->setStatus(Agent::STATUS_ARCHIVED);
+
+        self::assertSame([], $this->starts($agent)->onRestore($agent));
+    }
+
     private AgentVersion $published;
 
     private function starts(Agent $agent): AgentTaskStarts
@@ -102,6 +111,11 @@ final class AgentTaskStartsTest extends TestCase
 
             return isset($this->tasks[$id]) ? (new SavedTask($owner, $prompt, $name))->setEnabled($this->tasks[$id]) : null;
         });
+        $savedTasks->method('listAgentTriggers')->willReturnCallback(fn (int $owner, int $prompt): array => array_map(
+            static fn (string $id): SavedTask => (new SavedTask($owner, $prompt, $id))->setTrigger(SavedTask::TRIGGER_SCHEDULE, ['agentTrigger' => $agent->getSlug().':'.$id]),
+            array_keys($this->tasks),
+        ));
+        $tasks = new AgentTriggerTasks($savedTasks, $config);
         $em = $this->createStub(EntityManagerInterface::class);
 
         return new AgentTaskStarts(
@@ -116,8 +130,9 @@ final class AgentTaskStartsTest extends TestCase
                 new WhatsAppAgentBinding($this->createStub(ConfigRepository::class)),
                 $em,
                 new NullLogger(),
+                $tasks,
             ),
-            new AgentTriggerTasks($savedTasks, $config),
+            $tasks,
             $config,
         );
     }

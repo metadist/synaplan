@@ -1,42 +1,6 @@
 <template>
   <div class="@container space-y-4" data-testid="form-add-schedule">
-    <div class="grid gap-3 @sm:grid-cols-2 @xl:grid-cols-3">
-      <label class="block">
-        <span class="txt-secondary text-sm">{{ $t('assistants.triggers.scheduleRun') }}</span>
-        <select
-          v-model="unit"
-          class="mt-1 w-full px-3 py-2 rounded-xl surface-card border border-light-border/30 dark:border-dark-border/20 txt-primary text-sm focus:outline-none focus:ring-2 focus:ring-[var(--brand)]"
-          data-testid="select-schedule-unit"
-        >
-          <option value="hour">{{ $t('assistants.triggers.everyHour') }}</option>
-          <option value="day">{{ $t('assistants.triggers.everyDay') }}</option>
-          <option value="weekday">{{ $t('assistants.triggers.everyWeekday') }}</option>
-          <option value="week">{{ $t('assistants.triggers.everyWeek') }}</option>
-          <option value="month">{{ $t('assistants.triggers.everyMonth') }}</option>
-        </select>
-      </label>
-      <label v-if="unit === 'week'" class="block">
-        <span class="txt-secondary text-sm">{{ $t('assistants.triggers.onDay') }}</span>
-        <select
-          v-model="on"
-          class="mt-1 w-full px-3 py-2 rounded-xl surface-card border border-light-border/30 dark:border-dark-border/20 txt-primary text-sm focus:outline-none focus:ring-2 focus:ring-[var(--brand)]"
-          data-testid="select-schedule-on"
-        >
-          <option v-for="day in weekdays" :key="day.value" :value="day.value">
-            {{ day.label }}
-          </option>
-        </select>
-      </label>
-      <label class="block">
-        <span class="txt-secondary text-sm">{{ $t('assistants.triggers.atTime') }}</span>
-        <input
-          v-model="at"
-          type="time"
-          class="mt-1 w-full px-3 py-2 rounded-xl surface-card border border-light-border/30 dark:border-dark-border/20 txt-primary text-sm focus:outline-none focus:ring-2 focus:ring-[var(--brand)]"
-          data-testid="input-schedule-at"
-        />
-      </label>
-    </div>
+    <ScheduleTimeFields :model-value="time" @update:model-value="setTime" />
     <p class="txt-secondary text-sm" data-testid="schedule-timezone">{{ timezoneMessage }}</p>
     <label class="block">
       <span class="txt-secondary text-sm">{{ $t('assistants.triggers.askItTo') }}</span>
@@ -49,7 +13,7 @@
     </label>
     <DeliveryChoice v-model="delivery" />
     <p class="txt-secondary text-sm">{{ $t('assistants.triggers.scheduleHint') }}</p>
-    <details class="txt-secondary text-sm">
+    <details class="txt-secondary text-sm" :open="ownCron">
       <summary class="cursor-pointer">{{ $t('assistants.triggers.advancedCron') }}</summary>
       <input
         v-model="cron"
@@ -73,7 +37,7 @@
         data-testid="btn-save-schedule"
         @click="onSave"
       >
-        {{ $t('assistants.triggers.addSchedule') }}
+        {{ schedule ? $t('common.save') : $t('assistants.triggers.addSchedule') }}
       </button>
     </div>
   </div>
@@ -88,6 +52,19 @@ import {
 } from '@/composables/useAccountTimezone'
 import DeliveryChoice from '@/components/config/DeliveryChoice.vue'
 import type { SavedTaskDeliveryChoice } from '@/services/api/savedTasksApi'
+import {
+  newTriggerId,
+  scheduleName,
+  scheduleTime,
+  type ScheduleTime,
+  type TriggerSchedule,
+} from '@/utils/agentTriggerText'
+import ScheduleTimeFields from './ScheduleTimeFields.vue'
+
+const props = defineProps<{
+  /** The schedule to change. Without one, the form makes a new one. */
+  schedule?: TriggerSchedule
+}>()
 
 const emit = defineEmits<{
   cancel: []
@@ -95,18 +72,29 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
-const unit = ref<'hour' | 'day' | 'weekday' | 'week' | 'month'>('week')
-const on = ref('monday')
-const at = ref('08:00')
-const instruction = ref('')
-const delivery = ref<SavedTaskDeliveryChoice>('chat')
-const cron = ref('')
+const stored = props.schedule ? scheduleTime(props.schedule) : null
+const time = ref<ScheduleTime>(stored ?? { unit: 'week', on: 'monday', at: '08:00' })
+const instruction = ref(String(props.schedule?.instruction ?? ''))
+const delivery = ref<SavedTaskDeliveryChoice>(
+  props.schedule?.delivery === 'email' ? 'email' : 'chat'
+)
+// A cron line none of the choices above stands for is shown as it is.
+const cron = ref(props.schedule && !stored ? String(props.schedule.cron ?? '') : '')
+const ownCron = cron.value !== ''
 const resolving = ref(true)
 const ensured = ref<EnsuredAccountTimezone | null>(null)
 
-const zone = computed(() => ensured.value?.tz ?? '')
-const canSave = computed(() => instruction.value.trim() !== '' && zone.value !== '')
+/** A schedule keeps the time zone it was made for. */
+const ownZone = String(props.schedule?.tz ?? '')
+const zone = computed(() => ownZone || (ensured.value?.tz ?? ''))
+const canSave = computed(
+  () =>
+    instruction.value.trim() !== '' &&
+    zone.value !== '' &&
+    (time.value.at !== '' || cron.value.trim() !== '')
+)
 const timezoneMessage = computed(() => {
+  if (ownZone) return t('assistants.triggers.timezoneHint', { tz: ownZone })
   if (resolving.value) return t('assistants.triggers.timezoneLoading')
   if (!ensured.value) return t('assistants.triggers.timezoneLoadFailed')
   if (ensured.value.source === 'device-unsaved') {
@@ -116,39 +104,41 @@ const timezoneMessage = computed(() => {
 })
 
 onMounted(() => {
+  if (ownZone) return
   void ensureAccountTimezone().then((result) => {
     ensured.value = result
     resolving.value = false
   })
 })
 
-const weekdays = computed(() => [
-  { value: 'monday', label: t('assistants.triggers.monday') },
-  { value: 'tuesday', label: t('assistants.triggers.tuesday') },
-  { value: 'wednesday', label: t('assistants.triggers.wednesday') },
-  { value: 'thursday', label: t('assistants.triggers.thursday') },
-  { value: 'friday', label: t('assistants.triggers.friday') },
-  { value: 'saturday', label: t('assistants.triggers.saturday') },
-  { value: 'sunday', label: t('assistants.triggers.sunday') },
-])
+/** The choices and the cron line both say when it runs. The one touched last counts. */
+function setTime(next: ScheduleTime): void {
+  time.value = next
+  cron.value = ''
+}
 
 function onSave(): void {
   if (!canSave.value || !zone.value) {
     return
   }
+  const asked = instruction.value.trim()
+  const before = props.schedule
   const payload: Record<string, unknown> = {
-    id: `sch-${Math.random().toString(36).slice(2, 8)}`,
-    name: instruction.value.trim().slice(0, 80),
-    tz: zone.value,
-    instruction: instruction.value.trim(),
     allowUnattended: false,
-    delivery: delivery.value,
     enabled: true,
+    ...before,
+    id: before?.id ?? newTriggerId('sch'),
+    name: before?.name && before.instruction === asked ? before.name : scheduleName(asked),
+    tz: zone.value,
+    instruction: asked,
+    delivery: delivery.value,
   }
+  delete payload.cron
+  delete payload.every
   if (cron.value.trim()) {
     payload.cron = cron.value.trim()
   } else {
-    payload.every = { unit: unit.value, on: on.value, at: at.value }
+    payload.every = { ...time.value }
   }
   emit('save', payload)
 }

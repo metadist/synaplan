@@ -153,9 +153,10 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
+import { useAgentBuilder } from '@/composables/useAgentBuilder'
 import { useAgentsStore } from '@/stores/agents'
 import { useChatsStore } from '@/stores/chats'
 import { onPublish, onTemplateUpdate, useAgentPublishing } from '@/composables/useAgentPublishing'
@@ -172,6 +173,7 @@ const { t } = useI18n()
 const router = useRouter()
 const store = useAgentsStore()
 const chatsStore = useChatsStore()
+const { moreOpen } = useAgentBuilder()
 const { success, error } = useNotification()
 const { publishing, waiting, flushEdits, confirmTaskStarts } = useAgentPublishing()
 
@@ -240,7 +242,9 @@ function createWidget(): void {
   })
 }
 
-function chooseFolder(): void {
+async function chooseFolder(): Promise<void> {
+  moreOpen.value = true
+  await nextTick()
   document.querySelector('[data-testid="section-builder-knowledge"]')?.scrollIntoView({
     behavior: 'smooth',
     block: 'start',

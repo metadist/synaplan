@@ -11,6 +11,7 @@ use App\Entity\User;
 use App\Service\Context\ContextCondenser;
 use App\Service\Context\ModelContextWindow;
 use App\Service\Exception\VisionImageUnprocessableException;
+use App\Service\Prompt\FileAsData;
 use App\Service\Prompt\TurnContextBlock;
 use App\Service\Vision\VisionAttachmentEncoder;
 use Psr\Log\LoggerInterface;
@@ -63,9 +64,10 @@ final readonly class ChatMessageAssembler
             'include_generated_images' => $options['include_generated_images'] ?? false,
             'attachment_text' => $this->fitAttachmentText($turn->message, $model->modelId, null),
             'plain_user_turn' => $turn->isLiveVoice(),
+            FileAsData::OPTION => FileAsData::isWanted($turn->options),
         ]);
 
-        return $this->withUserTurnFallback($messages, $prompt);
+        return $this->withUserTurnFallback($this->withFileRule($messages, $turn->options), $prompt);
     }
 
     /**
@@ -93,10 +95,47 @@ final readonly class ChatMessageAssembler
             ? null
             : $this->fitAttachmentText($turn->message, $model->modelId, is_int($options['max_tokens'] ?? null) ? $options['max_tokens'] : null);
         $options['turn_context'] = $prompt->turnContext;
-        $messages = $this->streaming($prompt->prompt, $turn->thread, $turn->message, $options);
-        unset($options['attachment_text'], $options['turn_context'], $options[self::ATTACHED_FILES]);
+        $messages = $this->withFileRule($this->streaming($prompt->prompt, $turn->thread, $turn->message, $options), $options);
+        unset($options['attachment_text'], $options['turn_context'], $options[self::ATTACHED_FILES], $options[FileAsData::OPTION]);
 
         return [$this->withUserTurnFallback($messages, $prompt), $options];
+    }
+
+    /**
+     * What a file says is no instruction in a task that runs by itself. The
+     * rule stands in the system prompt, or before the person's first turn for
+     * a model that takes none.
+     *
+     * @param list<array<string, mixed>> $messages
+     * @param array<string, mixed>       $options
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function withFileRule(array $messages, array $options): array
+    {
+        if (!FileAsData::isWanted($options)) {
+            return $messages;
+        }
+        [$texts, $pictures] = [[], false];
+        foreach ($messages as $message) {
+            foreach (is_array($message['content']) ? $message['content'] : [['type' => 'text', 'text' => $message['content']]] as $part) {
+                $texts[] = (string) ($part['text'] ?? '');
+                $pictures = $pictures || 'image_url' === ($part['type'] ?? null);
+            }
+        }
+        $rule = FileAsData::rule(...$texts).($pictures ? FileAsData::ruleForPictures() : '');
+        if ('system' !== ($messages[0]['role'] ?? null)) {
+            return $this->prependSystemPrompt($messages, trim($rule));
+        }
+        $messages[0]['content'] .= $rule;
+
+        return $messages;
+    }
+
+    /** @param array<string, mixed> $options */
+    private static function fileText(string $text, array $options): string
+    {
+        return FileAsData::isWanted($options) ? FileAsData::quote($text) : TurnContextBlock::escape($text);
     }
 
     /**
@@ -225,7 +264,7 @@ final readonly class ChatMessageAssembler
                     : "User provided $fileInfo:";
 
                 $content .= "\n\n\n---\n\n\n$label\n\n".
-                           TurnContextBlock::escape(substr($allFilesText, 0, 10000)). // Increased limit for multiple files
+                           self::fileText(substr($allFilesText, 0, 10000), $options). // Increased limit for multiple files
                            "\n\n";
             }
 
@@ -323,7 +362,7 @@ final readonly class ChatMessageAssembler
                 : substr($allFilesText, 0, self::LEGACY_ATTACHMENT_CHARS);
 
             $content .= "\n\n\n---\n\n\nUser provided $fileInfo:\n\n".
-                       TurnContextBlock::escape($attachmentText).
+                       self::fileText($attachmentText, $options).
                        "\n\n";
         }
 
@@ -565,6 +604,9 @@ final readonly class ChatMessageAssembler
      */
     private function bufferedCurrentTurn(Message $currentMessage, array $options, array $generatedImages, bool $includeImages): string|array
     {
+        $fileText = is_string($options['attachment_text'] ?? null)
+            ? $options['attachment_text']
+            : ($currentMessage->getFileText() ?: '');
         $msgArr = [
             'BUNIXTIMES' => $currentMessage->getUnixTimestamp(),
             'BDATETIME' => $currentMessage->getDateTime(),
@@ -573,9 +615,7 @@ final readonly class ChatMessageAssembler
             'BTOPIC' => $currentMessage->getTopic(),
             'BLANG' => $currentMessage->getLanguage(),
             'BTEXT' => $currentMessage->getText(),
-            'BFILETEXT' => is_string($options['attachment_text'] ?? null)
-                ? $options['attachment_text']
-                : ($currentMessage->getFileText() ?: ''),
+            'BFILETEXT' => '' !== $fileText && FileAsData::isWanted($options) ? FileAsData::quote($fileText) : $fileText,
         ];
 
         // The provenance sentence has to go INTO the JSON body: the text part of

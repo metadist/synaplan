@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Service\Calendar;
 
 use App\Entity\Message;
-use App\Service\Message\SpokenInput;
+use App\Service\Message\AttachedFileText;
 
 /**
  * What a turn offers as proof of an event's time, besides the steps of its
@@ -49,7 +49,7 @@ final readonly class CalendarTurnEvidence
                     continue;
                 }
                 $earlierTexts[] = trim($entry->getText());
-                $earlierFiles[] = self::attachedText($entry);
+                $earlierFiles[] = AttachedFileText::of($entry);
                 continue;
             }
             if (is_array($entry) && 'user' === ($entry['role'] ?? null) && is_string($entry['content'] ?? null)) {
@@ -57,7 +57,7 @@ final readonly class CalendarTurnEvidence
             }
         }
 
-        $fileText = self::attachedText($message);
+        $fileText = AttachedFileText::of($message);
         if ('' === $fileText) {
             $fileText = implode("\n\n---\n\n", array_filter(array_reverse($earlierFiles), static fn (string $text): bool => '' !== $text));
         }
@@ -105,31 +105,5 @@ final readonly class CalendarTurnEvidence
         $id = $entry->getId();
 
         return null !== $id && $id === $message->getId();
-    }
-
-    /**
-     * Extracted text of a message's attachments. A voice note whose
-     * transcript is the message itself is the person's words, not a file.
-     */
-    private static function attachedText(Message $message): string
-    {
-        $texts = [];
-        if ($message->getFile() > 0 && !SpokenInput::isLegacySpokenAudio($message)) {
-            $legacy = trim($message->getFileText());
-            if ('' !== $legacy) {
-                $texts[] = $legacy;
-            }
-        }
-        foreach ($message->getFiles() as $file) {
-            if (SpokenInput::isSpokenAudio($message, $file)) {
-                continue;
-            }
-            $text = trim($file->getFileText());
-            if ('' !== $text) {
-                $texts[] = $text;
-            }
-        }
-
-        return implode("\n\n---\n\n", $texts);
     }
 }

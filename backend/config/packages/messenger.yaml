@@ -24,7 +24,7 @@
 # Every transport that something routes to needs a consumer. A deployment
 # that sets SYNAPLAN_WORKER_TRANSPORTS itself must list
 # `async_project_files async_project_files_bulk` on one of its workers, in
-# that order, or project files are never read.
+# that order, or project files and watched cloud files are never read.
 #
 # `APP_ENV=test` overrides every transport to in-memory:// so PHPUnit does
 # not need a running Redis. The Doctrine `messenger_messages` table is still
@@ -235,6 +235,12 @@ framework:
             # that request open while the cloud answers.
             'App\Message\NotifyIdentityRevoked': async_index
             'App\Message\NotifyWatchesChanged': async_index
+            # One file of a watched cloud folder: read for the knowledge folder,
+            # or handed to the task of its watch. The sweep only queues them.
+            # A full folder comes at once and nobody waits for it, so both run
+            # behind the project files and never hold up a chat or a sign-in mail.
+            'App\Message\ReadWatchedFile': async_project_files_bulk
+            'App\Message\RunTaskOnWatchedFile': async_project_files_bulk
             'App\Message\TrackReferralLead': async_index
             'App\Message\TrackReferralSale': async_index
             # One project file: read a picture, film or recording that waits
@@ -307,6 +313,10 @@ when@test:
                 # The test stack has no messenger worker; a cloud learns that
                 # a person ended their link inside the request that ended it.
                 'App\Message\NotifyIdentityRevoked': sync
+                # The test stack has no messenger worker; a settled file of a
+                # watch is handled inside the sweep that queued it.
+                'App\Message\ReadWatchedFile': sync
+                'App\Message\RunTaskOnWatchedFile': sync
                 # The test stack has no messenger worker; a large file is
                 # indexed to its end inside the request that uploaded it.
                 'App\Message\IndexFileChunks': sync

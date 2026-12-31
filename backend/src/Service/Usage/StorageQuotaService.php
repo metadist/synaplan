@@ -120,9 +120,11 @@ final readonly class StorageQuotaService
     /**
      * Check if user can upload a file, throw exception if not.
      *
+     * @param int $freed bytes the upload gives back, because it replaces a file
+     *
      * @throws \RuntimeException if storage limit exceeded
      */
-    public function checkStorageLimit(User $user, int $fileSize): void
+    public function checkStorageLimit(User $user, int $fileSize, int $freed = 0): void
     {
         if ($this->isUnlimited($user)) {
             return;
@@ -130,9 +132,10 @@ final readonly class StorageQuotaService
 
         $limit = $this->getStorageLimit($user);
         $usage = $this->getStorageUsage($user);
-        $remaining = $limit - $usage;
+        $remaining = $limit - $usage + $freed;
 
-        if ($fileSize > $remaining) {
+        // A file that takes no more room than the one it replaces always fits.
+        if ($fileSize > max($remaining, $freed)) {
             $this->logger->warning('Storage limit exceeded', [
                 'user_id' => $user->getId(),
                 'user_level' => $this->rateLimitService->resolveRateLimitLevel($user),

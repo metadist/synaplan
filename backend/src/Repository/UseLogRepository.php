@@ -38,6 +38,28 @@ class UseLogRepository extends ServiceEntityRepository
     }
 
     /**
+     * The files whose reading was counted against the person's limit since then.
+     *
+     * @return array<int, list<string|null>> file id => the versions that were read, null where none was named
+     */
+    public function filesReadSince(int $userId, int $since): array
+    {
+        /** @var list<array{file: int|string|null, version: string|null}> $rows */
+        $rows = $this->getEntityManager()->getConnection()->fetchAllAssociative(
+            "SELECT JSON_VALUE(BMETADATA, '$.file_id') AS file, JSON_VALUE(BMETADATA, '$.file_version') AS version
+               FROM BUSELOG
+              WHERE BUSERID = :user AND BACTION = 'FILE_ANALYSIS' AND BUNIXTIMES >= :since",
+            ['user' => $userId, 'since' => $since],
+        );
+        $read = [];
+        foreach ($rows as $row) {
+            $read[(int) $row['file']][] = $row['version'];
+        }
+
+        return $read;
+    }
+
+    /**
      * Berechnet Gesamtkosten für einen User.
      */
     public function getTotalCostByUser(int $userId, int $startTime, int $endTime): float

@@ -12,7 +12,8 @@ use App\Service\SavedTask\SavedTaskConfig;
  * The saved tasks a publish or a restore turns on again although they do not
  * run now, for the person to read before they confirm. Both write the
  * agent's own triggers into its tasks ({@see AgentTriggerMaterializer}), so
- * a task its owner turned off or deleted on the tasks page comes back.
+ * a task its owner turned off on the tasks page comes back. One they deleted
+ * there comes back only with a publish of a trigger they turned on again.
  */
 final readonly class AgentTaskStarts
 {
@@ -41,7 +42,7 @@ final readonly class AgentTaskStarts
     /** @return list<string> the names of the tasks; none for an agent that is not archived */
     public function onRestore(Agent $agent): array
     {
-        return $agent->isArchived() ? $this->notRunning($agent, $this->live($agent)) : [];
+        return $agent->isArchived() ? $this->notRunning($agent, AgentTriggerTasks::carriedOut(...$this->materializer->triggersInEffect($agent))) : [];
     }
 
     /**

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Entity;
 
+use App\Model\WatchTry;
 use App\Repository\CloudWatchItemRepository;
 use Doctrine\ORM\Mapping as ORM;
 
@@ -18,6 +19,8 @@ use Doctrine\ORM\Mapping as ORM;
 class CloudWatchItem
 {
     public const STATE_WAITING = 'waiting';
+    /** Handed to the worker, not taken yet. */
+    public const STATE_QUEUED = 'queued';
     public const STATE_RUNNING = 'running';
     public const STATE_DONE = 'done';
     public const STATE_SKIPPED = 'skipped';
@@ -31,6 +34,10 @@ class CloudWatchItem
     public const REASON_FAILED_RUN = 'failed_run';
     /** The task did not take the file: its owner turned it off, or its agent is paused. No run failed. */
     public const REASON_NOT_STARTED = 'not_started';
+    /** The worker that had the file ended in the middle. It is with the worker once more ({@see WatchTry}). */
+    public const REASON_INTERRUPTED = WatchTry::INTERRUPTED;
+    /** The file was tried several times, and reading it or making its vectors did not work. */
+    public const REASON_NOT_READ = 'not_read';
     public const REASON_OWN_WRITE = 'own_write';
     public const REASON_LANGUAGE_SUFFIX = 'language_suffix';
 
@@ -128,6 +135,12 @@ class CloudWatchItem
         $this->fileId = $fileId;
 
         return $this;
+    }
+
+    /** The run of the task that was started for this file. */
+    public function getRunId(): ?int
+    {
+        return $this->runId;
     }
 
     public function setRunId(?int $runId): self

@@ -9,6 +9,7 @@ use App\Entity\Message;
 use App\Service\Message\Chat\ConversationHistoryRenderer;
 use App\Service\Multitask\Plan\Capability;
 use App\Service\Multitask\Plan\TaskNode;
+use App\Service\Prompt\FileAsData;
 use App\Service\Prompt\TurnContextBlock;
 
 /**
@@ -41,19 +42,20 @@ final class StepConversation
             return [];
         }
 
-        return self::turns($context->thread, $context->message);
+        return self::turns($context->thread, $context->message, TaskFileText::isUnattended($context));
     }
 
     /**
-     * @param array<int, Message|array{role: string, content: string}> $thread oldest first
+     * @param array<int, Message|array{role: string, content: string}> $thread      oldest first
+     * @param bool                                                     $filesAsData nobody watches the run, so the files of earlier runs are data as well
      *
      * @return list<array{role: string, content: string}>
      */
-    public static function turns(array $thread, Message $current): array
+    public static function turns(array $thread, Message $current, bool $filesAsData = false): array
     {
         $turns = [];
         foreach ($thread as $message) {
-            $turn = $message instanceof Message ? self::turn($message, $current) : self::snapshot($message);
+            $turn = $message instanceof Message ? self::turn($message, $current, $filesAsData) : self::snapshot($message);
             if (null !== $turn) {
                 $turns[] = $turn;
             }
@@ -65,7 +67,7 @@ final class StepConversation
     /**
      * @return array{role: string, content: string}|null
      */
-    private static function turn(Message $message, Message $current): ?array
+    private static function turn(Message $message, Message $current, bool $filesAsData): ?array
     {
         // Unsaved incognito messages all have a null id: only the same
         // object, or the same stored id, is the current message.
@@ -81,7 +83,8 @@ final class StepConversation
         $files = $message->getAllFilesText();
         if ('' !== $files) {
             $label = 'user' === $role ? 'User provided file text:' : 'Current content of the file you previously generated:';
-            $content .= "\n\n---\n".$label."\n\n".TurnContextBlock::escape(mb_substr($files, 0, self::FILE_TEXT_CHARS));
+            $files = mb_substr($files, 0, self::FILE_TEXT_CHARS);
+            $content .= "\n\n---\n".$label."\n\n".($filesAsData ? FileAsData::quote($files) : TurnContextBlock::escape($files));
         }
 
         return 'assistant' === $role && '' === trim($content) ? null : ['role' => $role, 'content' => $content];

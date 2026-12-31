@@ -15,11 +15,11 @@ use App\Service\Exception\StreamCancelledException;
 use App\Service\Knowledge\KnowledgeContextFormatter;
 use App\Service\Message\SlashCommandCopy;
 use App\Service\ModelConfigService;
+use App\Service\Multitask\Execution\FoundOnTheWeb;
 use App\Service\Multitask\Execution\NodeContext;
 use App\Service\Multitask\Execution\NodeResult;
-use App\Service\Multitask\Execution\StepConversation;
+use App\Service\Multitask\Execution\StepPrompt;
 use App\Service\Multitask\Execution\TaskRunner;
-use App\Service\Multitask\Execution\UpstreamHandover;
 use App\Service\Multitask\Plan\Capability;
 use App\Service\Multitask\Plan\TaskNode;
 use App\Service\Multitask\Skill\SkillDescriptor;
@@ -96,7 +96,7 @@ final readonly class ChatRunner implements TaskRunner
     public function run(TaskNode $node, NodeContext $context): NodeResult
     {
         $inputs = $context->resolveInputs($node);
-        $text = $this->stringInput($inputs['text'] ?? null) ?? (string) $context->message->getText();
+        $text = StepPrompt::text($inputs['text'] ?? null) ?? (string) $context->message->getText();
 
         if ('' === trim($text)) {
             return NodeResult::failed('no input text for '.$node->capability->value);
@@ -126,21 +126,19 @@ final readonly class ChatRunner implements TaskRunner
         }
         $systemPrompt .= $this->linkedPagesContext($context).$this->answerLanguage($node, $language, $context);
 
-        // Whatever the plan wired, every upstream output reaches the model (a
-        // spliced `$nX.text` is already in $text), and so do the earlier turns.
-        $handover = UpstreamHandover::missing($node, $context, $text, $inputs);
-        if ([] !== $handover) {
+        $prompt = StepPrompt::of($node, $context);
+        if ([] !== $prompt->appended) {
             $this->logger->info('ChatRunner: plan did not hand over upstream step output, appending it to the prompt', [
                 'node' => $node->id,
                 'capability' => $node->capability->value,
-                'appended' => UpstreamHandover::labels($handover),
+                'appended' => $prompt->appended,
             ]);
         }
 
         $messages = [
-            ['role' => 'system', 'content' => $systemPrompt],
-            ...StepConversation::forStep($node, $context),
-            ['role' => 'user', 'content' => $text.UpstreamHandover::render($handover, $node, $context, $text)],
+            ['role' => 'system', 'content' => $systemPrompt.$prompt->systemRule],
+            ...$prompt->turns,
+            ['role' => 'user', 'content' => $prompt->text],
         ];
 
         // Stream tokens into the node's card (task_chunk) while accumulating the
@@ -479,7 +477,8 @@ final readonly class ChatRunner implements TaskRunner
 
         return $this->withAssistantInstructions($task, $context)
             .$this->pipelineDirective($context)
-            .$this->promptService->connectedFolderReadHonestyForRunner($node, $context, $inputs);
+            .$this->promptService->connectedFolderReadHonestyForRunner($node, $context, $inputs)
+            .FoundOnTheWeb::forStep($node, $context);
     }
 
     /**
@@ -569,20 +568,5 @@ final readonly class ChatRunner implements TaskRunner
         }
 
         return $directive;
-    }
-
-    private function stringInput(mixed $value): ?string
-    {
-        if (is_string($value)) {
-            return $value;
-        }
-        if (is_array($value)) {
-            // A list of strings (e.g. multiple upstream texts) → join.
-            $parts = array_filter($value, 'is_string');
-
-            return [] === $parts ? null : implode("\n\n", $parts);
-        }
-
-        return null;
     }
 }

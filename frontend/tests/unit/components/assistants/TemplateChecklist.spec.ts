@@ -3,6 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createI18n } from 'vue-i18n'
 import TemplateChecklist from '@/components/assistants/TemplateChecklist.vue'
+import { useAgentBuilder } from '@/composables/useAgentBuilder'
 import { useAgentsStore } from '@/stores/agents'
 import { useChatsStore } from '@/stores/chats'
 import { agentTemplatesApi } from '@/services/api/agentTemplatesApi'
@@ -110,7 +111,9 @@ describe('TemplateChecklist', () => {
     })
     await flushPromises()
 
-    expect(wrapper.find('[data-testid="btn-template-choose-folder"]').exists()).toBe(true)
+    useAgentBuilder().moreOpen.value = false
+    await wrapper.get('[data-testid="btn-template-choose-folder"]').trigger('click')
+    expect(useAgentBuilder().moreOpen.value).toBe(true)
 
     store.ownFileCount = 1
     await flushPromises()

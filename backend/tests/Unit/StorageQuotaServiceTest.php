@@ -14,6 +14,7 @@ use App\Service\Usage\StorageQuotaService;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Query;
 use Doctrine\ORM\QueryBuilder;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
@@ -392,5 +393,43 @@ class StorageQuotaServiceTest extends TestCase
         $result = $this->service->hasStorageFor($user, $fileSize);
 
         $this->assertFalse($result);
+    }
+
+    /**
+     * @return iterable<string, array{int, int, int, bool}>
+     */
+    public static function replacements(): iterable
+    {
+        yield 'what the new version adds fits' => [90, 50, 45, true];
+        yield 'the new version adds more than there is room for' => [90, 70, 45, false];
+        yield 'nothing is replaced' => [90, 50, 0, false];
+        yield 'no more room than the version before, over the limit already' => [130, 45, 45, true];
+        yield 'more room than the version before, over the limit already' => [130, 46, 45, false];
+    }
+
+    #[DataProvider('replacements')]
+    public function testAReplacedFileGivesItsRoomBack(int $used, int $size, int $freed, bool $fits): void
+    {
+        $megabyte = 1024 * 1024;
+        $limit = $this->createStub(Config::class);
+        $limit->method('getValue')->willReturn('100');
+        $this->configRepository->method('findOneBy')->willReturnCallback(
+            static fn (array $criteria): ?Config => 'STORAGE_MB' === $criteria['setting'] ? $limit : null
+        );
+        $query = $this->createStub(Query::class);
+        $query->method('getSingleScalarResult')->willReturn($used * $megabyte);
+        $qb = $this->createStub(QueryBuilder::class);
+        foreach (['select', 'where', 'setParameter'] as $method) {
+            $qb->method($method)->willReturnSelf();
+        }
+        $qb->method('getQuery')->willReturn($query);
+        $this->fileRepository->method('createQueryBuilder')->willReturn($qb);
+        if (!$fits) {
+            $this->expectException(\RuntimeException::class);
+        }
+
+        $this->service->checkStorageLimit($this->createUser(), $size * $megabyte, $freed * $megabyte);
+
+        self::assertTrue($fits);
     }
 }

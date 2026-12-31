@@ -16,6 +16,7 @@ use App\Service\Message\ReadPagesPolicy;
 use App\Service\Message\SearchQueryGenerator;
 use App\Service\Message\WebSearchTopicPolicy;
 use App\Service\Project\ProjectFilesFirst;
+use App\Service\Prompt\FileAsData;
 use App\Service\Research\WebResearchService;
 use App\Service\Runtime\RuntimeProfile;
 use Psr\Log\LoggerInterface;
@@ -212,6 +213,7 @@ final readonly class TurnWebSearch
                 Message::personOf($message),
                 $attachmentContext ?? $this->linkedPageContext($classification),
                 $this->threadContextForSearch($history, $message),
+                FileAsData::isWanted($options),
             );
             $perfTimer?->stop('search_query');
 

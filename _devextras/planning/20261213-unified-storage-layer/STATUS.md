@@ -110,7 +110,7 @@ root unless a path says otherwise.
 | The Library's states (F19) | `rg -n "VECTOR_STATE_" backend/src/Entity/File.php`; `rg -n "fileVectorStateSchema\|\.parse(" frontend/src/services/filesService.ts` | the backend has 6 states with `stale`; the page's schema lists 5 without it (line 180) and `listFiles()` parses strictly (line 722) |
 | F19 reproduced | dev stack, the seeded demo account, its file `spec.txt` (source `nextcloud`): `UPDATE BFILES SET BSTALE=1, BVECTORSTATE='stale' WHERE BID=<id>`, which is what `changed()` writes; then `/files` in headless Chromium; the row was put back afterwards | before: the list shows the file as "Searchable by AI". After: `GET /api/v1/files` answers 200 with `vector_state: "stale"`, the console says "Failed to load files: ZodError", and the list shows no file |
 | The Library does not update by itself (F25) | `rg -n "setInterval\|subscribe(" frontend/src/views/FilesView.vue`; `frontend/src/components/FileSelectionModal.vue` 562–591; `rg -n 'user:\$\{' frontend/src` | no timer and no subscription in the Library; the chat's picker polls every 2,000 ms; `user:{id}` is used by `mediaJobs`, `approvals` and `chats` |
-| Contract v1 | `rg -n "CF5\.10" _devextras/planning/20261013-cloud-file-sharing/STATUS.md` | "planned": not frozen |
+| Contract v1 | `rg -n "CF5\.10" _devextras/planning/2026-archive/20261013-cloud-file-sharing/STATUS.md` | "planned": not frozen |
 | Names free | `git grep -n -E "SL16\.[0-9]\|J-SL-(7\|8\|9\|10)\|SG1[2-9]\|BSTORAGE_(READS\|COPIES\|SOURCES)\|linked-copies\|app:storage:tick" origin/main` before this change | no match |
 
 No product code was changed. F19 was run against the dev stack only; one
@@ -138,7 +138,7 @@ repository root.
 | The demo account's connection | the same walk, `/apps/webdav` | "nextcloud folder (ada)", Connected |
 | Uploads are the only way to a searchable file (F31) | `rg -n "public function upload" backend/src/Service/File/FileUploadService.php` | `uploadBatch(array $uploadedFiles, …)` |
 | A watch can name a connection (F32) | `sed -n 58,66p backend/src/Entity/CloudWatch.php`; `rg -n -i "connectionId" backend/src/Entity/CloudWatch.php backend/src/Service/CloudWatch backend/src/Command/SweepCloudWatchesCommand.php` | the column `BCONNECTIONID` and its property on line 65; no accessor and no other match |
-| Row 9's plan for it | `rg -n "CF6.1" _devextras/planning/20261013-cloud-file-sharing/06_sprints.md` | "WebDAV feeder (`04` §D): scheduled scan … same watch model"; CF6.x is "optional, after P3" in its STATUS |
+| Row 9's plan for it | `rg -n "CF6.1" _devextras/planning/2026-archive/20261013-cloud-file-sharing/06_sprints.md` | "WebDAV feeder (`04` §D): scheduled scan … same watch model"; CF6.x is "optional, after P3" in its STATUS |
 | Watches per person | `rg -n "DEFAULT_PER" backend/src/Service/CloudWatch/WatchLimits.php` | 20 per person, 1,000 per instance |
 | A failed first test keeps the connection (F33) | `sed -n 95,108p frontend/src/components/config/DavConnectionForm.vue` | create, then test; on a failure an error is shown and the function returns |
 | The address is built in the browser (F33) | `sed -n 28,38p` of the same file | `/remote.php/dav/files/{user}` for Nextcloud, `/remote.php/webdav` for OpenCloud |

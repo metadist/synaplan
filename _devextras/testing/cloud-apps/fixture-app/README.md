@@ -2,7 +2,7 @@
 
 A small stand-in for a cloud app (Nextcloud, ownCloud.online, OpenCloud) that
 plays the app side of every protocol of the cloud file sharing plan, before
-and beside the real apps (`_devextras/planning/20261013-cloud-file-sharing/`,
+and beside the real apps (`_devextras/planning/2026-archive/20261013-cloud-file-sharing/`,
 row 45, brief E-9). Development only: nothing here asks for a login.
 
 It answers like an app:

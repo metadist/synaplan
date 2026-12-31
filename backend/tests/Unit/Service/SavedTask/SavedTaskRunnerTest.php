@@ -242,6 +242,8 @@ final class SavedTaskRunnerTest extends TestCase
         // The classification source must mark this as a Saved Task run so
         // TaskPlanExecutor still plans multi-step instructions.
         $this->assertTrue($capturedOptions['saved_task'] ?? false);
+        // Nobody watches the run, so its files are data in every prompt.
+        $this->assertTrue($capturedOptions['files_as_data'] ?? false);
         // A chat-saved instruction (`saved-*` prompt) reruns like the turn the
         // user typed: through the AI sorter (web search vote, memories,
         // language), with the task id so the executor replays the pinned steps.

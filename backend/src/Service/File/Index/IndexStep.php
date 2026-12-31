@@ -159,7 +159,7 @@ final readonly class IndexStep
         if ($passedToEnd) {
             // What the model does not take is the end of the file.
             $run->failed += $passed;
-            $this->finish($run);
+            $this->finish($run, $row->path);
 
             return;
         }
@@ -177,7 +177,7 @@ final readonly class IndexStep
 
             return;
         }
-        $this->finish($run);
+        $this->finish($run, $row->path);
     }
 
     private static function atEnd(SpooledChunks $chunks): bool
@@ -222,7 +222,7 @@ final readonly class IndexStep
         return true;
     }
 
-    private function finish(IndexRun $run): void
+    private function finish(IndexRun $run, string $path): void
     {
         if (0 === $run->stored) {
             $this->giveUp($run, FileFailure::NOT_SAVED);
@@ -235,7 +235,14 @@ final readonly class IndexStep
 
             return;
         }
-        $this->completion->succeed($file, $run->stored, $run->retainSource, $run->usageSource, $run->readerId);
+        if (!$this->completion->succeed($file, $run->stored, $run, $path, $run->version)) {
+            // Moved or replaced at the last moment: a moved one is done after another look.
+            if ($this->isCurrent($run, $this->rows->find($run->fileId)) && $this->spool->save($path, $run)) {
+                $this->bus->dispatch(new IndexFileChunks($run->userId, $run->fileId, $run->token, $run->step));
+            }
+
+            return;
+        }
         $this->events->dispatch(new FileIndexed($run->fileId, $run->userId, $run->groupKey));
         $this->logger->info('IndexStep: the file is in the index', ['file_id' => $run->fileId, 'chunks' => $run->stored, 'left_out' => $run->failed]);
     }

@@ -51,6 +51,7 @@ final class BackgroundIndexingTest extends TestCase
     private string $dir;
     private ?File $file;
     private string $folder = 'plans';
+    private string $path = 'a.txt';
     private LockFactory $locks;
 
     /** @var array<int, VectorChunk> by position, as the vector store keeps them */
@@ -61,6 +62,8 @@ final class BackgroundIndexingTest extends TestCase
     private array $indexed = [];
     /** Run in place of storing a window: an outage, or what somebody else does meanwhile. */
     private ?\Closure $onStore = null;
+    /** What somebody else did to the row before the end of a cloud file is written. */
+    private ?\Closure $onRefresh = null;
     private bool $modelAnswers = true;
     private int $batches = 0;
     /** @var list<string> texts the model never takes, although it answers */
@@ -458,6 +461,88 @@ final class BackgroundIndexingTest extends TestCase
         self::assertSame('private', $this->indexed[0]->groupKey);
     }
 
+    public function testAVersionReplacedDuringItsRequestIsLeftToTheNextOne(): void
+    {
+        $this->onStore = $this->newVersion(...);
+
+        $outcome = $this->start(0.0, version: 'v1');
+
+        self::assertFalse($outcome->success);
+        self::assertSame('uploaded', $this->file()->getStatus());
+        self::assertNotSame(File::VECTOR_STATE_FAILED, $this->file()->getVectorState(), 'the new version did not fail');
+        self::assertSame([], $this->queue);
+        self::assertSame(['a.txt'], $this->storedNames(), 'no text of the old version is put aside');
+    }
+
+    /** A reader of the version before was still at it when the new one took its place. */
+    public function testWhatAReaderOfTheVersionBeforeStoredLastDoesNotStay(): void
+    {
+        $this->index = [900 => new VectorChunk(self::USER, self::FILE, 'plans', 0, 900, 1, 1, 'What the file said before.', [0.1])];
+
+        self::assertTrue($this->start(microtime(true) + 60, 'The new text.', 'v2')->success);
+
+        self::assertSame(['The new text.'], array_column($this->entries(), 0));
+    }
+
+    public function testAReaderStopsOnceANewVersionIsThere(): void
+    {
+        $windows = 0;
+        $this->onStore = function () use (&$windows): void {
+            ++$windows;
+            $this->newVersion();
+        };
+
+        self::assertFalse($this->start(microtime(true) + 60, version: 'v1')->success);
+
+        self::assertSame(1, $windows, 'It goes on with a text nobody will search for.');
+    }
+
+    /** The text took minutes to read, and nothing was said about the file yet. */
+    public function testAVersionReplacedBeforeItIsIndexedIsLeftAlone(): void
+    {
+        $this->file()->setSourceId('doc-1')->setStatus('uploaded');
+        $this->path = 'b.txt';
+
+        self::assertFalse($this->indexer()->index($this->file(), new IndexRequest('The old text.', self::USER, 'plans', 0))->success);
+        self::assertSame('uploaded', $this->file()->getStatus());
+        self::assertSame([[], []], [$this->index, $this->queue]);
+    }
+
+    public function testAVersionReplacedAtTheEndOfItsRunIsNotCalledSearchable(): void
+    {
+        $this->start(0.0, version: 'v1');
+        $this->onRefresh = $this->newVersion(...);
+
+        $this->work();
+
+        self::assertSame('uploaded', $this->file()->getStatus());
+        self::assertSame([], $this->index, 'the text of the old version is not found any more');
+        self::assertSame([], $this->indexed);
+    }
+
+    public function testACloudFileMovedAtTheEndOfItsRunIsDoneInItsNewFolder(): void
+    {
+        $this->start(0.0, version: 'v1');
+        $this->onRefresh = function (): void {
+            $this->folder = 'private';
+            $this->file()->setGroupKey('private');
+        };
+
+        $this->work();
+
+        self::assertSame('vectorized', $this->file()->getStatus());
+        self::assertSame(['private'], array_values(array_unique(array_map(static fn (VectorChunk $chunk): string => $chunk->groupKey, $this->index))));
+        self::assertCount(1, $this->indexed);
+    }
+
+    /** Another upload took the place of the file; it is not read yet. */
+    private function newVersion(): void
+    {
+        $this->path = 'b.txt';
+        $this->file()->setFilePath('b.txt')->setSourceEtag('v2')->setStatus('uploaded');
+        $this->file()->setVectorState(File::VECTOR_STATE_PENDING);
+    }
+
     public function testNewTextReplacesARunThatStillWorksOnTheOldOne(): void
     {
         $this->start(0.0);
@@ -543,11 +628,12 @@ final class BackgroundIndexingTest extends TestCase
         self::assertSame($code, $file->getFailure());
     }
 
-    private function start(float $until, ?string $text = null): IndexOutcome
+    private function start(float $until, ?string $text = null, ?string $version = null): IndexOutcome
     {
+        $this->file()->setSourceEtag($version)->setSourceId(null === $version ? null : 'doc-1');
         $text ??= implode("\n", array_map(static fn (int $i): string => "Line $i ".str_repeat(\chr(97 + $i % 26), 60), range(1, 400)));
 
-        return $this->indexer()->index($this->file(), new IndexRequest($text, self::USER, 'plans', 0, until: $until));
+        return $this->indexer()->index($this->file(), new IndexRequest($text, self::USER, 'plans', 0, until: $until), $version);
     }
 
     /** Every message the queue gets, one after the other. */
@@ -613,13 +699,25 @@ final class BackgroundIndexingTest extends TestCase
 
     private function completion(): IndexCompletion
     {
-        return new IndexCompletion($this->files(), $this->storage(), $this->spool(), $this->createStub(RateLimitService::class), $this->createStub(UserRepository::class), $this->locks, $this->createStub(EntityManagerInterface::class), new NullLogger());
+        return new IndexCompletion($this->files(), $this->storage(), $this->spool(), $this->createStub(RateLimitService::class), $this->createStub(UserRepository::class), $this->locks, $this->database(), new NullLogger());
+    }
+
+    private function database(): EntityManagerInterface
+    {
+        $database = $this->createStub(EntityManagerInterface::class);
+        $database->method('wrapInTransaction')->willReturnCallback(static fn (callable $work): mixed => $work());
+        $database->method('refresh')->willReturnCallback(function (): void {
+            [$change, $this->onRefresh] = [$this->onRefresh, null];
+            null === $change || $change();
+        });
+
+        return $database;
     }
 
     private function rows(): FileIndexingQuery
     {
         $rows = $this->createStub(FileIndexingQuery::class);
-        $rows->method('find')->willReturnCallback(fn (): ?FileIndexingRow => null === $this->file ? null : new FileIndexingRow(self::USER, 'a.txt', $this->file->getStatus(), $this->folder));
+        $rows->method('find')->willReturnCallback(fn (): ?FileIndexingRow => null === $this->file ? null : new FileIndexingRow(self::USER, $this->path, $this->file->getStatus(), $this->folder));
 
         return $rows;
     }

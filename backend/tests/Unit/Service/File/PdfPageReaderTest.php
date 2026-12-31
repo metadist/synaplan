@@ -8,7 +8,9 @@ use App\AI\Service\AiFacade;
 use App\Service\File\PdfPageReader;
 use App\Service\File\PdfRasterizer;
 use App\Service\File\PdfTextLayer;
+use App\Service\File\ReaderOutage;
 use App\Tests\Support\PdfPageReaderFactory;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Clock\MockClock;
 
@@ -214,9 +216,36 @@ final class PdfPageReaderTest extends TestCase
             },
         );
 
-        [$text] = $this->reader($rasterizer, ['', '', '', ''], $ai)->read($this->dir.'/doc.pdf', 1, []);
+        [$text, $meta] = $this->reader($rasterizer, ['', '', '', ''], $ai)->read($this->dir.'/doc.pdf', 1, []);
 
         self::assertSame('', $text);
+        self::assertTrue(ReaderOutage::in($meta), 'Three pages nobody looked at pass for pages without text.');
+    }
+
+    /** @return iterable<string, array{list<string|null>, bool}> what the model says to each call, null for an error */
+    public static function answersWithoutText(): iterable
+    {
+        yield 'every page is blank' => [['', '', '', ''], false];
+        yield 'the model goes down before it describes a page' => [['', '', null, null], true];
+        yield 'one page got no answer' => [['', null, '', null], true];
+    }
+
+    /** @param list<string|null> $answers */
+    #[DataProvider('answersWithoutText')]
+    public function testAnEmptyReadingSaysWhetherEveryPageWasSeen(array $answers, bool $outage): void
+    {
+        $rasterizer = $this->createStub(PdfRasterizer::class);
+        $rasterizer->method('pageCap')->willReturn(10);
+        $rasterizer->method('pagesToPng')->willReturn([1 => $this->png('p1'), 2 => $this->png('p2')]);
+        $ai = $this->createStub(AiFacade::class);
+        $ai->method('analyzeImage')->willReturnCallback(static function () use (&$answers): array {
+            return ['content' => array_shift($answers) ?? throw new \RuntimeException('503')];
+        });
+
+        [$text, $meta] = $this->reader($rasterizer, ['', ''], $ai)->read($this->dir.'/doc.pdf', 1, []);
+
+        self::assertSame('', $text);
+        self::assertSame($outage, ReaderOutage::in($meta));
     }
 
     /**

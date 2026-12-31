@@ -32,6 +32,7 @@ use OpenApi\Attributes as OA;
                     new OA\Property(property: 'status', type: 'string'),
                     new OA\Property(property: 'live', type: 'boolean', description: 'Schedules and events: whether a task carries the trigger out and it is on in the published version.'),
                     new OA\Property(property: 'savedTaskId', type: 'integer', nullable: true),
+                    new OA\Property(property: 'nextRunAt', type: 'string', format: 'date-time', nullable: true, description: 'Schedules: when the task runs next. Null while it does not run.', example: '2026-12-31T06:00:00+00:00'),
                     new OA\Property(property: 'target', type: 'object', additionalProperties: true),
                     new OA\Property(property: 'lastRun', type: 'object', nullable: true, additionalProperties: true),
                 ]

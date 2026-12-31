@@ -155,6 +155,29 @@ final class OfficeConverterClientTest extends TestCase
         @unlink($input);
     }
 
+    /** A file the converter cannot open stays that way; a converter that is down does not. */
+    public function testItSaysWhetherTheConverterAnswered(): void
+    {
+        $noAnswer = function (?int $status): bool {
+            $http = new MockHttpClient(static function (string $method, string $url) use ($status): MockResponse {
+                if (str_contains($url, '/hosting/capabilities')) {
+                    return new MockResponse('{}', ['http_code' => 200, 'response_headers' => ['content-type' => 'application/json']]);
+                }
+
+                return null === $status ? throw new TransportException('Connection refused') : new MockResponse('', ['http_code' => $status]);
+            });
+            $input = $this->touchInput();
+            $down = true;
+            self::assertNull($this->client($http)->convert($input, 'pdf', [], $down));
+            @unlink($input);
+
+            return $down;
+        };
+
+        self::assertSame([true, true, true], [$noAnswer(null), $noAnswer(502), $noAnswer(503)]);
+        self::assertSame([false, false], [$noAnswer(500), $noAnswer(200)]);
+    }
+
     public function testConvertRejectsUnsupportedFormatWithoutHttp(): void
     {
         $http = new MockHttpClient();

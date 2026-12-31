@@ -12,7 +12,7 @@ open. Nothing is built.
 **Binding:** root [`AGENTS.md`](../../../AGENTS.md) ("Configured from the
 environment", "Do not silence a red check", "Ask first"),
 [`docs/UX_CONTRACT.md`](../../../docs/UX_CONTRACT.md), and row 9
-[`20261013-cloud-file-sharing`](../20261013-cloud-file-sharing/00_master_plan.md),
+[`20261013-cloud-file-sharing`](../2026-archive/20261013-cloud-file-sharing/00_master_plan.md),
 whose §3 rows 27, 29, 30, 40 and 44 (files not paths, pickups, read
 scope, files that remember their cloud, contract v1) bind every step that
 reads from a linked cloud.
@@ -138,8 +138,9 @@ that same process.
   SL20.3), the
   S3 client (SL12), the MinIO job in CI (SL12), the scheduler line
   (SL16.3) and the rule in `AGENTS.md` (SL9).
-- **Row 9 has the right of way** on the cloud apps' protocols. A change
-  to contract v1 is additive and decided in row 9's STATUS.
+- **The cloud apps' protocols** came from row 9, which was archived on
+  2026-12-30. This plan decides changes to them and freezes contract v1
+  (row 9's step CF5.10) once its own additions are in.
 - **One step, one branch, one pull request**, per the loop in `AGENTS.md`.
 
 ## 0. Decisions
@@ -351,7 +352,7 @@ environment runs them.
 
 | Row | Track | Relation |
 | --- | --- | --- |
-| 9 | Cloud file sharing | Owns the apps' protocols and contract v1. Reading a cloud file again needs a pickup by file ids, a limit of its own, two capabilities and the file's address in the cloud (§0 #18, `04` §16), best added before CF5.10 freezes v1, and built in the three apps. Its watches keep storing copies until the instance links (§0 #25) |
+| 9 (archived 2026-12-30) | Cloud file sharing | Built the apps' protocols; freezing contract v1 is this plan's now. Reading a cloud file again needs a pickup by file ids, a limit of its own, two capabilities and the file's address in the cloud (§0 #18, `04` §16), best added before CF5.10 freezes v1, and built in the three apps. Its watches keep storing copies until the instance links (§0 #25) |
 | 22 | Architecture update | Makes web and worker processes interchangeable but leaves the uploads volume shared. An object store as the default location lifts the chart's `ReadWriteMany` volume (AU34 in `synaplan-charts`). SL5 touches the providers its S3 turns into units |
 | 40 | Permission-aware connectors | Its sources (OneDrive, SharePoint, Google Drive, Confluence) become source readers; "Open in OneDrive" is a linked file. Its personal sources (KC2, KC6a) use the storage page and the storage browser of `05` and bring only their sign-in and their reader |
 | 9 (CF6.1) | Cloud file sharing, the WebDAV feeder | "Keep up to date" on a connection is that feeder: the same watch row and limits, built once in SL20.5 on the comparison of SL16.5 (§0 #46). Browsing a linked cloud app needs folders and ids in a pickup's listing, asked together with §0 #18 |
