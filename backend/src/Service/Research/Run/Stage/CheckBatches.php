@@ -11,8 +11,15 @@ namespace App\Service\Research\Run\Stage;
  */
 final class CheckBatches
 {
-    /** About 60 output tokens per verdict keeps a batch well under the 3000-token output cap. */
-    public const MAX_STATEMENTS = 30;
+    /**
+     * Statements in one call. The checker compares names, dates and numbers
+     * item by item; with a long list it misses more of them, and a small
+     * model leaves most of the list without a verdict.
+     */
+    public const MAX_STATEMENTS = 5;
+
+    /** Statements the budget lets begin at once. Their calls are finished, so a report is not left half checked. */
+    public const PER_BUDGET = 30;
 
     private const OVERHEAD_CHARS = 80;
 

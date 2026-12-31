@@ -8,6 +8,7 @@ final readonly class ResearchRoles
 {
     /**
      * @param list<array{code: string, role: string, tokens: int|null}> $disclosures
+     * @param int|null                                                  $checkerWindow the checker's context window in tokens, null when the catalog names none
      */
     public function __construct(
         public int $sorter,
@@ -17,6 +18,7 @@ final readonly class ResearchRoles
         public int $checker,
         public bool $checkerSameFamily,
         public array $disclosures,
+        public ?int $checkerWindow = null,
     ) {
     }
 }

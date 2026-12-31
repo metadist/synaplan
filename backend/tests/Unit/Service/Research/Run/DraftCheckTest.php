@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Service\Research\Run;
 
 use App\Service\Research\Run\Stage\DraftCheck;
-use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -64,26 +63,6 @@ DRAFT;
         $passages = ['e1' => 'In a statement, Google said the index grew.'];
 
         self::assertSame([], (new DraftCheck())->check('Today Google said the index grew. [e1]', $passages));
-    }
-
-    /**
-     * @param list<string> $reasons
-     */
-    #[TestWith(['**Wetter heute in Münster (31.12.2026)**', []])]
-    #[TestWith(['**Heute (Donnerstag, 31. Dezember 2026)**', []])]
-    #[TestWith(['**Weather today – December 31, 2026**:', []])]
-    #[TestWith(['**31.12.2026**', []])]
-    #[TestWith(['**Morgen werden es 9 °C (01.01.2027)**', ['uncited']])]
-    #[TestWith(['**Google übernimmt SearXNG (31.12.2026)**', ['uncited']])]
-    #[TestWith(['**Angela Merkel tritt zurück, 31.12.2026**', ['uncited']])]
-    #[TestWith(['**Google entlässt 2000 Mitarbeiter (31.12.2026)**', ['uncited']])]
-    #[TestWith(['**Die Brücke ist seit dem 31.12.2026 gesperrt**', ['uncited']])]
-    #[TestWith(['***Die Brücke ist gesperrt seit 31.12.2026***', ['uncited']])]
-    #[TestWith(['**Heute (31.12.2026)** ist die Brücke gesperrt', ['uncited']])]
-    #[TestWith(['Wetter heute in Münster (31.12.2026)', ['uncited']])]
-    public function testALineInBoldMayNameTheDayItIsAbout(string $line, array $reasons): void
-    {
-        self::assertSame($reasons, array_column((new DraftCheck())->check($line, []), 'reason'));
     }
 
     public function testATableHeaderAndRuleAreNotStatements(): void

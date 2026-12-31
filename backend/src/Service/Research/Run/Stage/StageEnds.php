@@ -19,10 +19,19 @@ use App\Service\Research\Run\ResearchStatus;
  */
 final class StageEnds
 {
+    /** The person pressed Stop. */
+    public static function stopped(StageContext $ctx): ?StageResult
+    {
+        return $ctx->stop->requested()
+            ? self::finish($ctx, ResearchStatus::Stopped, new ResearchOutcome(ResearchOutcome::STOPPED_BY_USER), 'stopped')
+            : null;
+    }
+
     public static function beforeCall(StageContext $ctx): ?StageResult
     {
-        if ($ctx->stop->requested()) {
-            return self::finish($ctx, ResearchStatus::Stopped, new ResearchOutcome(ResearchOutcome::STOPPED_BY_USER), 'stopped');
+        $stopped = self::stopped($ctx);
+        if ($stopped instanceof StageResult) {
+            return $stopped;
         }
         $writing = self::writeNow($ctx);
         if ($writing instanceof StageResult) {

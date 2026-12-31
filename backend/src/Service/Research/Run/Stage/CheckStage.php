@@ -13,23 +13,27 @@ use App\Service\Research\Run\ResearchStatus;
 
 /**
  * Checks the report. The free check runs first and costs nothing. The
- * checker model then judges every cited statement that passed it, in
- * batches that fit its input budget. A statement that is not supported is
+ * checker model then judges every cited statement that passed it, a few per
+ * call. A statement that is not supported is
  * removed and listed. When a thorough run has a partial statement, it
  * tries one revision that keeps the supported part; if that revision adds
  * a fact or keeps a rejected statement, the removal stands. Without a
  * partial statement a revision could only remove, so no call is made. The
  * report ends with the count. A rejected statement is deleted. It is not
- * written back under Not confirmed. When the budget runs out after the
- * first batch, the statements not yet checked are removed the same way,
- * and the paid report is still delivered. When the checker does not
- * answer at all, sentences the draft check already rejected leave and the
- * rest stay. When the checker is the same model family as the writer,
+ * written back under Not confirmed. The budget is asked once for every
+ * CheckBatches::PER_BUDGET statements, and a check that has begun is
+ * finished. Statements the budget no longer lets begin, and those of a call
+ * without an answer, are removed the same way, and the paid report is still
+ * delivered. When the checker does not answer at all, sentences the draft
+ * check rejects against the quotes leave and the rest stay. When the checker is the same model family as the writer,
  * there is no second opinion: a sentence stays only when a source quote
  * inside the brief's dates supports it.
  */
 final readonly class CheckStage implements ResearchStage
 {
+    /** Calls in a row without an answer after which the checker counts as down. */
+    private const UNANSWERED_CALLS = 2;
+
     public function __construct(
         private StageCall $calls,
         private DraftCheck $draft,
@@ -58,7 +62,7 @@ final readonly class CheckStage implements ResearchStage
 
         $passages = $this->passages($ctx);
         $sorted = $this->withoutPlan(
-            $this->sort(CheckReport::withoutNotConfirmed($original), $passages, EvidenceWindow::freshIds($ctx->state->ledger)),
+            $this->sort(CheckReport::withoutNotConfirmed($original), $passages, EvidenceWindow::freshIds($ctx->state->ledger), $this->readerNotes($ctx)),
             $prepared['plan'],
             $original,
         );
@@ -67,27 +71,9 @@ final readonly class CheckStage implements ResearchStage
         if (ResearchFollowUp::REVISE === $ctx->state->followUp) {
             [$ask, $carried] = ChangedSentences::split($ctx->state->priorReport ?? '', $sorted['ask']);
         }
-        $verdicts = [];
-        foreach ($this->batches->groups($ask, $this->chars()) as $index => $group) {
-            if ($index > 0 && !$ctx->state->budget->canCall() && !$ctx->stop->requested()) {
-                break;
-            }
-            $called = $this->calls->once(
-                $ctx,
-                'checker',
-                $ctx->roles->checker,
-                ResearchPrompts::fill('tools:research_check', []),
-                CheckVerdicts::ask($group),
-                ResearchCheckSchema::build(array_column($group, 'id')),
-            );
-            if ($called->stop instanceof StageResult) {
-                return $called->stop;
-            }
-            $parsed = CheckVerdicts::parse($called->reply?->data, $group);
-            if (null === $parsed) {
-                break;
-            }
-            $verdicts += $parsed;
+        $verdicts = $this->judge($ctx, $ask);
+        if ($verdicts instanceof StageResult) {
+            return $verdicts;
         }
         foreach ($carried as $item) {
             $verdicts[$item['id']] = ['verdict' => 'supported', 'part' => ''];
@@ -126,6 +112,49 @@ final readonly class CheckStage implements ResearchStage
         $ctx->state->ledger->setReport($report);
 
         return new StageResult('deliver');
+    }
+
+    /**
+     * The checker's verdicts. A statement without one was not judged.
+     *
+     * @param list<array{id: string, sentence: string, bare: string, passages: string}> $ask
+     *
+     * @return array<string, array{verdict: string, part: string, note?: string}>|StageResult
+     */
+    private function judge(StageContext $ctx, array $ask): array|StageResult
+    {
+        $verdicts = [];
+        $unanswered = 0;
+        foreach (array_chunk($ask, CheckBatches::PER_BUDGET) as $index => $part) {
+            if (!$ctx->state->budget->canCall() && !$ctx->stop->requested()) {
+                if (0 === $index) {
+                    $ctx->state->noteLimitHit();
+                }
+                break;
+            }
+            foreach ($this->batches->groups($part, $this->chars($ctx)) as $group) {
+                $called = $this->calls->once(
+                    $ctx,
+                    'checker',
+                    $ctx->roles->checker,
+                    ResearchPrompts::fill('tools:research_check', []),
+                    CheckVerdicts::ask($group),
+                    ResearchCheckSchema::build(array_column($group, 'id')),
+                    begun: true,
+                );
+                if ($called->stop instanceof StageResult) {
+                    return $called->stop;
+                }
+                $parsed = CheckVerdicts::parse($called->reply?->data, $group);
+                $unanswered = null === $parsed ? $unanswered + 1 : 0;
+                if (self::UNANSWERED_CALLS === $unanswered) {
+                    return $verdicts;
+                }
+                $verdicts += $parsed ?? [];
+            }
+        }
+
+        return $verdicts;
     }
 
     /**
@@ -188,10 +217,11 @@ final readonly class CheckStage implements ResearchStage
     /**
      * @param array<string, string> $passages
      * @param list<string>|null     $freshIds evidence inside the brief's dates, or null when the brief sets no dates
+     * @param array<string, string> $notes    what the checker is told beside the passages; the draft check never sees it
      *
      * @return array{drop: list<array{sentence: string, text: string, reason: string}>, ask: list<array{id: string, sentence: string, bare: string, passages: string}>}
      */
-    private function sort(string $report, array $passages, ?array $freshIds = null): array
+    private function sort(string $report, array $passages, ?array $freshIds = null, array $notes = []): array
     {
         $flagged = [];
         foreach ($this->draft->check($report, $passages) as $issue) {
@@ -220,7 +250,7 @@ final readonly class CheckStage implements ResearchStage
                 'id' => 'c'.$number,
                 'sentence' => $sentence,
                 'bare' => $bare,
-                'passages' => $this->citedText($this->ids($sentence), $passages),
+                'passages' => $this->citedText($this->ids($sentence), $passages, $notes),
             ];
         }
 
@@ -505,14 +535,37 @@ final readonly class CheckStage implements ResearchStage
     }
 
     /**
+     * What the reader took from the passages, so the checker finds the place
+     * in a long one. The prompt says that a note proves nothing. Evidence
+     * that has only the reader's sentence gets none: there it is the passage.
+     *
+     * @return array<string, string>
+     */
+    private function readerNotes(StageContext $ctx): array
+    {
+        $out = [];
+        foreach ($ctx->state->ledger->evidenceForWriter() as $cards) {
+            foreach ($cards as $card) {
+                $fact = $card['fact'] ?? null;
+                if (is_string($fact) && '' !== $fact && ([] !== $card['quotes'] || '' !== $card['cited'])) {
+                    $out[(string) $card['id']] = $fact;
+                }
+            }
+        }
+
+        return $out;
+    }
+
+    /**
      * @param list<string>          $ids
      * @param array<string, string> $passages
+     * @param array<string, string> $notes
      */
-    private function citedText(array $ids, array $passages): string
+    private function citedText(array $ids, array $passages, array $notes): string
     {
         $parts = [];
         foreach ($ids as $id) {
-            $parts[] = $id.': '.($passages[$id] ?? '');
+            $parts[] = $id.': '.($passages[$id] ?? '').(isset($notes[$id]) ? "\nREADER'S NOTE: ".$notes[$id] : '');
         }
 
         return implode("\n", $parts);
@@ -538,8 +591,8 @@ final readonly class CheckStage implements ResearchStage
         return $markers[0];
     }
 
-    private function chars(): int
+    private function chars(StageContext $ctx): int
     {
-        return $this->batchChars > 0 ? $this->batchChars : $this->budgets->tokens('checker', null) * 4;
+        return $this->batchChars > 0 ? $this->batchChars : $this->budgets->tokens('checker', $ctx->roles->checkerWindow) * 4;
     }
 }

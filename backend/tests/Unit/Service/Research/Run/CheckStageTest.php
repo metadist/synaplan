@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Service\Research\Run;
 
+use App\AI\StructuredOutput\Schema\ResearchCheckSchema;
 use App\Service\Research\Run\Ledger\EvidenceCard;
 use App\Service\Research\Run\Ledger\QuoteMatch;
 use App\Service\Research\Run\Ledger\Source;
@@ -111,8 +112,8 @@ REPORT);
         [$ctx, $caller] = $this->open(false);
         $this->card($ctx, 'Basic costs 5 EUR.', 'Basic costs 5 EUR. Pro costs 12 EUR.');
         $ctx->state->ledger->setReport("Basic costs 5 EUR. [e1]\nBasic costs 12 EUR. [e1]");
-        $caller->script[] = new ResearchModelReply(false, true, null, '', 'test:checker', null);
-        $caller->script[] = new ResearchModelReply(false, true, null, '', 'test:checker', null);
+        $caller->script[] = $this->noAnswer();
+        $caller->script[] = $this->noAnswer();
 
         $this->stage($caller)->run($ctx);
 
@@ -120,19 +121,39 @@ REPORT);
         self::assertStringNotContainsString('12 EUR', (string) $ctx->state->ledger->report());
     }
 
-    public function testABoldHeadingWithItsDayStays(): void
+    public function testTheCheckerSeesTheReadersNoteButTheDraftCheckDoesNot(): void
     {
         [$ctx, $caller] = $this->open(false);
-        $this->card($ctx, 'It is 6 °C.');
-        $ctx->state->ledger->setReport("**Weather today (31.12.2026)**\n\nIt is 6 °C. [e1]\n\n**Tomorrow it is 9 °C**\n\n**The bridge closes on 31.12.2026** [p1]");
+        $this->card($ctx, 'The unit price is 12.40 EUR.', 'The unit price is 12.40 EUR.', 'One unit costs 12.40 EUR, says Nordic Freight.');
+        $ctx->state->ledger->setReport("One unit costs 12.40 EUR. [e1]\nNordic Freight says so. [e1]");
         $caller->script[] = $this->verdicts([['c1', 'supported']]);
 
         $this->stage($caller)->run($ctx);
 
-        $report = (string) $ctx->state->ledger->report();
-        self::assertStringContainsString("**Weather today (31.12.2026)**\n\nIt is 6 °C.", $report);
-        self::assertStringNotContainsString('9 °C', $report);
-        self::assertStringNotContainsString('bridge', $report);
+        self::assertStringContainsString("READER'S NOTE: One unit costs 12.40 EUR, says Nordic Freight.", $caller->seen[0]['user']);
+        self::assertStringContainsString("READER'S NOTE", $caller->seen[0]['system']);
+        self::assertStringNotContainsString('says so', $caller->seen[0]['user']);
+        self::assertStringNotContainsString('says so', (string) $ctx->state->ledger->report());
+    }
+
+    public function testTheCheckerWritesWhatItComparedBeforeItsVerdict(): void
+    {
+        $schema = ResearchCheckSchema::schema(['c1']);
+
+        self::assertSame(['statement', 'note', 'verdict', 'unsupported_part'], array_keys($schema['properties']['verdicts']['items']['properties']));
+    }
+
+    public function testTheReadersSentenceIsNoNoteWhenItIsAllThereIs(): void
+    {
+        [$ctx, $caller] = $this->open(false);
+        $this->card($ctx, '', '', 'One unit costs 12.40 EUR.');
+        $ctx->state->ledger->setReport('One unit costs 12.40 EUR. [e1]');
+        $caller->script[] = $this->verdicts([['c1', 'supported']]);
+
+        $this->stage($caller)->run($ctx);
+
+        self::assertStringContainsString('e1: One unit costs 12.40 EUR.', $caller->seen[0]['user']);
+        self::assertStringNotContainsString("READER'S NOTE", $caller->seen[0]['user']);
     }
 
     public function testTheCheckerMayOnlyNameTheStatementsItWasAsked(): void
@@ -290,25 +311,112 @@ REPORT);
         self::assertSame(['statements' => 2, 'supported' => 1, 'removed' => 1], $ctx->state->ledger->check());
     }
 
-    public function testStatementsLeftWhenTheBudgetRunsOutAreNotConfirmedAndTheReportIsKept(): void
+    public function testStatementsTheBudgetDoesNotLetBeginAreRemovedAndTheReportIsKept(): void
     {
         [$ctx, $caller] = $this->open(false);
-        $this->card($ctx, 'Alpha is one.');
-        $this->card($ctx, 'Beta is two.');
-        $ctx->state->ledger->setReport("Alpha is one. [e1]\nBeta is two. [e2]");
-        while ($ctx->state->budget->callsLeft() > 1) {
-            $ctx->state->budget->spend('calls');
-        }
-        $caller->script[] = $this->verdicts([['c1', 'supported']]);
+        $this->manyStatements($ctx, 32);
+        $this->leaveOneCall($ctx);
+        $this->answerAll($caller, 30);
 
-        $result = $this->stage($caller, 20)->run($ctx);
+        $result = $this->stage($caller)->run($ctx);
 
         self::assertSame('deliver', $result->next);
-        self::assertCount(1, $caller->seen);
-        self::assertSame(['statements' => 2, 'supported' => 1, 'removed' => 1], $ctx->state->ledger->check());
+        self::assertCount(6, $caller->seen);
+        self::assertSame(['statements' => 32, 'supported' => 30, 'removed' => 2], $ctx->state->ledger->check());
         $report = (string) $ctx->state->ledger->report();
-        self::assertStringContainsString('Alpha is one.', $report);
-        self::assertStringNotContainsString('Beta is two.', $report);
+        self::assertStringContainsString('Item 30 is listed.', $report);
+        self::assertStringNotContainsString('Item 31 is listed.', $report);
+    }
+
+    public function testACheckThatHasBegunIsFinishedOnASpentBudget(): void
+    {
+        [$ctx, $caller] = $this->open(false);
+        $this->manyStatements($ctx, 12);
+        $this->leaveOneCall($ctx);
+        $this->answerAll($caller, 12);
+
+        $this->stage($caller)->run($ctx);
+
+        self::assertCount(3, $caller->seen);
+        self::assertSame(['statements' => 12, 'supported' => 12, 'removed' => 0], $ctx->state->ledger->check());
+        self::assertSame($ctx->state->budget->limits()->maxModelCalls + 2, $ctx->state->budget->calls());
+    }
+
+    public function testACheckTheBudgetDoesNotLetBeginMakesNoCall(): void
+    {
+        [$ctx, $caller] = $this->open(false);
+        $this->manyStatements($ctx, 2);
+        $this->leaveOneCall($ctx);
+        $ctx->state->budget->spend('calls');
+
+        $result = $this->stage($caller)->run($ctx);
+
+        self::assertSame('deliver', $result->next);
+        self::assertSame([], $caller->seen);
+        self::assertSame(ResearchBudget::LIMIT_CALLS, $ctx->state->limitHit);
+        self::assertStringContainsString('Item 1 is listed.', (string) $ctx->state->ledger->report());
+        self::assertSame(['statements' => 2, 'supported' => 0, 'removed' => 0], $ctx->state->ledger->check());
+    }
+
+    public function testACallWithoutAnAnswerRemovesItsStatementsAndTheNextOneIsStillChecked(): void
+    {
+        [$ctx, $caller] = $this->open(false);
+        $this->manyStatements($ctx, 12);
+        $this->answerAll($caller, 5);
+        $caller->script[] = $this->noAnswer();
+        $caller->script[] = $this->noAnswer();
+        $caller->script[] = $this->verdicts([['c11', 'supported'], ['c12', 'supported']]);
+
+        $this->stage($caller)->run($ctx);
+
+        self::assertSame(['statements' => 12, 'supported' => 7, 'removed' => 5], $ctx->state->ledger->check());
+        $report = (string) $ctx->state->ledger->report();
+        self::assertStringNotContainsString('Item 6 is listed.', $report);
+        self::assertStringContainsString('Item 12 is listed.', $report);
+    }
+
+    public function testACheckerThatStopsAnsweringIsNotAskedForEveryStatement(): void
+    {
+        [$ctx, $caller] = $this->open(false);
+        $this->manyStatements($ctx, 30);
+        for ($i = 0; $i < 4; ++$i) {
+            $caller->script[] = $this->noAnswer();
+        }
+
+        $this->stage($caller)->run($ctx);
+
+        self::assertCount(4, $caller->seen);
+        self::assertSame(['statements' => 30, 'supported' => 0, 'removed' => 0], $ctx->state->ledger->check());
+    }
+
+    public function testAStopEndsACheckThatHasBegun(): void
+    {
+        [$ctx, $caller] = $this->open(false);
+        $this->manyStatements($ctx, 12);
+        $this->leaveOneCall($ctx);
+        $this->answerAll($caller, 12);
+        $ctx->stop = new ResearchStop(false, static fn (): bool => 1 === count($caller->seen));
+
+        $result = $this->stage($caller)->run($ctx);
+
+        self::assertSame('done', $result->next);
+        self::assertCount(1, $caller->seen);
+        self::assertSame(ResearchStatus::Stopped, $ctx->state->status);
+    }
+
+    public function testAnotherCallStartsWhenTheCheckersWindowIsFull(): void
+    {
+        [$ctx, $caller] = $this->open(false, checkerWindow: 5400);
+        $this->card($ctx, 'Alpha is one.', str_repeat('Alpha is one. ', 40));
+        $this->card($ctx, 'Beta is two.', str_repeat('Beta is two. ', 40));
+        $ctx->state->ledger->setReport("Alpha is one. [e1]\nBeta is two. [e2]");
+        $caller->script[] = $this->verdicts([['c1', 'supported']]);
+        $caller->script[] = $this->verdicts([['c2', 'supported']]);
+
+        $this->stage($caller)->run($ctx);
+
+        self::assertCount(2, $caller->seen);
+        self::assertSame(['statements' => 2, 'supported' => 2, 'removed' => 0], $ctx->state->ledger->check());
     }
 
     public function testAnUnusableRowCountsAsUnsupportedWithoutEndingTheRun(): void
@@ -661,7 +769,7 @@ REPORT, 'test:writer', null);
     /**
      * @return array{0: StageContext, 1: ReplayCaller}
      */
-    private function open(bool $sameProvider, ResearchDepth $depth = ResearchDepth::Standard): array
+    private function open(bool $sameProvider, ResearchDepth $depth = ResearchDepth::Standard, ?int $checkerWindow = null): array
     {
         $created = new \DateTimeImmutable('2026-10-26T09:00:00+00:00');
         $clock = new MockClock($created);
@@ -676,7 +784,7 @@ REPORT, 'test:writer', null);
         (new ResearchStateStore($keys, $clock))->save($state);
         $context = new StageContext(
             $state,
-            new ResearchRoles(1, 2, 3, 4, 5, $sameProvider, []),
+            new ResearchRoles(1, 2, 3, 4, 5, $sameProvider, [], $checkerWindow),
             new ResearchEventLog($keys),
             $created,
             new ResearchStop(),
@@ -685,7 +793,7 @@ REPORT, 'test:writer', null);
         return [$context, $caller];
     }
 
-    private function card(StageContext $ctx, string $quote, string $cited = ''): void
+    private function card(StageContext $ctx, string $quote, string $cited = '', ?string $fact = null): void
     {
         $ledger = $ctx->state->ledger;
         if ([] === $ledger->points()) {
@@ -696,11 +804,37 @@ REPORT, 'test:writer', null);
             'x',
             $source,
             'p1',
-            $quote,
+            $fact ?? $quote,
             ['§1'],
-            [new QuoteMatch($quote, '§1', true)],
+            '' === $quote ? [] : [new QuoteMatch($quote, '§1', true)],
             cited: $cited,
         ));
+    }
+
+    /** "Item 1 is listed." up to the count, all from one page. */
+    private function manyStatements(StageContext $ctx, int $count): void
+    {
+        $lines = array_map(static fn (int $n): string => 'Item '.$n.' is listed.', range(1, $count));
+        $this->card($ctx, implode(' ', $lines));
+        $ctx->state->ledger->setReport(implode("\n", array_map(static fn (string $line): string => $line.' [e1]', $lines)));
+    }
+
+    /** One answer per call for that many statements, all supported. */
+    private function answerAll(ReplayCaller $caller, int $count): void
+    {
+        foreach (array_chunk(range(1, $count), CheckBatches::MAX_STATEMENTS) as $numbers) {
+            $caller->script[] = $this->verdicts(array_map(static fn (int $n): array => ['c'.$n, 'supported'], $numbers));
+        }
+    }
+
+    private function leaveOneCall(StageContext $ctx): void
+    {
+        $ctx->state->budget->spend('calls', $ctx->state->budget->callsLeft() - 1);
+    }
+
+    private function noAnswer(): ResearchModelReply
+    {
+        return new ResearchModelReply(false, true, null, '', 'test:checker', null);
     }
 
     private function stage(ReplayCaller $caller, int $chars = 0): CheckStage

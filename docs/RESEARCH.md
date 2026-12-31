@@ -98,14 +98,16 @@ A plan point marked "answered" without an attached evidence card stays open. Dep
 
 ### Two-Stage Fact & Citation Check
 
-Every report is verified before delivery, one statement at a time. A statement is a sentence or a whole table row: a full stop inside a cell, after an abbreviation such as `feat.`, or inside an open bracket does not split it, and a citation written after the full stop (`… 90 EUR. [e2] Next …`) belongs to the sentence before it. In a line in bold that ends with its day, such as `**Weather today (31.12.2026)**`, the date is a heading's label and needs no citation.
+Every report is verified before delivery, one statement at a time. A statement is a sentence or a whole table row: a full stop inside a cell, after an abbreviation such as `feat.`, or inside an open bracket does not split it, and a citation written after the full stop (`… 90 EUR. [e2] Next …`) belongs to the sentence before it.
 
 1. **Stage 1 — Free deterministic check:**
    - Every cited statement must reference an evidence ID that actually exists (`p1` plan-point references are not valid sources).
    - Numbers, dates, and proper names in the statement must appear in the passages of the page that the cited evidence rests on, not only in its short quote.
    - Uncited factual statements and statements backed only by web sources outside the brief's time frame are removed.
 2. **Stage 2 — Model verification (the "Choosing a topic" model, `DEFAULTMODEL.SORT`):**
-   - A second model reads each remaining cited statement alongside its evidence passages and grades it `supported`, `partial`, `unsupported`, or `contradicted` (in batches of up to 30 statements).
+   - A second model reads each remaining cited statement next to the passages of the page it cites and grades it `supported`, `partial`, `unsupported`, or `contradicted`. It compares every name, date, and number item by item. The sentence the reading model wrote about the passage comes along as a hint and proves nothing.
+   - One call holds up to 5 statements: with a longer list the checker misses more wrong names and numbers. The run's limits (calls, time, cost) are asked once for every 30 statements. A check that has begun is finished, so a run can end a few calls, seconds, or cents above its limit. Statements that no longer begin, or whose call brings no answer, are removed. After two calls in a row without an answer the check ends.
+   - If the checker answers nothing at all, the free check runs once more against the verified quotes only, and the report counts no statement as backed.
    - **Standard & Quick runs** keep only `supported` statements and delete rejected ones (they are never moved into the writer's *"Not confirmed"* section, and any cited claim hidden inside *"Not confirmed"* is checked too).
    - **Thorough runs** attempt one revision pass for `partial` statements: keeping only the supported portion and reporting how many claims were shortened. If the revision introduces a new fact or keeps an unsupported citation, the removal stands.
    - **Same-family safeguard:** If the checker and writer resolve to the same model lab (`meta.family`), the model checker is skipped; a statement survives only when backed by a verified quote within the time frame, and the report notes that the workspace has a single model family.

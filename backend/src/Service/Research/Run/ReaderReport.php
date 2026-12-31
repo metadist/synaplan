@@ -8,7 +8,6 @@ use App\Service\Research\Run\Ledger\EvidenceLedger;
 use App\Service\Research\Run\Ledger\Source;
 use App\Service\Research\Run\Stage\CheckReport;
 use App\Service\Research\Run\Stage\CitationMarks;
-use App\Service\Research\Run\Stage\DraftCheck;
 
 /**
  * The report as the person reads it in the chat. The checked report keeps
@@ -129,8 +128,7 @@ final class ReaderReport
                 $kept[] = rtrim($line);
                 continue;
             }
-            $level = self::headingLevel($line);
-            if (null !== $level && !self::hasContent($lines, $index, $level)) {
+            if (1 === preg_match(self::HEADING, $line, $match) && !self::hasContent($lines, $index, strlen($match[1]))) {
                 continue;
             }
             if ('' === trim($line)) {
@@ -153,16 +151,6 @@ final class ReaderReport
         return trim(implode("\n", $kept));
     }
 
-    /** One to six for "#" headings, seven for a line in bold that names its day, null for any other line. */
-    private static function headingLevel(string $line): ?int
-    {
-        if (1 === preg_match(self::HEADING, $line, $match)) {
-            return strlen($match[1]);
-        }
-
-        return DraftCheck::isDayHeading($line) ? 7 : null;
-    }
-
     /**
      * Whether a section holds more than blank lines, dividing lines and
      * headings below it.
@@ -175,11 +163,10 @@ final class ReaderReport
             if ('' === trim($lines[$next]) || self::isDivider($lines, $next)) {
                 continue;
             }
-            $below = self::headingLevel($lines[$next]);
-            if (null === $below) {
+            if (1 !== preg_match(self::HEADING, $lines[$next], $match)) {
                 return true;
             }
-            if ($below <= $level) {
+            if (strlen($match[1]) <= $level) {
                 return false;
             }
         }
