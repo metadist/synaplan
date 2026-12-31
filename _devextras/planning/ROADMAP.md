@@ -1,6 +1,6 @@
 # Synaplan roadmap
 
-**Updated** 2026-12-30 · **Owner** product owner · one page, edited in place.
+**Updated** 2026-12-31 · **Owner** product owner · one page, edited in place.
 The long version (order-of-work tables, every archived track with its
 evidence, the decision log up to 2026-12-08) is frozen in
 [`2026-archive/20261208_roadmap/`](./2026-archive/20261208_roadmap/20261208_roadmap.md).
@@ -161,7 +161,7 @@ never changes.
 
 | # | Plan | State and next step |
 | - | ---- | ------------------- |
-| 5 | [Secure Compute](./20260903_secure_compute/STATUS.md) | Sandbox, workspaces, the egress proxy and the reapers on `main`. Open: signing and a release job for the compute images (CP29, a CI change), the T2 gVisor node and the staging rehearsal (operations), CS24 and CS25 (other repositories) |
+| 5 | [Secure Compute](./20260903_secure_compute/STATUS.md) | Sandbox, workspaces, the egress proxy, the reapers and the docs-site pages on `main`. Open: signing and a release job for the compute images (CP29, a CI change), T2 gVisor evidence and the staging rehearsal (operations), CS25 (platform runbook still says egress is unavailable) |
 | 21 | [Research quality](./20261017-research-quality/00_master_plan.md) | Engine, web chat and Desktop shipped; research is on by default. Open: tool parity on the OpenAI chat-completions API, the live walks. A pasted PDF or Office link is read as its text ([#3832](https://github.com/metadist/synaplan/pull/3832)); PDFs among search hits stay behind `WEB_SEARCH.READ_DOCUMENTS` |
 | 43 | [Hosted plugins](./20261104-hosted-plugins/00_master_plan.md) | Synamail, synafastbill and Synaform are in `plugins/`. Next: HP1–HP3, the Synaform split (HP8), a translated plugin header (from row 24) |
 | 44 | [Assistant onboarding UX](./20261106-assistant-onboarding-ux/00_master_plan.md) | Scheduled search, the delivery choice, Activate (AX9) and the folded settings of AX10 shipped ([#4391](https://github.com/metadist/synaplan/pull/4391)). §0 D1 and D3 open |
@@ -169,7 +169,7 @@ never changes.
 | 4 | [Community test round 5.2.0](./20261007-community-test-findings-5.2.0/README.md) | Paused. Waves 1–3 shipped; 16 issues and 3 leftovers open as drafts, not filed on GitHub |
 | 7 | [Federation](./20260929-synaplan-federation/00_master_plan.md) | Paused. Partners shipped ([#2265](https://github.com/metadist/synaplan/pull/2265)). Next: the knowledge link (M2) |
 | 10 | [Backend integrations](./20260917-backend-integrations/README.md) | Meeting notes shipped as `plugins/synascriber`. The integrations page waits for §0 |
-| 13 | [Collabora](./20260902-collabora-integration/STATUS.md) | WOPI host and the CODE sidecar on `main`. Next: the editor view (epic 0.2) |
+| 13 | [Collabora](./20260902-collabora-integration/STATUS.md) | WOPI host, CODE sidecar (`26.04.7.1.1`) and chart editor URLs on `main`. Next: the editor view (epic 0.2), then provision Collabora's AI Assistant (epic 1.2). Plan text refreshed 2026-12-31 against CODE 26.04.7.1 |
 | 41 | [Governance and privacy](./20261102-governance-and-privacy/00_master_plan.md) | Review before an agent goes to everyone shipped (GV5). Next: GV1, needs D1 |
 | 35 | [Enterprise identity](./20261102-enterprise-identity/00_master_plan.md) | Accounts keyed on the OIDC subject exist (part of EI0). Next: EI1 two-factor, needs D7 |
 | 34 | [Enterprise readiness](./20261102-enterprise-readiness/00_master_plan.md) | Umbrella, no code. ER1 trust center drafted; the DPA is not countersigned |

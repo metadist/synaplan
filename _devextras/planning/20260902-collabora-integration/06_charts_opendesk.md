@@ -1,6 +1,6 @@
 # Final step — openDesk in synaplan-charts
 
-Status: in review (`synaplan-charts` `feat/opendesk-office-editor`)
+Status: done (`synaplan-charts` [#100](https://github.com/metadist/synaplan-charts/pull/100), merged 2026-11-16)
 Depends on: Epic 0.1 (the WOPI host). The chart change is safe on an older
 image: unset URLs emit nothing, and an image that does not know the variables
 ignores them.
