@@ -6,7 +6,8 @@ namespace App\Service\File;
 
 /**
  * The honest lines an extraction writes into the text it returns: a slide
- * that is only a picture, and a document that could be read only in part.
+ * that is only a picture, a document that could be read only in part, and
+ * formulas that could not be calculated.
  * They travel inside the text, so the chat model, search and every other
  * reader see them with no extra plumbing. They never count as content.
  */
@@ -38,13 +39,25 @@ final class ReadingNote
         return self::PREFIX.sprintf('only %d of %d %ss of this document could be read. ', $total - $unread, $total, $unit).$rest;
     }
 
+    /** The file was read as a whole, only the results of its formulas are not certain. */
+    public static function formulasNotCalculated(): string
+    {
+        return self::PREFIX.'the formulas of this file could not be calculated. They stand with the result stored in the file, which can be wrong, '
+            .'or without one. Totals over them can be wrong too.]';
+    }
+
+    public static function isUncalculated(string $text): bool
+    {
+        return self::formulasNotCalculated() === self::of($text);
+    }
+
     public static function isPartial(string $text): bool
     {
-        return null !== self::of($text);
+        return !\in_array(self::of($text), [null, self::formulasNotCalculated()], true);
     }
 
     /**
-     * The partial-read note a text carries, or null. A text that was cut or
+     * The note at the top of a text, or null. A text that was cut or
      * condensed after extraction may have lost it; the caller can put it back.
      */
     public static function of(string $text): ?string
@@ -59,7 +72,7 @@ final class ReadingNote
     {
         $note = self::of($original);
 
-        return null === $note || self::isPartial($fitted) ? $fitted : $note."\n\n".$fitted;
+        return null === $note || null !== self::of($fitted) ? $fitted : $note."\n\n".$fitted;
     }
 
     /**
