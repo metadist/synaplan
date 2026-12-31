@@ -38,6 +38,7 @@ final readonly class CodingModels
         private ChatReadinessService $readiness,
         private MessagesGatewayConfig $gatewayConfig,
         private ModelConfigService $modelConfig,
+        private CodingModelPrices $prices,
     ) {
     }
 
@@ -116,12 +117,16 @@ final readonly class CodingModels
     public function small(array $models, array $main): array
     {
         $small = $main;
+        $lowest = $this->prices->perMillion($main['model'])['output'] ?? 0.0;
         foreach ($models as $entry) {
-            $price = $entry['model']->getPriceOut();
+            if ($entry['model']->getService() !== $main['model']->getService()) {
+                continue;
+            }
+            $price = $this->prices->perMillion($entry['model'])['output'] ?? 0.0;
             // A price of 0 on a service that charges means nobody entered one.
-            if ($entry['model']->getService() === $main['model']->getService()
-                && $price > 0 && $price < $small['model']->getPriceOut()) {
+            if ($price > 0 && $price < $lowest) {
                 $small = $entry;
+                $lowest = $price;
             }
         }
 

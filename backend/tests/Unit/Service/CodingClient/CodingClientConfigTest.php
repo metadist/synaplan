@@ -24,6 +24,7 @@ use App\Tests\Support\OpenAiGatewayDoubles;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
+use Symfony\Component\Clock\MockClock;
 
 /** Which models a coding client is offered, and what it is told about them. */
 final class CodingClientConfigTest extends TestCase
@@ -38,6 +39,7 @@ final class CodingClientConfigTest extends TestCase
     private string $codingModel = 'z-ai/glm-5.3';
     private ?int $defaultModel = null;
     private bool $claudeAllowed = false;
+    private string $now = '2026-12-31 12:00:00';
     /** @var list<string> services without a key on this installation */
     private array $unavailable = [];
 
@@ -114,6 +116,42 @@ final class CodingClientConfigTest extends TestCase
         $this->catalog = [$local];
 
         self::assertArrayNotHasKey('cost', $this->config()->forUser(self::USER)['provider']['synaplan']['models']['qwen']);
+    }
+
+    public function testAPriceNobodyKnowsIsLeftOut(): void
+    {
+        $imported = $this->model(1, 'OpenRouter', 'new/model', ['tool_use'], 128_000, 16_384, [0.0, 0.0, 0.0]);
+        $imported->setJson([...$imported->getJson(), 'meta' => [...$imported->getJson()['meta'], 'import' => ['priceKnown' => false]]]);
+        $this->catalog = [$imported];
+
+        self::assertArrayNotHasKey('cost', $this->offered('new/model'));
+    }
+
+    /** A provider announced a price for a date. Billing changes on that day, and the row follows with the next seed. */
+    public function testAPriceAnnouncedForADateCountsFromThatDate(): void
+    {
+        $this->catalog = [$this->model(1, 'Google', 'gemini-3.8-flash', ['tool_use'], 200_000, 64_000, [0.75, 3.75, 0.075])];
+
+        $this->now = '2026-12-31 23:59:59';
+        self::assertSame(['input' => 0.825, 'output' => 4.125, 'cache_read' => 0.0825], $this->offered('gemini-3.8-flash')['cost']);
+        $this->now = '2027-01-01 00:00:00';
+        self::assertSame(['input' => 1.65, 'output' => 8.25, 'cache_read' => 0.165], $this->offered('gemini-3.8-flash')['cost']);
+    }
+
+    public function testAPricePerThousandTokensIsConverted(): void
+    {
+        $dear = $this->model(1, 'Other', 'dear', ['tool_use', 'code'], 200_000, 16_000);
+        $dear->setPriceIn(0.002);
+        $dear->setInUnit('per1K');
+        $dear->setPriceOut(0.008);
+        $dear->setOutUnit('per1K');
+        $json = $dear->getJson();
+        unset($json['cache_read_price_per_1M']);
+        $dear->setJson($json);
+        $this->catalog = [$dear, $this->model(2, 'Other', 'cheap', ['tool_use'], 200_000, 16_000, [0.2, 0.5, 0.05])];
+
+        self::assertSame(['input' => 2.2, 'output' => 8.8, 'cache_read' => 1.1], $this->offered('dear')['cost']);
+        self::assertSame('synaplan/cheap', $this->config()->forUser(self::USER)['small_model'], '0.008 a thousand is more than 0.5 a million');
     }
 
     public function testTheFeeOfTheProviderIsPartOfThePrice(): void
@@ -308,11 +346,16 @@ final class CodingClientConfigTest extends TestCase
 
     private function config(): CodingClientConfig
     {
+        return new CodingClientConfig($this->models(), $this->prices(), 'https://synaplan.example/');
+    }
+
+    private function prices(): CodingModelPrices
+    {
         $limits = $this->createStub(RateLimitService::class);
         $limits->method('getMarkupPercent')->willReturn(10.0);
         $fees = new ProviderFee($this->billingSettings(env: [BillingSetting::PROVIDER_FEE_PERCENT->envVar() => '{"openrouter":5}']), new NullLogger());
 
-        return new CodingClientConfig($this->models(), new CodingModelPrices($limits, $fees, new CachePriceResolver()), 'https://synaplan.example/');
+        return new CodingModelPrices($limits, $fees, new CachePriceResolver(), new MockClock($this->now));
     }
 
     private function models(): CodingModels
@@ -332,7 +375,7 @@ final class CodingClientConfigTest extends TestCase
         $config->method('getDefaultModel')->willReturn($this->defaultModel);
         $config->method('getConfiguredDefaultModel')->willReturn($this->defaultModel);
 
-        return new CodingModels($this->modelList($repository, $gate), $this->gatewayModels($repository, $config), $readiness, $gateway, $config);
+        return new CodingModels($this->modelList($repository, $gate), $this->gatewayModels($repository, $config), $readiness, $gateway, $config, $this->prices());
     }
 
     /**
