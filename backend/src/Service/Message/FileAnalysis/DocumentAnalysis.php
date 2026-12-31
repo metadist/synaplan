@@ -13,6 +13,7 @@ use App\Service\Context\ModelContextWindow;
 use App\Service\File\ReadingNote;
 use App\Service\Iam\Policy\GroupPolicyService;
 use App\Service\ModelConfigService;
+use App\Service\Prompt\FileAsData;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -166,7 +167,7 @@ final readonly class DocumentAnalysis
         $languageDirective = $context->languageDirective();
         $userId = Message::personOf($context->message);
         $messages = [
-            ['role' => 'system', 'content' => $this->systemPrompt($documents).$languageDirective],
+            ['role' => 'system', 'content' => $this->systemPrompt($documents, $context->filesAsData).$languageDirective],
             ['role' => 'user', 'content' => $finalPrompt],
         ];
 
@@ -192,10 +193,27 @@ final readonly class DocumentAnalysis
                 $retryDocs[] = $doc;
             }
 
-            $messages[0]['content'] = $this->systemPrompt($retryDocs).$languageDirective;
+            $messages[0]['content'] = $this->systemPrompt($retryDocs, $context->filesAsData).$languageDirective;
 
             return $context->reply->chat($this->aiFacade, $messages, $userId, $aiOptions);
         }
+    }
+
+    /**
+     * The documents, and what to say when one was read only in part. In a task
+     * that runs by itself their names and texts are marked as data.
+     *
+     * @param list<array<string, mixed>> $documents
+     */
+    private function systemPrompt(array $documents, bool $asData): string
+    {
+        $shown = !$asData ? $documents : array_map(static fn (array $doc): array => [
+            'name' => FileAsData::quote((string) ($doc['name'] ?? '')),
+            'text' => FileAsData::quote((string) ($doc['text'] ?? '')),
+        ] + $doc, $documents);
+        $prompt = $this->documentsPrompt($shown);
+
+        return $prompt.($asData ? FileAsData::rule($prompt) : '').$this->partialReadRule($documents);
     }
 
     /**
@@ -204,7 +222,7 @@ final readonly class DocumentAnalysis
      *
      * @param list<array<string, mixed>> $documents
      */
-    private function systemPrompt(array $documents): string
+    private function documentsPrompt(array $documents): string
     {
         if (1 === count($documents)) {
             $doc = $documents[0];
@@ -215,9 +233,8 @@ final readonly class DocumentAnalysis
             $prompt .= "=== EXTRACTED CONTENT ===\n";
             $prompt .= $doc['text']."\n";
             $prompt .= "=== END OF CONTENT ===\n\n";
-            $prompt .= 'Answer the user\'s question about this document. If they ask what\'s in the file, summarize the key points. Spreadsheet extracts are sheet-by-sheet Markdown tables with A1 coordinates — cite cells as SheetName!B12 when that helps.';
 
-            return $prompt.$this->partialReadRule($documents);
+            return $prompt.'Answer the user\'s question about this document. If they ask what\'s in the file, summarize the key points. Spreadsheet extracts are sheet-by-sheet Markdown tables with A1 coordinates — cite cells as SheetName!B12 when that helps.';
         }
 
         $count = count($documents);
@@ -233,9 +250,7 @@ final readonly class DocumentAnalysis
             $prompt .= "=== END OF FILE {$position} CONTENT ===\n\n";
         }
 
-        $prompt .= 'Answer the user\'s question using information from any of the files above. When summarizing, list the key points per file so the user can tell which document each statement came from.';
-
-        return $prompt.$this->partialReadRule($documents);
+        return $prompt.'Answer the user\'s question using information from any of the files above. When summarizing, list the key points per file so the user can tell which document each statement came from.';
     }
 
     /**

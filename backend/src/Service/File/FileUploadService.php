@@ -23,6 +23,9 @@ use Symfony\Component\HttpFoundation\File\UploadedFile;
 
 final readonly class FileUploadService
 {
+    /** Level for callers whose worker reads the file and keeps to the reading limit then. No request can name it. */
+    public const string STORE_FOR_WORKER = 'store_for_worker';
+
     public function __construct(
         private FileStorageService $storageService,
         private FileProcessor $fileProcessor,
@@ -220,15 +223,23 @@ final readonly class FileUploadService
         string $processLevel,
         UploadOptions $options,
     ): array {
-        $refusal = FileReadingLimit::refusal($this->rateLimitService, $user);
+        $refusal = self::STORE_FOR_WORKER === $processLevel ? null : FileReadingLimit::refusal($this->rateLimitService, $user);
         if (null !== $refusal) {
             return ['success' => false, ...$refusal];
         }
 
+        // Overwrite-in-place (CORE-4): when the caller asks to overwrite and the
+        // same logical file already exists (matched by source identity, else by
+        // group + original name), replace that row's content and keep its id so
+        // the KB never accumulates duplicates of a synced source file.
+        $existing = $options->overwrite
+            ? $this->fileRepository->findForOverwrite($user->getId(), $options->source, $options->sourceId, $groupKey, $options->originalName, $options->sourceInstance)
+            : null;
+
         try {
             // A file PHP did not take has no size to ask about: the checks of the file say why.
             if (UPLOAD_ERR_OK === $uploadedFile->getError()) {
-                $this->storageQuotaService->checkStorageLimit($user, $uploadedFile->getSize());
+                $this->storageQuotaService->checkStorageLimit($user, $uploadedFile->getSize(), $existing?->getFileSize() ?? 0);
             }
         } catch (\RuntimeException $e) {
             return ['success' => false, 'error' => $e->getMessage(), 'code' => UploadRefusal::STORAGE_FULL, 'storage_exceeded' => true];
@@ -247,14 +258,6 @@ final readonly class FileUploadService
         // extraction/vectorization on the final stored extension, not the
         // client's original ".heic".
         $fileExtension = strtolower($storageResult['extension'] ?? $uploadedFile->getClientOriginalExtension());
-
-        // Overwrite-in-place (CORE-4): when the caller asks to overwrite and the
-        // same logical file already exists (matched by source identity, else by
-        // group + original name), replace that row's content and keep its id so
-        // the KB never accumulates duplicates of a synced source file.
-        $existing = $options->overwrite
-            ? $this->fileRepository->findForOverwrite($user->getId(), $options->source, $options->sourceId, $groupKey, $options->originalName, $options->sourceInstance)
-            : null;
 
         if (null !== $existing) {
             $file = $this->overwriteFileEntity($existing, $uploadedFile, $storageResult, $groupKey, $options);
@@ -276,7 +279,7 @@ final readonly class FileUploadService
             'source_id' => $file->getSourceId(),
         ];
 
-        if ('store' === $processLevel) {
+        if (in_array($processLevel, ['store', self::STORE_FOR_WORKER], true)) {
             return $result;
         }
 
@@ -424,37 +427,36 @@ final readonly class FileUploadService
     ): File {
         $convertedFrom = $storageResult['converted_from'] ?? null;
         $newPath = $storageResult['path'];
-        $oldPath = $file->getFilePath();
+        $oldPath = '';
 
-        // Drop the superseded binary and the stale vectors so a re-vectorize
-        // cannot double-count chunks (mirrors reVectorize()/describe()).
+        CloudFileVersion::replace($this->em, $file, static function () use ($file, $uploadedFile, $storageResult, $groupKey, $options, $convertedFrom, $newPath, &$oldPath): void {
+            $oldPath = $file->getFilePath();
+            $file->setFilePath($newPath);
+            $file->setFileType(strtolower($storageResult['extension'] ?? $uploadedFile->getClientOriginalExtension()));
+            $file->setFileName($storageResult['display_name'] ?? $uploadedFile->getClientOriginalName());
+            $file->setFileSize($storageResult['size']);
+            $file->setFileMime($storageResult['mime']);
+            if (null !== $groupKey) {
+                $file->setGroupKey($groupKey);
+            }
+            $file->setIncoming($file->isIncoming() && !File::namesKnowledgeFolder($options->source, $groupKey));
+            $file->setStatus('uploaded');
+            $file->setFileText('');
+            $file->setSource($options->source);
+            $file->setSourceInstance($options->sourceInstance ?? $file->getSourceInstance())->setKeepSynced($options->keepSynced ?? $file->isKeepSynced())->setSourceDeletedAt(null);
+            $file->setOriginalName($options->originalName ?? (null !== $convertedFrom ? $uploadedFile->getClientOriginalName() : $file->getOriginalName()));
+            $file->setSourceId($options->sourceId ?? $file->getSourceId());
+            $file->setSourceEtag($options->sourceEtag);
+            // Fresh content supersedes any prior "source changed" marker.
+            $file->setStale(false);
+            $file->setVectorState(File::VECTOR_STATE_PENDING);
+            $file->setThumbPath(null);
+        }, fn (): bool => $this->storageService->deleteFile($newPath));
+        // After the row: when that is not written, the version before is all there is.
         if ('' !== $oldPath && $oldPath !== $newPath) {
             $this->storageService->deleteFile($oldPath);
         }
         $this->vectorStorageFacade->deleteByFile($file->getUserId(), (int) $file->getId());
-
-        $file->setFilePath($newPath);
-        $file->setFileType(strtolower($storageResult['extension'] ?? $uploadedFile->getClientOriginalExtension()));
-        $file->setFileName($storageResult['display_name'] ?? $uploadedFile->getClientOriginalName());
-        $file->setFileSize($storageResult['size']);
-        $file->setFileMime($storageResult['mime']);
-        if (null !== $groupKey) {
-            $file->setGroupKey($groupKey);
-        }
-        $file->setIncoming($file->isIncoming() && !File::namesKnowledgeFolder($options->source, $groupKey));
-        $file->setStatus('uploaded');
-        $file->setFileText('');
-        $file->setSource($options->source);
-        $file->setSourceInstance($options->sourceInstance ?? $file->getSourceInstance())->setKeepSynced($options->keepSynced ?? $file->isKeepSynced())->setSourceDeletedAt(null);
-        $file->setOriginalName($options->originalName ?? (null !== $convertedFrom ? $uploadedFile->getClientOriginalName() : $file->getOriginalName()));
-        $file->setSourceId($options->sourceId ?? $file->getSourceId());
-        $file->setSourceEtag($options->sourceEtag);
-        // Fresh content supersedes any prior "source changed" marker.
-        $file->setStale(false);
-        $file->setVectorState(File::VECTOR_STATE_PENDING);
-        $file->setThumbPath(null);
-
-        $this->em->flush();
         $this->documentThumbnailDispatcher?->dispatchIfNeeded($file);
 
         return $file;
@@ -570,11 +572,11 @@ final readonly class FileUploadService
     }
 
     /**
-     * Run extraction + vectorization for a stored file (used for async processing after fast upload).
+     * Run extraction + vectorization for a stored file (used for async processing after fast upload). A `$version` is metered once for each version of the file.
      *
-     * @return array{success: bool, status: string, error?: string, code?: string, resetAt?: int, extracted_text_length?: int, chunks_created?: int, extraction_skipped?: bool, message?: string}
+     * @return array{success: bool, status: string, error?: string, code?: string, resetAt?: int, extracted_text_length?: int, chunks_created?: int, extraction_skipped?: bool, message?: string, reader_down?: bool}
      */
-    public function processFile(File $file, User $user, ?ProcessModelHints $hints = null): array
+    public function processFile(File $file, User $user, ?ProcessModelHints $hints = null, ?string $version = null): array
     {
         if (in_array($file->getStatus(), ['extracting', 'vectorizing'], true)) {
             return ['success' => true, 'status' => $file->getStatus(), 'message' => 'File is already being processed'];
@@ -624,7 +626,7 @@ final readonly class FileUploadService
 
         $extractedText = $file->getFileText();
         if ('' === trim($extractedText)) {
-            return $this->failEmptyExtract($file, $fileExtension, $extractMeta['failure'] ?? null);
+            return $this->failEmptyExtract($file, $fileExtension, $extractMeta['failure'] ?? null) + [ReaderOutage::KEY => ReaderOutage::in($extractMeta)];
         }
 
         $indexed = $this->indexer->index($file, new IndexRequest(
@@ -636,7 +638,7 @@ final readonly class FileUploadService
             $hints?->vectorizeModelId,
             usageSource: 'WEB_ASYNC',
             readerId: $user->getId(),
-        ));
+        ), $version);
         if (!$indexed->success) {
             return ['success' => false, 'status' => $file->getStatus(), 'error' => self::NOT_INDEXED, 'code' => FileFailure::NOT_SAVED];
         }

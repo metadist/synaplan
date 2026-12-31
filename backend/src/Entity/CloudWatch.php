@@ -336,28 +336,15 @@ class CloudWatch
         return $this;
     }
 
-    /** @return array{searchable: int, done: int, failed: int, waiting: int} */
+    /**
+     * Written by {@see CloudWatchRepository::tally()} alone:
+     * several workers count for one watch at the same time.
+     *
+     * @return array{searchable: int, done: int, failed: int, waiting: int}
+     */
     public function getCounts(): array
     {
         return $this->counts ?? ['searchable' => 0, 'done' => 0, 'failed' => 0, 'waiting' => 0];
-    }
-
-    public function addCount(string $bucket): self
-    {
-        $counts = $this->getCounts();
-        if ('searchable' === $bucket) {
-            ++$counts['searchable'];
-        } elseif ('done' === $bucket) {
-            ++$counts['done'];
-        } elseif ('failed' === $bucket) {
-            ++$counts['failed'];
-        } elseif ('waiting' === $bucket) {
-            ++$counts['waiting'];
-        }
-        $this->counts = $counts;
-        $this->updated = time();
-
-        return $this;
     }
 
     public function getLastEventAt(): ?int

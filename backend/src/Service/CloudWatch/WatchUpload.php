@@ -11,8 +11,7 @@ use App\Entity\PlatformInstance;
 use App\Entity\User;
 use App\Repository\CloudWatchItemRepository;
 use App\Repository\CloudWatchRepository;
-use App\Service\File\FileStorageService;
-use App\Service\Usage\StorageQuotaService;
+use App\Repository\FileRepository;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
@@ -29,10 +28,10 @@ final readonly class WatchUpload
         private LoopGuard $loops,
         private WatchLimits $limits,
         private QuietPeriod $quiet,
-        private FileStorageService $storage,
+        private WatchedFileStore $store,
         private EntityManagerInterface $entityManager,
-        private StorageQuotaService $quota,
         private CloudWatchRepository $watches,
+        private FileRepository $files,
     ) {
     }
 
@@ -52,24 +51,9 @@ final readonly class WatchUpload
         if (CloudWatch::KIND_FILE === $watch->getTargetKind() && $sourceId !== $watch->getTargetId()) {
             throw new CloudWatchException(422, 'This watch follows one file.');
         }
-        $event = $this->text($fields, 'event');
-        if ('deleted' === $event && $sourceId === $watch->getTargetId() && CloudWatch::STATE_ACTIVE === $watch->getState()) {
-            $watch->mark(CloudWatch::STATE_ATTENTION, CloudWatch::REASON_TARGET_GONE);
-            $watch->setLastEventAt($now);
-            $this->watches->stamp($watch, $instance->getInstanceId());
-            $this->entityManager->flush();
-
-            return ['state' => CloudWatch::STATE_ATTENTION, 'reason' => CloudWatch::REASON_TARGET_GONE];
-        }
-        if ('restored' === $event && CloudWatch::STATE_ATTENTION === $watch->getState() && CloudWatch::REASON_TARGET_GONE === $watch->getReason()) {
-            $goneAt = $watch->getLastEventAt() ?? 0;
-            if ($now - $goneAt <= self::GRACE_SECONDS) {
-                $watch->mark(CloudWatch::STATE_ACTIVE, null);
-                $this->watches->stamp($watch, $instance->getInstanceId());
-                $this->entityManager->flush();
-            }
-
-            return ['state' => $watch->getState(), 'reason' => $watch->getReason()];
+        $answer = $this->targetEvent($watch, $instance, $sourceId, $this->text($fields, 'event'), $now);
+        if (null !== $answer) {
+            return $answer;
         }
         if (CloudWatch::STATE_ACTIVE !== $watch->getState()) {
             throw new CloudWatchException(409, 'This watch is not running.');
@@ -97,52 +81,99 @@ final readonly class WatchUpload
         if (!$upload instanceof UploadedFile) {
             throw new CloudWatchException(400, 'The file itself is missing.');
         }
-        try {
-            $this->quota->checkStorageLimit($user, $size);
-        } catch (\RuntimeException $e) {
-            throw new CloudWatchException(409, $e->getMessage(), 'storage_quota');
-        }
-        foreach ($this->items->waitingForSource((int) $watch->getId(), $sourceId) as $previous) {
-            if (!$this->quiet->due($previous->getUpdated(), $now)) {
-                $previous->mark(CloudWatchItem::STATE_SKIPPED, CloudWatchItem::REASON_GONE);
-            }
+        $searchable = $watch->isSearchable() ? $this->store->searchableAlready($watch, $user, $instance, $sourceId, $version) : null;
+        if ($searchable instanceof File) {
+            return $this->alreadySearchable($watch, $searchable, $sourceId, $version, $now);
         }
         $claimed = $this->claim((int) $watch->getId(), $sourceId, $version, $now);
         if (!$claimed instanceof CloudWatchItem) {
             return ['state' => 'already_handled'];
         }
 
-        $waiting = $this->overLimit($watch, $instanceWatchIds, $now);
         try {
-            $stored = $this->store($watch, $user, $instance, $upload, $sourceId, $version, $name);
+            return $this->store($claimed, $watch, $user, $instance, $upload, $name, $this->text($fields, 'path'), $instanceWatchIds, $now);
         } catch (\Throwable $e) {
-            $this->entityManager->remove($claimed);
-            $this->entityManager->flush();
+            // Whatever broke, this version did not arrive: the cloud sends it again.
+            $this->items->forget($claimed);
             throw $e;
         }
-        $item = $claimed;
-        $item->setFileId($stored);
-        if ($waiting) {
-            $item->mark(CloudWatchItem::STATE_WAITING, CloudWatchItem::REASON_LIMIT_WAITING);
-            $watch->addCount('waiting');
-        }
-        $this->entityManager->persist($item);
-        $this->entityManager->flush();
-
-        return [
-            'item_id' => (int) $item->getId(),
-            'state' => $item->getState(),
-            'reason' => $item->getReason(),
-        ];
     }
 
     /**
+     * @param list<int> $instanceWatchIds
+     *
+     * @return array{item_id: int, state: string, reason: string|null}
+     */
+    private function store(CloudWatchItem $item, CloudWatch $watch, User $user, PlatformInstance $instance, UploadedFile $upload, string $name, string $path, array $instanceWatchIds, int $now): array
+    {
+        $waiting = $this->overLimit($watch, $instanceWatchIds, $now);
+        $stored = $watch->isSearchable()
+            ? $this->store->searchable($watch, $user, $instance, $upload, $item->getSourceId(), $item->getVersion(), $name, $path, $this->watches->searchableIdsOf((int) $user->getId(), $instance->getInstanceId()))
+            : $this->store->workingCopy($user, $instance, $upload, $item->getSourceId(), $item->getVersion(), $name);
+        $released = [];
+        if (null !== $stored) {
+            $released = $this->leaveOutPrevious($item, $now);
+            $this->entityManager->refresh($item);
+        }
+        if (null === $stored || CloudWatchItem::STATE_SKIPPED === $item->getState()) {
+            // The cloud sent this version late, or a newer one was stored while this one was.
+            $this->store->dropWorkingCopy($stored);
+            $item->mark(CloudWatchItem::STATE_SKIPPED, CloudWatchItem::REASON_GONE);
+            $waiting = false;
+        } else {
+            $item->setFileId($stored);
+            if ($waiting) {
+                $item->mark(CloudWatchItem::STATE_WAITING, CloudWatchItem::REASON_LIMIT_WAITING);
+            }
+        }
+        $this->entityManager->flush();
+        foreach ($released as $watchId) {
+            $this->watches->tally($watchId, 'waiting', -1);
+        }
+        if ($waiting) {
+            $this->watches->tally((int) $watch->getId(), 'waiting');
+        }
+
+        return ['item_id' => (int) $item->getId(), 'state' => $item->getState(), 'reason' => $item->getReason()];
+    }
+
+    /**
+     * Versions of this file that still settle are not needed any more. Only
+     * once the new one is stored: until then the last one is all there is.
+     *
+     * @return list<int> the watch of each one that waited for a later hour
+     */
+    private function leaveOutPrevious(CloudWatchItem $new, int $now): array
+    {
+        $released = [];
+        foreach ($this->items->waitingBefore($new) as $previous) {
+            if (!$this->quiet->due($previous->getUpdated(), $now)) {
+                if (CloudWatchItem::REASON_LIMIT_WAITING === $previous->getReason()) {
+                    $released[] = $previous->getWatchId();
+                }
+                $previous->mark(CloudWatchItem::STATE_SKIPPED, CloudWatchItem::REASON_GONE);
+                $this->store->dropWorkingCopy($previous->getFileId());
+            }
+        }
+
+        return $released;
+    }
+
+    /**
+     * The app says which version each file has now. That also tells which of two
+     * versions is the older one when they came in the wrong order: one that was
+     * handled, while the person's file holds another version, is sent again.
+     *
      * @param list<array{id: string, version: string}> $rows
      *
      * @return array{process: list<string>, forget: list<string>}
      */
-    public function reconcile(CloudWatch $watch, array $rows): array
+    public function reconcile(CloudWatch $watch, PlatformInstance $instance, array $rows): array
     {
+        // For a paused watch the app only counts what waits: nothing is sent, so nothing is taken back.
+        if ($watch->isSearchable() && CloudWatch::STATE_ACTIVE === $watch->getState()) {
+            $this->takeBackOvertaken($watch, $instance, array_column($rows, 'version', 'id'));
+        }
         $process = [];
         $forget = [];
         foreach ($rows as $row) {
@@ -156,6 +187,107 @@ final readonly class WatchUpload
         }
 
         return ['process' => $process, 'forget' => $forget];
+    }
+
+    /**
+     * All rows of such a version go, of every watch that shares the file: the
+     * first time a version came decides which of two is the older one. A row
+     * that says why the file is not wanted stays, and so does a file that is
+     * at work right now; the app asks again within the hour.
+     *
+     * @param array<string, string> $current cloud file id => its version now
+     */
+    private function takeBackOvertaken(CloudWatch $watch, PlatformInstance $instance, array $current): void
+    {
+        $ofVersions = $this->items->ofVersions($this->watches->searchableIdsOf($watch->getOwnerId(), $instance->getInstanceId()), $current);
+        if ([] === $ofVersions) {
+            return;
+        }
+        $files = $this->files->findByUserSourceIds($watch->getOwnerId(), $instance->getClient(), array_map(strval(...), array_keys($ofVersions)), $instance->getInstanceId());
+        foreach ($ofVersions as $sourceId => $items) {
+            $file = $files[$sourceId] ?? null;
+            // Without a file the person deleted it, and it does not come back by itself.
+            if (!$file instanceof File || $file->getSourceEtag() === $current[$sourceId] || array_any($items, self::isAtWork(...))) {
+                continue;
+            }
+            foreach ($items as $item) {
+                if (CloudWatchItem::STATE_SKIPPED === $item->getState() && CloudWatchItem::REASON_GONE !== $item->getReason()) {
+                    continue;
+                }
+                $this->items->forget($item);
+                $counted = match (true) {
+                    CloudWatchItem::STATE_DONE === $item->getState() => 'done',
+                    CloudWatchItem::STATE_FAILED === $item->getState() && CloudWatchItem::REASON_GONE !== $item->getReason() => 'failed',
+                    CloudWatchItem::STATE_WAITING === $item->getState() && CloudWatchItem::REASON_LIMIT_WAITING === $item->getReason() => 'waiting',
+                    default => null,
+                };
+                if (null !== $counted) {
+                    $this->watches->tally($item->getWatchId(), $counted, -1);
+                }
+            }
+        }
+    }
+
+    /** A request stores it right now, or a worker reads it. */
+    private static function isAtWork(CloudWatchItem $item): bool
+    {
+        return CloudWatchItem::STATE_RUNNING === $item->getState()
+            || (CloudWatchItem::STATE_WAITING === $item->getState() && null === $item->getFileId());
+    }
+
+    /**
+     * The watched file or folder itself was deleted, or it came back.
+     *
+     * @return array{state: string, reason: string|null}|null null when this is a file to handle
+     */
+    private function targetEvent(CloudWatch $watch, PlatformInstance $instance, string $sourceId, string $event, int $now): ?array
+    {
+        if ('deleted' === $event && $sourceId === $watch->getTargetId() && CloudWatch::STATE_ACTIVE === $watch->getState()) {
+            $watch->mark(CloudWatch::STATE_ATTENTION, CloudWatch::REASON_TARGET_GONE);
+            $watch->setLastEventAt($now);
+            $this->watches->stamp($watch, $instance->getInstanceId());
+            $this->entityManager->flush();
+
+            return ['state' => CloudWatch::STATE_ATTENTION, 'reason' => CloudWatch::REASON_TARGET_GONE];
+        }
+        if ('restored' === $event && CloudWatch::STATE_ATTENTION === $watch->getState() && CloudWatch::REASON_TARGET_GONE === $watch->getReason()) {
+            $goneAt = $watch->getLastEventAt() ?? 0;
+            if ($now - $goneAt <= self::GRACE_SECONDS) {
+                $watch->mark(CloudWatch::STATE_ACTIVE, null);
+                $this->watches->stamp($watch, $instance->getInstanceId());
+                $this->entityManager->flush();
+            }
+
+            return ['state' => $watch->getState(), 'reason' => $watch->getReason()];
+        }
+
+        return null;
+    }
+
+    /**
+     * This version is searchable in this folder already, for example because
+     * the cloud sent it again as a change of the file. It is not read twice.
+     *
+     * @return array{item_id?: int, state: string, reason?: string|null}
+     */
+    private function alreadySearchable(CloudWatch $watch, File $file, string $sourceId, string $version, int $now): array
+    {
+        $item = $this->claim((int) $watch->getId(), $sourceId, $version, $now);
+        if (!$item instanceof CloudWatchItem) {
+            return ['state' => 'already_handled'];
+        }
+        try {
+            // The person may have added it by hand. From now on it follows the cloud.
+            $file->setKeepSynced(true);
+            $item->setFileId($file->getId())->mark(CloudWatchItem::STATE_DONE, null);
+            $this->entityManager->flush();
+        } catch (\Throwable $e) {
+            $this->items->forget($item);
+            throw $e;
+        }
+        $this->watches->tally((int) $watch->getId(), 'done');
+
+        return ['item_id' => (int) $item->getId(), 'state' => $item->getState(), 'reason' => null];
     }
 
     private function claim(int $watchId, string $sourceId, string $version, int $now): CloudWatchItem|string
@@ -173,16 +305,19 @@ final readonly class WatchUpload
         return $item instanceof CloudWatchItem ? $item : 'already_handled';
     }
 
-    /** @param list<int> $instanceWatchIds */
+    /**
+     * Whether this file has to wait for a later hour. The sweep holds the
+     * limit ({@see WatchPromoter}); this tells the cloud right away.
+     *
+     * @param list<int> $instanceWatchIds
+     */
     private function overLimit(CloudWatch $watch, array $instanceWatchIds, int $now): bool
     {
         $since = $now - 3600;
-        $watchCount = $this->items->countSince((int) $watch->getId(), $since);
-        if ($watchCount >= $this->limits->perHour($watch->isSearchable())) {
-            return true;
-        }
 
-        return $this->items->countForWatchesSince($instanceWatchIds, $since) >= WatchLimits::INSTANCE_PER_HOUR;
+        // Both counts have this file in them already: its row is written first.
+        return $this->items->countTakenInSince([(int) $watch->getId()], $since) > $this->limits->perHour($watch->isSearchable())
+            || $this->items->countTakenInSince($instanceWatchIds, $since) > WatchLimits::INSTANCE_PER_HOUR;
     }
 
     /** @return array{item_id: int, state: string, reason: string} */
@@ -194,39 +329,6 @@ final readonly class WatchUpload
         $this->entityManager->flush();
 
         return ['item_id' => (int) $item->getId(), 'state' => CloudWatchItem::STATE_SKIPPED, 'reason' => $reason];
-    }
-
-    private function store(CloudWatch $watch, User $user, PlatformInstance $instance, UploadedFile $upload, string $sourceId, string $version, string $name): int
-    {
-        $stored = $this->storage->storeUploadedFile($upload, (int) $user->getId());
-        if (true !== $stored['success']) {
-            throw new CloudWatchException(400, is_string($stored['error']) ? $stored['error'] : 'The file could not be stored.');
-        }
-        $file = new File();
-        $file->setUserId((int) $user->getId());
-        $file->setFilePath($stored['path']);
-        $file->setFileName($name);
-        $file->setFileSize($stored['size']);
-        $file->setFileMime($stored['mime']);
-        $file->setFileType((string) ($stored['extension'] ?? pathinfo($name, PATHINFO_EXTENSION)));
-        $file->setStatus('uploaded');
-        $file->setSource($instance->getClient());
-        $file->setSourceId($sourceId);
-        $file->setSourceInstance($instance->getInstanceId());
-        $file->setSourceEtag($version);
-        if ($watch->isSearchable()) {
-            $file->setKeepSynced(true);
-            $file->setGroupKey($watch->getGroupKey());
-            $file->setVectorState(File::VECTOR_STATE_PENDING);
-        } else {
-            $file->setEphemeral(true);
-            $file->setExpiresAt(time() + self::GRACE_SECONDS);
-            $file->setVectorState(File::VECTOR_STATE_NOT_APPLICABLE);
-        }
-        $this->entityManager->persist($file);
-        $this->entityManager->flush();
-
-        return (int) $file->getId();
     }
 
     /** @param array<string, mixed> $fields */

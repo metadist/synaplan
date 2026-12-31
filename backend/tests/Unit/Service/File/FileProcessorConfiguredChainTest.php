@@ -19,11 +19,13 @@ use App\Service\File\FileProcessor;
 use App\Service\File\HeicConverter;
 use App\Service\File\Office\OfficeConverterClient;
 use App\Service\File\PdfRasterizer;
+use App\Service\File\ReaderOutage;
 use App\Service\File\TextCleaner;
 use App\Service\File\TikaClient;
 use App\Service\File\VideoAnalysisService;
 use App\Service\Stt\WhisperService;
 use App\Tests\Support\PdfPageReaderFactory;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 
@@ -311,6 +313,109 @@ final class FileProcessorConfiguredChainTest extends TestCase
         self::assertSame('unavailable', $meta['attempts'][0]['verdict'] ?? null);
         self::assertSame('tika', $meta['strategy'] ?? null);
         @unlink($dir.'/'.$relative);
+    }
+
+    /**
+     * An empty text means two things: nothing is in the file, or nobody could
+     * look. A watched file is read again only for the second.
+     *
+     * @param array<string, mixed> $tikaMeta
+     */
+    #[DataProvider('emptyReadings')]
+    public function testAReaderThatDidNotAnswerIsSaid(bool $extraDown, array $tikaMeta, bool $down): void
+    {
+        $dir = sys_get_temp_dir();
+        $relative = 'chain-down-'.uniqid('', true).'.docx';
+        file_put_contents($dir.'/'.$relative, 'not a document');
+        $tika = $this->createStub(TikaClient::class);
+        $tika->method('isEnabled')->willReturn(true);
+        $tika->method('extractText')->willReturn([null, $tikaMeta]);
+
+        [$text, $meta] = $this->processor(
+            $dir,
+            $extraDown ? ['docling', 'tika'] : ['tika'],
+            tika: $tika,
+            extra: $extraDown ? $this->throwingDocling(new DoclingUnavailableException('Docling unavailable')) : null,
+        )->extractText($relative, 'docx', 1);
+        @unlink($dir.'/'.$relative);
+
+        self::assertSame('', $text);
+        self::assertSame($down, ReaderOutage::in($meta));
+        self::assertSame($tikaMeta['refused'] ?? false, ReaderOutage::refused($meta));
+    }
+
+    /** @return iterable<string, array{bool, array<string, mixed>, bool}> */
+    public static function emptyReadings(): iterable
+    {
+        yield 'every reader answered' => [false, [], false];
+        yield 'Tika is down' => [false, ['error' => 'Connection refused'], true];
+        yield 'Tika cannot read this file' => [false, ['error' => 'HTTP 422', 'refused' => true], false];
+        yield 'a reader before Tika is down' => [true, [], true];
+    }
+
+    /** Tika refuses a scan with a broken text layer, and the pages can be looked at all the same. */
+    public function testAFileThatOneReaderOpenedIsNotRefused(): void
+    {
+        $dir = sys_get_temp_dir();
+        $relative = 'chain-opened-'.uniqid('', true).'.pdf';
+        copy(dirname(__DIR__, 3).'/Fixtures/extraction/files/tiny.pdf', $dir.'/'.$relative);
+        $tika = $this->createStub(TikaClient::class);
+        $tika->method('isEnabled')->willReturn(true);
+        $tika->method('extractText')->willReturn([null, ['error' => 'HTTP 422', 'refused' => true]]);
+
+        foreach ([true, false] as $opens) {
+            $png = $dir.'/page-opened-'.uniqid('', true).'.png';
+            file_put_contents($png, 'png');
+            $rasterizer = $this->createStub(PdfRasterizer::class);
+            $rasterizer->method('pdfToPng')->willReturn($opens ? [$png] : []);
+            $rasterizer->method('getLastEngine')->willReturn('pdftoppm');
+            $ai = $this->createStub(AiFacade::class);
+            $ai->method('analyzeImage')->willReturn(['content' => '', 'provider' => 'groq']);
+
+            [$text, $meta] = $this->processor($dir, ['tika', 'pdf_vision'], tika: $tika, rasterizer: $rasterizer, ai: $ai)->extractText($relative, 'pdf', 1);
+            @unlink($png);
+
+            self::assertSame('', $text);
+            self::assertFalse(ReaderOutage::in($meta));
+            self::assertSame(!$opens, ReaderOutage::refused($meta));
+        }
+        @unlink($dir.'/'.$relative);
+    }
+
+    /** Office files go through the converter in three steps of the chain. */
+    #[DataProvider('officeSteps')]
+    public function testAConverterThatIsDownIsSaid(string $step, string $extension): void
+    {
+        $dir = sys_get_temp_dir();
+        $relative = 'chain-converter-'.uniqid('', true).'.'.$extension;
+        file_put_contents($dir.'/'.$relative, 'not a document');
+        $tika = $this->createStub(TikaClient::class);
+        $tika->method('isEnabled')->willReturn(true);
+        $tika->method('extractText')->willReturn([null, ['error' => 'HTTP 422', 'refused' => true]]);
+
+        foreach ([true, false] as $down) {
+            $converter = $this->createStub(OfficeConverterClient::class);
+            $converter->method('isEnabled')->willReturn(true);
+            $converter->method('convert')->willReturnCallback(static function (string $path, string $format, array $options = [], bool &$noAnswer = false) use ($down): ?string {
+                $noAnswer = $down;
+
+                return null;
+            });
+
+            [$text, $meta] = $this->processor($dir, [$step], tika: $tika, officeConverter: $converter)->extractText($relative, $extension, 1);
+
+            self::assertSame('', $text);
+            self::assertSame($down, ReaderOutage::in($meta));
+        }
+        @unlink($dir.'/'.$relative);
+    }
+
+    /** @return iterable<string, array{string, string}> */
+    public static function officeSteps(): iterable
+    {
+        yield 'an old format is made a new one' => ['office_convert', 'doc'];
+        yield 'the pages are looked at' => ['pdf_vision', 'docx'];
+        yield 'Tika reads the PDF of it' => ['tika', 'docx'];
     }
 
     public function testDoclingOnlyDoesNotFallThroughToBuiltins(): void

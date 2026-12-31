@@ -74,6 +74,18 @@ final class NodeContextTest extends TestCase
         self::assertNull($ctx->grantedApprovalId('n3'));
     }
 
+    public function testTheTextOfAnAttachedFileIsTheFileTextOfTheMessage(): void
+    {
+        $file = (new File())->setFileName('contract.txt')->setFileText('The contract runs until March.');
+        $message = new Message();
+        $message->setText('Summarize the contract.');
+        $message->addFile($file);
+        $context = $this->context($message);
+
+        self::assertSame('The contract runs until March.', $context->resolve('$message.fileText'));
+        self::assertSame('Check this: The contract runs until March.', $context->resolve('Check this: $message.fileText'));
+    }
+
     public function testResolvesMessageText(): void
     {
         $ctx = $this->context($this->message('what is in this?'));

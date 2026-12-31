@@ -101,7 +101,8 @@ final readonly class CloudFileStatus
                 fn (): array => $this->files->findCopiesOfRemotes($platform->getClient(), $ids, $platform->getInstanceId(), (int) $user->getId()),
             );
             foreach ($copies as $file) {
-                if ($file->getUserId() !== (int) $user->getId() || !$this->belongsTo($file, $platform)) {
+                // The working copy of a task is not the file the person can find.
+                if ($file->isEphemeral() || $file->getUserId() !== (int) $user->getId() || !$this->belongsTo($file, $platform)) {
                     continue;
                 }
                 $sourceId = $file->getSourceId();

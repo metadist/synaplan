@@ -156,6 +156,7 @@ final class CloudWatchController extends AbstractController
     #[Route('/api/v1/cloud/watches/{id}/files', name: 'api_cloud_watches_files', methods: ['POST'], requirements: ['id' => '\d+'])]
     #[OA\Post(path: '/api/v1/cloud/watches/{id}/files', operationId: 'cloudWatchFile', summary: 'Upload one file version for a watch', tags: ['Cloud watches'], responses: [
         new OA\Response(response: 200, description: 'Accepted, waiting, skipped, or already handled'),
+        new OA\Response(response: 503, description: 'The file could not be stored just now. Send it again later'),
     ])]
     public function files(int $id, Request $request, #[CurrentUser] ?User $user): JsonResponse
     {
@@ -194,7 +195,7 @@ final class CloudWatchController extends AbstractController
         \assert($user instanceof User);
 
         return $this->answer(function () use ($user, $request, $id): array {
-            $this->watches->identity($user, $request);
+            $identity = $this->watches->identity($user, $request);
             $body = $this->body($request);
             $rows = [];
             foreach (is_array($body['items'] ?? null) ? $body['items'] : [] as $item) {
@@ -206,7 +207,7 @@ final class CloudWatchController extends AbstractController
                 throw new CloudWatchException(400, 'Send between 1 and 500 files.');
             }
 
-            return $this->uploads->reconcile($this->watches->open($user, $request, $id), $rows);
+            return $this->uploads->reconcile($this->watches->open($user, $request, $id), $this->watches->platformFor($identity), $rows);
         });
     }
 

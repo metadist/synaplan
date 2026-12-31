@@ -7,6 +7,7 @@ namespace App\Service\File\Index;
 use App\Entity\File;
 use App\Entity\User;
 use App\Repository\UserRepository;
+use App\Service\File\CloudFileVersion;
 use App\Service\File\FileStorageService;
 use App\Service\RAG\VectorStorage\VectorStorageFacade;
 use App\Service\RateLimitService;
@@ -35,21 +36,29 @@ final readonly class IndexCompletion
     ) {
     }
 
-    public function succeed(File $file, int $chunks, bool $retainSource, ?string $usageSource, ?int $readerId): void
+    /**
+     * @param string      $path    where the file was stored when its text was read
+     * @param string|null $version the version of a cloud file that was read, when each one is counted
+     *
+     * @return bool false when the file holds another version or was moved by now; it is left as it is
+     */
+    public function succeed(File $file, int $chunks, IndexRequest|IndexRun $of, string $path, ?string $version): bool
     {
-        $file->markVectorized();
-        $file->setChunkCount($chunks);
-        $this->em->flush();
+        if (!CloudFileVersion::publish($this->em, $file, $chunks, $path)) {
+            return false;
+        }
         $this->spool->discard($file->getFilePath());
 
-        if (!$retainSource && '' !== $file->getFilePath()) {
+        if (!$of->retainSource && '' !== $file->getFilePath()) {
             $this->files->deleteFile($file->getFilePath());
         }
-        $reader = null === $usageSource || null === $readerId ? null : $this->users->find($readerId);
+        $reader = null === $of->usageSource || null === $of->readerId ? null : $this->users->find($of->readerId);
         if ($reader instanceof User) {
-            // Counted once per file, however often it is read again.
-            $this->rates->recordFileAnalysisOnce($reader, (int) $file->getId(), ['filename' => $file->getFileName(), 'source' => $usageSource]);
+            // Counted once per file, and per version of a cloud file, however often it is read again.
+            $this->rates->recordFileAnalysisOnce($reader, (int) $file->getId(), ['filename' => $file->getFileName(), 'source' => $of->usageSource], $version);
         }
+
+        return true;
     }
 
     /**
