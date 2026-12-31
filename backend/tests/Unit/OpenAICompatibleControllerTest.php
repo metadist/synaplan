@@ -7,10 +7,12 @@ namespace App\Tests\Unit;
 use App\AI\OpenAI\OpenAiGatewayToolLoop;
 use App\AI\Service\AiFacade;
 use App\Controller\OpenAICompatibleController;
+use App\Entity\ApiKey;
 use App\Entity\Model;
 use App\Entity\User;
 use App\Message\SummarizeApiSessionCommand;
 use App\Repository\ModelRepository;
+use App\Security\ApiKeyScope;
 use App\Service\Api\OpenAiChatProviderOptions;
 use App\Service\Api\OpenAiToolCallingGate;
 use App\Service\MessagesGateway\MessagesGatewayConfig;
@@ -18,6 +20,7 @@ use App\Service\ModelConfigService;
 use App\Service\RateLimitService;
 use App\Service\Usage\RecordedUsage;
 use App\Tests\Support\OpenAiGatewayDoubles;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
@@ -458,6 +461,32 @@ class OpenAICompatibleControllerTest extends TestCase
         $this->assertSame(200, $response->getStatusCode());
     }
 
+    /** A coding client may name a model its list leaves out. */
+    #[DataProvider('claudeRequests')]
+    public function testClaudeRunsForACodingClientOnlyWhereItIsSwitchedOn(string $scope, string $service, bool $switchedOn, int $status): void
+    {
+        $this->allowChat(service: $service);
+        $this->messagesGatewayConfig->method('allowOperatorKey')->willReturn($switchedOn);
+        $request = $this->completionRequest(['model' => 'echo', 'messages' => [['role' => 'user', 'content' => 'Hello']]]);
+        $request->attributes->set('api_key', (new ApiKey())->setScopes([$scope]));
+
+        $response = $this->controller->chatCompletions($request, $this->createMockUser());
+
+        $this->assertSame($status, $response->getStatusCode());
+        if (403 === $status) {
+            $this->assertSame('model_not_allowed', json_decode((string) $response->getContent(), true)['error']['code']);
+        }
+    }
+
+    /** @return iterable<string, array{string, string, bool, int}> */
+    public static function claudeRequests(): iterable
+    {
+        yield 'Claude for a coding client' => [ApiKeyScope::MODELS, 'Anthropic', false, 403];
+        yield 'Claude for a coding client, switched on' => [ApiKeyScope::MODELS, 'Anthropic', true, 200];
+        yield 'another model for a coding client' => [ApiKeyScope::MODELS, 'TensorX', false, 200];
+        yield 'Claude for a key with API access' => [ApiKeyScope::API, 'Anthropic', false, 200];
+    }
+
     public function testIncognitoCompletionDoesNotEnqueueSessionSummary(): void
     {
         $user = $this->createMockUser();
@@ -618,9 +647,9 @@ class OpenAICompatibleControllerTest extends TestCase
         return $request;
     }
 
-    private function allowChat(string $budget = '0.00', bool $metered = false): void
+    private function allowChat(string $budget = '0.00', bool $metered = false, string $service = 'Test'): void
     {
-        $model = $this->modelStub(9, 'echo', 'chat', 'Test');
+        $model = $this->modelStub(9, 'echo', 'chat', $service);
         $model->method('getPriceIn')->willReturn($metered ? 1.75 : 0.0);
         $this->rateLimitService->method('checkLimit')->willReturn(['allowed' => true]);
         $this->rateLimitService->method('checkCostBudget')->willReturn(['allowed' => true, 'budget' => $budget]);

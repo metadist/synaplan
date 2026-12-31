@@ -25,6 +25,7 @@ use App\Service\Api\OpenAiGatewayAdmission;
 use App\Service\Api\OpenAiGatewayException;
 use App\Service\Api\OpenAiGatewayModels;
 use App\Service\Api\OpenAiModelList;
+use App\Service\CodingClient\CodingModels;
 use App\Service\MessagesGateway\ApiSessionSummaryService;
 use App\Service\MessagesGateway\MessagesGatewayConfig;
 use App\Service\RateLimitService;
@@ -291,7 +292,7 @@ class OpenAICompatibleController extends AbstractController
                 }
             }
         } else {
-            $resolvedModel = $this->resolveChatModel($parsed->model, $user->getId());
+            $resolvedModel = $this->resolveChatModel($parsed->model, $user->getId(), claudeAllowed: !$caller->modelsOnly || $this->messagesGatewayConfig->allowOperatorKey($user->getId()));
         }
         if ($resolvedModel instanceof OpenAiGatewayException) {
             return $resolvedModel->toResponse();
@@ -574,12 +575,16 @@ class OpenAICompatibleController extends AbstractController
      *
      * @return array{provider: string, providerModelId: string, displayModel: string, model_id: int, entity: Model}|OpenAiGatewayException
      */
-    private function resolveChatModel(?string $requested, int $userId, ?Model $ofAssistant = null): array|OpenAiGatewayException
+    private function resolveChatModel(?string $requested, int $userId, ?Model $ofAssistant = null, bool $claudeAllowed = true): array|OpenAiGatewayException
     {
         try {
-            return $this->resolvedFromEntity(null !== $ofAssistant
+            $model = null !== $ofAssistant
                 ? $this->gatewayModels->ofAssistant($ofAssistant, (string) $requested, $userId)
-                : $this->gatewayModels->ofChat($requested, $userId));
+                : $this->gatewayModels->ofChat($requested, $userId);
+
+            return $claudeAllowed || !CodingModels::isClaude($model)
+                ? $this->resolvedFromEntity($model)
+                : OpenAiGatewayException::claudeNotForCodingClients();
         } catch (OpenAiGatewayException $e) {
             return $e;
         }

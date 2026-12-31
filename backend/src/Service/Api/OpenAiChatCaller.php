@@ -6,6 +6,7 @@ namespace App\Service\Api;
 
 use App\AI\Messages\ApiSessionClient;
 use App\Security\FreeApiGatewayGuard;
+use App\Security\ModelsOnlyKey;
 use Symfony\Component\HttpFoundation\Request;
 
 /**
@@ -25,12 +26,14 @@ final readonly class OpenAiChatCaller
      * @param string|null $sessionId     the client's own id of the conversation
      * @param bool        $continuesTurn the last message is a tool result
      * @param bool        $gated         the Synaplan Demo gate already applied its own limits
+     * @param bool        $modelsOnly    a coding client that signed in ({@see ModelsOnlyKey})
      */
     private function __construct(
         public string $client,
         public ?string $sessionId,
         public bool $continuesTurn,
         public bool $gated,
+        public bool $modelsOnly,
     ) {
     }
 
@@ -44,6 +47,7 @@ final readonly class OpenAiChatCaller
             '' === $sessionId || \strlen($sessionId) > self::MAX_SESSION_ID_LENGTH ? null : $sessionId,
             [] !== $messages && 'tool' === ($messages[array_key_last($messages)]['role'] ?? null),
             FreeApiGatewayGuard::isGated($request),
+            ModelsOnlyKey::sent($request),
         );
     }
 
