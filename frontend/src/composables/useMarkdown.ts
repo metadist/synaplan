@@ -9,6 +9,7 @@
  */
 import { marked, type MarkedExtension, type Tokens } from 'marked'
 import DOMPurify from 'dompurify'
+import { isTrustedImageSrc, isUnsafeLinkHref, keepFromLoading } from '@/utils/answerAddresses'
 import { breakPlaceholdersInAttributes } from '@/utils/placeholderGuard'
 import { escapeHtml, highlightCode, preloadHighlighter, ensureHighlighter } from './useHighlight'
 import { i18n } from '@/i18n'
@@ -38,96 +39,6 @@ function localizeLeadingMediaMarker(content: string, translate: MarkerTranslator
     sentence = translate('message.audioGenerated')
   }
   return sentence === null ? content : sentence + rest
-}
-
-/**
- * URI schemes that must never be rendered as clickable links.
- *
- * `data:` is the main offender: AI models like to offer "downloads" via
- * `data:` URIs (e.g. a fake "DOCX herunterladen" button) that produce broken
- * files containing raw text instead of the real format. The other schemes are
- * blocked as a defense-in-depth measure against script execution.
- */
-const UNSAFE_LINK_SCHEMES = ['data:', 'javascript:', 'vbscript:', 'file:'] as const
-
-/**
- * Detects links whose scheme is unsafe and should be rendered as plain text.
- *
- * Whitespace and control characters are stripped before the check so that
- * obfuscated values like `da\nta:` cannot bypass the scheme prefix match.
- */
-function isUnsafeLinkHref(href: string): boolean {
-  // Strip whitespace plus C0 (\u0000-\u001f), DEL (\u007f) and C1 (\u0080-\u009f)
-  // control characters so obfuscated values like `da\u007fta:` cannot bypass the check.
-  // eslint-disable-next-line no-control-regex
-  const normalized = href.replace(/[\s\u0000-\u001f\u007f-\u009f]/g, '').toLowerCase()
-  return UNSAFE_LINK_SCHEMES.some((scheme) => normalized.startsWith(scheme))
-}
-
-/**
- * Paths under our own origin that serve file bytes. An image may point at
- * these and nowhere else.
- */
-const IMAGE_PATH_PATTERNS: readonly RegExp[] = [
-  /^\/api\/v1\/files\/uploads\/./,
-  /^\/api\/v1\/files\/\d+\/(?:download|content|thumb)$/,
-  /^\/api\/v1\/guest\/files\/[^/]+\/\d+\/download$/,
-  /^\/api\/v1\/widget\/[^/]+\/files\/\d+\/download$/,
-  /^\/up\/./,
-]
-
-/**
- * Decides whether an image source may be rendered as a real `<img>`.
- *
- * Two reasons to be strict. Chat models routinely *fabricate* image embeds:
- * asked for "a picture of a cat" a text-only model emits
- * `![Katze](https://…/cat.jpg)` or `![Katze](sandbox:/cat.png)` pointing at a
- * URL that does not exist, which the browser shows as a broken-image icon.
- * And the text is not always ours: a widget visitor, a shared chat or an
- * imported document can carry `![x](/api/…)`. The browser would fetch that
- * path with the reader's session, so an image may only point at a route that
- * serves file bytes ({@link IMAGE_PATH_PATTERNS}), never at the API at large.
- *
- * Everything else degrades to the alt text. The path is checked after URL
- * normalisation, so `/up/../api/…` and its encoded spellings do not pass.
- *
- * This mirrors the existing conservative `link` policy (which blocks `data:`
- * fake-download links).
- */
-export function isTrustedImageSrc(src: string): boolean {
-  // eslint-disable-next-line no-control-regex
-  const normalized = src.replace(/[\s\u0000-\u001f\u007f-\u009f]/g, '')
-  if (normalized === '') {
-    return false
-  }
-  // Unsafe schemes (data:, javascript:, …) are never rendered as images.
-  if (isUnsafeLinkHref(normalized)) {
-    return false
-  }
-  // An absolute app path or an absolute http(s) URL. A bare filename
-  // ("cat.jpg", "img/cat.png") is the shape a hallucinating model produces,
-  // and a protocol-relative URL ("//host/…") is external.
-  const isAppPath = normalized.startsWith('/') && !/^\/[/\\]/.test(normalized)
-  if (!isAppPath && !/^https?:\/\//i.test(normalized)) {
-    return false
-  }
-  if (typeof window === 'undefined' || !window.location?.origin) {
-    return false
-  }
-  try {
-    const url = new URL(normalized, window.location.origin)
-    if (url.origin !== window.location.origin) {
-      return false
-    }
-    // Encoded separators and dots survive URL normalisation and are decoded
-    // by the server's router, so a path carrying them is not a file path.
-    if (/%2f|%5c|%2e|\\/i.test(url.pathname)) {
-      return false
-    }
-    return IMAGE_PATH_PATTERNS.some((pattern) => pattern.test(url.pathname))
-  } catch {
-    return false
-  }
 }
 
 // Custom renderer for marked
@@ -227,26 +138,6 @@ function createRenderer(): MarkedExtension {
   }
 }
 
-/**
- * Raw HTML in the text reaches the sanitiser without passing the Markdown
- * image renderer, so the image rule is applied here as well: an `<img>` whose
- * source is not a file route is replaced by its alt text.
- */
-function replaceUntrustedImage(node: Element): void {
-  if (node.nodeName !== 'IMG' || isTrustedImageSrc(node.getAttribute('src') ?? '')) {
-    return
-  }
-  const alt = node.getAttribute('alt') ?? ''
-  if (alt === '') {
-    node.remove()
-    return
-  }
-  const fallback = node.ownerDocument.createElement('span')
-  fallback.className = 'markdown-img-fallback'
-  fallback.textContent = alt
-  node.replaceWith(fallback)
-}
-
 // DOMPurify configuration for rendered Markdown
 const SANITIZE_CONFIG = {
   // Allow mermaid and KaTeX elements
@@ -335,7 +226,7 @@ const SANITIZE_CONFIG = {
     'disabled',
     'open', // For <details open>
     'data-*',
-    'style', // Required for KaTeX math rendering (DOMPurify sanitizes CSS)
+    'style', // Required for KaTeX math rendering. DOMPurify lets any CSS through, see keepFromLoading()
     // SVG attributes for KaTeX
     'viewBox',
     'width',
@@ -356,7 +247,7 @@ const SANITIZE_CONFIG = {
 }
 
 function sanitizeHtml(html: string): string {
-  DOMPurify.addHook('afterSanitizeAttributes', replaceUntrustedImage)
+  DOMPurify.addHook('afterSanitizeAttributes', keepFromLoading)
   try {
     return breakPlaceholdersInAttributes(DOMPurify.sanitize(html, SANITIZE_CONFIG))
   } finally {

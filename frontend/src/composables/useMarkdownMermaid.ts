@@ -12,6 +12,7 @@
 
 import DOMPurify from 'dompurify'
 import type { MermaidConfig } from 'mermaid'
+import { keepFromLoading } from '@/utils/answerAddresses'
 
 let mermaidInitialized = false
 let mermaidModule: typeof import('mermaid') | null = null
@@ -29,14 +30,25 @@ let mermaidModule: typeof import('mermaid') | null = null
  * the SVG profile drops by default and which leaves every box empty. Allow it
  * as an HTML integration point so its children are sanitized as HTML, and
  * forbid form controls, which no diagram label needs.
+ *
+ * A diagram can name a picture for a node (`A@{ img: "https://…" }`). It
+ * follows the image rule of the answer around it: only a file of this app is
+ * shown ({@link keepFromLoading}). Mermaid 13 writes its colours on the
+ * elements, so a `<style>` element, where an address could stand as well, is
+ * not needed.
  */
 export function sanitizeMermaidSvg(svg: string): string {
-  return DOMPurify.sanitize(svg, {
-    USE_PROFILES: { svg: true, svgFilters: true, html: true },
-    ADD_TAGS: ['foreignObject'],
-    HTML_INTEGRATION_POINTS: { foreignobject: true },
-    FORBID_TAGS: ['form', 'input', 'button', 'textarea', 'select'],
-  })
+  DOMPurify.addHook('afterSanitizeAttributes', keepFromLoading)
+  try {
+    return DOMPurify.sanitize(svg, {
+      USE_PROFILES: { svg: true, svgFilters: true, html: true },
+      ADD_TAGS: ['foreignObject'],
+      HTML_INTEGRATION_POINTS: { foreignobject: true },
+      FORBID_TAGS: ['form', 'input', 'button', 'textarea', 'select', 'style'],
+    })
+  } finally {
+    DOMPurify.removeHook('afterSanitizeAttributes')
+  }
 }
 
 /**
