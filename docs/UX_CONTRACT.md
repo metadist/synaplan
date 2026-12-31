@@ -129,7 +129,7 @@ Required on every kind that opens this dialog:
 | Agent | See the card, clone | Start a chat | "They will find it under Agents → Shared with me." | Agents, Shared chip |
 | Task / template | See the card | Make their own copy | "They can use it as a template under Tasks." | Agents → Tasks, shared |
 | Widget | Open read-only | — | "They will find it under Chat Widgets." | Apps → Chat widgets, shared |
-| Project (one level, no choice; people and groups, not everyone) | — | — | See the files and what was put on the board by hand, and add to it; no chat is shared. "They will find it under Projects." | The list "Projects", with the owner's name and a dot until opened |
+| Project (one level, no choice; people and groups, not everyone) | — | — | See the files, what was put on the board by hand and the chats already shared with the project, and add to it; no further chat is shared. "They will find it under Projects." | The list "Projects", with the owner's name and a dot until opened |
 | Custom tool | — | The AI may call it (your credential stays yours) | "It appears in their tool list as shared." | Custom tools, Shared chip — no share entry point yet (`_devextras/planning/ROADMAP.md` row 12) |
 
 Owner name stays on the open resource (banner / pill), not only inside

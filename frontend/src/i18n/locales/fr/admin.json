@@ -1771,7 +1771,7 @@
           "manage": "Peut gérer — ils peuvent partager ce widget avec d'autres."
         },
         "project": {
-          "edit": "Elles voient les fichiers du projet et ce qui a été mis à la main sur le tableau, et peuvent y ajouter des éléments. Inviter ne partage aucune conversation : les vôtres et ce qui en est issu restent privés."
+          "edit": "Elles voient les fichiers du projet, ce qui a été mis à la main sur le tableau et les conversations déjà partagées avec le projet, et peuvent y ajouter des éléments. Inviter ne partage aucune autre conversation : vos autres conversations et ce qui en est issu restent privés."
         }
       },
       "find": {

@@ -1767,7 +1767,7 @@
           "manage": "Puede gestionar — pueden compartir este widget con otros."
         },
         "project": {
-          "edit": "Verán los archivos del proyecto y lo que se puso a mano en el tablero, y podrán añadir cosas. Al invitar no se comparte ningún chat: tus chats y lo que salió de ellos siguen siendo privados."
+          "edit": "Verán los archivos del proyecto, lo que se puso a mano en el tablero y los chats ya compartidos con el proyecto, y podrán añadir cosas. Al invitar no se comparte ningún otro chat: tus demás chats y lo que salió de ellos siguen siendo privados."
         }
       },
       "find": {

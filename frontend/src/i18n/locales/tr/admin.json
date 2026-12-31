@@ -1767,7 +1767,7 @@
           "manage": "Yönetebilir — bu widget'ı başkalarıyla paylaşabilirler."
         },
         "project": {
-          "edit": "Projenin dosyalarını ve panoya elle eklenenleri görürler ve ekleme yapabilirler. Davet etmek hiçbir sohbeti paylaşmaz: sohbetleriniz ve onlardan çıkanlar özel kalır."
+          "edit": "Projenin dosyalarını, panoya elle eklenenleri ve projeyle zaten paylaşılmış sohbetleri görürler ve ekleme yapabilirler. Davet etmek başka hiçbir sohbeti paylaşmaz: diğer sohbetleriniz ve onlardan çıkanlar özel kalır."
         }
       },
       "find": {

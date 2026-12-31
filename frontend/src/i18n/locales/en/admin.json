@@ -1771,7 +1771,7 @@
           "manage": "Can manage — they can share this widget with others."
         },
         "project": {
-          "edit": "They see the project’s files and what was put on the board by hand, and can add to it. Inviting shares no chat: your chats and what came from them stay private."
+          "edit": "They see the project’s files, what was put on the board by hand and the chats already shared with the project, and can add to it. Inviting shares no further chat: your other chats and what came from them stay private."
         }
       },
       "find": {

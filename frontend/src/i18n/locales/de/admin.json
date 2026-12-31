@@ -1771,7 +1771,7 @@
           "manage": "Darf verwalten — sie können dieses Widget mit anderen teilen."
         },
         "project": {
-          "edit": "Sie sehen die Dateien des Projekts und was von Hand auf das Board kam, und können es ergänzen. Durch das Einladen wird kein Chat geteilt: Deine Chats und was daraus entstand bleiben privat."
+          "edit": "Sie sehen die Dateien des Projekts, was von Hand auf das Board kam und die Chats, die schon mit dem Projekt geteilt sind, und können es ergänzen. Durch das Einladen wird kein weiterer Chat geteilt: Deine anderen Chats und was daraus entstand bleiben privat."
         }
       },
       "find": {

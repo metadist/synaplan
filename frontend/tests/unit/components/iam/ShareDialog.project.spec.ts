@@ -72,10 +72,11 @@ beforeEach(() => {
 })
 
 describe('inviting to a project', () => {
-  it('has one level, no "everyone", and says that no chat is shared', async () => {
+  it('has one level, no "everyone", and says which chats are seen and that no other is shared', async () => {
     const wrapper = await open()
     expect(wrapper.findComponent({ name: 'PermissionSelect' }).exists()).toBe(false)
-    expect(wrapper.text()).toContain('Inviting shares no chat')
+    expect(wrapper.text()).toContain('the chats already shared with the project')
+    expect(wrapper.text()).toContain('Inviting shares no further chat')
     const offered = wrapper.findAll('[role="option"]').map((option) => option.text())
     expect(offered.join()).not.toContain('Everyone')
   })

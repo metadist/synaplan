@@ -72,7 +72,7 @@ test.describe('@ci A project with several people', () => {
         await owner.locator(PROJECTS.invite).click()
         const dialog = owner.locator(SHARE.iamShareModal)
         await expect(dialog).toBeVisible({ timeout: TIMEOUTS.STANDARD })
-        await expect(dialog.locator(SHARE.iamConsequence)).toContainText('shares no chat')
+        await expect(dialog.locator(SHARE.iamConsequence)).toContainText('shares no further chat')
         if (withChats) await dialog.locator(PROJECTS.inviteChats).check()
         // As people type it: in small letters, first and last name.
         await dialog.locator(SHARE.iamSubjectSearch).fill(name.toLowerCase())
