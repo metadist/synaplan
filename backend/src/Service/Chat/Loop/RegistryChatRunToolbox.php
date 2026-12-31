@@ -28,8 +28,8 @@ use App\Service\Tool\ToolSource;
  * and MCP tools, each through {@see ToolInvoker}, so the approval policy
  * applies as everywhere else. A page is read by its address only while the
  * person may fetch web pages (`MULTITASK.URL_FETCH_ENABLED`). In a project
- * chat a search and a page leave the server only as far as the person asked
- * for the web ({@see ChatRunFilesFirst}), before the policy is asked. Which MCP
+ * chat a search and a page leave the server only when the person turned the
+ * web on or wrote the address ({@see ChatRunFilesFirst}), before the policy is asked. Which MCP
  * tools there are, the read and act switches decide at their source
  * ({@see \App\Service\Tool\Source\McpClientToolSource}). A web result takes the room the run's model
  * and budget allow ({@see ChatRunWebPages}). The person's own tools are declared by name

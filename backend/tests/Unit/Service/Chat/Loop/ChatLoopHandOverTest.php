@@ -534,6 +534,7 @@ final class ChatLoopHandOverTest extends ChatLoopCase
     #[TestWith([['web_search' => false], null])]
     #[TestWith([[], null])]
     #[TestWith([[], '1', '/search the release'])]
+    #[TestWith([[], null, 'Search the web for the release'])]
     public function testTheAnswerRowSaysWhetherThePersonAskedForTheWeb(array $options, ?string $mark, string $text = 'What changed?'): void
     {
         $this->model(new ScriptedChatRunModel(ScriptedChatRunModel::says('The release fixed the login.')));
@@ -905,6 +906,28 @@ final class ChatLoopHandOverTest extends ChatLoopCase
         yield 'the search command, still in the text' => ['/search What changed?', [], true];
         yield 'not asked' => ['What changed?', [], false];
         yield 'the switch off' => ['What changed?', ['web_search' => false], false];
+    }
+
+    /**
+     * In a project chat a search asked for in words is held back, so the
+     * model is not told to make it.
+     *
+     * @param array<string, mixed> $options
+     */
+    #[TestWith(['Suche bitte im Web nach der aktuellen LTS-Version.', [], false])]
+    #[TestWith(['/search What changed?', [], true])]
+    #[TestWith(['What changed?', ['web_search' => true], true])]
+    public function testInAProjectChatOnlyWhatOpensTheWebOrdersASearch(string $text, array $options, bool $asked): void
+    {
+        $this->model(new ScriptedChatRunModel());
+        $chatTurn = $this->chatTurn();
+        $chatTurn->message->setText($text);
+
+        $call = $this->turn(project: new ProjectTurnContext('grp_p1', 'Kitchen', null))->prepare($chatTurn, $this->choice(), $this->messages(), [], $this->options($options));
+
+        self::assertNotNull($call);
+        self::assertNotNull($call->scope->project);
+        self::assertSame($asked, str_contains((string) json_encode($call->messages, \JSON_UNESCAPED_SLASHES), ChatLoopPrompt::SEARCH_ASKED));
     }
 
     public function testATurnWithoutTheSearchToolIsNotToldToSearch(): void

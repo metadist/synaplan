@@ -96,7 +96,7 @@ final readonly class ChatLoopTurn
         if (ChatRunSearchResults::offersWeb($aiOptions['tools'])) {
             $messages = $citation->onto($messages);
         }
-        if (self::searchAsked($turn, $options, $aiOptions['tools'])) {
+        if (self::searchAsked($turn, $options, $scope, $aiOptions['tools'])) {
             $messages = ChatLoopPrompt::withSearchOrder($messages, $citation->claude);
             if ($citation->claude) {
                 $aiOptions[PromptCacheKey::LAST_BLOCK_ONCE] = true;
@@ -123,19 +123,22 @@ final readonly class ChatLoopTurn
 
     /**
      * Whether the person asked for a web search for this message and the
-     * turn has the tool for it.
+     * turn has the tool for it. In a project chat only what opens the web for
+     * its run counts ({@see ChatRunFilesFirst}): the model is never told to
+     * make a search that is then held back.
      *
      * @param array<string, mixed>       $options
      * @param list<array<string, mixed>> $tools
      */
-    private static function searchAsked(ChatTurn $turn, array $options, array $tools): bool
+    private static function searchAsked(ChatTurn $turn, array $options, ChatRunScope $scope, array $tools): bool
     {
         if (!\in_array(self::SEARCH_TOOL, array_map(static fn (array $tool): mixed => $tool['function']['name'] ?? null, $tools), true)) {
             return false;
         }
 
-        // The same question a run in a project chat is held to ({@see ChatRunFilesFirst}): the order and the rule never disagree.
-        return ProjectFilesFirst::asked($options, $turn->classification, $turn->message->getText());
+        return null === $scope->project
+            ? ProjectFilesFirst::asked($options, $turn->classification, $turn->message->getText())
+            : ProjectFilesFirst::turnedOn($options, $turn->classification, $turn->message->getText());
     }
 
     /**
@@ -333,7 +336,7 @@ final readonly class ChatLoopTurn
             ->setStatus('processing');
         $this->em->persist($row);
         $this->em->flush();
-        if (ProjectFilesFirst::asked($turn->options, $turn->classification, $message->getText())) {
+        if (ProjectFilesFirst::turnedOn($turn->options, $turn->classification, $message->getText())) {
             // Every unit of the run reads it from here: in a project chat the web is reached only then.
             // Written once the row has its ID, which the meta row names, and before the run starts.
             $row->setMeta(ChatRunFilesFirst::WEB_ASKED, '1');

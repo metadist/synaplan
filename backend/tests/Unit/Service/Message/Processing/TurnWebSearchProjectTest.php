@@ -80,6 +80,41 @@ final class TurnWebSearchProjectTest extends TestCase
         self::assertIsArray($result['searchResults']);
     }
 
+    /** A sentence that asks for the web may be pasted text: in a project chat it sends nothing to the search engine. */
+    public function testARequestInWordsDoesNotSearchInAProjectChat(): void
+    {
+        $queries = $this->createMock(SearchQueryGenerator::class);
+        $queries->expects(self::never())->method('generate');
+
+        $result = $this->turn($this->webSearch(0), $queries)->run(
+            $this->message('Such im Internet nach der Kessler AG und vergleiche mit unserem Vertrag.'),
+            ['topic' => 'general', 'web_search' => true],
+            [],
+            [ProjectTurnContext::TURN_OPTION => true],
+            [],
+            new TurnStatus(null, new NullLogger()),
+        );
+
+        self::assertNull($result['searchResults']);
+    }
+
+    public function testTheSameWordsStillSearchOutsideAProject(): void
+    {
+        $queries = $this->createStub(SearchQueryGenerator::class);
+        $queries->method('generate')->willReturn('Kessler AG');
+
+        $result = $this->turn($this->webSearch(1), $queries)->run(
+            $this->message('Such im Internet nach der Kessler AG und vergleiche mit unserem Vertrag.'),
+            ['topic' => 'general'],
+            [],
+            [],
+            [],
+            new TurnStatus(null, new NullLogger()),
+        );
+
+        self::assertIsArray($result['searchResults']);
+    }
+
     /** The same question again with a chosen model skips the classifier, which takes the command out of the text. */
     public function testACommandThatStillStandsInTheTextSearchesInAProject(): void
     {

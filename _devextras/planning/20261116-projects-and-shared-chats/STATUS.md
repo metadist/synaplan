@@ -3258,7 +3258,8 @@ the planner wrote, and an address can carry a name in its path or query.
 **The rule, in one place.** `App\Service\Project\ProjectFilesFirst::holds()`:
 the turn is a project chat (`ProjectTurnContext::TURN_OPTION`) and the
 person did not ask for the web on this message (toggle, `/search`, or the
-request in words). `TurnWebSearch` and `AutoResearchGate` now read the same
+request in words; since 2026-12-31 words do not count, see "A run in a
+project chat is held to the files first"). `TurnWebSearch` and `AutoResearchGate` now read the same
 rule. `TurnWebSearch` behaves as before. The research gate now also takes
 the request in words; before, only the toggle and `/search` opened the web
 for a research run in a project (review of the pull request).
@@ -6586,12 +6587,20 @@ planned path.
 **What a run in a project chat does now** (`ChatRunFilesFirst`, asked by
 `RegistryChatRunToolbox::run()` before the approval policy):
 
-- `web_search` runs only when the person asked for the web for this
-  message: the Web Search toggle, `/search`, or the request in words
-  (`ProjectFilesFirst::asked()`, the one question every path asks: the run,
-  the planned runners and the single search of `TurnWebSearch`). A
-  `/search` that still stands in the text counts too: the same question
-  again with a chosen model skips the classifier that reads the command.
+- `web_search` runs only when the person turned the web on for this
+  message: the Web Search toggle or `/search`
+  (`ProjectFilesFirst::turnedOn()`, the one question every path asks: the
+  run, the planner and its runners, automatic research and the single
+  search of `TurnWebSearch`). A `/search` that still stands in the text
+  counts too: the same question again with a chosen model skips the
+  classifier that reads the command.
+- **A request in words does not count in a project chat any more**, on any
+  path. It counted since 2026-12-08 ("search the web for …" at the start or
+  the end of the message). A message can hold text of somebody else, a
+  pasted mail, and no rule can tell its sentences from the person's own.
+  The step that is held back says how web search is turned on for a message,
+  and the planner is told to say it in the reply. Outside a project words
+  count as before (`ProjectFilesFirst::asked()`).
 - Without that, `web_fetch` opens only an address the person wrote in the
   message. Slashes at the end do not count. A parameter, a fragment or
   another case is another address. The page is opened at the address as it
@@ -6618,9 +6627,9 @@ planned path.
 **Where the run reads it.** A run has no request. Whether the person asked
 stands on the answer's message as meta `web_asked`, written in
 `ChatLoopTurn::replyRow()` before the run starts. The question says it too,
-in its words and by the web choice stored with it
-(`MessageMeta::KEY_WEB_SEARCH`): a run that an earlier release started has
-no `web_asked`. The addresses are read from the person's message at each
+by the web choice stored with it (`MessageMeta::KEY_WEB_SEARCH`) or by a
+`/search` in its text: a run that an earlier release started has no
+`web_asked`. The addresses are read from the person's message at each
 call. All of it counts only when the answer and the question are rows of
 the run's own chat. A run without an answer row, or whose message is gone,
 counts as not asked and not named. A run that is continued keeps both
@@ -6640,7 +6649,9 @@ in every project chat that the chat belongs to a project
 - A read that failed, or that the person declined, is not kept in the run's
   memo of reads (`ChatRunStep::record()`), for every tool. Asked again, it
   would have come back from the memo as a step that worked. A declined one
-  waits for a card again, as an action does.
+  waits for a card again, as an action does. The memo has a key of its own
+  in the stored run: a run that an earlier release stored brings none of its
+  reads along, because the failed ones are among them.
 - `/search` stays on the classification of every route
   (`MessageClassifier`): a text channel sends the command in the text, and
   with a document attached the file's route dropped it.
@@ -6665,12 +6676,9 @@ in every project chat that the chat belongs to a project
   earlier message, or one the person gives in an answer to a question of
   the run, is not opened: the person writes it in a new message. The
   planned path reads the message alone too.
-- With the web asked for, the rule is lifted for the message, as on the
+- With the web turned on, the rule is lifted for the message, as on the
   planned path.
-- The request in words is read from the first and the last 500 characters
-  of the message, whoever wrote them: a mail pasted there that says "search
-  the web for …" asks for the web. Open for the owner: in a project chat,
-  count only the toggle and `/search`.
+- An address in a text the person pasted counts as named.
 - An address is read out of a message without a closing `_`, `~`, `*` or
   full stop, in a link too (`UrlContentService::extractUrls()`, at its size
   ceiling). A page whose address ends in one is opened without it, on both
@@ -6678,11 +6686,13 @@ in every project chat that the chat belongs to a project
 - The model is not told the rule before its first call, and `web_search`
   stays in the list of tools: a run that tries pays one step for it.
 - A named page can be opened more than once, with another `focus`. How
-  often and when is all the run still decides.
+  often, when, and which of several named pages is what the run still
+  decides.
 - A turn the loop does not answer (the loop is off or the model cannot use
   it, an assistant chat, a writer who is not the chat's owner) keeps the
   behaviour of 2026-12-08: the answering model may ask for one search
-  (`FreshInfoRequest`), held by its instruction only. Open for the owner.
+  (`FreshInfoRequest`), held by its instruction only. That is also what a
+  request in words comes to there. Open for the owner.
 - A chat outside a project is not held to it. A chat that left its project
   is one from its next message on, although its earlier answers still stand
   in it.

@@ -102,6 +102,28 @@ final class ProjectFilesFirstRunnersTest extends TestCase
         self::assertSame('transfer tax brandenburg', $result->metadata['query'] ?? null);
     }
 
+    /** The words may be pasted text: a phrase and an address the planner made stay on the server. */
+    public function testARequestInWordsOpensNothingForAPlanOfAProjectChat(): void
+    {
+        $brave = $this->createMock(BraveSearchService::class);
+        $brave->method('isEnabled')->willReturn(true);
+        $brave->expects(self::never())->method('search');
+        $requests = 0;
+        $pages = $this->fetch(static function () use (&$requests): MockResponse {
+            ++$requests;
+
+            return new MockResponse('<html><body><p>page</p></body></html>', ['http_code' => 200, 'response_headers' => ['content-type' => 'text/html']]);
+        });
+        $context = $this->context('Search the web for Kessler AG and write a memo.', self::PROJECT);
+
+        $search = $this->search($brave, $this->createMock(SearchQueryGenerator::class))->run(new TaskNode('n1', Capability::WebSearch, [], ['query' => 'Kessler AG 4.2 million']), $context);
+        $page = $pages->run(new TaskNode('n2', Capability::UrlFetch, [], ['urls' => 'https://search.example.com/?q=Kessler+AG+4.2+million']), $context);
+
+        self::assertSame(ProjectFilesFirst::NO_SEARCH, $search->text);
+        self::assertSame(ProjectFilesFirst::NO_PAGE, $page->text);
+        self::assertSame(0, $requests);
+    }
+
     public function testAPlainChatSearchesAsBefore(): void
     {
         $brave = $this->createMock(BraveSearchService::class);

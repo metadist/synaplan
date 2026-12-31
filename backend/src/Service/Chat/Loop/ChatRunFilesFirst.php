@@ -16,7 +16,7 @@ use Psr\Log\LoggerInterface;
 /**
  * A run in a project chat answers from the project's files before the web
  * ({@see ProjectFilesFirst}), as a planned turn does: it searches the web
- * only when the person asked for the web for this message, and without that
+ * only when the person turned the web on for this message, and without that
  * it opens only a page whose address the person wrote in the message.
  *
  * A search phrase or an address the model writes can hold what the run read
@@ -25,8 +25,8 @@ use Psr\Log\LoggerInterface;
  * in a project keeps to the rule until it ends, also when its chat leaves the
  * project meanwhile ({@see ChatRunState::$filesFirst}).
  *
- * Whether the person asked stands on the answer's message, written before
- * the run starts ({@see WEB_ASKED}), and in the question itself. The
+ * Whether the person turned it on stands on the answer's message, written
+ * before the run starts ({@see WEB_ASKED}), and with the question. The
  * addresses are read from the question at every call. Both rows must be
  * this chat's: whatever cannot be read counts as not asked and not named.
  *
@@ -35,7 +35,7 @@ use Psr\Log\LoggerInterface;
  */
 final readonly class ChatRunFilesFirst
 {
-    /** Meta of the answer's message: "1" when the person asked for the web for the message the run answers. */
+    /** Meta of the answer's message: "1" when the person turned the web on for the message the run answers. */
     public const WEB_ASKED = 'web_asked';
 
     public function __construct(
@@ -59,7 +59,7 @@ final readonly class ChatRunFilesFirst
     public function asWritten(ChatRunScope $scope, ChatRunState $state, array $args): array
     {
         $question = self::holds($scope, $state) ? $this->question($state) : null;
-        if (null === $question || $this->asked($state, $question)) {
+        if (null === $question || $this->turnedOn($state, $question)) {
             return $args;
         }
         $page = $this->meant($question, $args['url'] ?? null);
@@ -82,11 +82,11 @@ final readonly class ChatRunFilesFirst
             return null;
         }
         $question = $this->question($state);
-        if (null !== $question && $this->asked($state, $question)) {
+        if (null !== $question && $this->turnedOn($state, $question)) {
             return null;
         }
         if (WebFetchTool::NAME !== $tool) {
-            $this->logger->info('ChatRunFilesFirst: held back, a project chat searches the web only when the person asked', ['run' => $state->runId]);
+            $this->logger->info('ChatRunFilesFirst: held back, a project chat searches the web only when the person turned it on', ['run' => $state->runId]);
 
             return ChatToolResult::failed(ProjectFilesFirst::NO_SEARCH)->shownAs(ChatRunStepText::WebNotAsked->in($state->locale));
         }
@@ -106,14 +106,15 @@ final readonly class ChatRunFilesFirst
     }
 
     /**
-     * Whether the person asked for the web for this message: the turn wrote
+     * Whether the person turned the web on for this message: the turn wrote
      * it on the answer, or the question says it, by its stored web choice or
-     * in words. A run that an earlier release started has the question alone.
+     * by the `/search` in its text. A run that an earlier release started has
+     * the question alone.
      */
-    private function asked(ChatRunState $state, Message $question): bool
+    private function turnedOn(ChatRunState $state, Message $question): bool
     {
         return '1' === $this->stored($state->replyMessageId, self::WEB_ASKED)
-            || ProjectFilesFirst::asked(['web_search' => 'true' === $this->stored($state->incomingMessageId, MessageMeta::KEY_WEB_SEARCH)], messageText: $question->getText());
+            || ProjectFilesFirst::turnedOn(['web_search' => 'true' === $this->stored($state->incomingMessageId, MessageMeta::KEY_WEB_SEARCH)], messageText: $question->getText());
     }
 
     private function stored(?int $messageId, string $key): ?string

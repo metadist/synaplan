@@ -18,8 +18,8 @@ use App\Service\Tool\Execution\ToolLimits;
  * it is now and what is left of the payer's monthly budget, read fresh.
  * Any other call keeps the standard room and reads no budget.
  *
- * In a project chat a web call runs only as far as the person asked for the
- * web ({@see ChatRunFilesFirst}).
+ * In a project chat a web call runs only when the person turned the web on
+ * or wrote the address ({@see ChatRunFilesFirst}).
  */
 final readonly class ChatRunWebPages
 {
