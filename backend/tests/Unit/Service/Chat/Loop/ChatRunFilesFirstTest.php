@@ -115,6 +115,16 @@ final class ChatRunFilesFirstTest extends TestCase
         self::assertSame(['url' => 'https://example.com/rates?year=2026&tier=2'], $this->sent);
     }
 
+    /** A slash after a parameter is not sent either: the page is opened with the parameter as the person wrote it. */
+    public function testASlashAfterAParameterDoesNotReachTheServer(): void
+    {
+        $rule = $this->rule('Read https://example.com/rates?year=2026 and compare it with our file.');
+
+        self::assertNull($this->held($rule, 'web_fetch', ['url' => 'https://example.com/rates?year=2026/']));
+        self::assertSame(['url' => 'https://example.com/rates?year=2026'], $this->sent);
+        self::assertSame(ProjectFilesFirst::NO_PAGE, $this->held($rule, 'web_fetch', ['url' => 'https://example.com/rates?year=2026/35600'])?->text);
+    }
+
     /**
      * An address is read out of a message without the emphasis mark after
      * it. However the model spells the page, what is sent is the address

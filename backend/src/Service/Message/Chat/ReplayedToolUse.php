@@ -84,7 +84,8 @@ final readonly class ReplayedToolUse
                 default => 'ok',
             };
             $parts[$tool][$outcome] = ($parts[$tool][$outcome] ?? 0) + 1;
-            $web = $web || ('declined' !== $outcome && \in_array($tool, ['web_search', 'web_fetch'], true));
+            // Only a web call that worked gave results a link can come from.
+            $web = $web || ('ok' === $outcome && \in_array($tool, ['web_search', 'web_fetch'], true));
 
             $query = 'web_search' === $tool && 'ok' === $outcome ? self::query($call['args']) : null;
             if (null !== $query) {

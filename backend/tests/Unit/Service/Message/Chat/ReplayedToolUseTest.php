@@ -84,6 +84,29 @@ final class ReplayedToolUseTest extends TestCase
         );
     }
 
+    /** A web call that did not work, or was held back, gave no results a link could come from. */
+    public function testARunWhoseWebCallsAllFailedMakesNoClaimAboutLinks(): void
+    {
+        $notes = $this->toolUse([
+            $this->call('web_search', ['query' => 'transfer tax'], failed: true),
+            $this->call('web_fetch', ['url' => 'https://example.org/a'], failed: true, unknown: true),
+        ])->notes($this->thread());
+
+        self::assertStringContainsString('web_search 1× (1 failed)', $notes[2]);
+        self::assertStringNotContainsString('Links', $notes[2]);
+        self::assertStringNotContainsString('transfer tax', $notes[2], 'a search that did not run is not named as one that was made');
+    }
+
+    public function testOneWebCallThatWorkedIsEnoughForTheClaimAboutLinks(): void
+    {
+        $notes = $this->toolUse([
+            $this->call('web_search', ['query' => 'transfer tax'], failed: true),
+            $this->call('web_fetch', ['url' => 'https://example.org/a']),
+        ])->notes($this->thread());
+
+        self::assertStringContainsString('Links in that reply come from those results.', $notes[2]);
+    }
+
     public function testARunWithoutWebToolsMakesNoClaimAboutLinks(): void
     {
         $notes = $this->toolUse([$this->call('search_files', ['query' => 'invoice'])])->notes($this->thread());
