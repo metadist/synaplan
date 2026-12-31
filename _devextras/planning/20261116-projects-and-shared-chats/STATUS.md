@@ -6578,9 +6578,12 @@ run that is continued keeps both messages, so it keeps the rule.
 - `/search` stays on the classification of every route
   (`MessageClassifier`): a text channel sends the command in the text, and
   with a document attached the file's route dropped it.
-- **Again** and regenerate send the web choice of the question
-  (`useTurnRewrites`). The question is stored without its `/search`, so
-  asking it again asked without the web.
+- Every way to send a question again keeps its web choice
+  (`useTurnRewrites`): **Again**, another model, a retry and an edit. The
+  question is stored without its `/search` and shows its web search badge,
+  so sending it again asked without the web while the badge said otherwise.
+- The note a later turn reads about the tools of an earlier answer claims
+  links only for a web call that worked (`ReplayedToolUse`).
 
 **Limits.**
 
@@ -6608,8 +6611,13 @@ run that is continued keeps both messages, so it keeps the rule.
   (`FreshInfoRequest`), held by its instruction only. Open for the owner.
 - A chat outside a project is not held to it.
 
-**Checked.** Unit tests for the rule, the toolbox and the hand-over, six
-mutations of the fix each caught. The real toolbox from the test kernel's
-container against the test database: an address the model made, a named
-address with a parameter added, and a search are held back; the named
-address is read; with the mark, and in a plain chat, the call runs.
+**Checked.** `ProjectChatRunWebTest` drives the real step and the real
+tools with a scripted model and an HTTP client that notes every address.
+On the code before the change the address and the search phrase the model
+made left the server; now nothing is requested, and the page the person
+named still opens. Unit tests for the rule, the toolbox and the hand-over;
+each part of the fix was broken on purpose once and a test failed. The
+real toolbox from the test kernel's container against the test database:
+an address the model made, a named address with a parameter added, and a
+search are held back; the named address is read; with the mark, and in a
+plain chat, the call runs.

@@ -38,7 +38,7 @@ function savedFileIds(message: Message | null): number[] {
   return (message?.files ?? []).map((file) => file.id).filter((id) => Number.isFinite(id) && id > 0)
 }
 
-/** The web search the person asked for with the question: asking it again asks for it again. */
+/** The web search the person asked for with a question: sent again or edited, it asks for it again. */
 function webChoiceOf(question: Message | null): { webSearch?: true } {
   return question?.webSearch?.enabled ? { webSearch: true } : {}
 }
@@ -167,6 +167,7 @@ export function useTurnRewrites(options: TurnRewriteOptions) {
     history.clearMessageError(message.id)
     await options.stream(content, {
       ...options.standingChoice(),
+      ...webChoiceOf(message),
       fileIds: savedFileIds(message),
       asksAi: true,
     })
@@ -227,6 +228,7 @@ function useQuestionEdits(options: TurnRewriteOptions) {
     history.applySavedEdit(message.id, text)
     await options.stream(text, {
       ...options.standingChoice(),
+      ...webChoiceOf(message),
       ...(fileIds.length > 0 ? { fileIds } : {}),
       linkVersion: previousId ? { kind: 'edit', previousId } : undefined,
     })

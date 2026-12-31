@@ -190,6 +190,23 @@ describe('useTurnRewrites', () => {
     })
   })
 
+  it('retries and edits with the web search the question was asked with', async () => {
+    const asked = { ...question('q1', 'First'), webSearch: { enabled: true } } as Message
+    history.messages = [asked]
+    const { rewrites, options } = setup()
+    await rewrites.retry(asked, 'First')
+    expect(options.stream).toHaveBeenLastCalledWith('First', {
+      webSearch: true,
+      fileIds: [],
+      asksAi: true,
+    })
+    await rewrites.editQuestion(asked, 'Better')
+    expect(options.stream).toHaveBeenLastCalledWith('Better', {
+      webSearch: true,
+      linkVersion: undefined,
+    })
+  })
+
   it('retries with the files of the question itself, not of one asked before it', async () => {
     const { rewrites, options } = setup()
     history.messages = [
