@@ -381,6 +381,21 @@ final class ChatTitleServiceTest extends TestCase
         ], $turns, 'Blank messages contribute nothing and are dropped');
     }
 
+    /** A title made from the thinking would show it to everybody who sees the chat. */
+    public function testTurnsHoldNothingTheModelOnlyThought(): void
+    {
+        $turns = $this->createService()->toTurns([
+            $this->message('IN', 'What does <think> mean?'),
+            $this->message('OUT', '<think>The person sounds ill.</think>It opens the thinking.'),
+            $this->message('OUT', '<think>The person sounds ill.'),
+        ]);
+
+        self::assertSame([
+            ['role' => 'user', 'text' => 'What does <think> mean?'],
+            ['role' => 'assistant', 'text' => 'It opens the thinking.'],
+        ], $turns);
+    }
+
     public function testGenerateWithoutTurnsMakesNoModelCall(): void
     {
         $service = $this->createService();

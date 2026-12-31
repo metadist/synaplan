@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
+use App\AI\Stream\AnswerWithoutThinking;
 use App\Repository\ChatRepository;
 use App\Repository\MessageRepository;
 use App\Service\Branding\BrandingService;
@@ -147,7 +148,8 @@ class SharedChatPageController extends AbstractController
         // Prefer the next non-media AI reply; never use a media prompt as title.
         foreach ($messages as $message) {
             if ('OUT' === $message->getDirection()) {
-                $raw = strip_tags($message->getText());
+                // Before the tags go: without them the thinking reads like the answer.
+                $raw = strip_tags(AnswerWithoutThinking::of($message->getText()));
                 if ((null !== $this->mediaTextRenderer && $this->mediaTextRenderer->isMediaMarker($raw))
                     || str_starts_with(trim($raw), '__IMAGE_GENERATED__')
                     || str_starts_with(trim($raw), '__VIDEO_GENERATED__')
@@ -158,7 +160,7 @@ class SharedChatPageController extends AbstractController
                     continue;
                 }
 
-                $text = $this->cleanSlashCommands($raw);
+                $text = $this->firstWords($this->cleanSlashCommands($raw));
 
                 // Get first sentence or first 60 chars
                 $firstSentence = preg_split('/[.!?]/', $text, 2)[0] ?? $text;
@@ -172,6 +174,23 @@ class SharedChatPageController extends AbstractController
         }
 
         return 'Shared Chat | '.$this->titleBrand();
+    }
+
+    /**
+     * The first line that reads as a title: no table row, no code block, and
+     * without its Markdown marks. Empty when the answer has no such line.
+     */
+    private function firstWords(string $markdown): string
+    {
+        $prose = preg_replace('/^[ \t]*(`{3,}|~{3,}).*?(?:^[ \t]*\1|\z)/ms', '', $markdown) ?? $markdown;
+        foreach (explode("\n", $prose) as $line) {
+            $words = trim(preg_replace(['/^\s*(?:#{1,6}|>|[-*+]|\d+\.)\s+/', '/\*\*|__|`/', '/\s+/u'], ['', '', ' '], $line) ?? '');
+            if (!str_starts_with($words, '|') && 1 === preg_match('/[\p{L}\p{N}]/u', $words)) {
+                return $words;
+            }
+        }
+
+        return '';
     }
 
     /**

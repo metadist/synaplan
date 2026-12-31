@@ -119,8 +119,8 @@ final readonly class MessageApiFormatter
     /**
      * The rows of a publicly shared chat. Its reader is not told about the
      * owner's project, so no row says that the project is full, and not who
-     * wrote in the chat or what an answer cost, nor what the AI thought where
-     * several people write. An answer that is still being written is left out:
+     * wrote in the chat or what an answer cost, nor what the AI thought before
+     * it answered. An answer that is still being written is left out:
      * until its turn ends, its row holds nothing, or only what the AI said
      * before it started working. {@see self::isAnswering()} tells the reader
      * to come back for it.
@@ -139,7 +139,7 @@ final readonly class MessageApiFormatter
 
         return array_map(
             static fn (array $row): array => ['projectFull' => false, 'truncated' => false] + $row,
-            $this->rows($finished, null, [] !== $finished && $this->severalWriteWith($finished[0]), withPeople: false),
+            $this->rows($finished, null, together: true, withPeople: false),
         );
     }
 
