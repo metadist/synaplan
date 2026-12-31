@@ -269,6 +269,20 @@ final class ChatRunCodecTest extends TestCase
         self::assertSame($inProject, $older->filesFirst);
     }
 
+    /** An earlier release kept a read that failed or was declined as well, and nothing stored tells it from one that worked. */
+    public function testTheReadsAnEarlierReleaseStoredAreNotTakenForOnesThatWorked(): void
+    {
+        $state = new ChatRunState(self::RUN_ID, 7, 11, 5, null, null, 'en', 'You help.', [['role' => 'tool', 'tool_call_id' => 'c1', 'name' => 'web_fetch', 'content' => 'The person declined this step.']], 1);
+        $stored = json_decode($state->stored(2, 1, 5, null), true, flags: \JSON_THROW_ON_ERROR);
+        unset($stored['workedReads']);
+        $stored['reads'] = ['r:abc' => 0];
+
+        $read = (new ChatRunCodec())->decode(json_encode($stored, \JSON_THROW_ON_ERROR));
+
+        self::assertInstanceOf(ChatRunState::class, $read);
+        self::assertSame([], $read->reads);
+    }
+
     /**
      * @return iterable<string, array{array<string, mixed>}>
      */

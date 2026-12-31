@@ -20,6 +20,12 @@ final readonly class ChatRunCodec implements RunStateCodec
     /** Files of one run the state keeps track of; a run that makes more forgets the later ones. */
     private const MAX_FILES = 200;
     private const VERSION = 1;
+    /**
+     * The reads that worked. An earlier release kept failed and declined ones
+     * as well, under "reads": a run it stored brings none along, so such a call
+     * runs again instead of coming back as one that worked.
+     */
+    private const READS = 'workedReads';
 
     public static function encode(ChatRunState $state, int $expectedSeq, int $checkpointSeq, int $now, ?int $expiresAt): string
     {
@@ -40,7 +46,7 @@ final readonly class ChatRunCodec implements RunStateCodec
             'began' => $state->began,
             'lastApproval' => $state->lastApproval,
             'plan' => $state->plan,
-            'reads' => (object) $state->reads,
+            self::READS => (object) $state->reads,
             'opened' => $state->opened,
             'analyzed' => $state->analyzed,
             'made' => $state->made,
@@ -175,7 +181,7 @@ final readonly class ChatRunCodec implements RunStateCodec
         // A run stored before this was kept may have asked already: no approval of it counts as new.
         $state->lastApproval = max(0, (int) ($data['lastApproval'] ?? \PHP_INT_MAX));
         $state->plan = self::plan($data['plan'] ?? []);
-        $state->reads = self::reads($data['reads'] ?? []);
+        $state->reads = self::reads($data[self::READS] ?? []);
         $state->opened = self::opened($data['opened'] ?? []);
         $state->analyzed = self::analyzed($data['analyzed'] ?? []);
         $state->made = self::fileIds($data['made'] ?? []);
