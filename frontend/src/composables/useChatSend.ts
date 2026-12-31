@@ -82,8 +82,10 @@ export function toolCommandOf(
   backend: string
 ): { tool: ToolTag | null; display: string; backend: string } {
   const match = display.startsWith('/') ? display.match(/^\/(\w+)\s+([\s\S]*)$/) : null
-  // The backend reads a command in any case, so the question shows it in any case.
-  const command = match?.[1].toLowerCase() ?? ''
+  const typed = match?.[1] ?? ''
+  // The backend reads /search in any case, and here it leaves the text for the
+  // web search. Any other spelling of /pic or /vid stays in the text for it.
+  const command = typed.toLowerCase() === 'search' ? 'search' : typed
   const known = Object.hasOwn(TOOL_COMMANDS, command) ? TOOL_COMMANDS[command] : undefined
   if (!match || !known) return { tool: null, display, backend }
   const args = (match[2] || '').trim()

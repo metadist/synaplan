@@ -69,15 +69,18 @@ describe('toolCommandOf', () => {
     })
   })
 
-  it('reads a command in any case, as the backend does', () => {
+  it('reads /search in any case, as the backend does', () => {
     expect(toolCommandOf('/SEARCH cats', '/SEARCH cats')).toEqual({
       tool: { command: 'search', label: 'Web Search', icon: 'mdi:web' },
       display: 'cats',
       backend: 'cats',
     })
-    expect(toolCommandOf('/Pic a cat', '/Pic a cat')).toMatchObject({
-      tool: { command: 'pic' },
-      display: 'a cat',
+  })
+
+  it('leaves another spelling of /pic in the question, which is sent again as it shows', () => {
+    expect(toolCommandOf('/Pic a cat', '/Pic a cat')).toEqual({
+      tool: null,
+      display: '/Pic a cat',
       backend: '/Pic a cat',
     })
   })
