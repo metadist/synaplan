@@ -48,7 +48,7 @@ final readonly class AccessTokenRepository implements AccessTokenRepositoryInter
             null === $user ? null : (int) $user,
             array_map(static fn ($scope): string => $scope->getIdentifier(), $accessTokenEntity->getScopes()),
             $accessTokenEntity->getExpiryDateTime()->getTimestamp(),
-            null,
+            $this->context->grantId(),
             $accessTokenEntity instanceof AccessToken ? $accessTokenEntity->externalId() : $this->context->requireExternalId(),
         ));
     }

@@ -9,6 +9,7 @@ use App\Repository\OAuthTokenRepository;
 use App\Service\OAuth\Server\Entity\AuthCode;
 use App\Service\OAuth\Server\GrantContext;
 use League\OAuth2\Server\Entities\AuthCodeEntityInterface;
+use League\OAuth2\Server\Exception\OAuthServerException;
 use League\OAuth2\Server\Repositories\AuthCodeRepositoryInterface;
 
 final readonly class AuthCodeRepository implements AuthCodeRepositoryInterface
@@ -39,9 +40,17 @@ final readonly class AuthCodeRepository implements AuthCodeRepositoryInterface
         ));
     }
 
+    /**
+     * League calls this last, when the tokens are stored already. Of two
+     * redemptions at the same moment only one may go on.
+     *
+     * @throws OAuthServerException when the code was spent in the meantime
+     */
     public function revokeAuthCode(string $codeId): void
     {
-        $this->tokens->revoke($codeId);
+        if (!$this->tokens->spendCode($codeId)) {
+            throw OAuthServerException::invalidGrant('Authorization code has been revoked');
+        }
     }
 
     public function isAuthCodeRevoked(string $codeId): bool
@@ -49,6 +58,7 @@ final readonly class AuthCodeRepository implements AuthCodeRepositoryInterface
         $row = $this->tokens->find($codeId);
         if ($row instanceof OAuthToken && OAuthToken::KIND_CODE === $row->getKind()) {
             $this->context->setExternalId($row->getExternalId());
+            $this->context->setGrantId($codeId);
         }
 
         return $this->tokens->isRevoked($codeId);

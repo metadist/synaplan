@@ -1311,7 +1311,11 @@ the authorization request to Synaplan (RFC 9126, `POST /oauth/par`) and sends
 the person's browser to Synaplan with the reference it got back; they sign in
 and allow the cloud (`/connect/cloud`, which lists what the cloud may do), and
 the cloud receives that person's access and refresh tokens (code flow with
-PKCE, refresh tokens rotate). Registering grants no access to anyone's data.
+PKCE, refresh tokens rotate). The code in between works once and for five
+minutes, and a second request with it is refused. When that request is right
+otherwise (the cloud's signature, the verifier and the address of the sign-in),
+somebody else may have the code too: the tokens it gave end, and the person
+connects the cloud once more. Registering grants no access to anyone's data.
 
 Pushing the request is required, not optional: it names the cloud account
 being linked (`external_id`), and Synaplan takes that from the cloud's server
