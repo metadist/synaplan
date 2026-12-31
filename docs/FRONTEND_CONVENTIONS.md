@@ -118,6 +118,10 @@ Always use `<MainLayout>` with a standard container:
 </template>
 ```
 
+What sits at the top of the screen starts at `var(--app-top-inset)`, not at
+`env(safe-area-inset-top)`. On a phone that variable also keeps clear of the
+"View as user" pill, which would otherwise cover it.
+
 ## Iconography (house icon map)
 
 One action ⇒ one glyph, on every surface (U9/U12). The canonical set is

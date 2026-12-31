@@ -19,7 +19,7 @@
           data-testid="panel-smart-search"
         >
           <div
-            class="flex items-center gap-3 px-4 border-b border-light-border/30 dark:border-dark-border/20 pt-[env(safe-area-inset-top)] sm:pt-0"
+            class="flex items-center gap-3 px-4 border-b border-light-border/30 dark:border-dark-border/20 pt-[var(--app-top-inset)] sm:pt-0"
           >
             <MagnifyingGlassIcon class="w-5 h-5 flex-shrink-0 txt-secondary" aria-hidden="true" />
             <input
