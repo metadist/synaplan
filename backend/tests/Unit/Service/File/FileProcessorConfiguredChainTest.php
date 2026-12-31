@@ -341,6 +341,7 @@ final class FileProcessorConfiguredChainTest extends TestCase
 
         self::assertSame('', $text);
         self::assertSame($down, ReaderOutage::in($meta));
+        self::assertSame($tikaMeta['refused'] ?? false, ReaderOutage::refused($meta));
     }
 
     /** @return iterable<string, array{bool, array<string, mixed>, bool}> */

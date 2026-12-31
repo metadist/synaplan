@@ -156,6 +156,7 @@ final class CloudWatchController extends AbstractController
     #[Route('/api/v1/cloud/watches/{id}/files', name: 'api_cloud_watches_files', methods: ['POST'], requirements: ['id' => '\d+'])]
     #[OA\Post(path: '/api/v1/cloud/watches/{id}/files', operationId: 'cloudWatchFile', summary: 'Upload one file version for a watch', tags: ['Cloud watches'], responses: [
         new OA\Response(response: 200, description: 'Accepted, waiting, skipped, or already handled'),
+        new OA\Response(response: 503, description: 'The file could not be stored just now. Send it again later'),
     ])]
     public function files(int $id, Request $request, #[CurrentUser] ?User $user): JsonResponse
     {

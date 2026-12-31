@@ -427,16 +427,10 @@ final readonly class FileUploadService
     ): File {
         $convertedFrom = $storageResult['converted_from'] ?? null;
         $newPath = $storageResult['path'];
-        $oldPath = $file->getFilePath();
+        $oldPath = '';
 
-        // Drop the superseded binary and the stale vectors so a re-vectorize
-        // cannot double-count chunks (mirrors reVectorize()/describe()).
-        if ('' !== $oldPath && $oldPath !== $newPath) {
-            $this->storageService->deleteFile($oldPath);
-        }
-        $this->vectorStorageFacade->deleteByFile($file->getUserId(), (int) $file->getId());
-
-        CloudFileVersion::replace($this->em, $file, static function () use ($file, $uploadedFile, $storageResult, $groupKey, $options, $convertedFrom, $newPath): void {
+        CloudFileVersion::replace($this->em, $file, static function () use ($file, $uploadedFile, $storageResult, $groupKey, $options, $convertedFrom, $newPath, &$oldPath): void {
+            $oldPath = $file->getFilePath();
             $file->setFilePath($newPath);
             $file->setFileType(strtolower($storageResult['extension'] ?? $uploadedFile->getClientOriginalExtension()));
             $file->setFileName($storageResult['display_name'] ?? $uploadedFile->getClientOriginalName());
@@ -458,6 +452,11 @@ final readonly class FileUploadService
             $file->setVectorState(File::VECTOR_STATE_PENDING);
             $file->setThumbPath(null);
         });
+        // After the row: when that is not written, the version before is all there is.
+        if ('' !== $oldPath && $oldPath !== $newPath) {
+            $this->storageService->deleteFile($oldPath);
+        }
+        $this->vectorStorageFacade->deleteByFile($file->getUserId(), (int) $file->getId());
         $this->documentThumbnailDispatcher?->dispatchIfNeeded($file);
 
         return $file;

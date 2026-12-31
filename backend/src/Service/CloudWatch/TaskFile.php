@@ -11,10 +11,8 @@ use App\Entity\User;
 use App\Repository\CloudWatchItemRepository;
 use App\Repository\FileRepository;
 use App\Service\File\FileProcessor;
-use App\Service\File\FileReadingLimit;
 use App\Service\File\FileStorageService;
 use App\Service\File\ReaderOutage;
-use App\Service\RateLimitService;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
 
@@ -35,7 +33,7 @@ final readonly class TaskFile
     public function __construct(
         private FileRepository $files,
         private FileStorageService $storage,
-        private RateLimitService $rates,
+        private ReadingSlots $slots,
         private EntityManagerInterface $entityManager,
         private CloudWatchItemRepository $items,
         private FileProcessor $reader,
@@ -51,40 +49,50 @@ final readonly class TaskFile
         return $file instanceof File && ($this->hasText($file) || $this->storage->fileExists($file->getFilePath())) ? $file : null;
     }
 
-    /** The run reads the file, so it needs room in its owner's limit for reading files. */
+    /** The run reads the file, so it takes a place in its owner's limit for reading files. */
     public function mayBeRead(File $file, CloudWatch $watch): bool
     {
         $owner = $this->entityManager->find(User::class, $watch->getOwnerId());
 
-        return $this->hasText($file) || !$owner instanceof User || null === FileReadingLimit::refusal($this->rates, $owner);
+        return $this->hasText($file) || !$owner instanceof User || $this->slots->take($owner, (int) $file->getId(), null);
+    }
+
+    /** Its run has counted the file, or there was none: the place is free. */
+    public function readingEnded(CloudWatchItem $item, CloudWatch $watch): void
+    {
+        $owner = $this->entityManager->find(User::class, $watch->getOwnerId());
+        if ($owner instanceof User && null !== $item->getFileId()) {
+            $this->slots->release($owner, $item->getFileId(), null);
+        }
     }
 
     /**
      * Reads the file for its run. The steps then find the text, or that there
      * is none, and nothing is read a second time.
-     *
-     * @return bool false when no reader could read it just now
      */
-    public function read(File $file): bool
+    public function read(File $file): TaskReading
     {
         if ($this->hasText($file)) {
-            return true;
+            return TaskReading::Read;
         }
         try {
             [$text, $details] = $this->reader->extractText($file->getFilePath(), $file->getFileType(), $file->getUserId());
         } catch (\Throwable $error) {
             $this->logger->warning('The file of a watched task could not be read', ['file_id' => $file->getId(), 'error' => $error->getMessage()]);
 
-            return false;
+            return TaskReading::NoReader;
         }
         if ('' === trim($text) && ReaderOutage::in($details)) {
-            return false;
+            return TaskReading::NoReader;
+        }
+        if ('' === trim($text) && ReaderOutage::refused($details)) {
+            return TaskReading::Unreadable;
         }
         $file->setFileText($text);
         $file->setStatus('extracted');
         $this->entityManager->flush();
 
-        return true;
+        return TaskReading::Read;
     }
 
     /** Files still wait for their run, for example because their watch is paused: their copies stay. */

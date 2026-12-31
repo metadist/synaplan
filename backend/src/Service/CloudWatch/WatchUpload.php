@@ -94,8 +94,7 @@ final readonly class WatchUpload
                 ? $this->store->searchable($watch, $user, $instance, $upload, $sourceId, $version, $name, $this->text($fields, 'path'), $instanceWatchIds)
                 : $this->store->workingCopy($user, $instance, $upload, $sourceId, $version, $name);
         } catch (\Throwable $e) {
-            $this->entityManager->remove($claimed);
-            $this->entityManager->flush();
+            $this->items->dropClaim($claimed);
             throw $e;
         }
         $item = $claimed;
@@ -136,6 +135,9 @@ final readonly class WatchUpload
     {
         foreach ($this->items->waitingBefore($new) as $previous) {
             if (!$this->quiet->due($previous->getUpdated(), $now)) {
+                if (CloudWatchItem::REASON_LIMIT_WAITING === $previous->getReason()) {
+                    $this->watches->tally($previous->getWatchId(), 'waiting', -1);
+                }
                 $previous->mark(CloudWatchItem::STATE_SKIPPED, CloudWatchItem::REASON_GONE);
                 $this->store->dropWorkingCopy($previous->getFileId());
             }

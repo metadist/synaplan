@@ -78,7 +78,7 @@ final readonly class CloudWatchService
             $this->guardCaps((int) $user->getId(), $identity);
             $created = new CloudWatch((int) $user->getId(), $kind, $targetId);
             $created->setIdentityId((int) $identity->getId());
-            $created->setTargetPath(substr($this->text($body, 'target_path'), 0, 255));
+            $created->setTargetPath(mb_substr($this->text($body, 'target_path'), 0, 255));
             $created->setRecursive(true === ($body['recursive'] ?? false));
             $this->applyPreset($created, $user, $preset, $body);
             $this->entityManager->persist($created);
@@ -263,7 +263,7 @@ final readonly class CloudWatchService
             $watch->setPreset($preset);
             $watch->setEvents(['created', 'changed']);
             $path = '' !== $watch->getTargetPath() ? $watch->getTargetPath() : 'Folder';
-            $watch->setGroupKey(substr($this->text($body, 'group_key') ?: 'Nextcloud · '.$path, 0, 64));
+            $watch->setGroupKey(mb_substr($this->text($body, 'group_key') ?: 'Nextcloud · '.$path, 0, 64));
 
             return;
         }

@@ -37,6 +37,19 @@ class UseLogRepository extends ServiceEntityRepository
             ->getResult();
     }
 
+    /** Whether reading this file, in this version, is counted against the person's limit already. */
+    public function hasReadFile(int $userId, int $fileId, ?string $version): bool
+    {
+        return false !== $this->getEntityManager()->getConnection()->fetchOne(
+            "SELECT 1 FROM BUSELOG
+              WHERE BUSERID = :user AND BACTION = 'FILE_ANALYSIS'
+                AND JSON_EXTRACT(BMETADATA, '$.file_id') = :file
+                AND (:version IS NULL OR JSON_UNQUOTE(JSON_EXTRACT(BMETADATA, '$.file_version')) = :version)
+              LIMIT 1",
+            ['user' => $userId, 'file' => $fileId, 'version' => $version],
+        );
+    }
+
     /**
      * Berechnet Gesamtkosten für einen User.
      */

@@ -16,6 +16,9 @@ use Doctrine\Persistence\ManagerRegistry;
  */
 class CloudWatchItemRepository extends ServiceEntityRepository
 {
+    /** Longer than a request can take to receive and store a file. */
+    private const RECEIVING_SECONDS = 3600;
+
     public function __construct(ManagerRegistry $registry)
     {
         parent::__construct($registry, CloudWatchItem::class);
@@ -110,6 +113,17 @@ class CloudWatchItemRepository extends ServiceEntityRepository
         return $rows;
     }
 
+    /**
+     * The file could not be stored, so the cloud may send this version again.
+     * Written past the entities: after a database error they cannot be saved
+     * any more.
+     */
+    public function dropClaim(CloudWatchItem $item): void
+    {
+        $this->getEntityManager()->getConnection()->executeStatement('DELETE FROM BCLOUDWATCHITEMS WHERE BID = ? AND BFILEID IS NULL', [$item->getId()]);
+        $this->getEntityManager()->detach($item);
+    }
+
     /** Files nobody has started on: for the person, one handed to the worker still waits. */
     public function countWaiting(int $watchId): int
     {
@@ -123,7 +137,13 @@ class CloudWatchItemRepository extends ServiceEntityRepository
             ->getSingleScalarResult();
     }
 
-    /** @return list<CloudWatchItem> */
+    /**
+     * Files that have settled since $cutoff, oldest first. One without a stored
+     * file is still being received; only when that took longer than any
+     * request does, its request died.
+     *
+     * @return list<CloudWatchItem>
+     */
     public function due(int $cutoff): array
     {
         /** @var list<CloudWatchItem> $rows */
@@ -134,9 +154,11 @@ class CloudWatchItemRepository extends ServiceEntityRepository
             ->where('i.state = :waiting')
             ->andWhere('i.reason IS NULL')
             ->andWhere('i.updated <= :cutoff')
+            ->andWhere('i.fileId IS NOT NULL OR i.updated <= :abandoned')
             ->andWhere('w.state = :active')
             ->setParameter('waiting', CloudWatchItem::STATE_WAITING)
             ->setParameter('cutoff', $cutoff)
+            ->setParameter('abandoned', $cutoff - self::RECEIVING_SECONDS)
             ->setParameter('active', CloudWatch::STATE_ACTIVE)
             // Oldest first: a sweep takes the files in the order they came,
             // so of two files that end in one second the one with the higher
@@ -203,20 +225,46 @@ class CloudWatchItemRepository extends ServiceEntityRepository
     }
 
     /**
-     * Files handed to the worker that nobody took: the message was lost.
+     * Watches with files handed to the worker by $cutoff that nobody took, the
+     * one with the oldest such file first.
      *
-     * @return list<CloudWatchItem>
+     * @return list<int>
      */
-    public function lostInQueue(int $cutoff): array
+    public function watchesLostInQueue(int $cutoff): array
     {
-        /** @var list<CloudWatchItem> $rows */
-        $rows = $this->createQueryBuilder('i')
+        /** @var list<int|string> $ids */
+        $ids = $this->createQueryBuilder('i')
+            ->select('i.watchId')
             ->where('i.state = :queued')
             ->andWhere('i.updated <= :cutoff')
             ->setParameter('queued', CloudWatchItem::STATE_QUEUED)
             ->setParameter('cutoff', $cutoff)
+            ->groupBy('i.watchId')
+            ->orderBy('MIN(i.id)', 'ASC')
+            ->getQuery()
+            ->getSingleColumnResult();
+
+        return array_map(static fn (int|string $id): int => (int) $id, $ids);
+    }
+
+    /**
+     * Files of one watch handed to the worker that nobody took: the message
+     * was lost. Oldest first.
+     *
+     * @return list<CloudWatchItem>
+     */
+    public function lostInQueue(int $watchId, int $cutoff, int $limit): array
+    {
+        /** @var list<CloudWatchItem> $rows */
+        $rows = $this->createQueryBuilder('i')
+            ->where('i.watchId = :watch')
+            ->andWhere('i.state = :queued')
+            ->andWhere('i.updated <= :cutoff')
+            ->setParameter('watch', $watchId)
+            ->setParameter('queued', CloudWatchItem::STATE_QUEUED)
+            ->setParameter('cutoff', $cutoff)
             ->orderBy('i.id', 'ASC')
-            ->setMaxResults(100)
+            ->setMaxResults($limit)
             ->getQuery()
             ->getResult();
 

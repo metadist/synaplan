@@ -20,8 +20,8 @@ use Symfony\Component\Messenger\MessageBusInterface;
  * it. The sweep itself reads nothing and runs nothing, because it is stopped
  * after five minutes and a run cut off there would never end.
  *
- * This is where the hourly limits hold. What does not fit into the hour of
- * its watch or its cloud is held back and comes in a later hour.
+ * This is where the hourly limits hold, for every file that is handed on. What
+ * does not fit into the hour of its watch or its cloud comes in a later hour.
  */
 final readonly class WatchPromoter
 {
@@ -45,25 +45,22 @@ final readonly class WatchPromoter
         $messages = [];
         /** @var array<int, int> $waiting watch id => files that wait more, or fewer, than before */
         $waiting = [];
-        // These had their place in an earlier hour, so they are not held back again.
-        foreach ($this->items->lostInQueue($now - self::LOST_SECONDS) as $item) {
-            $watch = $this->watches->find($item->getWatchId());
-            if ($watch instanceof CloudWatch) {
-                $messages[] = $this->handOn($watch, $item, $hour);
+        // Files whose message was lost were let in before all others, so they go
+        // first. They are read in this hour, so they need room in it: what does
+        // not fit stays in the queue and is first again in the next sweep.
+        $lost = $now - self::LOST_SECONDS;
+        foreach ($this->items->watchesLostInQueue($lost) as $watchId) {
+            foreach ($this->handOnWithRoom($watchId, $hour, fn (int $room): array => $this->items->lostInQueue($watchId, $lost, $room)) as $message) {
+                $messages[] = $message;
             }
         }
-        // Files that were held back came first, so they go first: new files
-        // could otherwise take every hour, and these would never have a turn.
+        // Files that were held back came before the new ones: new files could
+        // otherwise take every hour, and these would never have a turn.
         $held = $now - self::LIMIT_WAIT_SECONDS;
         foreach ($this->items->watchesHeldByLimit($held) as $watchId) {
-            $watch = $this->watches->find($watchId);
-            $room = $watch instanceof CloudWatch ? $hour->room($watch) : 0;
-            if (!$watch instanceof CloudWatch || 0 === $room) {
-                continue;
-            }
-            foreach ($this->items->heldByLimit($watchId, $held, $room) as $item) {
+            foreach ($this->handOnWithRoom($watchId, $hour, fn (int $room): array => $this->items->heldByLimit($watchId, $held, $room)) as $message) {
                 $waiting[$watchId] = ($waiting[$watchId] ?? 0) - 1;
-                $messages[] = $this->handOn($watch, $item, $hour);
+                $messages[] = $message;
             }
         }
         foreach ($this->items->due($now - QuietPeriod::SECONDS) as $item) {
@@ -88,6 +85,22 @@ final readonly class WatchPromoter
         }
 
         return count($messages);
+    }
+
+    /**
+     * @param callable(int): list<CloudWatchItem> $files the files of the watch, at most as many as there is room for
+     *
+     * @return list<ReadWatchedFile|RunTaskOnWatchedFile>
+     */
+    private function handOnWithRoom(int $watchId, WatchHour $hour, callable $files): array
+    {
+        $watch = $this->watches->find($watchId);
+        $room = $watch instanceof CloudWatch ? $hour->room($watch) : 0;
+        if (!$watch instanceof CloudWatch || 0 === $room) {
+            return [];
+        }
+
+        return array_map(fn (CloudWatchItem $item): ReadWatchedFile|RunTaskOnWatchedFile => $this->handOn($watch, $item, $hour), $files($room));
     }
 
     private function handOn(CloudWatch $watch, CloudWatchItem $item, WatchHour $hour): ReadWatchedFile|RunTaskOnWatchedFile

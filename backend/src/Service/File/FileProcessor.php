@@ -210,7 +210,7 @@ final readonly class FileProcessor
         $keys = $this->plugConfig->extractionChain($family, $hasCloudStt);
 
         $attempts = [];
-        $down = false;
+        [$down, $refused] = [false, false];
         $reads = new PartialReads(hrtime(true));
         $convertedTmp = null;
         $workingPath = $absolutePath;
@@ -242,6 +242,7 @@ final readonly class FileProcessor
                     'ms' => (int) ((hrtime(true) - $started) / 1_000_000),
                 ];
                 $down = $down || ($step['down'] ?? false);
+                $refused = $refused || ($step['refused'] ?? false);
 
                 if (isset($step['converted'])) {
                     $convertedTmp = $step['converted']['path'];
@@ -278,7 +279,7 @@ final readonly class FileProcessor
                 return $partial;
             }
 
-            $exhausted = ['strategy' => 'chain_exhausted', 'attempts' => $attempts, ReaderOutage::KEY => $down] + $workingMeta;
+            $exhausted = ['strategy' => 'chain_exhausted', 'attempts' => $attempts, ReaderOutage::KEY => $down, 'refused' => $refused] + $workingMeta;
             if ('audio' === $family) {
                 $exhausted['speech_failure'] = $this->audioSpeechFailure($userId, $hasCloudStt);
             }
@@ -298,6 +299,7 @@ final readonly class FileProcessor
      *     verdict: string,
      *     passed: bool,
      *     down?: bool,
+     *     refused?: bool,
      *     pair?: array{0: string, 1: array<string, mixed>},
      *     gate?: array<string, mixed>,
      *     converted?: array{path: string, ext: string, mime: string}
@@ -345,7 +347,7 @@ final readonly class FileProcessor
     }
 
     /**
-     * @return array{verdict: string, passed: bool, down?: bool, pair?: array{0: string, 1: array<string, mixed>}}
+     * @return array{verdict: string, passed: bool, down?: bool, refused?: bool, pair?: array{0: string, 1: array<string, mixed>}}
      */
     private function runExtraAdapter(
         ContentExtractorInterface $adapter,
@@ -369,7 +371,7 @@ final readonly class FileProcessor
                 'error' => $e->getMessage(),
             ]);
 
-            return ['verdict' => 'rejected', 'passed' => false];
+            return ['verdict' => 'rejected', 'passed' => false, 'refused' => true];
         } catch (\Throwable $e) {
             $this->logger->info('FileProcessor: extra extractor failed, falling through', [
                 'key' => $key,
@@ -411,7 +413,7 @@ final readonly class FileProcessor
     /**
      * @param array<string, mixed> $meta
      *
-     * @return array{verdict: string, passed: bool, down?: bool, pair?: array{0: string, 1: array<string, mixed>}}
+     * @return array{verdict: string, passed: bool, down?: bool, refused?: bool, pair?: array{0: string, 1: array<string, mixed>}}
      */
     private function stepNative(ExtractionRequest $request, array $meta): array
     {
@@ -431,7 +433,7 @@ final readonly class FileProcessor
     /**
      * @param array<string, mixed> $meta
      *
-     * @return array{verdict: string, passed: bool, down?: bool, pair?: array{0: string, 1: array<string, mixed>}}
+     * @return array{verdict: string, passed: bool, down?: bool, refused?: bool, pair?: array{0: string, 1: array<string, mixed>}}
      */
     private function stepStructuredOffice(ExtractionRequest $request, array $meta): array
     {
@@ -448,6 +450,7 @@ final readonly class FileProcessor
      *     verdict: string,
      *     passed: bool,
      *     down?: bool,
+     *     refused?: bool,
      *     converted?: array{path: string, ext: string, mime: string}
      * }
      */
@@ -480,7 +483,7 @@ final readonly class FileProcessor
     /**
      * @param array<string, mixed> $meta
      *
-     * @return array{verdict: string, passed: bool, down?: bool, pair?: array{0: string, 1: array<string, mixed>}}
+     * @return array{verdict: string, passed: bool, down?: bool, refused?: bool, pair?: array{0: string, 1: array<string, mixed>}}
      */
     private function stepTika(ExtractionRequest $request, array $meta): array
     {
@@ -512,7 +515,7 @@ final readonly class FileProcessor
     /**
      * @param array<string, mixed> $meta
      *
-     * @return array{verdict: string, passed: bool, down?: bool, pair?: array{0: string, 1: array<string, mixed>}}
+     * @return array{verdict: string, passed: bool, down?: bool, refused?: bool, pair?: array{0: string, 1: array<string, mixed>}}
      */
     private function stepPdfVision(ExtractionRequest $request, array $meta): array
     {
@@ -551,7 +554,7 @@ final readonly class FileProcessor
     /**
      * @param array<string, mixed> $meta
      *
-     * @return array{verdict: string, passed: bool, down?: bool, pair?: array{0: string, 1: array<string, mixed>}}
+     * @return array{verdict: string, passed: bool, down?: bool, refused?: bool, pair?: array{0: string, 1: array<string, mixed>}}
      */
     private function stepVision(ExtractionRequest $request, array $meta): array
     {
@@ -568,7 +571,7 @@ final readonly class FileProcessor
     /**
      * @param array<string, mixed> $meta
      *
-     * @return array{verdict: string, passed: bool, down?: bool, pair?: array{0: string, 1: array<string, mixed>}}
+     * @return array{verdict: string, passed: bool, down?: bool, refused?: bool, pair?: array{0: string, 1: array<string, mixed>}}
      */
     private function stepSttCloud(ExtractionRequest $request, array $meta): array
     {
@@ -592,7 +595,7 @@ final readonly class FileProcessor
     /**
      * @param array<string, mixed> $meta
      *
-     * @return array{verdict: string, passed: bool, down?: bool, pair?: array{0: string, 1: array<string, mixed>}}
+     * @return array{verdict: string, passed: bool, down?: bool, refused?: bool, pair?: array{0: string, 1: array<string, mixed>}}
      */
     private function stepWhisperLocal(ExtractionRequest $request, array $meta): array
     {
@@ -611,7 +614,7 @@ final readonly class FileProcessor
     /**
      * @param array<string, mixed> $meta
      *
-     * @return array{verdict: string, passed: bool, down?: bool, pair?: array{0: string, 1: array<string, mixed>}}
+     * @return array{verdict: string, passed: bool, down?: bool, refused?: bool, pair?: array{0: string, 1: array<string, mixed>}}
      */
     private function stepVideoAnalysis(ExtractionRequest $request, array $meta): array
     {
@@ -691,7 +694,7 @@ final readonly class FileProcessor
     /**
      * @param array{0: string, 1: array<string, mixed>} $pair
      *
-     * @return array{verdict: string, passed: bool, down?: bool, pair?: array{0: string, 1: array<string, mixed>}}
+     * @return array{verdict: string, passed: bool, down?: bool, refused?: bool, pair?: array{0: string, 1: array<string, mixed>}}
      */
     private function gatePair(array $pair, ExtractionRequest $request): array
     {
@@ -700,7 +703,7 @@ final readonly class FileProcessor
 
         $step = $this->gateResult(ExtractionResult::of($pair[0], $strategy, $pair[1], $markdown), $request);
 
-        return '' === trim($pair[0]) ? ['down' => ReaderOutage::in($pair[1])] + $step : $step;
+        return '' === trim($pair[0]) ? ['down' => ReaderOutage::in($pair[1]), 'refused' => true === ($pair[1]['refused'] ?? false)] + $step : $step;
     }
 
     /** @return array{error?: mixed, refused?: bool} why Tika gave no text; nothing when it answered with an empty one */

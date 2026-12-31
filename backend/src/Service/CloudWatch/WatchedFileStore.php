@@ -128,6 +128,8 @@ final readonly class WatchedFileStore
         if (null !== $refused) {
             throw match ($refused['code']) {
                 UploadRefusal::STORAGE_FULL => new CloudWatchException(409, $refused['error'], 'storage_quota'),
+                // Nothing is wrong with the file: the cloud sends it again.
+                UploadRefusal::FAILED => new CloudWatchException(503, $refused['error']),
                 default => new CloudWatchException(400, $refused['error']),
             };
         }
@@ -148,7 +150,8 @@ final readonly class WatchedFileStore
         $this->requireRoom($user, (int) $upload->getSize(), null);
         $stored = $this->storage->storeUploadedFile($upload, (int) $user->getId());
         if (true !== $stored['success']) {
-            throw new CloudWatchException(400, is_string($stored['error']) ? $stored['error'] : 'The file could not be stored.');
+            // Without a reason that is about the file, the cloud sends it again.
+            throw new CloudWatchException(UploadRefusal::FAILED === ($stored['code'] ?? UploadRefusal::FAILED) ? 503 : 400, is_string($stored['error']) ? $stored['error'] : 'The file could not be stored.');
         }
         $file = new File();
         $file->setUserId((int) $user->getId());

@@ -76,7 +76,7 @@ final readonly class FileIndexer
             $until = $request->until ?? self::deadline();
             $silent = false;
             [$stored, $failed] = [0, 0];
-            $pause = static function (IndexedPart $part) use ($until, &$silent, &$stored, &$failed): bool {
+            $pause = function (IndexedPart $part) use ($file, $path, $until, &$silent, &$stored, &$failed): bool {
                 if ($silent) {
                     // The end of a file may be text the model does not take. This was not the end.
                     throw new \RuntimeException('The model did not answer for a part of the file');
@@ -84,7 +84,7 @@ final readonly class FileIndexer
                 $silent = $part->stored === $stored && $part->failed > $failed;
                 [$stored, $failed] = [$part->stored, $part->failed];
 
-                return !$silent && microtime(true) >= $until;
+                return !$silent && (microtime(true) >= $until || $this->isReplaced($file, $path));
             };
             $result = $this->vectors->vectorizeAndStore(
                 $request->text,
@@ -203,8 +203,9 @@ final readonly class FileIndexer
             return false;
         }
         try {
-            if (null !== $run) {
-                $this->storage->deleteByFile($run->userId, $fileId);
+            if (null !== $run || null !== $file->getSourceId()) {
+                // A reader of the version before can have stored entries after they were deleted.
+                $this->storage->deleteByFile($run->userId ?? $file->getUserId(), $fileId);
             }
         } finally {
             $lock->release();

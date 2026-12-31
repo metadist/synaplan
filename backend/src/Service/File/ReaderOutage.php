@@ -23,4 +23,15 @@ final class ReaderOutage
             || (isset($meta['error']) && true !== ($meta['refused'] ?? false))
             || 'vision_failed' === ($meta['strategy'] ?? null);
     }
+
+    /**
+     * Whether the readers did answer, and none could open the file: it is
+     * damaged, encrypted, or a mail nobody can read.
+     *
+     * @param array<string, mixed> $meta what the reader said besides the empty text
+     */
+    public static function refused(array $meta): bool
+    {
+        return !self::in($meta) && (true === ($meta['refused'] ?? false) || isset($meta['failure']));
+    }
 }

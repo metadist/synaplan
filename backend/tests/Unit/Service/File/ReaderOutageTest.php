@@ -28,4 +28,12 @@ final class ReaderOutageTest extends TestCase
     {
         self::assertSame($outage, ReaderOutage::in($meta));
     }
+
+    public function testAFileThatNoReaderCanOpenIsToldFromAnEmptyOneAndFromAnOutage(): void
+    {
+        self::assertTrue(ReaderOutage::refused(['strategy' => 'chain_exhausted', ReaderOutage::KEY => false, 'refused' => true]));
+        self::assertTrue(ReaderOutage::refused(['strategy' => 'mail', 'failure' => 'encrypted']));
+        self::assertFalse(ReaderOutage::refused(['strategy' => 'chain_exhausted', ReaderOutage::KEY => false, 'refused' => false]), 'An empty document.');
+        self::assertFalse(ReaderOutage::refused(['strategy' => 'chain_exhausted', ReaderOutage::KEY => true, 'refused' => true]), 'A reader that did not answer might have opened it.');
+    }
 }

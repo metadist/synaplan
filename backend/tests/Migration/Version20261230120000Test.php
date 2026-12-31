@@ -55,6 +55,25 @@ final class Version20261230120000Test extends KernelTestCase
         self::assertSame([4, 1], [$this->doneOf($watch), $this->doneOf($task)], 'A file that waits again still counts as done, or it was taken off twice.');
     }
 
+    /** Two watches had stored one cloud file twice. The next version goes into the newest one. */
+    public function testTwoWatchesOfOneCloudFileWaitForItsNewestFile(): void
+    {
+        $first = $this->watch('searchable', 1);
+        $second = $this->watch('searchable', 1);
+        $cloudFile = ['BSOURCE' => 'nextcloud', 'BSOURCEID' => 'doc-1', 'BSOURCEINSTANCE' => 'pi_1'];
+        $older = $this->file(of: $cloudFile);
+        $newest = $this->file(of: $cloudFile);
+        $this->file(vectors: 'none', of: $cloudFile + ['BEPHEMERAL' => 1]);
+        $this->file(of: ['BSOURCEINSTANCE' => 'pi_2'] + $cloudFile);
+        $items = [$this->item($first, 'doc-1', $older), $this->item($second, 'doc-1', $newest)];
+
+        $this->runMigration();
+
+        self::assertSame(['waiting', 'waiting'], array_map($this->stateOf(...), $items));
+        self::assertSame([$newest, $newest], array_map(fn (int $item): int => (int) $this->connection->fetchOne('SELECT BFILEID FROM BCLOUDWATCHITEMS WHERE BID = ?', [$item]), $items));
+        self::assertSame(1, (int) $this->connection->fetchOne('SELECT COUNT(*) FROM BFILES WHERE BID = ?', [$older]), 'A chat may use the older file.');
+    }
+
     public function testAWatchWithoutCountsStaysWithoutThem(): void
     {
         $watch = $this->watch('searchable', null);
@@ -82,9 +101,10 @@ final class Version20261230120000Test extends KernelTestCase
         return (int) $this->connection->lastInsertId();
     }
 
-    private function file(string $version = 'v1', string $text = '', string $vectors = 'pending'): int
+    /** @param array<string, string|int> $of the cloud file it is */
+    private function file(string $version = 'v1', string $text = '', string $vectors = 'pending', array $of = []): int
     {
-        $this->connection->insert('BFILES', [
+        $this->connection->insert('BFILES', $of + [
             'BUSERID' => 1,
             'BFILEPATH' => '1/notes.txt',
             'BFILETYPE' => 'txt',
