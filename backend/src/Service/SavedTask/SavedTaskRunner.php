@@ -61,8 +61,8 @@ final readonly class SavedTaskRunner
     /**
      * Runs the task as its owner. `$messageText` is an OPTIONAL extra
      * instruction for this one run — when blank, the task's stored instruction
-     * (the pinned prompt body) is used, so "Run now" and scheduled runs never
-     * need a synthetic message.
+     * is used ({@see SavedTaskInstruction}), so "Run now" and scheduled runs
+     * never need a synthetic message.
      *
      * A task that is turned off starts by hand only ("Run now" tries a task
      * before it is turned on, or after it was paused). Every automatic start
@@ -107,10 +107,7 @@ final readonly class SavedTaskRunner
             return $this->fail($task, $run, $this->outcomeNarrator->notStarted('instruction_missing', $user->getLocale()));
         }
 
-        $text = trim($messageText);
-        if ('' === $text) {
-            $text = trim($prompt->getPrompt());
-        }
+        $text = SavedTaskInstruction::forRun($task, $prompt, $messageText, $trigger);
         if ('' === $text) {
             return $this->fail($task, $run, $this->outcomeNarrator->notStarted('instruction_empty', $user->getLocale()));
         }
@@ -389,8 +386,8 @@ final readonly class SavedTaskRunner
      */
     private function persistWebSearchMeta(Message $incoming, Message $out, array $result, array $metadata): void
     {
-        $searchResults = $result['search_results'] ?? ($metadata['search_results'] ?? null);
-        if (!is_array($searchResults) || !is_array($searchResults['results'] ?? null) || [] === $searchResults['results']) {
+        $searchResults = RunWebSearch::found($metadata, $result['search_results'] ?? null);
+        if (null === $searchResults) {
             return;
         }
 
@@ -555,7 +552,8 @@ final readonly class SavedTaskRunner
         }
 
         $content = $result['response']['content'] ?? null;
-        $mailError = $this->resultMail->deliver($task, $user, is_string($content) ? $content : '');
+        $metadata = $result['response']['metadata'] ?? null;
+        $mailError = $this->resultMail->deliver($task, $user, is_string($content) ? $content : '', RunWebSearch::found(is_array($metadata) ? $metadata : [], $result['search_results'] ?? null));
         if (null !== $mailError) {
             return $this->fail($task, $run, $mailError, $messageId, $snapshot);
         }

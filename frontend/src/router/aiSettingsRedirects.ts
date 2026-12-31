@@ -1,4 +1,4 @@
-import type { RouteLocation, RouteLocationRaw } from 'vue-router'
+import type { RouteLocation, RouteLocationRaw, RouteRecordRaw } from 'vue-router'
 import { AI_INFRA_PATH } from '@/constants/operateSettings'
 import { useAuthStore } from '@/stores/auth'
 
@@ -25,4 +25,17 @@ export function aiModelsTabRedirect(to: Pick<RouteLocation, 'query'>): true | Ro
   const query = { ...to.query }
   delete query.tab
   return { path: '/ai/models', query }
+}
+
+/** AI settings. The topics tab shows the cards of saved tasks, which speak of agents too. */
+export const aiModelsRoute: RouteRecordRaw = {
+  path: '/ai/models',
+  name: 'ai-models',
+  component: () => import('@/views/ConfigView.vue'),
+  meta: {
+    requiresAuth: true,
+    titleKey: 'pageTitles.configAiModels',
+    i18n: ['config', 'assistants'],
+  },
+  beforeEnter: aiModelsTabRedirect,
 }

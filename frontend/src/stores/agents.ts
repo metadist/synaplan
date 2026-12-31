@@ -56,18 +56,35 @@ function createSaveTimer(save: () => void) {
   return { stop, restart }
 }
 
-/** What a save sends. A name that is not valid stays out, so the other fields still save. */
-function writePayload(agent: Agent, nameIsValid: boolean): AgentWritePayload {
+/**
+ * What a save sends. A name that is not valid stays out, so the other fields
+ * still save. So does a draft nobody changed here: the tasks page writes into
+ * it too, and what it wrote since must not be undone by a new name.
+ */
+function writePayload(agent: Agent, nameIsValid: boolean, savedDraft: string): AgentWritePayload {
   const payload: AgentWritePayload = {
     description: agent.description ?? null,
     icon: agent.icon,
-    draft: agent.draft,
     routable: agent.routable,
+  }
+  if (JSON.stringify(agent.draft) !== savedDraft) {
+    payload.draft = agent.draft
   }
   if (nameIsValid) {
     payload.name = (agent.name ?? '').trim()
   }
   return payload
+}
+
+/** What the server answered, with the fields the person is still editing. A draft that is still `known` is none of them. */
+function withEdits(saved: Agent, local: Agent, known: string): Agent {
+  return {
+    ...saved,
+    name: local.name,
+    description: local.description,
+    icon: local.icon,
+    draft: JSON.stringify(local.draft) === known ? saved.draft : local.draft,
+  }
 }
 
 export const useAgentsStore = defineStore('agents', () => {
@@ -82,12 +99,15 @@ export const useAgentsStore = defineStore('agents', () => {
   // nameless failures also toast so the builder is never silent.
   const saveTimer = createSaveTimer(() => void saveDraft().catch(() => undefined))
   let inFlightSave: Promise<void> | null = null
+  /** The draft of the open agent as the server has it. */
+  const savedDraft = ref('')
 
   const currentId = computed(() => current.value?.id ?? null)
   const hasUnsavedWork = computed(() => dirty.value || saving.value)
 
   function resetCurrent(agent: Agent | null): void {
     current.value = agent
+    savedDraft.value = JSON.stringify(agent?.draft) ?? ''
     ownFileCount.value = 0
     dirty.value = false
     fieldErrors.value = {}
@@ -124,12 +144,6 @@ export const useAgentsStore = defineStore('agents', () => {
     } finally {
       loading.value = false
     }
-  }
-
-  async function create(name: string): Promise<Agent> {
-    const agent = await agentsApi.create({ name })
-    resetCurrent(agent)
-    return agent
   }
 
   async function clone(id: number): Promise<Agent> {
@@ -171,7 +185,8 @@ export const useAgentsStore = defineStore('agents', () => {
     saving.value = true
     dirty.value = false
     fieldErrors.value = nameError ? { name: nameError } : {}
-    const payload = writePayload(agent, !nameError)
+    const payload = writePayload(agent, !nameError, savedDraft.value)
+    const sent = JSON.stringify(agent.draft)
     const run = (async () => {
       try {
         const saved = await agentsApi.update(agent.id!, payload)
@@ -180,14 +195,9 @@ export const useAgentsStore = defineStore('agents', () => {
           if (local?.id != null && dirty.value) saveTimer.restart()
           return
         }
+        savedDraft.value = JSON.stringify(saved.draft)
         if (dirty.value) {
-          current.value = {
-            ...saved,
-            name: local.name,
-            description: local.description,
-            icon: local.icon,
-            draft: local.draft,
-          }
+          current.value = withEdits(saved, local, sent)
           saveTimer.restart()
           return
         }
@@ -245,13 +255,13 @@ export const useAgentsStore = defineStore('agents', () => {
     saving,
     loading,
     fieldErrors,
+    savedDraft,
     hasUnsavedWork,
     NAME_MAX_LENGTH,
     nameValidationError,
     setFieldError,
     loadGallery,
     load,
-    create,
     clone,
     remove,
     markDirty,
@@ -260,3 +270,12 @@ export const useAgentsStore = defineStore('agents', () => {
     clear,
   }
 })
+
+/** The open agent as the server has it now. What is typed and not saved yet stays, and is saved in its turn. */
+export function takeAgent(store: ReturnType<typeof useAgentsStore>, saved: Agent): void {
+  const local = store.current
+  if (!local || local.id !== saved.id) return
+  store.current = store.hasUnsavedWork ? withEdits(saved, local, store.savedDraft) : saved
+  store.savedDraft = JSON.stringify(saved.draft)
+  if (!store.hasUnsavedWork) store.fieldErrors = {}
+}

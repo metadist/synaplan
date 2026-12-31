@@ -98,6 +98,34 @@ final class AgentCardSummaryTest extends TestCase
         self::assertSame('email', $result['params']['saves']);
     }
 
+    /**
+     * @param array<string, mixed>  $schedule
+     * @param array<string, string> $expected
+     */
+    #[DataProvider('times')]
+    public function testTheCardSaysWhenAScheduleRuns(array $schedule, array $expected): void
+    {
+        $result = $this->summary->describe(Agent::STATUS_PUBLISHED, [
+            'triggers' => ['events' => [], 'schedules' => [['id' => 'news', 'enabled' => true, 'tz' => 'Europe/Berlin'] + $schedule]],
+        ], ['news' => 'on']);
+
+        self::assertSame($expected, array_intersect_key($result['params'], ['when' => 0, 'day' => 0, 'at' => 0, 'minutes' => 0]));
+    }
+
+    /** @return iterable<string, array{array<string, mixed>, array<string, string>}> */
+    public static function times(): iterable
+    {
+        yield 'the cron line of a template, every day' => [['cron' => '0 7 * * *'], ['when' => 'daily', 'at' => '07:00']];
+        yield 'on weekdays' => [['cron' => '30 7 * * 1-5'], ['when' => 'weekly', 'at' => '07:30']];
+        yield 'on Sundays, written either way' => [['cron' => '5 18 * * 7'], ['when' => 'onDay', 'day' => 'sunday', 'at' => '18:05']];
+        yield 'once a month' => [['cron' => '0 8 15 * *'], ['when' => 'monthly', 'day' => '15', 'at' => '08:00']];
+        yield 'every hour' => [['cron' => '10 * * * *'], ['when' => 'interval', 'minutes' => '60']];
+        yield 'the choice of the form, before it has a cron line' => [['every' => ['unit' => 'week', 'on' => 'friday', 'at' => '09:00']], ['when' => 'onDay', 'day' => 'friday', 'at' => '09:00']];
+        yield 'the cron line wins over the choice' => [['cron' => '0 6 * * *', 'every' => ['unit' => 'week', 'on' => 'friday', 'at' => '09:00']], ['when' => 'daily', 'at' => '06:00']];
+        yield 'a cron line the form has no words for' => [['cron' => '*/20 8-17 * * *'], ['when' => 'schedule']];
+        yield 'on a day in one hour of every day' => [['cron' => '0 * 1 * *'], ['when' => 'schedule']];
+    }
+
     public function testTwoLiveTriggersSaySeveral(): void
     {
         $result = $this->summary->describe(Agent::STATUS_PUBLISHED, [

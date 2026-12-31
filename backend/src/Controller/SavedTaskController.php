@@ -6,6 +6,7 @@ namespace App\Controller;
 
 use App\Entity\User;
 use App\Repository\SavedTaskRunRepository;
+use App\Service\Agent\AgentTriggerDraft;
 use App\Service\Iam\Exception\AssistantNotSharedException;
 use App\Service\SavedTask\SavedTaskConfig;
 use App\Service\SavedTask\SavedTaskDeletion;
@@ -40,6 +41,7 @@ final class SavedTaskController extends AbstractController
         private SavedTaskDeletion $deletion,
         private SavedTaskResumeService $resumeService,
         private SavedTaskWording $wording,
+        private AgentTriggerDraft $agentTriggers,
     ) {
     }
 
@@ -73,6 +75,7 @@ final class SavedTaskController extends AbstractController
                                 new OA\Property(property: 'consecutiveFailures', type: 'integer'),
                                 new OA\Property(property: 'autoPaused', type: 'boolean'),
                                 new OA\Property(property: 'stoppedAgent', type: 'string', enum: ['paused', 'archived'], nullable: true, description: 'Set while the agent of the task is paused or archived: the task does not start until the agent runs again.'),
+                                new OA\Property(property: 'agent', type: 'object', nullable: true, required: ['id', 'name', 'hasTrigger'], description: 'The agent whose schedule or mail rule this task carries out. Null for a task of a person\'s own.', properties: [new OA\Property(property: 'id', type: 'integer', example: 7), new OA\Property(property: 'name', type: 'string', example: 'Open-Source News'), new OA\Property(property: 'hasTrigger', type: 'boolean', description: 'False when the agent no longer has the schedule or mail rule.')]),
                                 new OA\Property(property: 'summary', type: 'object', properties: [
                                     new OA\Property(property: 'key', type: 'string'),
                                     new OA\Property(property: 'params', type: 'object'),
@@ -146,6 +149,7 @@ final class SavedTaskController extends AbstractController
                                 new OA\Property(property: 'consecutiveFailures', type: 'integer'),
                                 new OA\Property(property: 'autoPaused', type: 'boolean'),
                                 new OA\Property(property: 'stoppedAgent', type: 'string', enum: ['paused', 'archived'], nullable: true, description: 'Set while the agent of the task is paused or archived: the task does not start until the agent runs again.'),
+                                new OA\Property(property: 'agent', type: 'object', nullable: true, required: ['id', 'name', 'hasTrigger'], description: 'The agent whose schedule or mail rule this task carries out. Null for a task of a person\'s own.', properties: [new OA\Property(property: 'id', type: 'integer', example: 7), new OA\Property(property: 'name', type: 'string', example: 'Open-Source News'), new OA\Property(property: 'hasTrigger', type: 'boolean', description: 'False when the agent no longer has the schedule or mail rule.')]),
                                 new OA\Property(property: 'summary', type: 'object', properties: [
                                     new OA\Property(property: 'key', type: 'string'),
                                     new OA\Property(property: 'params', type: 'object'),
@@ -218,6 +222,7 @@ final class SavedTaskController extends AbstractController
                                 new OA\Property(property: 'consecutiveFailures', type: 'integer'),
                                 new OA\Property(property: 'autoPaused', type: 'boolean'),
                                 new OA\Property(property: 'stoppedAgent', type: 'string', enum: ['paused', 'archived'], nullable: true, description: 'Set while the agent of the task is paused or archived: the task does not start until the agent runs again.'),
+                                new OA\Property(property: 'agent', type: 'object', nullable: true, required: ['id', 'name', 'hasTrigger'], description: 'The agent whose schedule or mail rule this task carries out. Null for a task of a person\'s own.', properties: [new OA\Property(property: 'id', type: 'integer', example: 7), new OA\Property(property: 'name', type: 'string', example: 'Open-Source News'), new OA\Property(property: 'hasTrigger', type: 'boolean', description: 'False when the agent no longer has the schedule or mail rule.')]),
                                 new OA\Property(property: 'summary', type: 'object', properties: [
                                     new OA\Property(property: 'key', type: 'string'),
                                     new OA\Property(property: 'params', type: 'object'),
@@ -248,7 +253,11 @@ final class SavedTaskController extends AbstractController
         }
 
         try {
-            $updated = $this->service->updateAndRevealWebhookSecret($task, $request->toArray());
+            $data = $request->toArray();
+            $updated = $this->service->updateAndRevealWebhookSecret($task, $data);
+            if (is_string($data['delivery'] ?? null)) {
+                $this->agentTriggers->deliver($task, $data['delivery']);
+            }
         } catch (\InvalidArgumentException $e) {
             return $this->json(['error' => $e->getMessage()], Response::HTTP_BAD_REQUEST);
         }
@@ -263,6 +272,7 @@ final class SavedTaskController extends AbstractController
     #[OA\Delete(
         path: '/api/v1/saved-tasks/{id}',
         summary: 'Delete a Saved Task',
+        description: 'The schedule or mail rule of an agent that the task carried out is turned off on the agent, so its next publish does not make the task again.',
         tags: ['Saved Tasks'],
         responses: [
             new OA\Response(
@@ -328,6 +338,7 @@ final class SavedTaskController extends AbstractController
                                 new OA\Property(property: 'consecutiveFailures', type: 'integer'),
                                 new OA\Property(property: 'autoPaused', type: 'boolean'),
                                 new OA\Property(property: 'stoppedAgent', type: 'string', enum: ['paused', 'archived'], nullable: true, description: 'Set while the agent of the task is paused or archived: the task does not start until the agent runs again.'),
+                                new OA\Property(property: 'agent', type: 'object', nullable: true, required: ['id', 'name', 'hasTrigger'], description: 'The agent whose schedule or mail rule this task carries out. Null for a task of a person\'s own.', properties: [new OA\Property(property: 'id', type: 'integer', example: 7), new OA\Property(property: 'name', type: 'string', example: 'Open-Source News'), new OA\Property(property: 'hasTrigger', type: 'boolean', description: 'False when the agent no longer has the schedule or mail rule.')]),
                                 new OA\Property(property: 'summary', type: 'object', properties: [
                                     new OA\Property(property: 'key', type: 'string'),
                                     new OA\Property(property: 'params', type: 'object'),
@@ -441,6 +452,7 @@ final class SavedTaskController extends AbstractController
                                 new OA\Property(property: 'consecutiveFailures', type: 'integer'),
                                 new OA\Property(property: 'autoPaused', type: 'boolean'),
                                 new OA\Property(property: 'stoppedAgent', type: 'string', enum: ['paused', 'archived'], nullable: true, description: 'Set while the agent of the task is paused or archived: the task does not start until the agent runs again.'),
+                                new OA\Property(property: 'agent', type: 'object', nullable: true, required: ['id', 'name', 'hasTrigger'], description: 'The agent whose schedule or mail rule this task carries out. Null for a task of a person\'s own.', properties: [new OA\Property(property: 'id', type: 'integer', example: 7), new OA\Property(property: 'name', type: 'string', example: 'Open-Source News'), new OA\Property(property: 'hasTrigger', type: 'boolean', description: 'False when the agent no longer has the schedule or mail rule.')]),
                                 new OA\Property(property: 'summary', type: 'object', properties: [
                                     new OA\Property(property: 'key', type: 'string'),
                                     new OA\Property(property: 'params', type: 'object'),
@@ -596,6 +608,7 @@ final class SavedTaskController extends AbstractController
                                 new OA\Property(property: 'consecutiveFailures', type: 'integer'),
                                 new OA\Property(property: 'autoPaused', type: 'boolean'),
                                 new OA\Property(property: 'stoppedAgent', type: 'string', enum: ['paused', 'archived'], nullable: true, description: 'Set while the agent of the task is paused or archived: the task does not start until the agent runs again.'),
+                                new OA\Property(property: 'agent', type: 'object', nullable: true, required: ['id', 'name', 'hasTrigger'], description: 'The agent whose schedule or mail rule this task carries out. Null for a task of a person\'s own.', properties: [new OA\Property(property: 'id', type: 'integer', example: 7), new OA\Property(property: 'name', type: 'string', example: 'Open-Source News'), new OA\Property(property: 'hasTrigger', type: 'boolean', description: 'False when the agent no longer has the schedule or mail rule.')]),
                                 new OA\Property(property: 'summary', type: 'object', properties: [
                                     new OA\Property(property: 'key', type: 'string'),
                                     new OA\Property(property: 'params', type: 'object'),

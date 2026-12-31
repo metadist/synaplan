@@ -7,6 +7,7 @@ namespace App\Service\Agent;
 use App\Entity\Agent;
 use App\Entity\SavedTask;
 use App\Service\SavedTask\SavedTaskConfig;
+use App\Service\SavedTask\SavedTaskDelivery;
 use App\Service\SavedTask\SavedTaskService;
 
 /**
@@ -52,16 +53,84 @@ final readonly class AgentTriggerTasks
         if (!$this->config->isEnabled($agent->getOwnerId())) {
             return [];
         }
-        $prefix = self::key($agent, '');
         $out = [];
         foreach ($this->savedTasks->listAgentTriggers($agent->getOwnerId(), $agent->getPromptId()) as $task) {
-            $key = (string) ($task->getTriggerConfig()['agentTrigger'] ?? '');
-            if (str_starts_with($key, $prefix)) {
-                $out[substr($key, \strlen($prefix))] ??= self::status($task);
+            $triggerId = self::triggerId($agent, $task);
+            if (null !== $triggerId) {
+                $out[$triggerId] ??= self::status($task);
             }
         }
 
         return $out;
+    }
+
+    /** Which schedule or mail rule of the agent the task was made for. Null for any other task. */
+    public static function triggerId(Agent $agent, SavedTask $task): ?string
+    {
+        $key = $task->getTriggerConfig()['agentTrigger'] ?? null;
+        $prefix = self::key($agent, '');
+
+        return is_string($key) && str_starts_with($key, $prefix) ? substr($key, \strlen($prefix)) : null;
+    }
+
+    /**
+     * The schedule or event as the page of the agent shows it now. Null when
+     * the person removed it there.
+     *
+     * @return array<string, mixed>|null
+     */
+    public static function inDraft(Agent $agent, string $triggerId): ?array
+    {
+        $triggers = $agent->getDraft()['triggers'] ?? [];
+        foreach ([...($triggers['schedules'] ?? []), ...($triggers['events'] ?? [])] as $trigger) {
+            if (is_array($trigger) && $triggerId === (string) ($trigger['id'] ?? '')) {
+                return $trigger;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * A definition of the agent as its tasks carry it out now. A publish wrote
+     * it into them, and on the tasks page a person may since have deleted one,
+     * or chosen where its result goes. Those two are theirs to change there,
+     * so they count as part of what runs: a trigger without its task is off.
+     * Where the results of one that is off would go changes nothing that runs.
+     *
+     * @param array<string, mixed> $definition
+     *
+     * @return array<string, mixed>
+     */
+    public function inEffect(Agent $agent, array $definition): array
+    {
+        if (!$this->config->isEnabled($agent->getOwnerId())) {
+            return $definition;
+        }
+        $tasks = [];
+        foreach ($this->savedTasks->listAgentTriggers($agent->getOwnerId(), $agent->getPromptId()) as $task) {
+            $tasks[self::triggerId($agent, $task) ?? ''] ??= $task;
+        }
+        $triggers = $definition['triggers'] ?? [];
+        $on = self::carriedOut($triggers['events'] ?? [], $triggers['schedules'] ?? []);
+        foreach (['events', 'schedules'] as $list) {
+            foreach ($triggers[$list] ?? [] as $i => $trigger) {
+                $id = is_array($trigger) ? (string) ($trigger['id'] ?? '') : '';
+                if ('' === $id) {
+                    continue;
+                }
+                $task = isset($on[$id]) ? $tasks[$id] ?? null : null;
+                if (isset($on[$id]) && null === $task) {
+                    $definition['triggers'][$list][$i]['enabled'] = false;
+                }
+                $delivery = null !== $task ? (new SavedTaskDelivery())->choice($task) : (self::inDraft($agent, $id)['delivery'] ?? null);
+                if ('schedules' === $list && null !== $delivery) {
+                    $definition['triggers'][$list][$i]['delivery'] = $delivery;
+                }
+            }
+        }
+
+        return $definition;
     }
 
     /**

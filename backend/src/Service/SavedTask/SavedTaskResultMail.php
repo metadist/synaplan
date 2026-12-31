@@ -6,6 +6,7 @@ namespace App\Service\SavedTask;
 
 use App\Entity\SavedTask;
 use App\Entity\User;
+use App\Repository\AgentRepository;
 use App\Service\Email\InternalEmailService;
 use Psr\Log\LoggerInterface;
 
@@ -22,6 +23,7 @@ final readonly class SavedTaskResultMail
         private InternalEmailService $mail,
         private LoggerInterface $logger,
         private SavedTaskWording $wording,
+        private ?AgentRepository $agents = null,
     ) {
         $this->delivery = new SavedTaskDelivery();
     }
@@ -29,10 +31,12 @@ final readonly class SavedTaskResultMail
     /**
      * Mails the result when the task chose email. Returns the reason, in the
      * person's account language, when it should have gone out and did not.
+     *
+     * @param array<string, mixed>|null $searchResults what the run found on the web, for the marks in its text
      */
-    public function deliver(SavedTask $task, User $user, string $content): ?string
+    public function deliver(SavedTask $task, User $user, string $content, ?array $searchResults = null): ?string
     {
-        $content = trim($content);
+        $content = MailedSources::linked(trim($content), $searchResults);
         if ('' === $content || !$this->delivery->runnerMailsTheReply($task)) {
             return null;
         }
@@ -47,7 +51,7 @@ final readonly class SavedTaskResultMail
         try {
             $this->mail->sendTaskResultEmail(
                 $address,
-                $task->getName(),
+                $this->sender($task),
                 $this->mail->withAutomaticAgentNotice($content, $user->getLocale()),
             );
         } catch (\Throwable $e) {
@@ -81,6 +85,19 @@ final readonly class SavedTaskResultMail
                 'error' => $e->getMessage(),
             ]);
         }
+    }
+
+    /**
+     * Who the mail is from, which is its subject. The task of an agent is
+     * named after what the agent is asked to do, cut short; the person knows
+     * the agent by its name.
+     */
+    private function sender(SavedTask $task): string
+    {
+        $agentId = (int) ($task->getTriggerConfig()['agentId'] ?? 0);
+        $name = $agentId > 0 ? trim((string) $this->agents?->findByIdAndOwner($agentId, $task->getOwnerId())?->getName()) : '';
+
+        return '' !== $name ? $name : $task->getName();
     }
 
     private function addressOf(User $user): ?string
