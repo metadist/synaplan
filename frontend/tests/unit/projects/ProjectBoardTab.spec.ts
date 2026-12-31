@@ -30,6 +30,8 @@ function boardOf(
     edit: vi.fn(async () => true),
     savesDates: computed(() => true),
     saveDate: vi.fn(async () => undefined),
+    onlyMine: vi.fn<ProjectItems['onlyMine']>(() => false),
+    showToAll: vi.fn<ProjectItems['showToAll']>(async () => undefined),
   } satisfies ProjectItems
 }
 

@@ -53,11 +53,13 @@
             :busy="busy.has(item.id)"
             :currency="currency"
             :under-source="source.from !== 'chat'"
+            :only-mine="onlyMine?.(item)"
             to-confirm
             @done="(done) => emit('done', item, done)"
             @answer="(yes) => emit('answer', item, yes)"
             @remove="emit('remove', item)"
             @open-file="(fileId) => emit('openFile', fileId)"
+            @show="emit('show', item)"
           />
         </ul>
         <button
@@ -99,6 +101,8 @@ const props = defineProps<{
   busy: Set<string>
   /** The ISO 4217 code of the project's costs. */
   currency?: string | null
+  /** Whether the others in the project do not see an item. */
+  onlyMine?: (item: BoardItem) => boolean
 }>()
 const emit = defineEmits<{
   answer: [item: BoardItem, yes: boolean]
@@ -106,6 +110,7 @@ const emit = defineEmits<{
   done: [item: BoardItem, done: boolean]
   remove: [item: BoardItem]
   openFile: [fileId: number]
+  show: [item: BoardItem]
 }>()
 
 /** A list longer than this starts short, with a button for the rest. */

@@ -10,6 +10,7 @@ use App\Service\Research\Run\Ledger\PassageMap;
 use App\Service\Research\Run\Ledger\PassageVerifier;
 use App\Service\Research\Run\Ledger\Source;
 use App\Service\Research\Run\Stage\AcceptedEvidence;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 
 final class AcceptedEvidenceTest extends TestCase
@@ -28,6 +29,51 @@ final class AcceptedEvidenceTest extends TestCase
         self::assertSame('p1', $cards[0]->pointId);
         self::assertSame(['§1'], $cards[0]->passages);
         self::assertSame([], $cards[0]->quotes);
+    }
+
+    #[TestWith(['p1 Unit price'])]
+    #[TestWith(['p1: Unit price'])]
+    #[TestWith(['Unit price'])]
+    public function testAPointNamedTheWayThePromptListsItKeepsTheFinding(string $point): void
+    {
+        $cards = $this->accept([
+            'point' => $point,
+            'fact' => 'The unit price is 12.40 EUR.',
+            'passages' => ['§1'],
+            'quote' => ['text' => '12.40 EUR', 'passage' => '§1'],
+            'confidence' => 'high',
+        ]);
+
+        self::assertCount(1, $cards);
+        self::assertSame('p1', $cards[0]->pointId);
+        self::assertTrue($cards[0]->quotes[0]->verified);
+    }
+
+    public function testATitleThatStartsLikeAnIdNamesItsOwnPoint(): void
+    {
+        $cards = $this->accept([
+            'point' => 'P1 visa fees',
+            'fact' => 'The unit price is 12.40 EUR.',
+            'passages' => ['§1'],
+            'quote' => null,
+            'confidence' => 'high',
+        ], 'P1 visa fees');
+
+        self::assertSame('p2', $cards[0]->pointId);
+    }
+
+    #[TestWith(['p12 Unit price'])]
+    #[TestWith(['1 unit costs 12.40 EUR'])]
+    #[TestWith(['Warranty'])]
+    public function testAPointThePlanDoesNotHaveDropsTheFinding(string $point): void
+    {
+        self::assertSame([], $this->accept([
+            'point' => $point,
+            'fact' => 'The unit price is 12.40 EUR.',
+            'passages' => ['§1'],
+            'quote' => null,
+            'confidence' => 'high',
+        ]));
     }
 
     public function testAQuoteCitedAsABareNumberStaysWithItsPassage(): void
@@ -77,10 +123,12 @@ final class AcceptedEvidenceTest extends TestCase
      *
      * @return list<\App\Service\Research\Run\Ledger\EvidenceCard>
      */
-    private function accept(array $finding): array
+    private function accept(array $finding, string ...$morePoints): array
     {
         $ledger = new EvidenceLedger();
-        $ledger->addPoint('Unit price');
+        foreach (['Unit price', ...$morePoints] as $title) {
+            $ledger->addPoint($title);
+        }
         $ledger->addSource(Source::web('https://maker.example/price', 'Price list'));
         $map = new PassageMap([new Passage('§1', 'The unit price is 12.40 EUR per unit.')]);
 

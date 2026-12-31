@@ -1,5 +1,5 @@
 import { isIamSharingEnabled } from '@/composables/useIamFeature'
-import type { ProjectItem } from '@/services/api/projectsApi'
+import type { ProjectItem, ProjectSourceItem } from '@/services/api/projectsApi'
 
 /**
  * Whether the project is the person's own. A server from before projects
@@ -9,14 +9,43 @@ export function ownsProject(project: Pick<ProjectItem, 'role'>): boolean {
   return project.role !== 'member'
 }
 
-/** Whether other people are in the project, or the person is in somebody else's. */
-export function isSharedProject(project: Pick<ProjectItem, 'role' | 'shared'>): boolean {
-  return project.shared === true || !ownsProject(project)
+/**
+ * Whether other people are in the project, or the person is in somebody else's.
+ * While sharing is switched off, the owner works alone, whoever was invited before.
+ */
+export function isSharedProject(
+  project: Pick<ProjectItem, 'role' | 'shared' | 'sharing'>
+): boolean {
+  return (project.shared === true && project.sharing !== false) || !ownsProject(project)
 }
 
 /** The name of whose project it is, for somebody else's; empty for the own. */
 export function projectOwnerName(project: Pick<ProjectItem, 'role' | 'owner'>): string {
   return ownsProject(project) ? '' : (project.owner?.name.trim() ?? '')
+}
+
+/** Whether the person may add files. A server from before members could says nothing about it. */
+export function addsFiles(project: Pick<ProjectItem, 'role' | 'canAddSources'>): boolean {
+  return project.canAddSources ?? ownsProject(project)
+}
+
+/** Whether the person may move, read again and remove this file: the owner any, a member their own. */
+export function managesFile(
+  project: Pick<ProjectItem, 'role'>,
+  file: Pick<ProjectSourceItem, 'canManage'>
+): boolean {
+  return file.canManage ?? ownsProject(project)
+}
+
+/**
+ * Whether nobody else in the project sees this file or item, because it came
+ * from a private chat. Without other people there is nothing to say.
+ */
+export function isOnlyMine(
+  project: Pick<ProjectItem, 'role' | 'shared' | 'sharing'>,
+  thing: { visibility?: 'project' | 'private' }
+): boolean {
+  return thing.visibility === 'private' && isSharedProject(project)
 }
 
 /** The names of the groups a person is in a project through, in one line. */

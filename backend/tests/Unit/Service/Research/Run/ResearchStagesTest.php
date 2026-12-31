@@ -52,6 +52,7 @@ use App\Service\Research\Run\Stage\StageCall;
 use App\Service\Research\Run\Stage\StageContext;
 use App\Service\Research\Run\Stage\WriteStage;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Clock\MockClock;
 
@@ -90,6 +91,34 @@ final class ResearchStagesTest extends TestCase
             $events = $ctx->events->replay($ctx->state->ref->id, 0);
             self::assertSame(['brief'], array_column($events, 'event'));
         }
+    }
+
+    /**
+     * @param array{from: string, to: ?string}      $answered
+     * @param array{from: string, to: ?string}|null $kept
+     */
+    #[TestWith([['from' => '2026-10-25', 'to' => '2026-10-31'], null])]
+    #[TestWith([['from' => '2026-10-25', 'to' => null], null])]
+    #[TestWith([['from' => '2026-10-24', 'to' => '2026-10-25'], ['from' => '2026-10-24', 'to' => '2026-10-25']])]
+    #[TestWith([['from' => '2025-10-24', 'to' => '2026-10-24'], ['from' => '2025-10-24', 'to' => '2026-10-24']])]
+    public function testATimeFrameThatNoPageCanBeFromYetLimitsNothing(array $answered, ?array $kept): void
+    {
+        [$ctx, $caller] = $this->open();
+        $caller->script[] = $this->json([
+            'goal' => 'What will one unit cost?',
+            'output' => 'answer',
+            'audience' => 'the person asking',
+            'language' => 'en',
+            'time_frame' => $answered,
+            'region' => null,
+            'must_use' => [],
+            'must_avoid' => [],
+            'ambiguity' => [],
+        ]);
+
+        (new BriefStage(new StageCall($caller)))->run($ctx);
+
+        self::assertSame($kept, $ctx->state->ledger->brief()?->timeFrame);
     }
 
     public function testAStandardQuestionWaitsBeforeThePlan(): void

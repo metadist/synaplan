@@ -111,6 +111,7 @@
             </button>
           </template>
         </p>
+        <ProjectOnlyYou v-if="onlyMine" :name="item.title" :busy="busy" @show="emit('show')" />
         <p
           v-if="proposal"
           class="mt-1 text-sm txt-secondary"
@@ -183,6 +184,7 @@
 import { computed, nextTick, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { PencilIcon, XMarkIcon } from '@heroicons/vue/24/outline'
+import ProjectOnlyYou from './ProjectOnlyYou.vue'
 import { useBoardNow } from '@/composables/useBoardNow'
 import {
   NOTE_DETAIL_MAX,
@@ -203,6 +205,10 @@ const props = defineProps<{
   busy?: boolean
   /** The person cannot remove it: another member wrote it. */
   keeps?: boolean
+  /** The others in the project do not see it. */
+  onlyMine?: boolean
+  /** Whoever else wrote it is not named. */
+  nameless?: boolean
   /** Stores a correction; false when it was not stored. */
   save: (fields: NoteFields) => Promise<boolean>
 }>()
@@ -211,6 +217,7 @@ const emit = defineEmits<{
   remove: []
   openChat: [chatId: number]
   openFile: [fileId: number]
+  show: []
 }>()
 
 const FIELD =
@@ -247,7 +254,9 @@ const chatTitle = computed(() => props.item.sourceChat?.title || t('chat.newChat
 const said = computed(() => {
   const day = boardDayText(new Date(props.item.createdAt), locale.value, now.value)
   if (props.item.sourceFile) return t('projects.notes.fromFile', { day })
-  // Somebody else's note, or one from a file the reader cannot see: only the day is said.
+  const by = props.nameless ? null : props.item.addedBy
+  if (by) return t('projects.notes.by', { name: by.name ?? t('chat.together.formerMember'), day })
+  // From a file the reader cannot see, or somebody else's on a server that names nobody.
   if (props.item.mine === false || props.item.sourceFileHidden) return day
   // Read out of a pasted text: not the person's own words.
   return t(props.item.sourceKind === 'file' ? 'projects.notes.fromText' : 'projects.notes.byYou', {

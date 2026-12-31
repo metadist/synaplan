@@ -58,7 +58,7 @@ final readonly class BriefStage implements ResearchStage
                 'language' => $language,
                 'output' => $output,
                 'audience' => $data['audience'] ?? null,
-                'time_frame' => is_array($data['time_frame'] ?? null) ? $data['time_frame'] : null,
+                'time_frame' => self::timeFrame($data['time_frame'] ?? null, $ctx->today),
                 'region' => $data['region'] ?? null,
                 'must_use' => $data['must_use'] ?? [],
                 'must_avoid' => $data['must_avoid'] ?? [],
@@ -95,6 +95,23 @@ final readonly class BriefStage implements ResearchStage
         $ctx->state->advance(ResearchStatus::Planning);
 
         return new StageResult('plan');
+    }
+
+    /**
+     * The dates a source must be from. A frame that starts after today is the
+     * date the question is about: no page is from then yet, so it limits nothing.
+     *
+     * @return array<mixed>|null
+     */
+    private static function timeFrame(mixed $raw, \DateTimeImmutable $today): ?array
+    {
+        if (!is_array($raw)) {
+            return null;
+        }
+        $from = $raw['from'] ?? null;
+        $starts = is_string($from) && 1 === preg_match('/^\d{4}-\d{2}-\d{2}/', $from, $day) ? $day[0] : null;
+
+        return null !== $starts && $starts > $today->format('Y-m-d') ? null : $raw;
     }
 
     /** "de", "DE", "de-DE" and "de_AT" all mean German; anything else is not a language code. */

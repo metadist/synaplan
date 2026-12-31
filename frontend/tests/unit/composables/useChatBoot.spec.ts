@@ -52,6 +52,7 @@ vi.mock('@/utils/messageMapper', () => ({
   mapApiMessageRow: (row: { id: number }) => ({ id: row.id, role: 'user' }),
 }))
 
+const { openNewChat } = await import('@/composables/useNewChatOpening')
 const { useChatBoot } = await import('@/composables/useChatBoot')
 
 let unmounted = false
@@ -158,6 +159,21 @@ describe('useChatBoot signed in', () => {
     expect(history.loadMessages).toHaveBeenCalledWith(9)
     expect(options.pinnedAssistant.openFreshThreadIfNeeded).not.toHaveBeenCalled()
     expect(options.pinnedAssistant.markBootstrapped).toHaveBeenCalled()
+  })
+
+  it('stays with the new chat when New chat is pressed while a link still loads', async () => {
+    route.query = { chat: '9' }
+    chats.loadChats.mockImplementationOnce(() =>
+      openNewChat(async () => {
+        chats.activeChatId = 31
+      })
+    )
+    const { start, options } = setup()
+    await start()
+    expect(router.replace).toHaveBeenCalledWith({ query: { chat: undefined } })
+    expect(chats.setActiveChat).not.toHaveBeenCalled()
+    expect(chats.activeChatId).toBe(31)
+    expect(options.pinnedAssistant.openFreshThreadIfNeeded).not.toHaveBeenCalled()
   })
 
   it('hands a ?message= link to the message focus and does not scroll to the bottom', async () => {

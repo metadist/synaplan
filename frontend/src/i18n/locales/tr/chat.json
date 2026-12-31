@@ -1641,7 +1641,19 @@
         "subject": "Konu"
       },
       "readOnly": "Burada yalnızca projenin sahibi dosya ekleyebilir, taşıyabilir veya kaldırabilir.",
-      "emptyMember": "Bu projede henüz dosya yok"
+      "emptyMember": "Bu projede henüz dosya yok",
+      "sharedHint": "Buraya eklediğiniz dosyaları projedeki herkes görür.",
+      "addedBy": "{name} ekledi",
+      "takeOut": "Projeden çıkar",
+      "takeOutTitle": "Dosya projeden çıkarılsın mı?",
+      "takeOutMessage": "\"{file}\" projeden çıkar ve {name} adlı kişinin dosyalarında kalır. Bu projedeki sohbetler onu artık kullanamayacak.",
+      "takeOutManyTitle": "Bir dosya projeden çıkarılsın mı? | {n} dosya projeden çıkarılsın mı?",
+      "takeOutManyMessage": "Bir dosyayı başka biri ekledi. Projeden çıkar ve o kişinin dosyalarında kalır. | {n} dosyayı başkaları ekledi. Projeden çıkar ve o kişilerin dosyalarında kalır.",
+      "takeOutMailMessage": "{name} adlı kişinin eklediği bu e-postanın projede bir eki var. O da çıkarılsın mı? Çıkardıklarınız {name} adlı kişinin dosyalarında kalır. | {name} adlı kişinin eklediği bu e-postanın projede {n} eki var. Onlar da çıkarılsın mı? Çıkardıklarınız {name} adlı kişinin dosyalarında kalır.",
+      "takeOutMailOnly": "Yalnızca e-postayı çıkar",
+      "takeOutMailAll": "Ekleri de çıkar",
+      "goneMeanwhile": "Dosya artık projede değil. | {n} dosya artık projede değil.",
+      "takeOutFailed": "Dosya projeden çıkarılamadı."
     },
     "ai": {
       "memoryRule": "Bu proje yalnızca içindekileri kullanır. Kişisel anıların dışarıda kalır.",
@@ -1663,7 +1675,23 @@
       "left": "Sohbet projeden çıkarıldı.",
       "leaveFailed": "Sohbet çıkarılamadı.",
       "shared": "Projedeki herkes bu sohbeti görür",
-      "private": "Bu sohbeti yalnızca siz görürsünüz"
+      "private": "Bu sohbeti yalnızca siz görürsünüz",
+      "share": "Projeyle paylaş",
+      "shareTitle": "Bu sohbet projeyle paylaşılsın mı?",
+      "shareMessage": "Projedeki herkes bu sohbeti en başından itibaren görecek ve içinde yazabilecek. Dosyalarını, panonun ondan aldıklarını ve alıntılanan bölümleri de görecek; bölümler yalnızca sizin gördüğünüz dosyalardan olsa bile.",
+      "shareMessageFiles": "Projedeki herkes bu sohbeti en başından itibaren görecek ve içinde yazabilecek. Dosyalarını ve alıntılanan bölümleri de görecek; bölümler yalnızca sizin gördüğünüz dosyalardan olsa bile.",
+      "shareDone": "Projedeki herkes bu sohbeti artık görüyor.",
+      "shareFailed": "Sohbet paylaşılamadı. Lütfen tekrar deneyin.",
+      "shareBlocked": "Bu sohbet paylaşımdan çıkarıldı ve paylaşılamaz.",
+      "takeBack": "Paylaşımı durdur",
+      "takeBackTitle": "Bu sohbetin paylaşımı durdurulsun mu?",
+      "takeBackMessage": "Diğerleri bu sohbeti artık görmeyecek. Dosyaları ve panoda zaten olanlar herkese görünür kalır.",
+      "takeBackMessageFiles": "Diğerleri bu sohbeti artık görmeyecek. Dosyaları herkese görünür kalır.",
+      "takeBackDone": "Bu sohbeti artık yalnızca siz görüyorsunuz.",
+      "linkElsewhere": "Bu bağlantıdaki sohbeti açamazsınız. Bu, projenin başka bir sohbeti.",
+      "takeBackFailed": "Sohbet hâlâ paylaşılıyor. Lütfen tekrar deneyin.",
+      "seenByAll": "Paylaşıldı",
+      "seenByYou": "Yalnızca siz"
     },
     "instructions": {
       "intro": "Bu projedeki sohbetlere nasıl çalışacaklarını söyle, örneğin yanıtların tonu veya biçimi.",
@@ -1887,7 +1915,8 @@
         "tooLong": "Bir not en fazla {max} karakterdir. Kısaltın; notu düzeltirken ayrıntılara daha fazlası sığar.",
         "projectFull": "Bu proje dolu. Önce bir şey kaldırın.",
         "failed": "Eklenemedi. Lütfen tekrar deneyin."
-      }
+      },
+      "by": "{name} · {day}"
     },
     "search": {
       "label": "Projede ara",
@@ -1998,7 +2027,21 @@
       "copied": "Metin kopyalandı.",
       "toChats": "Sohbetlerime git"
     },
-    "deleteShared": "Projedeki herkes erişimini kaybeder ve kendi sohbetlerini korur."
+    "deleteShared": "Projedeki herkes erişimini kaybeder ve kendi sohbetlerini korur.",
+    "privacy": {
+      "onlyYou": "Bunu yalnızca siz görüyorsunuz",
+      "show": "Herkese göster",
+      "showOf": "Herkese göster: {name}",
+      "title": "Bu herkese gösterilsin mi?",
+      "item": "Projedeki herkes \"{name}\" öğesini görecek. Bu geri alınamaz.",
+      "file": "Projedeki herkes \"{name}\" dosyasını ve panonun ondan aldıklarını görecek. Bu geri alınamaz.",
+      "fileOnly": "Projedeki herkes \"{name}\" dosyasını görecek. Bu geri alınamaz.",
+      "mail": "Projedeki herkes \"{name}\" e-postasını, eklerini ve panonun onlardan aldıklarını görecek. Bu geri alınamaz.",
+      "mailOnly": "Projedeki herkes \"{name}\" e-postasını ve eklerini görecek. Bu geri alınamaz.",
+      "shown": "Projedeki herkes bunu artık görüyor.",
+      "failed": "Bu herkese gösterilemedi. Lütfen tekrar deneyin.",
+      "nobodyElse": "Bu projede artık başka kimse yok."
+    }
   },
   "promoTips": {
     "upgradePro": {

@@ -202,6 +202,31 @@ final class SharedProjectMembersTest extends WebTestCase
         self::assertResponseIsSuccessful();
     }
 
+    public function testANoteSaysWhoElseWroteIt(): void
+    {
+        $this->shareProject($this->project, $this->ana, $this->ben);
+        $this->note($this->ana, 'The gas is off');
+        $this->note($this->ben, 'Paint is dry');
+
+        self::assertSame(['Paint is dry' => 'Ben Maler', 'The gas is off' => null], $this->writersFor($this->ana));
+        self::assertSame(['Paint is dry' => null, 'The gas is off' => 'Ana Keller'], $this->writersFor($this->ben));
+        self::assertStringNotContainsString((string) $this->ana->getMail(), (string) $this->client->getResponse()->getContent());
+
+        // The note stays when its writer is gone, and names nobody.
+        $ben = $this->em->find(User::class, $this->ben->getId());
+        self::assertInstanceOf(User::class, $ben);
+        static::getContainer()->get(UserDeletionService::class)->deleteUser($ben);
+        $this->em->clear();
+        $this->as($this->ana);
+        $this->send('GET', $this->url('/items'));
+        $bens = array_values(array_filter($this->answer()['items'], static fn (array $item): bool => 'Paint is dry' === $item['title']));
+        foreach ($bens as $note) {
+            self::assertFalse($note['mine']);
+            self::assertNull($note['addedBy']['name']);
+        }
+        self::assertCount(1, $bens);
+    }
+
     public function testWhoLeavesLosesEverythingAtOnceAndTheirSharedChatStays(): void
     {
         $this->shareProject($this->project, $this->ana, $this->ben);
@@ -383,8 +408,17 @@ final class SharedProjectMembersTest extends WebTestCase
         self::assertResponseStatusCodeSame(404);
         $this->send('GET', '/api/v1/chats/'.$private->getId());
         self::assertResponseIsSuccessful();
+        // The owner cannot open the chat of a member now: it is not in the list either.
+        $this->as($this->ana);
+        $this->send('GET', $this->url('/chats'));
+        self::assertSame([], $this->answer()['chats']);
+        $this->send('GET', '/api/v1/chats/'.$shared->getId());
+        self::assertResponseStatusCodeSame(404);
 
         $this->switchSharing();
+        $this->send('GET', $this->url('/chats'));
+        self::assertSame(['Paint'], array_column($this->answer()['chats'], 'title'));
+        $this->as($this->ben);
         $this->shareProject($this->project, $this->ana, $cem, false);
 
         self::assertSame((int) $this->project->getId(), $this->projectOf((int) $private->getId()));
@@ -469,6 +503,17 @@ final class SharedProjectMembersTest extends WebTestCase
         $id = $this->em->getConnection()->fetchOne('SELECT BPROJECTID FROM BCHATS WHERE BID = ?', [$chatId]);
 
         return null === $id ? null : (int) $id;
+    }
+
+    /** @return array<string, string|null> by the title of the note, null for the reader */
+    private function writersFor(User $reader): array
+    {
+        $this->as($reader);
+        $this->send('GET', $this->url('/items'));
+        $writers = array_map(static fn (array $item): ?string => $item['addedBy']['name'] ?? null, array_column($this->answer()['items'], null, 'title'));
+        ksort($writers);
+
+        return $writers;
     }
 
     private function note(User $who, string $title): string
