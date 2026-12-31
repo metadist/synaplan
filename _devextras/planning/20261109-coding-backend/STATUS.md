@@ -33,6 +33,16 @@ in CB2, before that code is committed.
 
 None yet.
 
+## 2026-12-31: Kilo Code with GLM 5.3
+
+The owner asked to continue this plan with Kilo Code first and GLM 5.x on
+TensorX. It was built under row 61
+([its status](../20261222-coding-agents/STATUS.md)), and settles three
+things here: a developer connects with one command instead of a page of
+setup blocks (CB3), the model list carries the window (CB1's D5), and the
+client's name is read from the request (CB2). Two modes and the Developer
+backend page are not started and still need their decisions.
+
 ## 2026-12-22: row 61
 
 [Row 61](../20261222-coding-agents/00_master_plan.md) plans the coding

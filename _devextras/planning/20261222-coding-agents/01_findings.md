@@ -775,3 +775,35 @@ Desktop GUI, the VS Code extension, Linux. Q5 for Kilo: the OpenAI route
 is the one that worked with the fewest switches; the Messages route needs
 Coding clients on and a provider key. That is not yet the answer for
 Grok Build or OpenCode.
+
+## 12. Kilo Code from login to a finished task, 2026-12-31
+
+Linux (WSL), CLI 7.11.3 from npm, a home folder of its own, against the
+branch's own backend on the dev stack. OpenCode 1.19.6 the same way.
+
+### 12.1 What was run
+
+| What | Result |
+| ---- | ------ |
+| `kilo auth login`, signed out, then Allow | 11 seconds with the sign-in; `kilo models` lists the models at once |
+| The same, Deny | Kilo prints "Failed"; no key is created |
+| A coding task (a bug, a new function, tests) on GLM 5.3 | 10 steps, 20 seconds, 15,300 to 16,600 tokens each, 97% of the input cached, US$0.08 |
+| `opencode auth login`, Allow, one question | works; every model listed |
+| Not run | VS Code, JetBrains, Desktop, Windows, MCP, the managed directory, telemetry |
+
+### 12.2 What Kilo's source says (7.11.3)
+
+- `auth login <url>` reads `<url>/.well-known/opencode`: a command whose
+  output is the key, and the address of a configuration. It loads that
+  configuration at every start and merges the person's own over it.
+- It prints the command with spaces between the parts and no quotes, so no
+  part may hold a space.
+- It condenses at `limit.input` minus 20,000 when `limit.input` is there,
+  else at `limit.context` minus the output ceiling (at most 32,000).
+  Without `limit.context` it never condenses.
+- It asks for at most 32,000 output tokens a step, waits 300 seconds for an
+  answer to begin, retries five times and honours `Retry-After`.
+- The dialog "Custom provider" in VS Code reads `id` and `name` from
+  `GET /v1/models` and nothing else; the window is typed by hand.
+
+This answers Q5 for OpenCode as for Kilo: the OpenAI route.

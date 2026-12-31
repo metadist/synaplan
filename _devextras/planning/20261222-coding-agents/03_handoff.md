@@ -11,10 +11,16 @@ code.
 
 - CA1 is merged. The gateway's 18 settings can be set from the
   environment.
-- CA2 is **in progress**. Kilo Code was walked on macOS. Claude Code,
-  Grok Build and OpenCode were not. Findings §11 is the Kilo record.
-- CA3 to CA7 have not started. CA3 still needs CA2 done, including the
-  three other clients.
+- CA2 is **in progress**. Kilo Code was walked on macOS and on Linux, and
+  OpenCode's login and one question on Linux. Claude Code and Grok Build
+  were not. Findings §11 and §12 are the record.
+- Kilo Code and OpenCode are ahead of the other two: the pull request that
+  adds `docs/KILO_CODE.md` has their part of CA3 and most of CA4
+  (`STATUS.md`, "Kilo Code first"). It replaces the setup block for them
+  by a login: `Service/CodingClient/` in the backend, Apps → Kilo Code and
+  `/connect/coding` in the app.
+- CA5 to CA7 have not started. CA3 for Claude Code and Grok Build still
+  needs their walks.
 - D14 and D15 are still open.
 
 Do not mark CA2 done until `STATUS.md` has the four-by-seven table with
@@ -32,16 +38,17 @@ Use these; do not rediscover them unless a newer client disagrees.
 2. **Messages route works too**, with `"npm": "@ai-sdk/anthropic"` and
    the same `/v1` base URL. It needs Coding clients on **and** a provider
    key (the person's own, or Allow the server key).
-3. **The setup block must carry the window.** Desktop will not save a
-   custom model without Context. `GET /v1/models` does not send it.
+3. **The configuration must carry the window.** Desktop will not save a
+   custom model without Context. `GET /v1/coding/config` sends it, and
+   since the same pull request `GET /v1/models` does too.
 4. **Kilo names itself:** User-Agent `Kilo-Code/…`, `x-title: Kilo Code`,
-   `x-session-id`. CA3 can use those. Chat Completions currently ignores
-   the session header and titles the chat "API client (OpenAI-compatible)".
-   Messages titles it "Claude Code".
+   `x-session-id`. `ApiSessionClient` reads them on Chat Completions, and
+   the session chat is titled "Kilo Code". On Messages Kilo is still
+   titled "Claude Code".
 5. **The two routes do not share a credential rule** (F17). Say so on
    the setup page until the product makes them the same.
-6. **The session log is still excerpts.** The coding chat kept the first
-   tool call and dropped the edit and the command.
+6. **The session log is still excerpts.** The coding chat keeps the
+   person's instruction and the model's text, not the edits and commands.
 
 ## What CA2 still has to do
 
@@ -63,8 +70,8 @@ says otherwise:
 
 | Step | Does |
 | ---- | ---- |
-| CA3 | Name each client from the request. Setup block per client, including Kilo's JSON and the window |
-| CA4 | `GET /v1/models` gains `display_name`, `context_window`, `max_output`. Prefer chat models a coding client can use |
+| CA3 | The rest: Claude Code and Grok Build, the client on the usage row, tool steps on `/v1/messages` |
+| CA4 | The rest: `display_name`, `synaplan:vision`, the `limit` parameter |
 | CA5 | Policy file download, no key in the file |
 | CA6 | Full session log, schema, masking, notice |
 | CA7 | Docs a stranger can follow, and the walk before a release |

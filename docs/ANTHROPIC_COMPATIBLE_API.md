@@ -13,7 +13,7 @@ Synaplan exposes an Anthropic Messages API-compatible gateway so Claude Code and
 ## Quick start (Claude Code)
 
 1. Create an API key in Synaplan (**Manage → Developer & devices → API Keys**).
-2. Enable the gateway under **Manage → Developer & devices → Coding clients** (admin: turn on “Enable the gateway”). An operator can switch it on for the whole installation with `FEATURE_MESSAGES_GATEWAY_ENABLED=true` instead: [self-hosted steps](CONFIGURATION_SELFHOST.md#switch-coding-clients-on), [all 18 variables](CONFIGURATION.md#messages-gateway-messages_gateway).
+2. Enable the gateway under **Manage → Developer & devices → Coding clients** (admin: turn on “Enable the gateway”). An operator can switch it on for the whole installation with `FEATURE_MESSAGES_GATEWAY_ENABLED=true` instead: [self-hosted steps](CONFIGURATION_SELFHOST.md#switch-coding-clients-on), [all 19 variables](CONFIGURATION.md#messages-gateway-messages_gateway).
 3. Save your own Anthropic key under **Manage → Your AI accounts** (or ask an admin to allow the server key).
 4. Configure Claude Code:
 
@@ -340,6 +340,7 @@ This routing works technically; Anthropic does not officially support Claude Cod
 - Historical tool/web-search/vision design notes: [`_devextras/planning/2026-archive/202607-claude-code-compatibility-plan.md`](../_devextras/planning/2026-archive/202607-claude-code-compatibility-plan.md)
 - User docs: [docs.synaplan.com — Claude Code](https://docs.synaplan.com/) (page `claude-code`)
 - OpenAI-compatible sibling: [OPENAI_COMPATIBLE_API.md](./OPENAI_COMPATIBLE_API.md)
+- Kilo Code and OpenCode, which use that sibling: [KILO_CODE.md](./KILO_CODE.md)
 - UI: **Manage → Developer & devices → Coding clients**
 - Smoke scripts: `_devextras/testing/messages-gateway/`
 - Synaplan Desktop (agent client, server side): [DESKTOP.md](./DESKTOP.md)

@@ -1245,6 +1245,7 @@ stored value decides.
 | `VISION_MODE` | `CONFIG_MESSAGES_GATEWAY_VISION_MODE` | `auto` | Which model reads an image: `auto`, `synaplan`, `passthrough` or `off` |
 | `VISION_IMAGE_DETAIL` | `CONFIG_MESSAGES_GATEWAY_VISION_IMAGE_DETAIL` | `auto` | Resolution hint for upstreams that take one: `auto`, `low` or `high` |
 | `VISION_MAX_IMAGES` | `CONFIG_MESSAGES_GATEWAY_VISION_MAX_IMAGES` | `0` | Images forwarded per request, newest kept. Range 0–100. `0` forwards all |
+| `CODING_MODEL` | `CONFIG_MESSAGES_GATEWAY_CODING_MODEL` | `z-ai/glm-5.3` | The model a new session in [Kilo Code or OpenCode](KILO_CODE.md) starts with, as an id of `GET /v1/models`. When the person may not use it, or its provider has no key, their default chat model is used, then the best model marked for code. Works while the gateway is off. Set from the environment only: the page has no field for it |
 
 A value the gateway cannot use never breaks a working installation:
 
@@ -1273,7 +1274,7 @@ env:
   CONFIG_MESSAGES_GATEWAY_WEB_SEARCH_MODE: "off"
 ```
 
-The self-hosted stack (`deploy/compose.yaml`) forwards all 18 variables to
+The self-hosted stack (`deploy/compose.yaml`) forwards all 19 variables to
 the backend, the worker and the scheduler with an empty default, so a line
 in `deploy/.env` is enough
 ([the steps](CONFIGURATION_SELFHOST.md#switch-coding-clients-on)):
