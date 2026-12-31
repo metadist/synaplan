@@ -10,16 +10,18 @@ use App\Entity\User;
 use App\Repository\FileRepository;
 use App\Repository\FolderFileQuery;
 use App\Repository\ProjectFileRepository;
-use App\Service\File\FileGroupDeletionService;
 use App\Service\File\FileUploadService;
 use App\Service\File\Mail\MailFileIntake;
 use App\Service\Project\File\ProjectFileQueue;
 use App\Service\Project\File\ProjectFileRows;
+use App\Service\Project\File\ProjectFolderFiles;
 use App\Service\Project\File\ProjectSourcePresenter;
 use App\Service\Project\ProjectException;
 use App\Service\Project\ProjectSource;
 use App\Service\Project\ProjectSourceIndexer;
 use App\Service\Project\ProjectSourceService;
+use App\Service\Project\Sharing\ProjectFileSight;
+use App\Service\Project\Sharing\ProjectMembers;
 use App\Service\Research\UrlContentResult;
 use App\Service\Research\UrlContentService;
 use Doctrine\ORM\EntityManagerInterface;
@@ -38,7 +40,7 @@ final class ProjectSourceServiceTest extends TestCase
         });
         $indexer->expects(self::never())->method('index');
 
-        $source = $this->service($urls, $indexer)->addLink($this->project(), new User(), 'https://example.com/a');
+        $source = $this->service($urls, $indexer)->addLink($this->project(), self::person(), 'https://example.com/a');
 
         self::assertSame(ProjectSource::STATE_FAILED, $source->state);
         self::assertSame('HTTP 403', $source->reason);
@@ -55,7 +57,7 @@ final class ProjectSourceServiceTest extends TestCase
         $indexer = $this->createMock(ProjectSourceIndexer::class);
         $indexer->expects(self::once())->method('index')->with(self::anything(), self::anything(), self::anything(), 'Body', 'Title');
 
-        $this->service($urls, $indexer)->addLink($this->project(), new User(), 'https://example.com/a');
+        $this->service($urls, $indexer)->addLink($this->project(), self::person(), 'https://example.com/a');
     }
 
     public function testRateLimitStopsTheLinkBeforeAnyRowOrFetch(): void
@@ -68,7 +70,7 @@ final class ProjectSourceServiceTest extends TestCase
         $em->expects(self::never())->method('persist');
 
         $this->expectExceptionCode(ProjectException::RATE_LIMITED);
-        $this->service($urls, $indexer, $em)->addLink($this->project(), new User(), 'https://example.com/a');
+        $this->service($urls, $indexer, $em)->addLink($this->project(), self::person(), 'https://example.com/a');
     }
 
     public function testFailedRefreshKeepsTheEarlierSnapshot(): void
@@ -84,7 +86,7 @@ final class ProjectSourceServiceTest extends TestCase
         $indexer->expects(self::never())->method('fail');
 
         try {
-            $this->service($urls, $indexer, null, $files)->refresh($this->project(), new User(), 1);
+            $this->service($urls, $indexer, null, $files)->refresh($this->project(), self::person(), 1);
             self::fail('A failed refresh must answer with the reason');
         } catch (ProjectException $e) {
             self::assertSame(ProjectException::UPSTREAM, $e->getCode());
@@ -119,7 +121,7 @@ final class ProjectSourceServiceTest extends TestCase
             });
 
         $source = $this->service($this->urlsNeverCalled(), $this->createStub(ProjectSourceIndexer::class), null, $this->filesFinding($picture), $uploads)
-            ->refresh($this->project(), new User(), 1);
+            ->refresh($this->project(), self::person(), 1);
 
         self::assertSame(ProjectSource::STATE_READY, $source->state);
         self::assertSame('project:u-1', $picture->getGroupKey());
@@ -132,7 +134,7 @@ final class ProjectSourceServiceTest extends TestCase
         $uploads->expects(self::once())->method('describeVectorizeAndSort')->willReturn(['success' => true]);
 
         $this->service($this->urlsNeverCalled(), $this->createStub(ProjectSourceIndexer::class), null, $this->filesFinding($picture), $uploads)
-            ->refresh($this->project(), new User(), 1);
+            ->refresh($this->project(), self::person(), 1);
     }
 
     public function testReadNowOverTheBudgetLeavesThePictureUnread(): void
@@ -143,7 +145,7 @@ final class ProjectSourceServiceTest extends TestCase
 
         try {
             $this->service($this->urlsNeverCalled(), $this->createStub(ProjectSourceIndexer::class), null, $this->filesFinding($picture), $uploads)
-                ->refresh($this->project(), new User(), 1);
+                ->refresh($this->project(), self::person(), 1);
             self::fail('Reading over the budget must answer 429');
         } catch (ProjectException $e) {
             self::assertSame(ProjectException::RATE_LIMITED, $e->getCode());
@@ -163,7 +165,7 @@ final class ProjectSourceServiceTest extends TestCase
         });
 
         $source = $this->service($this->urlsNeverCalled(), $indexer, null, $this->filesFinding($picture), $uploads)
-            ->refresh($this->project(), new User(), 1);
+            ->refresh($this->project(), self::person(), 1);
 
         self::assertSame(ProjectSource::STATE_FAILED, $source->state);
         self::assertSame('Could not derive any searchable content from this file.', $source->reason);
@@ -178,7 +180,7 @@ final class ProjectSourceServiceTest extends TestCase
 
         $this->expectExceptionCode(ProjectException::INVALID);
         $this->service($this->urlsNeverCalled(), $this->createStub(ProjectSourceIndexer::class), null, $this->filesFinding($picture), $uploads)
-            ->refresh($this->project(), new User(), 1);
+            ->refresh($this->project(), self::person(), 1);
     }
 
     public function testPastedTextThatCouldNotBeIndexedIsTriedAgain(): void
@@ -193,7 +195,7 @@ final class ProjectSourceServiceTest extends TestCase
         });
 
         $source = $this->service($this->urlsNeverCalled(), $this->createStub(ProjectSourceIndexer::class), null, $this->filesFinding($text), $uploads)
-            ->refresh($this->project(), new User(), 1);
+            ->refresh($this->project(), self::person(), 1);
 
         self::assertSame(ProjectSource::STATE_READY, $source->state);
     }
@@ -211,7 +213,7 @@ final class ProjectSourceServiceTest extends TestCase
         $uploads->method('uploadBatch')->willReturn(['files' => [['id' => 41]], 'errors' => []]);
 
         $result = $this->service($this->urlsNeverCalled(), $this->createStub(ProjectSourceIndexer::class), files: $files, uploads: $uploads, rows: $rows)
-            ->addFiles($this->project(), new User(), [$this->createStub(UploadedFile::class)]);
+            ->addFiles($this->project(), self::person(), [$this->createStub(UploadedFile::class)]);
 
         self::assertCount(1, $result['added']);
         self::assertSame(1, $result['added'][0]->toArray()['attachments']);
@@ -227,7 +229,7 @@ final class ProjectSourceServiceTest extends TestCase
         ]]);
 
         $errors = $this->service($this->urlsNeverCalled(), $this->createStub(ProjectSourceIndexer::class), uploads: $uploads)
-            ->addFiles($this->project(), new User(), [$this->createStub(UploadedFile::class)])['errors'];
+            ->addFiles($this->project(), self::person(), [$this->createStub(UploadedFile::class)])['errors'];
 
         self::assertSame(['rate_limited', 'type_refused', 'rate_limited'], array_column($errors, 'code'));
         self::assertSame([1_800_000_000, 1_800_000_000], array_column($errors, 'resetAt'));
@@ -273,6 +275,14 @@ final class ProjectSourceServiceTest extends TestCase
         return new Project(7, 'Kitchen', 'u-1', 'project:u-1');
     }
 
+    private static function person(): User
+    {
+        $user = new User();
+        (new \ReflectionProperty(User::class, 'id'))->setValue($user, 7);
+
+        return $user;
+    }
+
     private function service(
         UrlContentService $urls,
         ProjectSourceIndexer $indexer,
@@ -283,17 +293,20 @@ final class ProjectSourceServiceTest extends TestCase
     ): ProjectSourceService {
         $projectFiles = $rows ?? $this->createStub(ProjectFileRepository::class);
 
+        $members = $this->createStub(ProjectMembers::class);
+        $members->method('has')->willReturnCallback(static fn (Project $project, int $userId): bool => $userId === $project->getUserId());
+
         return new ProjectSourceService(
             $files ?? $this->createStub(FileRepository::class),
             $uploads ?? $this->createStub(FileUploadService::class),
             $urls,
             $indexer,
-            $this->createStub(FileGroupDeletionService::class),
+            new ProjectFolderFiles($files ?? $this->createStub(FileRepository::class), $projectFiles, $members),
             $em ?? $this->createStub(EntityManagerInterface::class),
             $this->createStub(ProjectFileRows::class),
-            $projectFiles,
             new ProjectSourcePresenter($this->createStub(FolderFileQuery::class), $projectFiles),
             $this->createStub(ProjectFileQueue::class),
+            $this->createStub(ProjectFileSight::class),
         );
     }
 }

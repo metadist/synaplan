@@ -40,10 +40,10 @@ final readonly class ProjectCalendarIntake
     ) {
     }
 
-    /** Whether the file is read here: a calendar file of someone who has calendar files. */
-    public function takes(File $file, ProjectFile $row): bool
+    /** Whether the file is read here: a calendar file, where the owner of the project has calendar files. */
+    public function takes(Project $project, File $file): bool
     {
-        return self::EXTENSION === strtolower($file->getFileType()) && $this->access->allowsCalendarOwner($row->getAddedBy());
+        return self::EXTENSION === strtolower($file->getFileType()) && $this->access->allowsCalendarOwner($project->getUserId());
     }
 
     /**

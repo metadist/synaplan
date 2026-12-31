@@ -15,7 +15,6 @@ use App\Realtime\Notifier\ProjectItemNotifier;
 use App\Realtime\Notifier\ProjectStatusNotifier;
 use App\Realtime\Publisher\RealtimePublisherInterface;
 use App\Repository\ConfigRepository;
-use App\Repository\FileRepository;
 use App\Repository\ProjectFileRepository;
 use App\Repository\ProjectItemLogRepository;
 use App\Repository\ProjectItemRepository;
@@ -32,6 +31,7 @@ use App\Service\Project\Board\ProjectBoardFileSections;
 use App\Service\Project\Board\ProjectBoardFileWriter;
 use App\Service\Project\Board\ProjectBoardStage;
 use App\Service\Project\Calendar\ProjectCalendarIntake;
+use App\Service\Project\File\ProjectFolderFiles;
 use App\Service\Project\Item\ProjectItemChanger;
 use App\Service\Project\Item\ProjectItemInput;
 use App\Service\Project\Item\ProjectItemLimit;
@@ -324,7 +324,7 @@ final class ProjectBoardFileReaderTest extends KernelTestCase
 
         return (new ProjectBoardFileReader(
             $container->get(ProjectRepository::class),
-            $container->get(FileRepository::class),
+            $container->get(ProjectFolderFiles::class),
             $container->get(ProjectFileRepository::class),
             $container->get(UserRepository::class),
             $access,

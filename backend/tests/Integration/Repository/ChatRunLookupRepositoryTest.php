@@ -75,7 +75,7 @@ final class ChatRunLookupRepositoryTest extends KernelTestCase
         $seen = $this->file(self::STRANGER_ID, 'seen.txt', null, 'project:abc');
         $hidden = $this->file(self::STRANGER_ID, 'hidden.txt', null, 'project:abc');
         $this->em->flush();
-        $folder = new ProjectFolder(self::STRANGER_ID, 'project:abc', [$seen]);
+        $folder = new ProjectFolder(self::STRANGER_ID, 'project:abc', [self::STRANGER_ID => [$seen]]);
 
         self::assertNotNull($this->files->findInChat(self::OWNER_ID, (int) $chat->getId(), $folder, $seen));
         self::assertNull($this->files->findInChat(self::OWNER_ID, (int) $chat->getId(), $folder, $hidden));

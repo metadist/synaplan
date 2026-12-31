@@ -42,6 +42,14 @@ final readonly class ProjectChatReaders
         return $this->members->has($project, $chat->getUserId()) ? $project : null;
     }
 
+    /** {@see projectOf()}, when this person is in it as well. */
+    public function projectFor(?Chat $chat, int $userId): ?Project
+    {
+        $project = $this->projectOf($chat);
+
+        return null !== $project && $this->members->has($project, $userId) ? $project : null;
+    }
+
     /**
      * Whether a chat several people read is read by the people of its
      * project and by nobody else. Whoever has the chat itself shared with
@@ -60,7 +68,7 @@ final readonly class ProjectChatReaders
      *
      * @param int $readerId the chat's person, or {@see ProjectFileViewer::EVERYBODY} where others read the answers
      *
-     * @return ProjectFolder|null null when it is the whole folder and lies in the account of the chat's person
+     * @return ProjectFolder|null null for the whole folder: nobody else is in the project
      */
     public function folder(Project $project, int $readerId): ?ProjectFolder
     {
@@ -69,7 +77,7 @@ final readonly class ProjectChatReaders
         return null === $viewer ? null : new ProjectFolder(
             $project->getUserId(),
             $project->getGroupKey(),
-            $this->files->idsSeenBy($project->getUserId(), $project->getGroupKey(), $viewer),
+            $this->files->idsSeenBy($project->getGroupKey(), $viewer),
         );
     }
 }

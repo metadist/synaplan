@@ -8,7 +8,6 @@ use App\Entity\File;
 use App\Entity\Project;
 use App\Entity\ProjectFile;
 use App\Entity\User;
-use App\Repository\FileRepository;
 use App\Repository\ProjectFileRepository;
 use App\Repository\ProjectRepository;
 use App\Repository\UserRepository;
@@ -28,7 +27,7 @@ final readonly class ProjectFileUnit
 {
     public function __construct(
         private ProjectRepository $projects,
-        private FileRepository $files,
+        private ProjectFolderFiles $folder,
         private ProjectFileRepository $rows,
         private ProjectFileRows $recorder,
         private UserRepository $users,
@@ -43,16 +42,13 @@ final readonly class ProjectFileUnit
     public function run(int $projectId, int $fileId): void
     {
         $project = $this->projects->find($projectId);
-        $file = $this->files->find($fileId);
-        if (!$project instanceof Project || !$file instanceof File
-            || $file->getUserId() !== $project->getUserId()
-            || $file->getGroupKey() !== $project->getGroupKey()
-        ) {
+        $file = $project instanceof Project ? $this->folder->find($project, $fileId) : null;
+        if (!$project instanceof Project || !$file instanceof File) {
             return;
         }
-        $row = $this->recorder->record($project, $file, $project->getUserId());
+        $row = $this->recorder->record($project, $file, $file->getUserId());
         $this->em->flush();
-        $user = $this->users->find($row->getAddedBy()) ?? $this->users->find($project->getUserId());
+        $user = $this->users->find($row->getReadFor()) ?? $this->users->find($file->getUserId());
         if (!$user instanceof User) {
             $this->reader->release($row);
 
@@ -90,7 +86,7 @@ final readonly class ProjectFileUnit
     private function follow(Project $project, File $mail, ProjectFile $mailRow): void
     {
         $fresh = [];
-        foreach ($this->rows->attachmentsInFolder($project->getUserId(), $project->getGroupKey(), (int) $mail->getId(), MailFileIntake::SOURCE) as $attachment) {
+        foreach ($this->rows->attachmentsInFolder($mail->getUserId(), $project->getGroupKey(), (int) $mail->getId(), MailFileIntake::SOURCE) as $attachment) {
             $row = $this->rows->findInProject((int) $project->getId(), (int) $attachment->getId());
             if (!$row instanceof ProjectFile) {
                 $row = $this->recorder->record($project, $attachment, $mailRow->getAddedBy());
@@ -100,7 +96,7 @@ final readonly class ProjectFileUnit
         }
         $this->em->flush();
         foreach ($fresh as [$attachment, $row]) {
-            $this->queue->added($project, $attachment, $row);
+            $this->queue->added($project, $attachment, $row, $mailRow->getReadFor());
         }
     }
 }

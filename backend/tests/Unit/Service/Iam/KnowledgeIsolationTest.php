@@ -109,7 +109,7 @@ final class KnowledgeIsolationTest extends TestCase
         $members = $this->createMock(GroupMemberRepository::class);
         $members->method('findByUserId')->willReturn([]);
         $projects = $this->createMock(ProjectRepository::class);
-        $projects->method('groupKeysByOwner')->with(3)->willReturn($projectFolders);
+        $projects->method('folderKeysInAccount')->with(3)->willReturn($projectFolders);
 
         return new RagScopeResolver(
             $this->iamConfig,

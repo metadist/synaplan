@@ -704,6 +704,8 @@ writing into calendars (§0 #103).
   messages of the members as well (`ProjectBoardVoices`, with PJ59). A
   member who leaves keeps their files in their own library; this replaces
   "takes every file with them" above.
+- **2026-12-31 (§0 #239–#243):** the second is the files of members, on the
+  server (`03` §23.1). The third, the app, is what is left.
 
 ### PJ47 — members on the board and "Since you were here"
 

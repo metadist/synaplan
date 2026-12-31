@@ -6506,3 +6506,29 @@ owner decided the open questions the same day: §0 #55, #56, #99, #162 and
   - Part 3: after a member wrote in the shared chat of somebody else, the
     page jumps to their own newest chat, because `ensureValidActiveChat()`
     (`stores/chats.ts`) does not know chats that a project shares.
+
+## 2026-12-31 — PJ20, part 2: the files of members (server)
+
+Behind `PROJECTS.SHARING_ENABLED` (off). The owner's answers are §0
+#239–#243, the rules `03` §23.1. No change of the database.
+
+- **A member adds sources and manages their own**, the owner manages every
+  one they see. A file lies in the account of who added it.
+- **The folder of a project spans accounts.** Every query on it takes the
+  accounts of the people who are in the project now, from one place
+  (`ProjectFileSight::viewer()`); every check on a single file goes through
+  `ProjectFolderFiles`. The search of the knowledge asks once per account,
+  with the IDs of the files its readers see.
+- **Files leave with their person** in every way `ProjectDepartures` knows,
+  with a deleted project and a deleted account of the owner
+  (`ProjectFileRelease`). They stay in the person's library, in no folder.
+- **"Show to everyone" on a file:** `POST …/sources/{fileId}/share`.
+- **A file goes into a project and out of it through the project only.** The
+  general file routes (`re-vectorize`, `index-prompt`) leave a project's
+  folder alone.
+- **Gates.** `SharedProjectFilesTest`: every route that names a file, inside
+  and outside `/projects`, as the owner, another member, a member through a
+  group, a removed member, a stranger and nobody signed in, for a private and
+  for a shown file, and with sharing off. `ProjectAccessMatrixTest`: a member
+  adds and reads, and gets 403 on a file of the owner.
+- **Left for part 3:** the app.

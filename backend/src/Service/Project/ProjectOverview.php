@@ -42,7 +42,7 @@ final readonly class ProjectOverview
         return ProjectOverviewBlock::render(
             $project->getName(),
             $project->getDescription(),
-            $this->files->countFilesInFolder($ownerId, $project->getGroupKey(), $viewer),
+            $this->files->countFilesInFolder($viewer->accounts ?? [$ownerId], $project->getGroupKey(), $viewer),
             $this->files->groupsInProject($projectId, $viewer),
             array_map(static fn (array $file): string => $file['name'], $newest),
             $otherChats ? $this->chats->latestTitlesInProject($readerId, $projectId, $chat?->getId(), ProjectOverviewBlock::MAX_CHATS) : [],

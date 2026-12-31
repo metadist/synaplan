@@ -24,7 +24,7 @@ final class ProjectWholeFilesTest extends TestCase
 
     public function testAShortFileFoundInPiecesComesBackWholeAndOnce(): void
     {
-        $out = $this->whole([$this->file(12, self::TABLE)])->complete(self::OWNER, self::FOLDER, [
+        $out = $this->whole([$this->file(12, self::TABLE)])->complete([self::OWNER], self::FOLDER, [
             $this->piece(12, 'c-2', "Ben,no\nClara,yes", 0.61, 2),
             $this->piece(12, 'c-1', "Name,Status\nAnna,yes\nBen,no", 0.42, 0),
         ]);
@@ -41,7 +41,7 @@ final class ProjectWholeFilesTest extends TestCase
 
     public function testTheWholeFileStandsWhereItsFirstPieceStood(): void
     {
-        $out = $this->whole([$this->file(12, self::TABLE)])->complete(self::OWNER, self::FOLDER, [
+        $out = $this->whole([$this->file(12, self::TABLE)])->complete([self::OWNER], self::FOLDER, [
             $this->piece(30, 'a-1', 'A mail about the cake.', 0.7),
             $this->piece(12, 'c-2', "Ben,no\nClara,yes", 0.6, 2),
             $this->piece(31, 'b-1', 'The invitation text.', 0.5),
@@ -57,9 +57,9 @@ final class ProjectWholeFilesTest extends TestCase
         $files->expects($this->never())->method('findByUserAndIds');
         $pieces = [$this->piece(12, 'c-1', 'Anna,yes', 0.5, 0, 'DEFAULT')];
 
-        self::assertSame($pieces, (new ProjectWholeFiles($files))->complete(self::OWNER, 'DEFAULT', $pieces));
-        self::assertSame($pieces, (new ProjectWholeFiles($files))->complete(self::OWNER, null, $pieces));
-        self::assertSame($pieces, (new ProjectWholeFiles($files))->complete(self::OWNER, 'TASKPROMPT:general', $pieces));
+        self::assertSame($pieces, (new ProjectWholeFiles($files))->complete([self::OWNER], 'DEFAULT', $pieces));
+        self::assertSame($pieces, (new ProjectWholeFiles($files))->complete([self::OWNER], null, $pieces));
+        self::assertSame($pieces, (new ProjectWholeFiles($files))->complete([self::OWNER], 'TASKPROMPT:general', $pieces));
     }
 
     public function testALongFileStaysInPiecesAndEachPieceSaysSo(): void
@@ -70,7 +70,7 @@ final class ProjectWholeFilesTest extends TestCase
             $this->piece(12, 'c-9', 'Row,of,a,long,table', 0.5, 400),
         ];
 
-        $out = $this->whole([$this->file(12, $long)])->complete(self::OWNER, self::FOLDER, $pieces);
+        $out = $this->whole([$this->file(12, $long)])->complete([self::OWNER], self::FOLDER, $pieces);
 
         self::assertCount(2, $out);
         self::assertSame(['Row,of,a,long,table', 'Row,of,a,long,table'], array_column($out, 'chunk_text'));
@@ -90,7 +90,7 @@ final class ProjectWholeFilesTest extends TestCase
             $pieces[] = $this->piece($i, 'c-'.$i, 'x', $i / 100);
         }
 
-        $out = $this->whole($files)->complete(self::OWNER, self::FOLDER, $pieces);
+        $out = $this->whole($files)->complete([self::OWNER], self::FOLDER, $pieces);
 
         self::assertCount($count, $out);
         self::assertTrue($out[0][ProjectWholeFiles::PART] ?? false, 'the weakest file finds no room');
@@ -105,7 +105,7 @@ final class ProjectWholeFilesTest extends TestCase
         $elsewhere = $this->file(12, self::TABLE, self::OTHER_FOLDER);
         $piece = $this->piece(12, 'c-1', 'Anna,yes', 0.5);
 
-        $out = $this->whole([$elsewhere])->complete(self::OWNER, self::FOLDER, [$piece]);
+        $out = $this->whole([$elsewhere])->complete([self::OWNER], self::FOLDER, [$piece]);
 
         self::assertSame('Anna,yes', $out[0]['chunk_text']);
         self::assertArrayNotHasKey(ProjectWholeFiles::WHOLE, $out[0]);
@@ -118,15 +118,15 @@ final class ProjectWholeFilesTest extends TestCase
         $shared = ['owner_id' => 99, 'shared' => true] + $this->piece(12, 'c-1', 'Anna,yes', 0.5);
         $foreign = $this->piece(13, 'c-2', 'Ben,no', 0.5, 0, self::OTHER_FOLDER);
 
-        self::assertSame([$shared, $foreign], (new ProjectWholeFiles($files))->complete(self::OWNER, self::FOLDER, [$shared, $foreign]));
+        self::assertSame([$shared, $foreign], (new ProjectWholeFiles($files))->complete([self::OWNER], self::FOLDER, [$shared, $foreign]));
     }
 
     public function testTheFilesAreAskedForAsThePersonOfTheChat(): void
     {
         $files = $this->createMock(FileRepository::class);
-        $files->expects($this->once())->method('findByUserAndIds')->with(self::OWNER, [12])->willReturn([]);
+        $files->expects($this->once())->method('findByUserAndIds')->with([self::OWNER], [12])->willReturn([]);
 
-        $out = (new ProjectWholeFiles($files))->complete(self::OWNER, self::FOLDER, [$this->piece(12, 'c-1', 'Anna,yes', 0.5)]);
+        $out = (new ProjectWholeFiles($files))->complete([self::OWNER], self::FOLDER, [$this->piece(12, 'c-1', 'Anna,yes', 0.5)]);
 
         self::assertSame('Anna,yes', $out[0]['chunk_text']);
         self::assertArrayNotHasKey(ProjectWholeFiles::WHOLE, $out[0]);
@@ -135,7 +135,7 @@ final class ProjectWholeFilesTest extends TestCase
 
     public function testAFileWithoutStoredTextKeepsItsPieces(): void
     {
-        $out = $this->whole([$this->file(12, "  \n")])->complete(self::OWNER, self::FOLDER, [$this->piece(12, 'c-1', 'A picture of a cake.', 0.5)]);
+        $out = $this->whole([$this->file(12, "  \n")])->complete([self::OWNER], self::FOLDER, [$this->piece(12, 'c-1', 'A picture of a cake.', 0.5)]);
 
         self::assertSame('A picture of a cake.', $out[0]['chunk_text']);
         self::assertArrayNotHasKey(ProjectWholeFiles::WHOLE, $out[0]);
@@ -144,7 +144,7 @@ final class ProjectWholeFilesTest extends TestCase
 
     public function testWindowsLineEndsDoNotCountTwice(): void
     {
-        $out = $this->whole([$this->file(12, "Name,Status\r\nAnna,yes\r\n")])->complete(self::OWNER, self::FOLDER, [$this->piece(12, 'c-1', 'Anna,yes', 0.5)]);
+        $out = $this->whole([$this->file(12, "Name,Status\r\nAnna,yes\r\n")])->complete([self::OWNER], self::FOLDER, [$this->piece(12, 'c-1', 'Anna,yes', 0.5)]);
 
         self::assertSame("Name,Status\nAnna,yes", $out[0]['chunk_text']);
     }

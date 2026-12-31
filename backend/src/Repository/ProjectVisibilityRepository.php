@@ -43,10 +43,10 @@ final readonly class ProjectVisibilityRepository
     {
         $this->closeChats($projectId);
         $this->recordFolder($projectId, $ownerId, $groupKey);
-        $this->run("UPDATE BPROJECTFILES SET BVISIBILITY = 'private', BADDEDBY = :owner WHERE BPROJECTID = :project AND BORIGIN IN ('chat', 'made')", ['project' => $projectId, 'owner' => $ownerId]);
+        $this->run("UPDATE BPROJECTFILES p INNER JOIN BFILES f ON f.BID = p.BFILEID AND f.BUSERID = :owner SET p.BVISIBILITY = 'private', p.BADDEDBY = :owner WHERE p.BPROJECTID = :project AND p.BORIGIN IN ('chat', 'made')", ['project' => $projectId, 'owner' => $ownerId]);
         // A row written before the origin was kept says "upload" of a file a chat brought.
         $this->run(
-            "UPDATE BPROJECTFILES p INNER JOIN BFILES f ON f.BID = p.BFILEID SET p.BVISIBILITY = 'private', p.BADDEDBY = :owner
+            "UPDATE BPROJECTFILES p INNER JOIN BFILES f ON f.BID = p.BFILEID AND f.BUSERID = :owner SET p.BVISIBILITY = 'private', p.BADDEDBY = :owner
              WHERE p.BPROJECTID = :project AND p.BORIGIN = 'upload' AND f.BSOURCE <> 'project_file' AND ".self::CARRIED,
             ['project' => $projectId, 'owner' => $ownerId],
         );
@@ -67,21 +67,24 @@ final readonly class ProjectVisibilityRepository
 
     /**
      * After a person shared a chat: its files with what came in their mail,
-     * and what was read out of the chat and out of these files. An item that
-     * another chat of theirs changed as well stays theirs.
+     * whoever in the project attached them, and what was read out of the chat
+     * and out of these files. An item that another chat of theirs changed as
+     * well stays theirs.
      */
     public function showWhatChatBrought(int $projectId, int $chatId, int $userId): void
     {
-        $this->run(
-            "UPDATE BPROJECTFILES p INNER JOIN BFILES f ON f.BID = p.BFILEID
-             SET p.BVISIBILITY = 'project'
-             WHERE p.BPROJECTID = :project AND p.BADDEDBY = :user AND p.BVISIBILITY = 'private' AND (
+        $brought = "p.BPROJECTID = :project AND p.BVISIBILITY = 'private' AND (
                  p.BCHATID = :chat
                  OR EXISTS (SELECT 1 FROM BMESSAGES m WHERE m.BID = f.BMESSAGEID AND m.BCHATID = :chat)
-                 OR EXISTS (SELECT 1 FROM BMESSAGE_FILE_ATTACHMENTS a INNER JOIN BMESSAGES m ON m.BID = a.BMESSAGEID WHERE a.BFILEID = p.BFILEID AND m.BCHATID = :chat))",
-            ['project' => $projectId, 'user' => $userId, 'chat' => $chatId],
-        );
-        $this->showWhatIsOpen($projectId, $userId);
+                 OR EXISTS (SELECT 1 FROM BMESSAGE_FILE_ATTACHMENTS a INNER JOIN BMESSAGES m ON m.BID = a.BMESSAGEID WHERE a.BFILEID = p.BFILEID AND m.BCHATID = :chat))";
+        $statement = $this->connection->prepare("SELECT DISTINCT p.BADDEDBY FROM BPROJECTFILES p INNER JOIN BFILES f ON f.BID = p.BFILEID WHERE $brought");
+        $statement->bindValue('project', $projectId);
+        $statement->bindValue('chat', $chatId);
+        $people = array_map(intval(...), $statement->executeQuery()->fetchFirstColumn());
+        $this->run("UPDATE BPROJECTFILES p INNER JOIN BFILES f ON f.BID = p.BFILEID SET p.BVISIBILITY = 'project' WHERE $brought", ['project' => $projectId, 'chat' => $chatId]);
+        foreach (array_unique([$userId, ...$people]) as $person) {
+            $this->showWhatIsOpen($projectId, $person);
+        }
     }
 
     /** One file everybody may see now, with its attachments and what was read out of them. */

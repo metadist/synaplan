@@ -22,6 +22,7 @@ use App\Service\Project\File\ProjectSourcePresenter;
 use App\Service\Project\ProjectException;
 use App\Service\Project\ProjectSource;
 use App\Service\Project\ProjectSourceService;
+use App\Service\Project\Sharing\ProjectFileSight;
 use App\Service\RateLimitService;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\TestCase;
@@ -158,7 +159,7 @@ final class ProjectFileQueueTest extends TestCase
         });
         $rates = $this->createStub(RateLimitService::class);
 
-        (new ProjectFileQueue(new ProjectFileLane($bus, $this->createStub(ProjectFileRepository::class)), $this->createStub(ProjectFileRepository::class), $this->createStub(FileRepository::class), $this->createStub(FolderFileQuery::class), $rates, $em, $this->createStub(ProjectFileRows::class)))
+        (new ProjectFileQueue(new ProjectFileLane($bus, $this->createStub(ProjectFileRepository::class)), $this->createStub(ProjectFileRepository::class), $this->createStub(FileRepository::class), $this->createStub(FolderFileQuery::class), $rates, $em, $this->createStub(ProjectFileRows::class), $this->createStub(ProjectFileSight::class)))
             ->addedAll($this->project(), $drop);
 
         self::assertCount(3, $this->sent, 'the failed file is not handed over');
@@ -220,7 +221,7 @@ final class ProjectFileQueueTest extends TestCase
         $rates->method('checkLimit')->willReturn(['allowed' => true]);
         $rates->method('checkCostBudget')->willReturn(['allowed' => $allowed]);
 
-        return new ProjectFileQueue(new ProjectFileLane($bus, $rows), $rows, $repo, $folder, $rates, $this->createStub(EntityManagerInterface::class), $recorder);
+        return new ProjectFileQueue(new ProjectFileLane($bus, $rows), $rows, $repo, $folder, $rates, $this->createStub(EntityManagerInterface::class), $recorder, $this->createStub(ProjectFileSight::class));
     }
 
     private static function listed(File $file, int $at): FolderFile

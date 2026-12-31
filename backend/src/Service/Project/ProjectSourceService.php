@@ -9,13 +9,13 @@ use App\Entity\Project;
 use App\Entity\User;
 use App\Model\ProjectFileViewer;
 use App\Repository\FileRepository;
-use App\Repository\ProjectFileRepository;
 use App\Service\File\FileFailure;
-use App\Service\File\FileGroupDeletionService;
 use App\Service\File\FileUploadService;
 use App\Service\Project\File\ProjectFileQueue;
 use App\Service\Project\File\ProjectFileRows;
+use App\Service\Project\File\ProjectFolderFiles;
 use App\Service\Project\File\ProjectSourcePresenter;
+use App\Service\Project\Sharing\ProjectFileSight;
 use App\Service\Research\UrlContentService;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
@@ -47,19 +47,19 @@ final readonly class ProjectSourceService
         private FileUploadService $uploads,
         private UrlContentService $urls,
         private ProjectSourceIndexer $indexer,
-        private FileGroupDeletionService $deletion,
+        private ProjectFolderFiles $folder,
         private EntityManagerInterface $em,
         private ProjectFileRows $rows,
-        private ProjectFileRepository $projectFiles,
         private ProjectSourcePresenter $presenter,
         private ProjectFileQueue $queue,
+        private ProjectFileSight $sight,
     ) {
     }
 
     /**
      * One part of the files, the newest first ({@see ProjectSourcePresenter::next()}).
      *
-     * @param ProjectFileViewer|null $viewer who reads the list; null for the owner, who sees all of it
+     * @param ProjectFileViewer|null $viewer who reads the list; null when nobody else is in the project
      *
      * @return list<ProjectSource>
      */
@@ -82,7 +82,7 @@ final readonly class ProjectSourceService
         foreach ($result['files'] as $row) {
             $id = \is_array($row) ? ($row['id'] ?? $row['file_id'] ?? null) : null;
             $file = \is_int($id) ? $this->files->find($id) : null;
-            if ($file instanceof File && $file->getUserId() === $project->getUserId()) {
+            if ($file instanceof File && $file->getUserId() === $user->getId()) {
                 $file->setSource(self::SOURCE_FILE);
                 $changed[] = [$file, $this->rows->record($project, $file, (int) $user->getId())];
             }
@@ -95,7 +95,7 @@ final readonly class ProjectSourceService
             }
         }
         $this->queue->addedAll($project, $changed);
-        $added = [] === $changed ? [] : $this->presenter->presentAll($project, $changed);
+        $added = [] === $changed ? [] : $this->presenter->presentAll($project, $changed, $this->sight->of($project, (int) $user->getId()));
 
         return ['added' => $added, 'errors' => $result['errors']];
     }
@@ -109,7 +109,7 @@ final readonly class ProjectSourceService
         $this->rows->assertRoom($project, 1);
         $this->indexer->assertRate($user);
 
-        $file = $this->newRow($project, $url, self::SOURCE_LINK, 'link')->setSourceId($url);
+        $file = $this->newRow($project, $user, $url, self::SOURCE_LINK, 'link')->setSourceId($url);
         $this->em->persist($file);
         $this->em->flush();
         $this->rows->record($project, $file, (int) $user->getId());
@@ -134,7 +134,7 @@ final readonly class ProjectSourceService
         $this->indexer->assertRate($user);
         $this->indexer->assertStorage($user, \strlen($text));
 
-        $file = $this->newRow($project, $title, self::SOURCE_TEXT, 'text');
+        $file = $this->newRow($project, $user, $title, self::SOURCE_TEXT, 'text');
         $this->em->persist($file);
         $this->em->flush();
         $row = $this->rows->record($project, $file, (int) $user->getId());
@@ -152,7 +152,7 @@ final readonly class ProjectSourceService
      */
     public function refresh(Project $project, User $user, int $fileId): ProjectSource
     {
-        $file = $this->find($project, $fileId);
+        $file = $this->folder->toManage($project, $fileId, (int) $user->getId());
         if (self::SOURCE_LINK === $file->getSource()) {
             $this->indexer->assertRate($user);
 
@@ -164,7 +164,7 @@ final readonly class ProjectSourceService
             throw ProjectException::invalid('Only a link, or a file that is unread or could not be read, can be read again');
         }
 
-        $row = $this->rows->record($project, $file, (int) $user->getId());
+        $row = $this->rows->record($project, $file, $file->getUserId());
         if (ProjectSource::STATE_UNREAD === $state && ProjectSourcePresenter::isFromChat($row)) {
             // Indexing its own text costs nothing. A file without text is
             // read first, and the background reader that is over the limit or
@@ -175,7 +175,7 @@ final readonly class ProjectSourceService
                 }
                 $this->indexer->assertBudget($user);
             }
-            $this->queue->arrived($project, $file, $row);
+            $this->queue->arrived($project, $file, $row, (int) $user->getId());
 
             return $this->present($project, $file);
         }
@@ -188,37 +188,20 @@ final readonly class ProjectSourceService
             }
             $this->indexer->failRead($file, $result);
         }
-        $this->queue->added($project, $file);
+        $this->queue->added($project, $file, $row, (int) $user->getId());
 
         return $this->present($project, $file);
     }
 
     /**
-     * "Read now" for every file of the project that waits unread.
+     * "Read now" for every file that waits unread: a member's own, and for
+     * the owner every one they see.
      *
      * @return int how many files went to the background reader
      */
     public function readAll(Project $project, User $user): int
     {
         return $this->queue->readAll($project, $user);
-    }
-
-    public function remove(Project $project, int $fileId): void
-    {
-        $this->deletion->deleteFile($project->getUserId(), $this->find($project, $fileId));
-    }
-
-    public function find(Project $project, int $fileId): File
-    {
-        $file = $this->files->find($fileId);
-        if (!$file instanceof File
-            || $file->getUserId() !== $project->getUserId()
-            || $file->getGroupKey() !== $project->getGroupKey()
-        ) {
-            throw ProjectException::notFound('Source');
-        }
-
-        return $file;
     }
 
     /**
@@ -236,7 +219,7 @@ final readonly class ProjectSourceService
             return $this->failLink($project, $file, $hasSnapshot, $reason, $page->success ? FileFailure::PAGE_NO_TEXT : FileFailure::ofPage($page->blockedReason));
         }
         try {
-            $this->indexer->assertStorage($user, \strlen($page->extractedText));
+            $this->indexer->assertStorage($this->indexer->personOf($file) ?? $user, \strlen($page->extractedText));
         } catch (ProjectException $e) {
             return $this->failLink($project, $file, $hasSnapshot, $e, FileFailure::STORAGE_FULL);
         }
@@ -245,7 +228,7 @@ final readonly class ProjectSourceService
         $file->setFileName(mb_substr($title, 0, 250));
         $file->setOriginalName((string) $file->getSourceId());
         $this->indexer->index($file, $user, $project, $page->extractedText, $title);
-        $this->queue->added($project, $file);
+        $this->queue->added($project, $file, null, (int) $user->getId());
 
         return $this->present($project, $file);
     }
@@ -260,10 +243,10 @@ final readonly class ProjectSourceService
         return $this->present($project, $file);
     }
 
-    private function newRow(Project $project, string $name, string $source, string $kind): File
+    private function newRow(Project $project, User $user, string $name, string $source, string $kind): File
     {
         return (new File())
-            ->setUserId($project->getUserId())
+            ->setUserId((int) $user->getId())
             ->setFilePath('')
             ->setFileType('txt')
             ->setFileName(mb_substr($name, 0, 250))
@@ -278,6 +261,6 @@ final readonly class ProjectSourceService
 
     private function present(Project $project, File $file): ProjectSource
     {
-        return $this->presenter->present($file, $this->projectFiles->findInProject((int) $project->getId(), (int) $file->getId()));
+        return $this->presenter->present($file, $this->folder->row($project, $file));
     }
 }

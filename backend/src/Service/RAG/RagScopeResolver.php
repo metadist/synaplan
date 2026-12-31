@@ -91,11 +91,11 @@ final readonly class RagScopeResolver
     }
 
     /**
-     * The account's own files outside its projects.
+     * The account's own files outside every project, their own or one they are a member of.
      */
     public function ownLibrary(int $userId): RagScope
     {
-        return new RagScope($userId, null, [], $this->projectRepository?->groupKeysByOwner($userId) ?? []);
+        return new RagScope($userId, null, [], $this->projectRepository?->folderKeysInAccount($userId) ?? []);
     }
 
     /**

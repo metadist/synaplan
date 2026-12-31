@@ -9,7 +9,7 @@ use App\Entity\File;
 use App\Entity\Message;
 use App\Repository\FileRepository;
 use App\Service\File\FileStorageService;
-use App\Service\Project\ProjectChatScope;
+use App\Service\Project\Sharing\ProjectChatReaders;
 use App\Service\Research\Export\ReplyExportFormat;
 use App\Service\Research\Export\ResearchReplyExporter;
 use Psr\Log\LoggerInterface;
@@ -27,7 +27,7 @@ final readonly class ProjectResearchReport
     private const SOURCE = 'generated';
 
     public function __construct(
-        private ProjectChatScope $scope,
+        private ProjectChatReaders $readers,
         private ResearchReplyExporter $exporter,
         private FileStorageService $storage,
         private FileRepository $files,
@@ -43,7 +43,7 @@ final readonly class ProjectResearchReport
     {
         try {
             $replyId = $reply->getId();
-            if (null === $replyId || null === $this->scope->projectOf($chat)) {
+            if (null === $replyId || null === $this->readers->projectOf($chat)) {
                 return null;
             }
             $kept = $this->files->findOneBy(['userId' => $chat->getUserId(), 'messageId' => $replyId, 'source' => self::SOURCE, 'fileType' => ReplyExportFormat::Markdown->value]);

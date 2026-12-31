@@ -43,6 +43,7 @@ class ProjectFile
 
     public const META_READ_QUEUED = 'readQueuedAt';
     public const META_BOARD_READ = 'boardRead';
+    private const META_READ_FOR = 'readFor';
     private const META_BOARD_PARTS = 'boardParts';
     private const META_BOARD_QUEUED = 'boardQueued';
     private const META_CALENDAR = 'calendar';
@@ -167,9 +168,22 @@ class ProjectFile
         return \is_int($at) ? $at : null;
     }
 
-    public function setReadQueuedAt(?int $at): self
+    /** @param int|null $payerId who asked for the reading and pays for it, when it is not who added the file */
+    public function setReadQueuedAt(?int $at, ?int $payerId = null): self
     {
+        if (null === $at || null !== $payerId) {
+            $this->mark(self::META_READ_FOR, null === $at || $payerId === $this->addedBy ? null : $payerId);
+        }
+
         return $this->mark(self::META_READ_QUEUED, $at);
+    }
+
+    /** Who pays for the reading the file waits for. */
+    public function getReadFor(): int
+    {
+        $payer = $this->meta[self::META_READ_FOR] ?? null;
+
+        return \is_int($payer) ? $payer : $this->addedBy;
     }
 
     /** The hash of the text the project's board has read from this file, or null while it has not. */

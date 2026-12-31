@@ -668,7 +668,7 @@ final readonly class FileUploadService
             return self::ALREADY_READING;
         }
 
-        $this->vectorStorageFacade->deleteByFile($user->getId(), $file->getId());
+        $this->vectorStorageFacade->deleteByFile($file->getUserId(), (int) $file->getId());
 
         $extractedText = $file->getFileText();
         $fileExtension = FileTypeResolver::resolveExtension(
@@ -710,7 +710,7 @@ final readonly class FileUploadService
         $file->setStale(false);
         $indexed = $this->indexer->index($file, new IndexRequest(
             $extractedText,
-            (int) $user->getId(),
+            $file->getUserId(),
             $groupKey,
             FileHelper::getFileTypeCode($fileExtension),
             $this->markdownFromMeta($extractMeta),
@@ -751,6 +751,9 @@ final readonly class FileUploadService
      * visual for audio/video, normal text for documents), vectorize it, and
      * file the result into an AI-chosen knowledge group when the user has not
      * already picked one. Idempotent — existing vectors are cleared first.
+     * `$user` asks and pays for the reading; the index entries belong to the
+     * account the file lies in, which is another one when the owner of a
+     * shared project reads the file of a member.
      *
      * @return array{success: bool, pending?: bool, status?: string, error?: string, errorType?: string, code?: string, resetAt?: int, chunksCreated?: int, extractedTextLength?: int, groupKey?: string}
      */
@@ -826,7 +829,7 @@ final readonly class FileUploadService
         $this->em->flush();
 
         // Clear any prior vectors so a re-run cannot double-count chunks.
-        $this->vectorStorageFacade->deleteByFile($user->getId(), $file->getId());
+        $this->vectorStorageFacade->deleteByFile($file->getUserId(), (int) $file->getId());
 
         // Sort: keep a user-chosen group, otherwise let the AI pick one.
         $groupKey = $file->getGroupKey() ?? '';
@@ -840,7 +843,7 @@ final readonly class FileUploadService
 
         $indexed = $this->indexer->index($file, new IndexRequest(
             $extractedText,
-            (int) $user->getId(),
+            $file->getUserId(),
             $groupKey,
             FileHelper::getFileTypeCode($fileExtension),
             $markdown,
