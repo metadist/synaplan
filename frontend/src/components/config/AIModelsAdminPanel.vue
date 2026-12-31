@@ -10,11 +10,11 @@
             {{ t('config.aiModels.admin.catalogSubtitle') }}
           </p>
         </div>
-        <div class="flex items-center gap-3">
+        <div class="flex max-w-full items-center gap-3">
           <input
             v-model="adminSearch"
             type="text"
-            class="px-3 py-2 rounded-xl border border-light-border/30 dark:border-dark-border/20 txt-primary text-sm focus:outline-none focus:ring-2 focus:ring-[var(--brand)]"
+            class="min-w-0 px-3 py-2 rounded-xl border border-light-border/30 dark:border-dark-border/20 txt-primary text-sm focus:outline-none focus:ring-2 focus:ring-[var(--brand)]"
             :placeholder="t('config.aiModels.admin.searchPlaceholder')"
           />
           <button

@@ -45,3 +45,13 @@ if (($_SERVER['APP_ENV'] ?? $_ENV['APP_ENV'] ?? null) === 'test') {
         (new Dotenv())->load(dirname(__DIR__).'/.env.test');
     }
 }
+
+// ParaTest runs several workers at once, each with a database of its own, so two
+// workers use the same user id for different people. TEST_TOKEN is the worker
+// number; with it in the folder, a worker's locks are its own as well. PHPUnit has
+// already set the LOCK_DSN of phpunit.xml.dist here.
+$worker = getenv('TEST_TOKEN');
+if (is_string($worker) && '' !== $worker) {
+    $_ENV['LOCK_DSN'] = $_SERVER['LOCK_DSN'] = 'flock:///tmp/synaplan-test-locks'.$worker;
+    putenv('LOCK_DSN='.$_ENV['LOCK_DSN']);
+}

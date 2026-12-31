@@ -1,14 +1,7 @@
 <script setup lang="ts">
 import type { DialogState } from '@/composables/useDialog'
 
-/**
- * The buttons of a dialog.
- *
- * A tap here must not reach the global tap-to-dismiss (services/keyboardDismiss.ts):
- * it blurs the field on pointerup, the closing keyboard moves the dialog, and Safari
- * on an iPhone drops a click whose target has moved. The click closes the dialog
- * and, with it, the keyboard.
- */
+/** The buttons of a dialog. */
 defineProps<{
   dialog: DialogState
   confirmDisabled: boolean
@@ -22,7 +15,7 @@ const emit = defineEmits<{
 </script>
 
 <template>
-  <div class="flex gap-3 justify-end pt-2" @pointerup.stop>
+  <div class="flex gap-3 justify-end pt-2 max-sm:flex-wrap">
     <button
       v-if="dialog.type !== 'alert'"
       class="px-4 py-2 rounded-xl border border-light-border/30 dark:border-dark-border/20 txt-secondary hover:bg-black/5 dark:hover:bg-white/5 transition-all text-sm font-medium"

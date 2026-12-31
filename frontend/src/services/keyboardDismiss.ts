@@ -10,6 +10,12 @@
  * blur happens on `pointerup` only when the pointer barely moved. A scroll or
  * drag moves past the tolerance and leaves the keyboard open; the keyboard
  * then only closes on a real tap or the native swipe-down gesture.
+ *
+ * A tap on a CONTROL closes the keyboard with its click, not before: the page
+ * grows as soon as the keyboard closes, a centered dialog moves with it, and
+ * Safari on an iPhone drops a click whose target has moved. The person would have
+ * to tap twice. The blur still runs before the control's own click handler, so a
+ * handler that puts the focus back into the field keeps the keyboard open.
  */
 import { isEditableField } from '@/services/keyboardReveal'
 
@@ -18,17 +24,32 @@ export const KEYBOARD_TAP_MOVE_TOLERANCE_PX = 10
 /** A press that starts on one of these keeps the keyboard; the control owns the tap. */
 const FIELD_SELECTOR = 'input, textarea, select, [contenteditable=""], [contenteditable="true"]'
 
+/** Controls that act on a click. A disabled one sends none. */
+const CONTROL_SELECTOR =
+  'button:not(:disabled), a[href], label, summary, [role="button"], [role="menuitem"], [role="option"], [role="tab"], [role="switch"]'
+
 let installed = false
 let tapStartX = 0
 let tapStartY = 0
 let tapCandidate = false
+/** The field to leave with the click of the control that was just tapped. */
+let leaveOnClick: HTMLElement | null = null
 
 function startsOnField(target: EventTarget | null): boolean {
   return target instanceof Element && target.closest(FIELD_SELECTOR) !== null
 }
 
+/** A row or card with a click handler and no role shows itself by its pointer cursor. */
+function endsOnControl(target: EventTarget | null): boolean {
+  if (!(target instanceof Element)) return false
+  if (target.closest(CONTROL_SELECTOR)) return true
+  if (target.closest('button')) return false
+  return window.getComputedStyle(target).cursor === 'pointer'
+}
+
 function onPointerDown(event: PointerEvent): void {
   tapCandidate = false
+  leaveOnClick = null
   if (!isEditableField(document.activeElement)) return
   if (startsOnField(event.target)) return
   tapStartX = event.clientX
@@ -57,7 +78,17 @@ function onPointerUp(event: PointerEvent): void {
   if (!isEditableField(active)) return
   // Released over another field: let it take focus.
   if (startsOnField(event.target)) return
+  if (endsOnControl(event.target)) {
+    leaveOnClick = active
+    return
+  }
   active.blur()
+}
+
+function onClick(): void {
+  const field = leaveOnClick
+  leaveOnClick = null
+  if (field && field === document.activeElement) field.blur()
 }
 
 // A touch that turns into a scroll fires pointercancel, not pointerup, once
@@ -77,12 +108,16 @@ export function initKeyboardDismiss(): () => void {
   document.addEventListener('mousedown', onMouseDown)
   document.addEventListener('pointerup', onPointerUp)
   document.addEventListener('pointercancel', onPointerCancel)
+  // Capture: before the control's own handler, and also when that one stops the event.
+  document.addEventListener('click', onClick, true)
   return () => {
     document.removeEventListener('pointerdown', onPointerDown)
     document.removeEventListener('mousedown', onMouseDown)
     document.removeEventListener('pointerup', onPointerUp)
     document.removeEventListener('pointercancel', onPointerCancel)
+    document.removeEventListener('click', onClick, true)
     tapCandidate = false
+    leaveOnClick = null
     installed = false
   }
 }

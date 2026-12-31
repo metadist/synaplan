@@ -171,7 +171,8 @@ async function loadOlderAtTop(
 // programmatic.
 function pinAfterResize(state: ScrollState, streaming: boolean): void {
   const root = state.container.value
-  if (!state.autoScroll.value || !root) return
+  // An empty chat is read from the top: its welcome has no newest message to follow.
+  if (!state.autoScroll.value || !root || state.isEmpty()) return
   state.lastResizePinAt = Date.now()
   if (streaming) {
     followStreaming(state)

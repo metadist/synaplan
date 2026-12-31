@@ -537,6 +537,27 @@
     color: var(--txt-placeholder);
   }
 
+  /* Safari on an iPhone zooms the page into a focused field whose font is below
+     16px. On a touch screen every field is therefore 16px, also one that says
+     `text-sm` or `text-xs`: those utilities read these tokens, so a larger
+     field and `leading-*` keep what they say. The lines stay 20px as with
+     `text-sm`, or a dialog with several fields would push its buttons behind the
+     keyboard. By the pointer and not by the width: Safari zooms in landscape too.
+     A size written as a plain value (`text-[13px]`, a scoped `font-size`) is out
+     of reach here: a scoped style says `var(--text-sm)`. The 16px beside the rem
+     hold in the chat widget on a page whose own root font is smaller. */
+  @media (pointer: coarse) {
+    input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']),
+    textarea,
+    select {
+      --text-xs: max(1rem, 16px);
+      --text-xs--line-height: 1.25;
+      --text-sm: max(1rem, 16px);
+      --text-sm--line-height: 1.25;
+      font-size: max(1rem, 16px);
+    }
+  }
+
   select {
     appearance: none !important;
     -webkit-appearance: none !important;

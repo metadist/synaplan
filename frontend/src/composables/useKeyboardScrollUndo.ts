@@ -1,15 +1,45 @@
 import { onBeforeUnmount, onMounted } from 'vue'
 import { isNativeApp } from '@/services/api/nativeRuntime'
 import { isEditableField } from '@/services/keyboardReveal'
+import { centerInScroller } from '@/utils/centerInScroller'
 
 /** Slack for rounding when heights are compared. */
 const ROUNDING_PX = 1
 /** Above this scale the user has zoomed the page (same band as useKeyboardOpen). */
 const MAX_UNZOOMED_SCALE = 1.05
+/** So much of a field has to show; a tall text field may reach below the keyboard. */
+const FIELD_IN_SIGHT_PX = 48
 const FINGER_EVENTS = ['touchstart', 'touchend', 'touchcancel'] as const
 
+/** The closest box around `field` that scrolls up and down. */
+function scrollerOf(field: HTMLElement): HTMLElement | null {
+  for (let box = field.parentElement; box && box !== document.body; box = box.parentElement) {
+    if (
+      box.scrollHeight > box.clientHeight &&
+      /auto|scroll/.test(window.getComputedStyle(box).overflowY)
+    ) {
+      return box
+    }
+  }
+  return null
+}
+
+/** Bring the focused field into the part of its scroller that is left above the keyboard. */
+function revealField(): void {
+  const field = document.activeElement
+  if (!isEditableField(field)) return
+  const scroller = scrollerOf(field)
+  if (!scroller) return
+  const inner = field.getBoundingClientRect()
+  const outer = scroller.getBoundingClientRect()
+  const bottom = Math.min(outer.bottom, document.documentElement.clientHeight)
+  const inSight = Math.min(inner.bottom, bottom) - Math.max(inner.top, outer.top)
+  if (inSight < Math.min(inner.height, FIELD_IN_SIGHT_PX)) centerInScroller(scroller, field)
+}
+
 /**
- * Keep the page unscrolled while the keyboard has shrunk it and `active` says so.
+ * Keep the page unscrolled while the keyboard has shrunk it, and the focused field in
+ * sight. Called once from App.vue, for every page and dialog.
  *
  * A tap on a field makes Safari on an iPhone scroll the page to that field. The
  * page also shrinks to the space above the keyboard (`interactive-widget` in
@@ -22,12 +52,16 @@ const FINGER_EVENTS = ['touchstart', 'touchend', 'touchcancel'] as const
  * happens. A finger on the screen keeps the page until it lifts: a page pulled
  * away under a finger fights the drag.
  *
+ * A field in the lower half of a page ends up behind the keyboard, because the page
+ * shrinks from below. Its own scroller brings it back when the keyboard opens; later
+ * the person may scroll it away.
+ *
  * The scroll stays while a part of the page is still hidden below, because there it
  * is what keeps the field in sight: under a keyboard that covers the page instead of
  * shrinking it (older iOS), and on a zoomed page. The native shell places the field
  * itself (services/keyboardScrollAssist.ts).
  */
-export function useKeyboardScrollUndo(active: () => boolean): void {
+export function useKeyboardScrollUndo(): void {
   let pageWidth = 0
   let pageHeight = 0
   /** The page height before the keyboard took a part of it; 0 while it takes none. */
@@ -57,10 +91,18 @@ export function useKeyboardScrollUndo(active: () => boolean): void {
   const undo = (): void => {
     const viewport = window.visualViewport
     if (!viewport) return
-    if (!keyboardShrankPage() || fingerDown || !active() || window.scrollY === 0) return
+    if (!keyboardShrankPage() || fingerDown || window.scrollY === 0) return
     if (viewport.scale > MAX_UNZOOMED_SCALE) return
     if (window.scrollY + viewport.height < pageHeight - ROUNDING_PX) return
     window.scrollTo(0, 0)
+  }
+
+  const onResize = (): void => {
+    const heightBefore = pageHeight
+    undo()
+    const scale = window.visualViewport?.scale ?? 1
+    if (!heightBeforeKeyboard || pageHeight >= heightBefore || scale > MAX_UNZOOMED_SCALE) return
+    revealField()
   }
 
   const trackFinger = (event: TouchEvent): void => {
@@ -71,13 +113,13 @@ export function useKeyboardScrollUndo(active: () => boolean): void {
   onMounted(() => {
     if (isNativeApp()) return
     keyboardShrankPage()
-    window.visualViewport?.addEventListener('resize', undo)
+    window.visualViewport?.addEventListener('resize', onResize)
     window.addEventListener('scroll', undo)
     for (const type of FINGER_EVENTS) window.addEventListener(type, trackFinger, { passive: true })
   })
 
   onBeforeUnmount(() => {
-    window.visualViewport?.removeEventListener('resize', undo)
+    window.visualViewport?.removeEventListener('resize', onResize)
     window.removeEventListener('scroll', undo)
     for (const type of FINGER_EVENTS) window.removeEventListener(type, trackFinger)
   })

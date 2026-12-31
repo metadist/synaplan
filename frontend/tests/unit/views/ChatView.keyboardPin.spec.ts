@@ -57,6 +57,8 @@ async function mountChat(): Promise<HTMLElement> {
   useChatsStore().activeChatId = 42
   useChatsStore().conversationAccess = 'owner'
   vi.spyOn(useHistoryStore(), 'loadMessages').mockResolvedValue(undefined)
+  // Only a conversation follows its newest message; an empty chat stays at its top.
+  useHistoryStore().addMessage('user', [{ type: 'text', content: 'Hello' }])
 
   const router = createRouter({
     history: createMemoryHistory(),

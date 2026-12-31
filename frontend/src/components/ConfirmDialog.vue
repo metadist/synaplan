@@ -78,7 +78,7 @@
 
           <!-- Footer -->
           <div
-            class="flex items-center justify-end gap-3 p-6 border-t border-light-border/10 dark:border-dark-border/10"
+            class="flex items-center justify-end gap-3 p-6 max-sm:flex-wrap border-t border-light-border/10 dark:border-dark-border/10"
           >
             <button
               class="px-6 py-2 rounded-xl border border-light-border/30 dark:border-dark-border/20 txt-primary hover:bg-black/5 dark:hover:bg-white/5 transition-colors"
