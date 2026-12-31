@@ -233,7 +233,9 @@ test('@ci on a phone on its side the lists leave a way to go on', async ({ page 
   await expect(send).toBeVisible()
 })
 
-test('@ci the lists stay usable where the browser itself makes the page lower', async ({ page }) => {
+test('@ci the lists stay usable where the browser itself makes the page lower', async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 844, height: 390 })
   await openApp(page)
   const send = page.locator(selectors.chat.sendBtn)
