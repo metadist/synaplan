@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Controller\OAuth;
 
+use App\Service\CodingClient\CodingLogin;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\RouterInterface;
@@ -21,6 +22,9 @@ final class OAuthServerSwitchedOffTest extends WebTestCase
 
     /** Where the OAuth2 server for clouds, its metadata, its keys and the consent API live. */
     private const PREFIXES = ['/oauth/', '/api/v1/oauth/', '/.well-known/oauth-authorization-server', '/.well-known/jwks.json'];
+
+    /** Signs a terminal in and has nothing to do with clouds ({@see \App\Controller\CodingLoginController}). */
+    private const NOT_THE_SERVER = '/oauth/cli/';
 
     protected function setUp(): void
     {
@@ -75,6 +79,15 @@ final class OAuthServerSwitchedOffTest extends WebTestCase
         }
     }
 
+    public function testATerminalSignsInWithoutPlatformLinks(): void
+    {
+        $this->switchPlatformLinks(false);
+
+        $this->client->request('GET', self::NOT_THE_SERVER.CodingLogin::newCode());
+
+        self::assertResponseRedirects();
+    }
+
     /**
      * @return list<array{string, string}> method and path of every route of the server
      */
@@ -83,7 +96,7 @@ final class OAuthServerSwitchedOffTest extends WebTestCase
         $routes = [];
         foreach (static::getContainer()->get(RouterInterface::class)->getRouteCollection() as $route) {
             $path = $route->getPath();
-            if ([] === array_filter(self::PREFIXES, static fn (string $prefix): bool => str_starts_with($path, $prefix))) {
+            if (str_starts_with($path, self::NOT_THE_SERVER) || [] === array_filter(self::PREFIXES, static fn (string $prefix): bool => str_starts_with($path, $prefix))) {
                 continue;
             }
             foreach ($route->getMethods() ?: ['GET'] as $method) {
