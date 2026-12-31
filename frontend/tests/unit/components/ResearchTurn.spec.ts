@@ -100,6 +100,19 @@ describe('ResearchTurn', () => {
     )
   })
 
+  it('counts what the run did, not every finding a page gave', () => {
+    const wrapper = mountTurn('complete', {
+      steps: [
+        { kind: 'search', text: 'unit price', status: null, ref: null },
+        { kind: 'source', text: 'Maker', status: 'read', ref: 's1', count: 2 },
+        { kind: 'finding', text: '12.40 EUR', status: 'high', ref: 'p1', source: 's1' },
+        { kind: 'finding', text: 'Two years', status: 'high', ref: 'p1', source: 's1' },
+      ],
+    })
+
+    expect(wrapper.find('[data-testid="text-research-summary"]').text()).toContain('2 steps')
+  })
+
   it('while it reads, says which step of how many it is on and that Answer now writes from what was read', () => {
     const wrapper = mountTurn('gathering', {
       ...PLANNED_AND_SEARCHING,

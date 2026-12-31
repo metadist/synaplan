@@ -72,7 +72,7 @@ const raised = computed(() => media.value.length > 0 || props.chat === true)
 @media (max-width: 767px) {
   .live-voice-stage__orb {
     position: fixed;
-    left: 50%;
+    left: calc(50% + (var(--edge-bar-left) - var(--edge-bar-right)) / 2);
     top: 50%;
     z-index: 20;
     transform: translate(-50%, -50%);
@@ -80,10 +80,10 @@ const raised = computed(() => media.value.length > 0 || props.chat === true)
 
   .live-voice-stage__copy {
     position: fixed;
-    left: 50%;
+    left: calc(50% + (var(--edge-bar-left) - var(--edge-bar-right)) / 2);
     top: calc(50% + 6.5rem + 0.75rem);
     z-index: 20;
-    width: min(100% - 2rem, 28rem);
+    width: min(100% - 2rem - var(--edge-bar-left) - var(--edge-bar-right), 28rem);
     transform: translateX(-50%);
   }
 
@@ -113,7 +113,7 @@ const raised = computed(() => media.value.length > 0 || props.chat === true)
   }
 
   .live-voice-stage--raised {
-    --live-orb-raised-top: calc(env(safe-area-inset-top, 0px) + 6.5rem);
+    --live-orb-raised-top: calc(var(--app-top-inset) + 6.5rem);
   }
 
   /* With the chat under it, the stage is only the strip the circle and its

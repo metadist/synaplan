@@ -7,6 +7,7 @@ namespace App\Service\Auth;
 use App\Entity\User;
 use App\Repository\UserRepository;
 use App\Security\AccountAccess;
+use App\Security\CookieTokenAuthenticator;
 use App\Security\LocalTestAccountGate;
 use App\Service\Auth\Provider\PartnerAccountGate;
 use App\Service\Iam\AuditLogWriter;
@@ -41,6 +42,20 @@ use Symfony\Component\Security\Core\Exception\AccessDeniedException;
  *     {@see issueRefreshedImpersonationAccessToken()}.
  *   - The impersonation banner reads `impersonator_id` straight from the
  *     active access token — there is no second source of truth.
+ *
+ * The mobile app has no cookies
+ * -----------------------------
+ * It signs in with a Bearer access token and keeps its refresh token in the
+ * phone's secure storage. There the stash is that storage: the admin's refresh
+ * token stays where it is, and only the access token is swapped.
+ *   - Start and exit take the admin's refresh token from the JSON body and
+ *     return one new access token. No cookie is written, and no refresh token
+ *     for the target exists anywhere.
+ *   - `/auth/refresh` gets the refresh token and the access token it replaces.
+ *     The signed `impersonator_id` in the latter says who is being viewed.
+ *   - Other requests carry the access token alone. It was only minted against
+ *     the admin's live refresh token and lasts five minutes, so its claim
+ *     names the admin, who must still be an active administrator.
  *
  * Constraints (enforced server-side; the UI only mirrors them):
  *   - Only ROLE_ADMIN users may impersonate.
@@ -94,6 +109,11 @@ final readonly class ImpersonationService
      *     without going through `/auth/refresh` (which is impersonation-aware
      *     and validates against the stash).
      *
+     * For the mobile app nothing is attached. It gets the access token as the
+     * return value and keeps its own refresh token.
+     *
+     * @return string|null the access token for the app, null for a browser
+     *
      * @throws AccessDeniedException when any of the impersonation rules is violated
      */
     public function startImpersonation(
@@ -101,19 +121,24 @@ final readonly class ImpersonationService
         User $target,
         Request $request,
         Response $response,
-    ): void {
+    ): ?string {
         if ($this->iamConfig->isImpersonationDisabled((int) $admin->getId())) {
             throw new AccessDeniedException('iam.impersonationDisabled');
         }
         $this->assertCanImpersonate($admin, $target, $request);
 
         $currentRefresh = $request->cookies->get(TokenService::REFRESH_COOKIE);
+        $appRefresh = $this->appRefreshToken($request);
+        if (null !== $appRefresh && $this->resolveAdminFromStashedRefresh($appRefresh)?->getId() !== $admin->getId()) {
+            // The session to come back to must be the caller's own.
+            throw new AccessDeniedException('Your session could not be confirmed. Please sign in again.');
+        }
 
         // Without a current app-token refresh cookie we have nothing to swap
         // back to on exit. This typically means the admin authenticated via
         // OIDC — refuse cleanly rather than stranding them in an unrecoverable
         // state.
-        if (!is_string($currentRefresh) || '' === $currentRefresh) {
+        if (null === $appRefresh && (!is_string($currentRefresh) || '' === $currentRefresh)) {
             throw new AccessDeniedException('Impersonation is not available for OIDC sessions. Please sign in with an application account first.');
         }
 
@@ -126,9 +151,11 @@ final readonly class ImpersonationService
         // cookie is explicitly cleared: the only legitimate path to a fresh
         // impersonation access token is through the impersonation-aware
         // refresh route, which reads from the stash.
-        $response->headers->setCookie($this->buildStashCookie($currentRefresh));
-        $response->headers->setCookie($this->tokenService->createAccessCookie($impersonationAccess));
-        $response->headers->setCookie($this->tokenService->createClearRefreshCookie());
+        if (null === $appRefresh) {
+            $response->headers->setCookie($this->buildStashCookie((string) $currentRefresh));
+            $response->headers->setCookie($this->tokenService->createAccessCookie($impersonationAccess));
+            $response->headers->setCookie($this->tokenService->createClearRefreshCookie());
+        }
 
         $ip = (string) $request->getClientIp();
         $this->auditLogWriter->record(
@@ -146,6 +173,8 @@ final readonly class ImpersonationService
             'target_email' => $target->getMail(),
             'ip' => $ip,
         ]);
+
+        return null === $appRefresh ? null : $impersonationAccess;
     }
 
     /**
@@ -190,8 +219,47 @@ final readonly class ImpersonationService
         $response->headers->setCookie($this->tokenService->createRefreshCookie($stashRefresh));
         $this->attachClearStashCookies($response);
 
+        $this->recordStop($request, $admin, $this->impersonationTargetIdFromRequest($request, $admin));
+
+        return $admin;
+    }
+
+    /**
+     * Stop an impersonation in the mobile app: a fresh access token for the
+     * admin whose refresh token the app presents. The app still holds that
+     * refresh token, so nothing else has to be restored.
+     *
+     * @return array{access_token: string, user: User}|null null when the request is not the app's
+     *
+     * @throws AccessDeniedException when no impersonation is active, or the admin's session is over
+     */
+    public function stopAppImpersonation(Request $request): ?array
+    {
+        $appRefresh = $this->appRefreshToken($request);
+        if (null === $appRefresh) {
+            return null;
+        }
+
+        $claimed = $this->claimedImpersonatorId($request);
+        if (null === $claimed) {
+            throw new AccessDeniedException('No active impersonation to exit.');
+        }
+
+        $admin = $this->resolveAdminFromStashedRefresh($appRefresh);
+        if (!$admin || (int) $admin->getId() !== $claimed) {
+            throw new AccessDeniedException('Impersonation session expired. Please sign in again.');
+        }
+
+        $targetId = $request->attributes->get('access_token_user_id');
+        $freshAccess = $this->tokenService->generateAccessToken($admin);
+        $this->recordStop($request, $admin, is_int($targetId) ? $targetId : null);
+
+        return ['access_token' => $freshAccess, 'user' => $admin];
+    }
+
+    private function recordStop(Request $request, User $admin, ?int $targetId): void
+    {
         $ip = (string) $request->getClientIp();
-        $targetId = $this->impersonationTargetIdFromRequest($request, $admin);
         $this->auditLogWriter->record(
             (int) $admin->getId(),
             'impersonation.stop',
@@ -206,8 +274,25 @@ final readonly class ImpersonationService
             'target_user_id' => $targetId,
             'ip' => $ip,
         ]);
+    }
 
-        return $admin;
+    /**
+     * True when `/auth/refresh` has to renew an impersonation and not the
+     * admin's own session: the browser presents a stash, or the app names an
+     * access token this server signed for one.
+     */
+    public function isImpersonationRefresh(Request $request): bool
+    {
+        if ($this->isImpersonating($request)) {
+            return true;
+        }
+
+        $app = $this->appRefreshPair($request);
+        if (null === $app) {
+            return false;
+        }
+
+        return isset($this->tokenService->decodeAccessTokenIgnoringExpiry($app['access'])['impersonator_id']);
     }
 
     /**
@@ -216,29 +301,31 @@ final readonly class ImpersonationService
      * Called by {@see \App\Controller\AuthController::refresh} when a stash
      * cookie is present on the request. Validates the admin's stashed refresh
      * token, looks up the impersonated user from the (possibly expired)
-     * access cookie, and mints a fresh impersonation access token without
-     * touching the refresh token.
+     * access token (a cookie, or a body field from the app), and mints a fresh
+     * impersonation access token without touching the refresh token. Turning
+     * impersonation off ends a running one here as well.
      *
-     * @return array{access_token: string, user: User}|null the new access
-     *                                                      token plus the impersonated user, or null when the refresh
-     *                                                      cannot be honoured (caller is expected to clear cookies)
+     * @return array{access_token: string, user: User, impersonator: User}|null the new access token, the
+     *                                                                          impersonated user and the admin, or null when the
+     *                                                                          refresh cannot be honoured (caller clears cookies)
      */
     public function issueRefreshedImpersonationAccessToken(Request $request): ?array
     {
-        $stashRefresh = $request->cookies->get(self::ADMIN_REFRESH_STASH_COOKIE);
+        $app = $this->appRefreshPair($request);
+        $stashRefresh = $app['refresh'] ?? $request->cookies->get(self::ADMIN_REFRESH_STASH_COOKIE);
         if (!is_string($stashRefresh) || '' === $stashRefresh) {
             return null;
         }
 
         $admin = $this->resolveAdminFromStashedRefresh($stashRefresh);
-        if (!$admin) {
+        if (!$admin || $this->iamConfig->isImpersonationDisabled((int) $admin->getId())) {
             return null;
         }
 
         // Decode the active access token to recover the impersonation target.
         // We accept an expired token here — that is exactly the scenario in
         // which `/refresh` is called.
-        $accessTokenString = $request->cookies->get(TokenService::ACCESS_COOKIE);
+        $accessTokenString = $app['access'] ?? $request->cookies->get(TokenService::ACCESS_COOKIE);
         if (!is_string($accessTokenString) || '' === $accessTokenString) {
             return null;
         }
@@ -272,7 +359,7 @@ final readonly class ImpersonationService
             impersonatorId: (int) $admin->getId(),
         );
 
-        return ['access_token' => $freshAccess, 'user' => $target];
+        return ['access_token' => $freshAccess, 'user' => $target, 'impersonator' => $admin];
     }
 
     /**
@@ -324,6 +411,10 @@ final readonly class ImpersonationService
      */
     public function resolveImpersonatorFromActiveSession(Request $request): ?User
     {
+        if ($this->isAppSession($request)) {
+            return $this->claimedAdminOfAppSession($request);
+        }
+
         $accessTokenString = $request->cookies->get(TokenService::ACCESS_COOKIE);
         if (!is_string($accessTokenString) || '' === $accessTokenString) {
             return null;
@@ -394,6 +485,29 @@ final readonly class ImpersonationService
     }
 
     /**
+     * The admin behind the current impersonation, whichever way the client
+     * holds the session: the stash cookie, or the app's access token.
+     */
+    public function resolveSessionAdmin(Request $request): ?User
+    {
+        return $this->isAppSession($request)
+            ? $this->claimedAdminOfAppSession($request)
+            : $this->resolveStashedAdmin($request);
+    }
+
+    /**
+     * Whose sessions "log out everywhere" ends: the operator's, never the
+     * impersonated account's. Null when the request impersonates and the
+     * admin's session cannot be found; the caller must not fall back to the
+     * target then.
+     */
+    public function resolveSessionOwner(Request $request, User $current): ?User
+    {
+        return $this->resolveSessionAdmin($request)
+            ?? (null === $this->claimedImpersonatorId($request) ? $current : null);
+    }
+
+    /**
      * Revoke the stashed admin refresh token in the DB, if present. During
      * impersonation the regular refresh cookie is cleared and the admin's real
      * refresh token lives in the stash, so a plain logout would revoke nothing.
@@ -422,7 +536,7 @@ final readonly class ImpersonationService
             throw new AccessDeniedException('You cannot impersonate yourself.');
         }
 
-        if ($this->isImpersonating($request)) {
+        if ($this->isImpersonating($request) || null !== $this->claimedImpersonatorId($request)) {
             throw new AccessDeniedException('Already impersonating — exit the current session first.');
         }
 
@@ -442,6 +556,62 @@ final readonly class ImpersonationService
         if (!$this->localTestAccounts->admits($target)) {
             throw new AccessDeniedException(AccountAccess::SUSPENDED_MESSAGE);
         }
+    }
+
+    /**
+     * True when the mobile app sent this request: signed in with a Bearer
+     * session token and without any session cookie. The marker is set by the
+     * authenticator after it checked signature and expiry. API keys and tokens
+     * in a URL never get it; a token made for a URL is refused here too.
+     */
+    private function isAppSession(Request $request): bool
+    {
+        return 'bearer' === $request->attributes->get(CookieTokenAuthenticator::SESSION_ATTRIBUTE)
+            && true !== $request->attributes->get(TokenService::EXCHANGED_ATTRIBUTE)
+            && !$this->hasRefreshCookie($request);
+    }
+
+    private function hasRefreshCookie(Request $request): bool
+    {
+        return $this->isImpersonating($request)
+            || '' !== (string) $request->cookies->get(TokenService::REFRESH_COOKIE, '');
+    }
+
+    /** The refresh token the signed-in app presents, or null for a browser. */
+    private function appRefreshToken(Request $request): ?string
+    {
+        return $this->isAppSession($request) ? BodyRefreshToken::of($request) : null;
+    }
+
+    /**
+     * Both tokens of an app that renews its session. `/auth/refresh` is not
+     * authenticated, so there is no session marker to ask for.
+     *
+     * @return array{refresh: string, access: string}|null
+     */
+    private function appRefreshPair(Request $request): ?array
+    {
+        if ($this->hasRefreshCookie($request)) {
+            return null;
+        }
+        $refresh = BodyRefreshToken::of($request);
+        $access = BodyRefreshToken::accessTokenOf($request);
+
+        return null !== $refresh && null !== $access ? ['refresh' => $refresh, 'access' => $access] : null;
+    }
+
+    private function claimedImpersonatorId(Request $request): ?int
+    {
+        $claimed = $request->attributes->get(TokenService::IMPERSONATOR_ATTRIBUTE);
+
+        return is_int($claimed) && $claimed > 0 ? $claimed : null;
+    }
+
+    private function claimedAdminOfAppSession(Request $request): ?User
+    {
+        $claimed = $this->claimedImpersonatorId($request);
+
+        return null === $claimed ? null : $this->activeAdmin($this->userRepository->find($claimed));
     }
 
     /**
@@ -478,9 +648,11 @@ final readonly class ImpersonationService
      */
     private function resolveAdminFromStashedRefresh(string $stashRefresh): ?User
     {
-        $tokenEntity = $this->tokenService->validateRefreshToken($stashRefresh);
-        $admin = $tokenEntity?->getUser();
+        return $this->activeAdmin($this->tokenService->validateRefreshToken($stashRefresh)?->getUser());
+    }
 
+    private function activeAdmin(?User $admin): ?User
+    {
         // An administrator whose sign-in partner went off has no session of
         // their own any more, so none is refreshed, recovered or restored.
         if (!$admin instanceof User || !$admin->isAdmin() || !$admin->isActive() || !$this->partners->admits($admin)) {

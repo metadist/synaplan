@@ -69,11 +69,11 @@
           {{ t('research.phase.earlier', { count: hiddenCount(phase) }, hiddenCount(phase)) }}
         </button>
         <ResearchSteps
-          :steps="visibleRows(phase)"
+          :steps="phase.rows"
           :points="progress.points"
           :source-titles="progress.sourceTitles"
           :live="phase.state === 'active'"
-          :offset="hiddenCount(phase)"
+          :hidden="hiddenCount(phase)"
         />
       </div>
     </li>
@@ -133,10 +133,5 @@ function summaryOf(phase: ResearchPhase): string {
 function hiddenCount(phase: ResearchPhase): number {
   if (phase.state !== 'active' || showAll.value[phase.id]) return 0
   return Math.max(0, phase.rows.length - RECENT_ROWS)
-}
-
-function visibleRows(phase: ResearchPhase) {
-  const hidden = hiddenCount(phase)
-  return hidden > 0 ? phase.rows.slice(hidden) : phase.rows
 }
 </script>

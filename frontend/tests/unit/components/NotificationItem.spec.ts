@@ -55,7 +55,9 @@ describe('NotificationItem on a narrow screen', () => {
     const { el } = mountToast()
 
     expect(el.className).toContain('min-w-[min(320px,calc(100vw-2rem))]')
-    expect(el.className).toContain('max-w-[min(420px,calc(100vw-2rem))]')
+    expect(el.className).toContain(
+      'max-w-[min(420px,calc(100vw-2rem-var(--edge-bar-left)-var(--edge-bar-right)))]'
+    )
   })
 })
 

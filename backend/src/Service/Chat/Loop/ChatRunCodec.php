@@ -78,6 +78,7 @@ final readonly class ChatRunCodec implements RunStateCodec
             'remembers' => $state->remembers,
             'incognito' => $state->incognito,
             'savedContext' => $state->savedContext,
+            'typed' => $state->typed,
             'shared' => $state->shared,
             'filesFirst' => $state->filesFirst,
             'dearestMicro' => $state->dearestMicro,
@@ -162,6 +163,7 @@ final readonly class ChatRunCodec implements RunStateCodec
         $state->incognito = IncognitoSecret::isHash($data['incognito'] ?? null) ? $data['incognito'] : null;
         // A run stored before the switch was carried reads nothing saved, as it did.
         $state->savedContext = null !== $state->incognito && true === ($data['savedContext'] ?? false);
+        $state->typed = array_values(array_filter(\is_array($data['typed'] ?? null) ? $data['typed'] : [], is_string(...)));
         $state->shared = true === ($data['shared'] ?? false);
         // An earlier release stores a run without this, also one that this release started. The prompt of a project chat
         // says that it is one. A run without that counts as a plain chat's, although its chat may have been in a project

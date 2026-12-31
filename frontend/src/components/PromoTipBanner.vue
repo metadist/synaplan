@@ -74,7 +74,7 @@
     >
       <div
         v-if="tip && expanded"
-        class="fixed inset-0 z-[9999] flex items-center justify-center p-4 sm:p-6"
+        class="edge-safe fixed inset-0 z-[9999] flex items-center justify-center p-4 sm:p-6"
         data-testid="modal-promo-tip"
       >
         <!-- Blurred backdrop — click to close -->

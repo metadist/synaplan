@@ -17,6 +17,7 @@ import { setSessionHint, clearSessionHint, sessionRuledOut } from '@/services/se
 import { hasStoredSession, mayHoldSession, readStoredSession } from '@/services/storedSession'
 import { refusalCode } from '@/services/api/refreshVerdict'
 import { isNativeApp } from '@/services/api/nativeRuntime'
+import { refreshRequest, stillHolds, tokensToRenew } from '@/services/api/nativeRefresh'
 import { referralClickId } from '@/utils/referralClick'
 import {
   getNativeAccessToken,
@@ -562,18 +563,12 @@ export const authService = {
         return false
       }
 
-      const sent = native ? getNativeRefreshToken() : null
+      const sent = native ? tokensToRenew() : null
       const response = await authFetch(
         '/api/v1/auth/refresh',
         {
           method: 'POST',
-          // Native has no refresh cookie → send the stored refresh token.
-          ...(native
-            ? {
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ refreshToken: sent }),
-              }
-            : {}),
+          ...(sent ? refreshRequest(sent) : {}),
         },
         { bearer: false }
       )
@@ -581,9 +576,10 @@ export const authService = {
       // sign-out can land while the body is still arriving.
       const refusal = response.ok ? null : await refusalCode(response)
       const data = response.ok ? await response.json() : null
-      if (native && sent !== getNativeRefreshToken()) {
-        // Someone signed out, or signed in anew, while this was on its way.
-        // The answer belongs to a session that is gone: drop it.
+      if (sent && !stillHolds(sent)) {
+        // Someone signed out, signed in anew, or changed to or from viewing
+        // another account while this was on its way. The answer belongs to a
+        // session that is gone: drop it.
         const held = null !== getNativeRefreshToken()
         lastRefresh = held ? 'renewed' : 'ended'
         return held
@@ -667,6 +663,17 @@ export const authService = {
    */
   getImpersonator(): Ref<ImpersonatorInfo | null> {
     return impersonator
+  },
+
+  /**
+   * Name the account a "View as user" swap just changed to, before `/auth/me`
+   * is asked. When that question gets no answer (a phone that lost its
+   * network), the page keeps whoever it knows: that has to be the account the
+   * session now belongs to, or it would be used without the banner.
+   */
+  adoptSwappedAccount(account: AuthUser, viewer: ImpersonatorInfo | null): void {
+    user.value = account
+    impersonator.value = viewer
   },
 
   /**

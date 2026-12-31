@@ -185,6 +185,7 @@
     "native": {
       "purchaseTitle": "In-app purchase",
       "purchaseUnavailable": "In-app purchases are not available on this server yet. Please try again later.",
+      "purchaseImpersonating": "You are viewing another account. Exit it first: a purchase belongs to the store account on this phone.",
       "purchaseSuccess": "Your subscription is now active. Thank you!",
       "purchasePending": "Your purchase is waiting for approval (e.g. Ask to Buy). Your subscription will activate automatically once it is approved.",
       "purchaseConflict": "This purchase is already linked to another account or an existing subscription. Please check your store account or contact support.",

@@ -133,7 +133,11 @@ export function phaseSummary(
       ).length
       const counts = sourceCounts(progress)
       if (searches === 0 && counts.found === 0) return ''
-      const findings = phase.rows.filter((row) => row.kind === 'finding').length
+      // What the pages gave in all. Only the first few findings of a page come as rows.
+      const findings = phase.rows.reduce(
+        (sum, row) => sum + (row.kind === 'source' ? (row.count ?? 0) : 0),
+        0
+      )
       const parts = [
         t('research.phase.searches', { count: searches }, searches),
         t('research.phase.sourcesRead', { count: counts.read }, counts.read),

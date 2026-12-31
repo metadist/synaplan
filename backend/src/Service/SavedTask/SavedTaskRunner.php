@@ -18,6 +18,7 @@ use App\Repository\SavedTaskRepository;
 use App\Repository\SavedTaskRunRepository;
 use App\Repository\UserRepository;
 use App\Service\Message\MessageProcessor;
+use App\Service\Message\TypedAddresses;
 use App\Service\Multitask\Execution\ReplyLanguage;
 use App\Service\Multitask\TaskPlanExecutor;
 use App\Service\Multitask\TaskPlanStore;
@@ -117,6 +118,9 @@ final readonly class SavedTaskRunner
         try {
             $chat = $this->ensureChat($task, $user);
             $message = $this->instruction($ownerId, $chat, $text, $files);
+            if (SavedTaskInstruction::isTyped($messageText, $trigger)) {
+                TypedAddresses::vouch($message);
+            }
             $this->em->persist($message);
             $this->em->flush();
             $messageId = $message->getId();

@@ -25,6 +25,11 @@ vi.mock('@/services/api/nativeAuth', () => ({
   hasNativeTokens: () => mockHasNativeTokens(),
 }))
 
+const viewer = vi.hoisted(() => ({ impersonator: { value: null as { id: number } | null } }))
+vi.mock('@/services/authService', () => ({
+  authService: { getImpersonator: () => viewer.impersonator },
+}))
+
 vi.mock('@/services/api/subscriptionApi', () => ({
   subscriptionApi: {
     verifyIapPurchase: (...args: unknown[]) => mockVerifyIapPurchase(...args),
@@ -100,6 +105,7 @@ describe('nativeIap — purchase-first pending redemption', () => {
     localStorage.clear()
     mockIsNativeApp.mockReturnValue(true)
     mockHasNativeTokens.mockReturnValue(false)
+    viewer.impersonator.value = null
   })
 
   it('holds a signed-out purchase unfinished and resolves purchased_unlinked', async () => {
@@ -240,5 +246,37 @@ describe('nativeIap — purchase-first pending redemption', () => {
     await expect(purchase).resolves.toEqual({ status: 'granted', tier: 'PRO' })
     expect(transaction.finish).toHaveBeenCalled()
     expect(iap.hasPendingIapRedemption()).toBe(false)
+  })
+
+  it('opens no store sheet while an administrator views another account', async () => {
+    const { store, offer } = installCdvPurchase()
+    const iap = await freshModule()
+    mockHasNativeTokens.mockReturnValue(true)
+    viewer.impersonator.value = { id: 1 }
+
+    await iap.initNativeIap(['pro.monthly'])
+
+    await expect(iap.purchaseProduct('pro.monthly')).resolves.toEqual({
+      status: 'error',
+      code: 'impersonating',
+    })
+    expect(offer.order).not.toHaveBeenCalled()
+    await expect(iap.restoreNativePurchases()).resolves.toBe(false)
+    expect(store.restorePurchases).not.toHaveBeenCalled()
+  })
+
+  it('leaves a renewal that arrives meanwhile unfinished, for the administrator', async () => {
+    const { getApprovedCb } = installCdvPurchase()
+    const iap = await freshModule()
+    mockHasNativeTokens.mockReturnValue(true)
+    viewer.impersonator.value = { id: 1 }
+
+    await iap.initNativeIap(['pro.monthly'])
+    const transaction = makeTransaction()
+    getApprovedCb()(transaction)
+    await tick()
+
+    expect(mockVerifyIapPurchase).not.toHaveBeenCalled()
+    expect(transaction.finish).not.toHaveBeenCalled()
   })
 })

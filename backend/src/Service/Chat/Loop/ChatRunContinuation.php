@@ -150,6 +150,7 @@ final readonly class ChatRunContinuation
         $state->plan = $old->plan;
         $state->opened = $old->opened;
         $state->media = $old->media;
+        $state->typed = $old->typed;
         $state->analyzed = $old->analyzed;
         $state->compactions = $old->compactions;
         $state->filesFirst = $old->filesFirst;

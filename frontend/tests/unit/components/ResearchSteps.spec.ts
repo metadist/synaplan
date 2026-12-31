@@ -55,6 +55,28 @@ describe('ResearchSteps', () => {
     )
   })
 
+  it('keeps an opened row open while pages move and earlier rows hide', async () => {
+    const page = (ref: string, status: string): ResearchStep => ({
+      kind: 'source',
+      text: `Page ${ref} with a title that is longer than one short line`,
+      status,
+      ref,
+    })
+    const wrapper = mountSteps(true)
+    await wrapper.setProps({ steps: [page('s1', 'found'), page('s2', 'read'), STEPS[0], STEPS[1]] })
+    await wrapper.findAll('[data-testid="btn-research-step"]')[2].trigger('click')
+
+    await wrapper.setProps({
+      steps: [page('s2', 'read'), STEPS[0], STEPS[1], page('s1', 'reading')],
+      hidden: 1,
+    })
+
+    const rows = wrapper.findAll('li')
+    expect(rows.map((row) => row.attributes('data-expanded'))).toEqual(['true', 'false', 'true'])
+    expect(rows[0].text()).toContain('The fee is 30 EUR')
+    expect(rows[2].text()).toContain('Page s1')
+  })
+
   it('folds every row once the phase is done', () => {
     const wrapper = mountSteps(false)
 

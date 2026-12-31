@@ -56,6 +56,7 @@ use App\Service\Message\Chat\ChatModelChoice;
 use App\Service\Message\Chat\ChatPersonalContext;
 use App\Service\Message\Chat\ChatReply;
 use App\Service\Message\Chat\ChatTurn;
+use App\Service\Message\TypedAddresses;
 use App\Service\ModelConfigService;
 use App\Service\Project\ProjectChatScope;
 use App\Service\Project\ProjectOverviewBlock;
@@ -832,12 +833,14 @@ final class ChatLoopHandOverTest extends ChatLoopCase
         $call = $turn->prepare($chatTurn, $this->choice(), $this->messages(), [], $this->options(['incognito' => true, ChatLoopGate::INCOGNITO_SESSION => $session, ...$switch]));
         self::assertNotNull($call);
         self::assertSame($on, $call->scope->readsSaved(), 'the first call reads what the person saved only while the switch is on');
+        TypedAddresses::vouch($chatTurn->message->setText('Our logo: https://example.com/a.png'));
 
         $meta = $turn->handOver($call, $chatTurn, $this->choice(), $this->firstAnswer('', 'custom:order', ['item' => 'hob']), $this->stream(...), $this->progress(...));
 
         $state = $this->stored((string) $meta[ChatRunDelivery::META]);
         self::assertSame($session, $state->incognito);
         self::assertSame($on, $state->savedContext, 'every later unit reads the switch from the run');
+        self::assertSame(['Our logo: https://example.com/a.png'], $state->typed, 'no row holds what the person typed');
         self::assertSame([], $this->persisted, 'an incognito run writes no row');
     }
 

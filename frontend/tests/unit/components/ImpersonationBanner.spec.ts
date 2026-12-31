@@ -45,6 +45,7 @@ vi.mock('@/services/authService', async () => {
     authService: {
       getUser: () => userRef,
       getImpersonator: () => impersonatorRef,
+      adoptSwappedAccount: vi.fn(),
       getCurrentUser: vi.fn().mockResolvedValue(null),
       getSessionCheck: () => ({ value: 'signed-out' }),
       getInFlightRefresh: vi.fn().mockReturnValue(null),
@@ -167,6 +168,27 @@ describe('ImpersonationBanner', () => {
     expect(wrapper.find('[data-testid="banner-impersonation-admin"]').text()).toContain(
       'admin@example.com'
     )
+  })
+
+  it('makes the page start below the pill while viewing, and only then', async () => {
+    const root = document.documentElement.classList
+    const store = useAuthStore()
+    const wrapper = await mountBanner()
+    expect(root.contains('synaplan-viewing-as')).toBe(false)
+
+    store.user = { id: 99, email: 'normal-user@example.com', level: 'PRO' }
+    store.impersonator = { id: 1, email: 'admin@example.com', level: 'ADMIN' }
+    await flushPromises()
+    expect(root.contains('synaplan-viewing-as')).toBe(true)
+
+    store.impersonator = null
+    await flushPromises()
+    expect(root.contains('synaplan-viewing-as')).toBe(false)
+
+    store.impersonator = { id: 1, email: 'admin@example.com', level: 'ADMIN' }
+    await flushPromises()
+    wrapper.unmount()
+    expect(root.contains('synaplan-viewing-as')).toBe(false)
   })
 
   it('clicking Exit calls stopImpersonation and notifies on success', async () => {

@@ -335,6 +335,8 @@ final class ReloadControllerTest extends WebTestCase
         self::assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode());
 
         $administrator = $this->account('reload-acting-admin@synaplan.internal', []);
+        $administrator->setUserLevel('ADMIN');
+        static::getContainer()->get('doctrine')->getManager()->flush();
         $this->client->getCookieJar()->set(new Cookie(
             TokenService::ACCESS_COOKIE,
             static::getContainer()->get(TokenService::class)->generateAccessToken($user, (int) $administrator->getId()),

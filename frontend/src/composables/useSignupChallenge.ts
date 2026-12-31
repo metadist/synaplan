@@ -101,7 +101,7 @@ function challengeSlot(): HTMLElement {
   // Out of the layout flow, above modals, only visible while Cloudflare asks
   // for an interaction (the widget is empty otherwise).
   slot.style.position = 'fixed'
-  slot.style.right = '1rem'
+  slot.style.right = 'calc(1rem + var(--edge-bar-right, 0px))'
   slot.style.bottom = '1rem'
   slot.style.zIndex = '2147483000'
   document.body.appendChild(slot)

@@ -12,9 +12,13 @@ use App\Entity\File;
  */
 final readonly class GeneratedDocumentBundle
 {
+    /**
+     * @param list<string> $picturesLeftOut web addresses of pictures the document only links to
+     */
     public function __construct(
         public File $source,
         public ?File $export = null,
+        public array $picturesLeftOut = [],
     ) {
     }
 

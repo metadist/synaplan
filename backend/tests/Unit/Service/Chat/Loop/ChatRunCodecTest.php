@@ -213,6 +213,7 @@ final class ChatRunCodecTest extends TestCase
         $state = new ChatRunState(self::RUN_ID, 7, 0, null, null, null, 'en', '', [], 1);
         $state->incognito = $hash;
         $state->shown = [41, 42];
+        $state->typed = ['Logo: https://example.com/a.png'];
         $state->startedAt = 1_797_000_000;
 
         $read = (new ChatRunCodec())->decode($state->stored(1, 0, 5, null));
@@ -220,6 +221,7 @@ final class ChatRunCodecTest extends TestCase
         self::assertInstanceOf(ChatRunState::class, $read);
         self::assertSame($hash, $read->incognito);
         self::assertSame([41, 42], $read->shown);
+        self::assertSame(['Logo: https://example.com/a.png'], $read->typed);
         self::assertSame(1_797_000_000, $read->startedAt);
         self::assertSame(0, $read->chatId);
         self::assertSame(IncognitoSessions::LIFETIME_SECONDS, $read->lifetimeSeconds());

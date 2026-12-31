@@ -7,6 +7,7 @@ namespace App\Service\Telegram;
 use App\Entity\Chat;
 use App\Entity\File;
 use App\Entity\Message;
+use App\Service\Message\TypedAddresses;
 use App\Service\SelfAware\Docs\PlatformDocReferenceResolver;
 use App\Service\Usage\FacadeMeteredChat;
 use App\Service\Usage\RecordedUsage;
@@ -113,6 +114,9 @@ final readonly class TelegramMessageStore
         $message->setText($text);
         $message->setDirection($direction);
         $message->setStatus($status);
+        if ('IN' === $direction) {
+            TypedAddresses::vouch($message);
+        }
 
         // The row and its update marker land together, so a retried job
         // either finds the marker or finds nothing stored at all.
@@ -250,6 +254,7 @@ final readonly class TelegramMessageStore
         $history[] = ['text' => $inbound->getText(), 'at' => time()];
         $inbound->setMeta(self::META_EDITED_FROM, (string) json_encode($history));
         $inbound->setText($newText);
+        TypedAddresses::vouch($inbound);
         $this->em->flush();
     }
 

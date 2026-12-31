@@ -63,7 +63,7 @@ final readonly class GeneratedDocumentStore
     public const CONVERTER_LABEL = 'Collabora CODE';
 
     /**
-     * @param array{filename: string, content: string, extension: string, export?: string} $fileData
+     * @param array{filename: string, content: string, extension: string, export?: string, typed?: list<string>} $fileData typed: what the person typed besides the messages of the chat
      */
     public function store(array $fileData, Message $message, bool $ephemeral = false): ?GeneratedDocumentBundle
     {
@@ -105,7 +105,7 @@ final readonly class GeneratedDocumentStore
                 $content = PptxRequestDirectiveResolver::apply($content, (string) $message->getText());
             }
 
-            $resolvedDocument = $this->documentImageReferenceResolver->resolve($content, $message);
+            $resolvedDocument = $this->documentImageReferenceResolver->resolve($content, $message, $fileData['typed'] ?? []);
             $content = $resolvedDocument['content'];
 
             $source = $this->persistBinary(
@@ -114,6 +114,7 @@ final readonly class GeneratedDocumentStore
                 $content,
                 $extension,
                 $resolvedDocument['images'],
+                $resolvedDocument['pictures'],
                 $ephemeral,
             );
             if (null === $source) {
@@ -124,7 +125,7 @@ final readonly class GeneratedDocumentStore
             $this->projectFiles?->made($source, $message->getId());
             $this->projectFiles?->made($export, $message->getId());
 
-            return new GeneratedDocumentBundle($source, $export);
+            return new GeneratedDocumentBundle($source, $export, $resolvedDocument['pictures']->leftOut());
         } catch (\Throwable $e) {
             $this->logger->error('GeneratedDocumentStore: failed to store generated file', [
                 'filename' => $filename,
@@ -158,6 +159,7 @@ final readonly class GeneratedDocumentStore
         string $content,
         string $extension,
         array $images,
+        AddressedPictures $pictures,
         bool $ephemeral,
     ): ?File {
         $paths = $this->allocatePath($userId, $filename, $extension);
@@ -166,7 +168,7 @@ final readonly class GeneratedDocumentStore
         }
 
         try {
-            $this->documentGenerator->write($content, $extension, $paths['absolute'], $images);
+            $this->documentGenerator->write($content, $extension, $paths['absolute'], $images, $pictures);
         } catch (\Throwable $e) {
             $this->logger->error('GeneratedDocumentStore: failed to write file', [
                 'path' => $paths['absolute'],

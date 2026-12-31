@@ -69,7 +69,7 @@
 
     <!-- Mobile drawer toggle (top-left) — primary navigation entry on phones -->
     <button
-      class="v2-drawer-toggle v2-phone-chrome fixed left-3 z-40 flex items-center justify-center w-10 h-10 rounded-full surface-card shadow-lg txt-primary active:scale-95 transition-transform"
+      class="v2-drawer-toggle v2-phone-chrome edge-offset-left fixed left-3 z-40 flex items-center justify-center w-10 h-10 rounded-full surface-card shadow-lg txt-primary active:scale-95 transition-transform"
       :aria-label="sidebarStore.mobileDrawerOpen ? $t('common.close') : $t('nav.menu')"
       :aria-expanded="sidebarStore.mobileDrawerOpen"
       data-testid="btn-mobile-drawer-toggle"
@@ -89,7 +89,7 @@
          left. Only for signed-out users; hidden while the drawer is open. -->
     <button
       v-if="showLoginButton"
-      class="v2-login-cta v2-phone-chrome fixed right-3 z-40 inline-flex items-center gap-1.5 h-10 px-4 rounded-full btn-primary shadow-lg text-sm font-semibold active:scale-95 transition-transform"
+      class="v2-login-cta v2-phone-chrome edge-offset-right fixed right-3 z-40 inline-flex items-center gap-1.5 h-10 px-4 rounded-full btn-primary shadow-lg text-sm font-semibold active:scale-95 transition-transform"
       data-testid="btn-mobile-login-cta"
       @click="goToLogin"
     >
@@ -104,7 +104,7 @@
          button hides itself while ChatView shows the expanded mix card. -->
     <div
       v-if="showIncognitoToggle"
-      class="v2-incognito-toggle v2-phone-chrome fixed right-3 z-40 flex items-center gap-2"
+      class="v2-incognito-toggle v2-phone-chrome edge-offset-right fixed right-3 z-40 flex items-center gap-2"
     >
       <ServiceReadinessPill />
       <ModelMixControl />
@@ -394,7 +394,7 @@ onBeforeUnmount(() => {
 .v2-status-bar-band {
   position: absolute;
   inset: 0 0 auto 0;
-  height: env(safe-area-inset-top, 0px);
+  height: var(--app-top-inset);
   /* Same token the content layer paints itself with, so there is no seam in
      either theme or in the V2 design, which redefines the token. */
   background: var(--bg-app);
@@ -409,7 +409,7 @@ onBeforeUnmount(() => {
 .v2-login-cta,
 .v2-incognito-toggle {
   /* Sit inside the iOS safe area / notch, within the reserved top band. */
-  top: calc(env(safe-area-inset-top, 0px) + 10px);
+  top: calc(var(--app-top-inset) + 10px);
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
 }

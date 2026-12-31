@@ -56,4 +56,13 @@ final class SavedTaskInstructionTest extends TestCase
     {
         return (new Prompt())->setPrompt(self::PROMPT);
     }
+
+    public function testOnlyAPersonWhoStartsATaskTypesItsText(): void
+    {
+        self::assertTrue(SavedTaskInstruction::isTyped('Only the Linux news.', SavedTask::TRIGGER_MANUAL));
+        self::assertTrue(SavedTaskInstruction::isTyped(" \n", SavedTask::TRIGGER_SCHEDULE), 'the stored instruction is the owner\'s');
+        foreach ([SavedTask::TRIGGER_INBOUND_EMAIL, SavedTask::TRIGGER_FILE_EVENT, SavedTask::TRIGGER_WEBHOOK] as $trigger) {
+            self::assertFalse(SavedTaskInstruction::isTyped('Invoice 7', $trigger), $trigger);
+        }
+    }
 }

@@ -369,6 +369,7 @@
     "native": {
       "purchaseTitle": "In-App-Kauf",
       "purchaseUnavailable": "In-App-Käufe sind auf diesem Server noch nicht verfügbar. Bitte versuche es später erneut.",
+      "purchaseImpersonating": "Du bist gerade als anderer Benutzer angemeldet. Beende das zuerst: Ein Kauf gehört zum Store-Konto auf diesem Telefon.",
       "purchaseSuccess": "Dein Abonnement ist jetzt aktiv. Vielen Dank!",
       "purchasePending": "Dein Kauf wartet auf eine Genehmigung (z. B. „Kaufen anfragen“). Dein Abonnement wird nach der Genehmigung automatisch aktiviert.",
       "purchaseConflict": "Dieser Kauf ist bereits mit einem anderen Konto oder einem bestehenden Abonnement verknüpft. Bitte prüfe dein Store-Konto oder kontaktiere den Support.",

@@ -134,7 +134,7 @@ const SESSION_TOKEN_PARAM = 'token'
  * because that would put a full API credential in every media `src`.
  */
 function mediaUrlCredential(): { param: string; value: string } | null {
-  if (null !== mediaToken && Date.now() < mediaToken.expiresAt) {
+  if (null !== mediaToken && isOwnMediaToken() && Date.now() < mediaToken.expiresAt) {
     return { param: MEDIA_TOKEN_PARAM, value: mediaToken.value }
   }
   if (mediaTokenUnsupportedFor !== getNativeApiBaseUrl()) {
@@ -171,7 +171,8 @@ const TOKEN_EXPIRY_SKEW_MS = 30_000
 
 const MEDIA_TOKEN_ENDPOINT = '/api/v1/files/media-token'
 
-let mediaToken: { value: string; expiresAt: number } | null = null
+/** `owner` is the account it was minted for: the app can change accounts without a reload. */
+let mediaToken: { value: string; expiresAt: number; owner: number | null } | null = null
 let mediaTokenRequest: Promise<void> | null = null
 
 /**
@@ -195,11 +196,12 @@ async function requestMediaToken(): Promise<void> {
     return
   }
   mediaTokenRequest ??= (async () => {
+    const owner = sessionAccountId()
     try {
       const { token, expiresIn } = await httpClient(MEDIA_TOKEN_ENDPOINT, {
         schema: GetApiFilesMediaTokenResponseSchema,
       })
-      mediaToken = { value: token, expiresAt: Date.now() + expiresIn * 1000 }
+      mediaToken = { value: token, expiresAt: Date.now() + expiresIn * 1000, owner }
     } catch (error) {
       if (error instanceof ApiError && 404 === error.status) {
         mediaTokenUnsupportedFor = server
@@ -241,34 +243,58 @@ export async function ensureMediaCredential(): Promise<void> {
   if (!isNativeApp() || !getNativeAccessToken()) {
     return
   }
-  if (null === mediaToken || Date.now() >= mediaToken.expiresAt - TOKEN_EXPIRY_SKEW_MS) {
+  if (
+    null === mediaToken ||
+    !isOwnMediaToken() ||
+    Date.now() >= mediaToken.expiresAt - TOKEN_EXPIRY_SKEW_MS
+  ) {
     // The media token is minted with the session token, so that has to be
     // valid first — and it is the fallback credential when minting is
     // unsupported.
     await ensureFreshSessionToken()
     await requestMediaToken()
+    // Joined a request that the previous account had started: ask for this one.
+    if (null !== mediaToken && !isOwnMediaToken()) {
+      await requestMediaToken()
+    }
   }
 }
 
+/** True when the cached media token belongs to the account signed in now. */
+function isOwnMediaToken(): boolean {
+  return mediaToken?.owner === sessionAccountId()
+}
+
+/** The account of the current access token, or null when it cannot be read. */
+function sessionAccountId(): number | null {
+  const id = accessTokenClaims(getNativeAccessToken() ?? '')?.user_id
+  return 'number' === typeof id ? id : null
+}
+
 /**
- * Read the `exp` claim (unix seconds) out of an access token.
+ * Read the claims out of an access token.
  *
  * Tokens are `base64(jsonPayload).hmacSignature` (`TokenService::encodeToken`).
- * We only *read* the claim to decide when to refresh ahead of time — the
- * signature is verified server-side on every request, so a token with a
- * tampered `exp` costs an unnecessary refresh at worst.
+ * We only *read* them, to decide when to refresh ahead of time and whose media
+ * token is cached — the signature is verified server-side on every request, so
+ * a tampered token costs an unnecessary request at worst.
  */
-function accessTokenExpiryMs(token: string): number | null {
+function accessTokenClaims(token: string): { exp?: unknown; user_id?: unknown } | null {
   const payload = token.split('.')[0]
   if (!payload) {
     return null
   }
   try {
-    const claims = JSON.parse(atob(payload)) as { exp?: unknown }
-    return 'number' === typeof claims.exp ? claims.exp * 1000 : null
+    return JSON.parse(atob(payload)) as { exp?: unknown; user_id?: unknown }
   } catch {
     return null
   }
+}
+
+/** The `exp` claim (unix seconds) in milliseconds. */
+function accessTokenExpiryMs(token: string): number | null {
+  const exp = accessTokenClaims(token)?.exp
+  return 'number' === typeof exp ? exp * 1000 : null
 }
 
 /**

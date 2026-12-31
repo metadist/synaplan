@@ -1,6 +1,6 @@
 <template>
   <div
-    class="min-h-screen flex flex-col relative overflow-hidden"
+    class="edge-safe min-h-screen flex flex-col relative overflow-hidden"
     :style="{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 1rem)' }"
     data-testid="page-onboarding"
   >

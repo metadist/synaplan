@@ -10,10 +10,9 @@ namespace App\Service\Research\Export;
  * neither may make the server fetch a URL or read a file, and neither may
  * become live HTML in a downloaded page.
  *
- * An image becomes a link to the same address: the Word converter would
- * otherwise download it (or read a local path), and a web page would load
- * it from a third party when opened. Raw HTML is shown as text. Code keeps
- * its characters, because a renderer escapes code on its own.
+ * An image becomes a link to the same address: a web page would otherwise
+ * load it from a third party when opened. Raw HTML is shown as text. Code
+ * keeps its characters, because a renderer escapes code on its own.
  */
 final class ExportMarkdown
 {

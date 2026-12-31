@@ -15,6 +15,7 @@ use App\Service\Message\Chat\ChatReply;
 use App\Service\Message\Chat\ChatTurn;
 use App\Service\Message\Processing\PromptToolFlag;
 use App\Service\Message\Processing\TurnWebSearch;
+use App\Service\Message\TypedAddresses;
 use App\Service\Message\WebSearchTopicPolicy;
 use App\Service\Project\ProjectFilesFirst;
 use App\Service\Project\Table\TableFileCounts;
@@ -229,7 +230,7 @@ final readonly class ChatLoopTurn
                 (int) $scope->user->getId(),
                 $scope->chatId(),
                 $message->getId(),
-                new ChatRunPrompt($model->provider, $model->modelName, $turn->language(), $call->basePrompt, $call->transcript, $this->gate->rates($model->model), new ChatRunTokenLimits($model->model?->getContextWindowTokens(), self::maxOutput($call->aiOptions), ChatRunThinkingLevel::of($call->aiOptions)), $remembers && !$scope->isAccountFree(), self::incognito($scope), $scope->shared),
+                new ChatRunPrompt($model->provider, $model->modelName, $turn->language(), $call->basePrompt, $call->transcript, $this->gate->rates($model->model), new ChatRunTokenLimits($model->model?->getContextWindowTokens(), self::maxOutput($call->aiOptions), ChatRunThinkingLevel::of($call->aiOptions)), $remembers && !$scope->isAccountFree(), self::incognito($scope, $message), $scope->shared),
                 $scope->isIncognito() ? '' : mb_substr($message->getText(), 0, 500),
                 self::idempotencyKey($message, $turn, $scope),
                 new ChatRunReply($preamble, ChatRunCalls::read($this->parser, $reply->toolCalls), FacadeChatRunModel::micro($reply->metadata['facade_charged_cost'] ?? null), $reply->thought, $reply->thoughtMs, FacadeChatRunModel::tokens($reply->metadata['usage'] ?? null), FacadeChatRunModel::promptTokens($reply->metadata['usage'] ?? null), self::readsAProject($turn->options, $scope)),
@@ -297,9 +298,9 @@ final readonly class ChatLoopTurn
     }
 
     /** An incognito run belongs to the tab's session and keeps the turn's "Use saved memories and knowledge". */
-    private static function incognito(ChatRunScope $scope): ?ChatRunIncognito
+    private static function incognito(ChatRunScope $scope, Message $message): ?ChatRunIncognito
     {
-        return null === $scope->incognito ? null : new ChatRunIncognito($scope->incognito, $scope->savedContext);
+        return null === $scope->incognito ? null : new ChatRunIncognito($scope->incognito, $scope->savedContext, TypedAddresses::vouchedFor($message) ? [$message->getText()] : []);
     }
 
     /** One run per turn, also when the turn is retried: an incognito message has no ID, so its stream's track names it. */
