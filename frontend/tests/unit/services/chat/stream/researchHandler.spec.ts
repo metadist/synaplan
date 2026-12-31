@@ -224,6 +224,25 @@ describe('research event handler', () => {
     ])
   })
 
+  it('moves a page to the end when it is read, so its findings stand under it', () => {
+    const event = (name: string, data: string) => `event: ${name}\ndata: ${data}\n\n`
+    const progress = applyResearchSse(
+      emptyProgress('run-9', 7, 'Visa fee?'),
+      event('source', '{"id":"s1","title":"Embassy","status":"found"}') +
+        event('source', '{"id":"s2","title":"Forum","status":"found"}') +
+        event('source', '{"id":"s1","title":"Embassy","status":"reading"}') +
+        event('finding', '{"source":"s1","point":"p1","fact":"The fee is 30 EUR."}') +
+        event('source', '{"id":"s1","title":"Embassy","status":"read","findings":1}') +
+        event('source', '{"id":"s2","title":"Forum","status":"reading"}')
+    )
+
+    expect(progress.steps.map((step) => [step.kind, step.text, step.status])).toEqual([
+      ['source', 'Embassy', 'read'],
+      ['finding', 'The fee is 30 EUR.', null],
+      ['source', 'Forum', 'reading'],
+    ])
+  })
+
   it('adds what a second look at a page gave to the first', () => {
     const source = (data: string) => `event: source\ndata: ${data}\n\n`
     const progress = applyResearchSse(
