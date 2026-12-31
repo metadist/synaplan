@@ -85,7 +85,11 @@ What the pull request brings:
   100 messages an hour.
 - A streamed answer sends a sign of life every 10 seconds. GLM 5.3 was
   silent for 45 seconds on a hard question.
-- Cached tokens are reported, so the cost in Kilo is the cost in Synaplan.
+- Cached tokens are reported and the price is the one in force, so Kilo
+  shows for GLM 5.3 what Synaplan records. The two can differ where a
+  provider charges more for writing to its cache, and on OpenRouter.
+- The key of a login has the new scope `models`: it runs chat models and
+  reaches nothing else.
 - The guide `docs/KILO_CODE.md`, and a page for the public docs.
 
 Rules set here, for the owner to confirm or change:
@@ -95,6 +99,7 @@ Rules set here, for the owner to confirm or change:
 | A session starts with `z-ai/glm-5.3` (`CONFIG_MESSAGES_GATEWAY_CODING_MODEL`) | The owner's first use case |
 | Kilo works with at most 256,000 tokens of a larger window | A cached step costs US$0.10 there and US$0.46 at a million |
 | Claude models only with Allow the server key | D11, the same rule as on `/v1/messages` |
+| Side jobs (session titles) go to the cheapest model of the default model's provider | The client keeps one fixed model for them; the app page names it |
 
 Left out, each its own pull request: the same treatment of tool steps on
 `/v1/messages` (Claude Code still counts every step), and Synaplan in the
