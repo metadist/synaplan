@@ -86,7 +86,10 @@ export function toolCommandOf(
   // The backend reads /search in any case, and here it leaves the text for the
   // web search. Any other spelling of /pic or /vid stays in the text for it.
   const command = typed.toLowerCase() === 'search' ? 'search' : typed
-  const known = Object.hasOwn(TOOL_COMMANDS, command) ? TOOL_COMMANDS[command] : undefined
+  // Not Object.hasOwn: the app runs on iOS 15.0 too, and Safari knows it from 15.4 on.
+  const known = Object.prototype.hasOwnProperty.call(TOOL_COMMANDS, command)
+    ? TOOL_COMMANDS[command]
+    : undefined
   if (!match || !known) return { tool: null, display, backend }
   const args = (match[2] || '').trim()
   return {

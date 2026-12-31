@@ -96,6 +96,19 @@ describe('toolCommandOf', () => {
     expect(toolCommandOf('/constructor x', '/constructor x').tool).toBeNull()
     expect(toolCommandOf('/search', '/search').tool).toBeNull()
   })
+
+  it('needs no Object.hasOwn, which iOS 15.0 to 15.3 does not have', () => {
+    const missing = vi.spyOn(Object, 'hasOwn').mockImplementation(() => {
+      throw new TypeError('Object.hasOwn is not a function')
+    })
+    let commands: (string | undefined)[]
+    try {
+      commands = ['Hello', '/search cats'].map((text) => toolCommandOf(text, text).tool?.command)
+    } finally {
+      missing.mockRestore()
+    }
+    expect(commands).toEqual([undefined, 'search'])
+  })
 })
 
 describe('pluginRouteFor', () => {
