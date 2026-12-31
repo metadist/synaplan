@@ -148,13 +148,12 @@ final class WidgetAnswerStoreTest extends TestCase
         self::assertSame([], $this->events, 'nothing is announced');
     }
 
-    public function testTheAnswerKeepsItsSourcesAndThePreviewLeavesTheScratchpadOut(): void
+    public function testTheAnswerKeepsItsSourcesAndTheVisitorDoesNotSeeTheScratchpad(): void
     {
         $this->store()->store($this->turn(), $this->stored(), '<think>Hm</think>Answer', ['response' => ['metadata' => ['provider' => 'test', 'rag_sources' => [['n' => 1, 'fileName' => 'faq.md']]]]]);
 
         self::assertSame('[{"n":1,"fileName":"faq.md"}]', $this->answer()->getMeta('rag_sources'));
         self::assertSame(['test', 'WIDGET', '<think>Hm</think>Answer'], [$this->answer()->getProviderIndex(), $this->answer()->getTopic(), $this->answer()->getText()]);
-        self::assertSame('Answer', $this->session->getLastMessagePreview());
         self::assertSame([['direction' => 'OUT', 'text' => 'Answer', 'sender' => 'ai']], $this->events);
     }
 
@@ -216,7 +215,6 @@ final class WidgetAnswerStoreTest extends TestCase
         $this->store(new File(), chatExists: false)->store($this->turn(), $stored, 'Answer', ['response' => ['metadata' => ['file' => ['path' => 'generated/cat.png', 'type' => 'png'], 'local_path' => 'generated/cat.png']]]);
 
         self::assertNull($this->answer);
-        self::assertNull($this->session->getLastMessagePreview());
         self::assertSame([], $this->events);
         self::assertSame([null], $this->registeredFor, 'The picture stays in the file manager, without a message.');
         self::assertSame(['MESSAGES'], array_column($this->usage, 0));

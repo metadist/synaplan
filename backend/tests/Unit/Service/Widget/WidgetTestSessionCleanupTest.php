@@ -36,7 +36,6 @@ final class WidgetTestSessionCleanupTest extends TestCase
         $session = $this->test()
             ->setMessageCount(4)
             ->setFileCount(1)
-            ->setLastMessagePreview('Order 4711')
             ->setTitle('Order 4711')
             ->setCountry('DE')
             ->setCustomFieldValues(['customer' => 'Ada'])
@@ -46,12 +45,11 @@ final class WidgetTestSessionCleanupTest extends TestCase
         self::assertTrue($this->cleanup($session, (new Widget())->setOwnerId(self::OWNER))->end('wdg_1', 'sess_1'));
 
         self::assertSame(
-            [null, 0, 0, null, null, null, null, false, WidgetSession::MODE_AI, null, null],
+            [null, 0, 0, null, null, null, false, WidgetSession::MODE_AI, null, null],
             [
                 $session->getChatId(),
                 $session->getMessageCount(),
                 $session->getFileCount(),
-                $session->getLastMessagePreview(),
                 $session->getTitle(),
                 $session->getCountry(),
                 $session->getCustomFieldValues(),

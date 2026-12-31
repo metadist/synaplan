@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Service\File\Office;
 
+use App\Service\File\Office\FormulaProcess;
 use App\Service\File\Office\StructuredTextExtractor;
 use App\Service\File\ReadingNote;
 use PhpOffice\PhpPresentation\PhpPresentation;
@@ -50,7 +51,7 @@ final class StructuredTextExtractorTest extends TestCase
         (new Xlsx($spreadsheet))->save($path);
         $spreadsheet->disconnectWorksheets();
 
-        $markdown = (new StructuredTextExtractor(new NullLogger(), 500))->extract($path, 'xlsx');
+        $markdown = $this->extractor(500)->extract($path, 'xlsx');
 
         $this->assertNotNull($markdown);
         $this->assertStringContainsString('## Sales', $markdown);
@@ -58,6 +59,71 @@ final class StructuredTextExtractorTest extends TestCase
         $this->assertStringContainsString('| 1 | Item | Qty |', $markdown);
         $this->assertStringContainsString('## Notes', $markdown);
         $this->assertStringContainsString('=SUM(B2:B2)', $markdown);
+    }
+
+    /** Some programs store no result for a formula, others store 0 for every formula. The reader sees no difference. */
+    public function testAFormulaReadsTheSameWhateverResultTheFileHolds(): void
+    {
+        $spreadsheet = new Spreadsheet();
+        $sheet = $spreadsheet->getActiveSheet();
+        $sheet->fromArray([['Item', 'Price', 'With tax'], ['=UPPER("a")', 10, '=ROUND(B2*1.19,2)'], ['b', 0, '=B2/B3']], strictNullComparison: true);
+        for ($row = 4; $row <= 30; ++$row) {
+            $sheet->setCellValue('B'.$row, '=B2+'.$row);
+        }
+
+        $path = $this->tmpDir.'/book.xlsx';
+        $texts = [];
+        foreach ([true, false] as $withResults) {
+            (new Xlsx($spreadsheet))->setPreCalculateFormulas($withResults)->save($path);
+            $texts[] = $this->extractor(500)->extract($path, 'xlsx');
+        }
+        $zip = new \ZipArchive();
+        $zip->open($path);
+        $zip->addFromString('xl/worksheets/sheet1.xml', str_replace('</f>', '</f><v>0</v>', (string) $zip->getFromName('xl/worksheets/sheet1.xml')));
+        $zip->close();
+        $texts[] = $this->extractor(500)->extract($path, 'xlsx');
+
+        self::assertSame($texts[0], $texts[1]);
+        self::assertSame($texts[0], $texts[2]);
+        self::assertStringContainsString('| 2 | =UPPER("a") → A | 10 | =ROUND(B2*1.19,2) → 11.9 |', (string) $texts[1]);
+        self::assertStringContainsString('=B2/B3 → #DIV/0!', (string) $texts[1]);
+        self::assertStringContainsString('B "Price": 29 values · numeric · min 0 · max 40', (string) $texts[1]);
+    }
+
+    /** Calculating creates the empty cells that a formula looks at. */
+    public function testAnEmptyCellThatAFormulaLooksAtAddsNoColumn(): void
+    {
+        file_put_contents($this->tmpDir.'/book.csv', "a\n\"=IF(D9=\"\"\"\",7,8)\"\n");
+
+        $markdown = (string) $this->extractor(500)->extract($this->tmpDir.'/book.csv', 'csv');
+
+        self::assertStringContainsString("|   | A |\n", $markdown);
+        self::assertStringEndsWith('=IF(D9="",7,8) → 7 |', $markdown);
+    }
+
+    public function testAFormulaInACsvFileIsCalculated(): void
+    {
+        file_put_contents($this->tmpDir.'/book.csv', "a,b\n2,=A2*21\n");
+
+        self::assertStringContainsString('=A2*21 → 42', (string) $this->extractor(500)->extract($this->tmpDir.'/book.csv', 'csv'));
+    }
+
+    public function testAFileWhoseFormulaNeedsTooMuchMemoryIsReadWithoutCalculating(): void
+    {
+        file_put_contents($this->tmpDir.'/book.csv', "a,b\n2,=A2*21\n3,\"=SUM(SEQUENCE(1048576,200))\"\n");
+
+        $markdown = (string) $this->extractor(500)->extract($this->tmpDir.'/book.csv', 'csv');
+
+        self::assertStringContainsString('| 3 | 3 | =SUM(SEQUENCE(1048576,200)) |', $markdown);
+        self::assertStringStartsWith(ReadingNote::formulasNotCalculated(), $markdown);
+        self::assertTrue(ReadingNote::isUncalculated($markdown));
+    }
+
+    public function testAFileThatIsNoWorkbookHasNoText(): void
+    {
+        file_put_contents($this->tmpDir.'/book.xlsx', 'no workbook');
+
+        self::assertNull($this->extractor(500)->extract($this->tmpDir.'/book.xlsx', 'xlsx'));
     }
 
     public function testCapsRowsAndNotesTheRemainder(): void
@@ -73,7 +139,7 @@ final class StructuredTextExtractorTest extends TestCase
         (new Xlsx($spreadsheet))->save($path);
         $spreadsheet->disconnectWorksheets();
 
-        $markdown = (new StructuredTextExtractor(new NullLogger(), 3))->extract($path, 'xlsx');
+        $markdown = $this->extractor(3)->extract($path, 'xlsx');
 
         $this->assertNotNull($markdown);
         $this->assertStringContainsString('| 3 |', $markdown);
@@ -99,7 +165,7 @@ final class StructuredTextExtractorTest extends TestCase
         (new Xlsx($spreadsheet))->save($path);
         $spreadsheet->disconnectWorksheets();
 
-        $markdown = (new StructuredTextExtractor(new NullLogger(), 10))->extract($path, 'xlsx');
+        $markdown = $this->extractor(10)->extract($path, 'xlsx');
 
         $this->assertNotNull($markdown);
         $this->assertStringContainsString("## Sales\n\n### Profile\n", $markdown);
@@ -124,7 +190,7 @@ final class StructuredTextExtractorTest extends TestCase
         (new Xlsx($spreadsheet))->save($path);
         $spreadsheet->disconnectWorksheets();
 
-        $markdown = (new StructuredTextExtractor(new NullLogger(), 500))->extract($path, 'xlsx');
+        $markdown = $this->extractor(500)->extract($path, 'xlsx');
 
         $this->assertNotNull($markdown);
         $this->assertStringNotContainsString('### Profile', $markdown);
@@ -151,7 +217,7 @@ final class StructuredTextExtractorTest extends TestCase
         $path = $this->tmpDir.'/deck.pptx';
         \PhpOffice\PhpPresentation\IOFactory::createWriter($presentation, 'PowerPoint2007')->save($path);
 
-        $markdown = (new StructuredTextExtractor(new NullLogger()))->extract($path, 'pptx');
+        $markdown = $this->extractor(500)->extract($path, 'pptx');
 
         $this->assertNotNull($markdown);
         $this->assertStringContainsString('## Slide 1 — Cover', $markdown);
@@ -179,11 +245,16 @@ final class StructuredTextExtractorTest extends TestCase
         $path = $this->tmpDir.'/pictures.pptx';
         \PhpOffice\PhpPresentation\IOFactory::createWriter($presentation, 'PowerPoint2007')->save($path);
 
-        $markdown = (new StructuredTextExtractor(new NullLogger()))->extract($path, 'pptx');
+        $markdown = $this->extractor(500)->extract($path, 'pptx');
 
         $this->assertNotNull($markdown);
         $this->assertStringContainsString('## Slide 1 — Cover', $markdown);
         $this->assertStringNotContainsString("## Slide 1 — Cover\n\n".ReadingNote::PICTURE_ONLY_SLIDE, $markdown);
         $this->assertStringContainsString("## Slide 2 — Untitled\n\n".ReadingNote::PICTURE_ONLY_SLIDE, $markdown);
+    }
+
+    private function extractor(int $maxRows): StructuredTextExtractor
+    {
+        return new StructuredTextExtractor(new NullLogger(), new FormulaProcess(new NullLogger()), $maxRows);
     }
 }

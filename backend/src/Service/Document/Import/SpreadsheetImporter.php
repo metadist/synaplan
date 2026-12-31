@@ -9,6 +9,7 @@ use App\Service\Document\Model\ChartModel;
 use App\Service\Document\Model\SheetModel;
 use App\Service\Document\Model\SpreadsheetModel;
 use PhpOffice\PhpSpreadsheet\IOFactory;
+use PhpOffice\PhpSpreadsheet\RichText\RichText;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 
 final class SpreadsheetImporter
@@ -51,6 +52,9 @@ final class SpreadsheetImporter
                 $address = $cell->getCoordinate();
                 $formula = $cell->isFormula() ? (string) $cell->getValue() : null;
                 $value = $cell->isFormula() ? $cell->getOldCalculatedValue() : $cell->getValue();
+                if ($value instanceof RichText) {
+                    $value = $value->getPlainText();
+                }
                 $type = is_float($value) || is_int($value) ? 'number' : (is_bool($value) ? 'bool' : 'string');
                 $format = $cell->getStyle()->getNumberFormat()->getFormatCode();
                 $cells[$address] = new CellModel(

@@ -8,7 +8,6 @@ use App\AI\Exception\NoSpeakableTextException;
 use App\AI\Service\AiFacade;
 use App\Entity\Message;
 use App\Entity\User;
-use App\Service\Email\Turn\EmailReplyAttachments;
 use App\Service\Email\Turn\EmailThread;
 use App\Service\Email\Turn\EmailVoiceReply;
 use App\Service\Email\Turn\InboundEmail;
@@ -29,9 +28,9 @@ final class EmailVoiceReplyTest extends TestCase
 
     public function testTheAnswerIsSpokenInTheTurnsLanguageWithTheOwnersSpeechModel(): void
     {
-        $path = $this->voice()->attachment($this->email(), $this->message('en'), 'Guten Tag.', ['classification' => ['language' => 'de']]);
+        $spoken = $this->voice()->attachment($this->email(), $this->message('en'), 'Guten Tag.', ['classification' => ['language' => 'de']]);
 
-        self::assertSame('/uploads/4/voice.mp3', $path);
+        self::assertSame(['4/voice.mp3', 'piper', 'voice', '7'], [$spoken?->relativePath, $spoken?->provider, $spoken?->model, $spoken?->modelId]);
         self::assertSame([['speak', 'Guten Tag.', 'de', 'mp3', 'piper'], ['usage', 'AUDIOS', 10]], $this->steps);
     }
 
@@ -56,7 +55,7 @@ final class EmailVoiceReplyTest extends TestCase
 
     public function testTheVoiceStaysAttachedWhenItsUsageCannotBeRecorded(): void
     {
-        self::assertSame('/uploads/4/voice.mp3', $this->voice(usageFails: true)->attachment($this->email(), $this->message('en'), 'Hello.', []));
+        self::assertSame('4/voice.mp3', $this->voice(usageFails: true)->attachment($this->email(), $this->message('en'), 'Hello.', [])?->relativePath);
     }
 
     /** Gemini TTS is billed by token (#4034): what Google reported goes into the usage row. */
@@ -109,7 +108,7 @@ final class EmailVoiceReplyTest extends TestCase
             $this->steps[] = ['discord', $type];
         });
 
-        return new EmailVoiceReply($ai, $models, $limits, new EmailReplyAttachments('/uploads', new NullLogger()), $discord, new NullLogger());
+        return new EmailVoiceReply($ai, $models, $limits, $discord, new NullLogger());
     }
 
     private function message(string $language): Message

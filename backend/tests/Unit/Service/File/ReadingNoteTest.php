@@ -53,6 +53,18 @@ final class ReadingNoteTest extends TestCase
         self::assertSame('Short version.', ReadingNote::carriedOver('A complete document.', 'Short version.'));
     }
 
+    public function testAFileWithUncalculatedFormulasWasReadAsAWhole(): void
+    {
+        $note = ReadingNote::formulasNotCalculated();
+        $text = $note."\n\n## Sheet1";
+
+        self::assertTrue(ReadingNote::isUncalculated($text));
+        self::assertFalse(ReadingNote::isPartial($text));
+        self::assertFalse(ReadingNote::isUncalculated(ReadingNote::partial(40, 30)."\n\nText"));
+        self::assertSame($note."\n\nShort version.", ReadingNote::carriedOver($text, 'Short version.'));
+        self::assertSame('## Sheet1', trim(ReadingNote::withoutNotes($text)));
+    }
+
     public function testNotesCanBeTakenOutOfTheText(): void
     {
         $text = ReadingNote::partial(40, 30)."\n\n## Slide 2 — Untitled\n\n".ReadingNote::PICTURE_ONLY_SLIDE."\n\nReal line";

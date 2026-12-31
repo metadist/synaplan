@@ -56,6 +56,18 @@ final class SpreadsheetModel
         return $sheet;
     }
 
+    /** Writing a chart calculates its ranges, so a chart counts like a formula. */
+    public function needsCalculation(): bool
+    {
+        foreach ($this->sheets as $sheet) {
+            if ([] !== $sheet->charts || array_any($sheet->cells, static fn (CellModel $cell): bool => '' !== (string) $cell->formula)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     public function addSheet(string $name): SheetModel
     {
         if (null !== $this->sheet($name)) {

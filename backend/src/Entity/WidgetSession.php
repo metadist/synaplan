@@ -79,12 +79,6 @@ class WidgetSession
     private ?int $lastHumanActivity = null;
 
     /**
-     * Preview of the last message (truncated to 200 chars).
-     */
-    #[ORM\Column(name: 'BLAST_MESSAGE_PREVIEW', type: 'string', length: 255, nullable: true)]
-    private ?string $lastMessagePreview = null;
-
-    /**
      * Whether this session is marked as favorite by the widget owner.
      * Nullable for backward compatibility with existing sessions.
      */
@@ -265,14 +259,14 @@ class WidgetSession
     /**
      * Empties the session of a closed test or a deleted widget: what it
      * named, counted and noted is forgotten. The row stays for an answer or
-     * an upload that is still on its way.
+     * an upload that is still on its way. The deletion of a chat does the same
+     * in {@see WidgetSessionRepository::forgetSessionsOfChats()}.
      */
     public function forgetContent(): self
     {
         $this->chatId = null;
         $this->messageCount = 0;
         $this->fileCount = 0;
-        $this->lastMessagePreview = null;
         $this->title = null;
         $this->customFieldValues = null;
         $this->isFavorite = false;
@@ -290,7 +284,7 @@ class WidgetSession
     public function isForgotten(): bool
     {
         return null === $this->chatId && 0 === $this->messageCount && 0 === $this->fileCount
-            && null === $this->title && null === $this->lastMessagePreview && null === $this->customFieldValues;
+            && null === $this->title && null === $this->customFieldValues;
     }
 
     /**
@@ -366,55 +360,6 @@ class WidgetSession
     public function updateLastHumanActivity(): self
     {
         return $this->setLastHumanActivity(time());
-    }
-
-    public function getLastMessagePreview(): ?string
-    {
-        return $this->lastMessagePreview;
-    }
-
-    public function setLastMessagePreview(?string $preview): self
-    {
-        if (null !== $preview) {
-            $preview = self::sanitizePreviewText($preview);
-        }
-        $this->lastMessagePreview = $preview;
-
-        return $this;
-    }
-
-    /**
-     * Sanitize text for use as a message preview.
-     *
-     * Converts Markdown to HTML via Parsedown, then strips all tags to produce
-     * safe plaintext. Truncates to 200 chars on a word boundary to avoid
-     * cutting mid-word.
-     */
-    private static function sanitizePreviewText(string $text, int $maxLength = 200): string
-    {
-        // Convert Markdown → HTML → plaintext (handles all MD features correctly)
-        $html = (new \Parsedown())->setSafeMode(true)->text($text);
-        $text = strip_tags($html);
-
-        // Decode HTML entities (e.g. &amp; → &) to avoid truncating mid-entity
-        $text = html_entity_decode($text, ENT_QUOTES | ENT_HTML5, 'UTF-8');
-
-        // Collapse whitespace (newlines, tabs, multiple spaces → single space)
-        $text = (string) preg_replace('/\s+/', ' ', $text);
-        $text = trim($text);
-
-        // Truncate on word boundary
-        if (mb_strlen($text) > $maxLength) {
-            $truncated = mb_substr($text, 0, $maxLength);
-            // Try to break at last space to avoid cutting mid-word
-            $lastSpace = mb_strrpos($truncated, ' ');
-            if (false !== $lastSpace && $lastSpace > $maxLength * 0.7) {
-                $truncated = mb_substr($truncated, 0, $lastSpace);
-            }
-            $text = $truncated.'…';
-        }
-
-        return $text;
     }
 
     /**

@@ -8,6 +8,7 @@ use App\Service\Document\DocumentKind;
 use App\Service\Document\Model\DeckModel;
 use App\Service\Document\Model\SpreadsheetModel;
 use App\Service\Document\Model\WordModel;
+use App\Service\File\Office\FormulaProcess;
 
 final readonly class DocumentRenderer
 {
@@ -15,13 +16,16 @@ final readonly class DocumentRenderer
         private XlsxRenderer $xlsxRenderer,
         private DocxRenderer $docxRenderer,
         private PptxRendererAdapter $pptxRendererAdapter,
+        private FormulaProcess $formulas,
     ) {
     }
 
     public function render(SpreadsheetModel|WordModel|DeckModel $model, string $absolutePath): string
     {
         if ($model instanceof SpreadsheetModel) {
-            $this->xlsxRenderer->render($model, $absolutePath);
+            if (!$model->needsCalculation() || !$this->formulas->render($model, $absolutePath)) {
+                $this->xlsxRenderer->render($model, $absolutePath);
+            }
 
             return DocumentKind::XLSX;
         }

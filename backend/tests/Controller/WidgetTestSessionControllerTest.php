@@ -70,7 +70,7 @@ final class WidgetTestSessionControllerTest extends WebTestCase implements Route
         self::assertFalse($this->isStored(File::class, $fileId));
         self::assertFileDoesNotExist($bytes);
         $emptied = $this->em->find(WidgetSession::class, $session->getId());
-        self::assertSame([null, 0, null, null], [$emptied?->getChatId(), $emptied?->getMessageCount(), $emptied?->getLastMessagePreview(), $emptied?->getTitle()]);
+        self::assertSame([null, 0, null], [$emptied?->getChatId(), $emptied?->getMessageCount(), $emptied?->getTitle()]);
 
         self::assertSame(['success' => true, 'deleted' => true], $this->end($widget, 'sess_1', $owner), 'Closing twice is no error.');
         self::assertSame(['success' => true, 'deleted' => false], $this->end($widget, 'sess_unknown', $owner));

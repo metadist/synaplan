@@ -88,6 +88,27 @@ final readonly class SearchIndexRepository
         }
     }
 
+    /**
+     * The rows of deleted items, whoever they belong to: an item that changed
+     * hands can have left one with an earlier owner. Every index begins with
+     * the person, so the rows are looked up in one and then deleted by id.
+     *
+     * @param list<string> $refIds
+     */
+    public function deleteItemsOfEverybody(string $kind, array $refIds): void
+    {
+        foreach (array_chunk($refIds, self::DELETE_CHUNK) as $chunk) {
+            $ids = $this->connection->fetchFirstColumn(
+                'SELECT BID FROM BSEARCHINDEX WHERE BKIND = :kind AND BREFID IN (:refIds)',
+                ['kind' => $kind, 'refIds' => $chunk],
+                ['refIds' => ArrayParameterType::STRING],
+            );
+            if ([] !== $ids) {
+                $this->connection->executeStatement('DELETE FROM BSEARCHINDEX WHERE BID IN (:ids)', ['ids' => $ids], ['ids' => ArrayParameterType::INTEGER]);
+            }
+        }
+    }
+
     /** Every row of one person (account deletion). */
     public function deleteByUser(int $userId): int
     {

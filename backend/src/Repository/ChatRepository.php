@@ -272,6 +272,32 @@ class ChatRepository extends ServiceEntityRepository
     }
 
     /**
+     * Whether nothing is stored under this id any more. For work that knew the
+     * chat when it began, and wrote for it for a while.
+     */
+    public function isDeleted(int $chatId): bool
+    {
+        $statement = $this->getEntityManager()->getConnection()->prepare('SELECT 1 FROM BCHATS WHERE BID = :id');
+        $statement->bindValue('id', $chatId);
+
+        return false === $statement->executeQuery()->fetchOne();
+    }
+
+    /**
+     * The chat a message stands in, as the database knows it now.
+     *
+     * @return int|null 0 when it stands in none, null when the message is gone
+     */
+    public function idOfMessage(int $messageId): ?int
+    {
+        $statement = $this->getEntityManager()->getConnection()->prepare('SELECT COALESCE(BCHATID, 0) FROM BMESSAGES WHERE BID = :id');
+        $statement->bindValue('id', $messageId);
+        $chatId = $statement->executeQuery()->fetchOne();
+
+        return false === $chatId ? null : (int) $chatId;
+    }
+
+    /**
      * {@see lockForWrite()}, and the chat as it is stored now. Where it
      * belongs and who sees it are changed only under this lock.
      *

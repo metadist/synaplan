@@ -307,7 +307,7 @@ final readonly class WidgetExportService
 
         // Widget info
         $sheet->setCellValue('A3', 'Widget Name:');
-        $sheet->setCellValue('B3', $widget->getName());
+        $sheet->setCellValue('B3', $this->sanitizeCellValue((string) $widget->getName()));
         $sheet->setCellValue('A4', 'Widget ID:');
         $sheet->setCellValue('B4', $widget->getWidgetId());
         $sheet->setCellValue('A5', 'Export Date:');

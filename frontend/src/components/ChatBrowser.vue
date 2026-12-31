@@ -560,6 +560,7 @@ import { useNotification } from '@/composables/useNotification'
 import { useI18n } from 'vue-i18n'
 import { useDateFormat } from '@/composables/useDateFormat'
 import { displaySessionTitle, sessionTitleMatchesQuery } from '@/utils/displaySessionTitle'
+import { deleteChatMessage, deleteChatsMessage } from '@/utils/deleteChatMessage'
 
 const { hideHeader = false } = defineProps<{ hideHeader?: boolean }>()
 
@@ -669,7 +670,7 @@ const openShareModal = (chat: ChatItem) => {
 const handleSingleDelete = async (chatId: number) => {
   const confirmed = await dialog.confirm({
     title: t('chat.delete'),
-    message: t('chat.deleteConfirm'),
+    message: deleteChatMessage(t, allChats.value, chatId),
     confirmText: t('common.delete'),
     cancelText: t('common.cancel'),
     danger: true,
@@ -684,17 +685,16 @@ const handleSingleDelete = async (chatId: number) => {
 
 // Bulk delete
 const handleBulkDelete = async () => {
-  const count = selectedChatIds.value.size
+  const idsToDelete = Array.from(selectedChatIds.value)
   const confirmed = await dialog.confirm({
     title: t('chat.browser.deleteMultiple'),
-    message: t('chat.browser.deleteMultipleConfirm', { count }),
-    confirmText: t('chat.browser.deleteCount', { count }),
+    message: deleteChatsMessage(t, allChats.value, idsToDelete),
+    confirmText: t('chat.browser.deleteCount', { count: idsToDelete.length }),
     cancelText: t('common.cancel'),
     danger: true,
   })
 
   if (confirmed) {
-    const idsToDelete = Array.from(selectedChatIds.value)
     let deletedCount = 0
 
     for (const chatId of idsToDelete) {
