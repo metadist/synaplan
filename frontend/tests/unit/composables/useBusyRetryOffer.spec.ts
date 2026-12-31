@@ -86,6 +86,20 @@ describe('busy refused offer', () => {
     useNotification().remove(note.id)
   })
 
+  it('sends the text once on a double click', () => {
+    const input = fakeInput('')
+
+    busyRefused('Hello', t, input, () => true)
+    const note = latestNote()
+    note.action?.onClick()
+    input.draft = ''
+    note.action?.onClick()
+
+    expect(input.submitText).toHaveBeenCalledOnce()
+    expect(input.sendAlone).not.toHaveBeenCalled()
+    useNotification().remove(note.id)
+  })
+
   it('keeps the text on offer while nothing can be sent', () => {
     const input = fakeInput('next draft', false)
 

@@ -56,6 +56,7 @@ describe('a text that asks for the web', () => {
     ['/docs /search best price', 'best price'],
     ['/docs \0/search best price', 'best price'],
     ['/search \u00a0', ''],
+    ['/search \0\f', ''],
     ['<pasted-content>/search best price', 'best price'],
     ['/sea<pasted-content>rch best price', 'best price'],
   ])('has a wording without the command: %j', (text, rest) => {

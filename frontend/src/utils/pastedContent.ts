@@ -15,10 +15,12 @@ const COMMAND_BEFORE_BLOCK_RE = /^\/\w+ (?=<pasted-content>)/
 /**
  * The web search command as the server reads it: at the start, in any case,
  * also as `/search@name` or behind another command. It takes words after it,
- * and the server counts a no-break space as one.
+ * and a blank that the server does not trim counts as one: a no-break space.
  */
 const SEARCH_WITH_WORDS_RE =
-  /^[\s\0]*(?:\/[a-z]+(?:@\w+)?[\s\0]+)*\/search(?:@\w+)?[\s\0]+(?=[^ \t-\r\0])/i
+  /^[\s\0]*(?:\/[a-z]+(?:@\w+)?[\s\0]+)*\/search(?:@\w+)?[\s\0]+(?=[^ \t-\v\r\0])/i
+/** The same command beyond doubt: nothing in front of it, a word right behind it. */
+const PLAIN_SEARCH_RE = /^\/search[ \t\r\n]+[^\s\0]/i
 const SEARCH_RE = /^[\s\0]*(?:\/[a-z]+(?:@\w+)?[\s\0]+)*\/search(?:@\w+)?(?:[\s\0]+|$)/i
 
 export interface PastedTextBlock {
@@ -47,9 +49,17 @@ export function sanitizePastedBody(text: string): string {
   return text.replace(PASTED_TAG_RE, '').replace(PASTED_TAG_RE, ' ')
 }
 
-/** Whether the server reads this message as a web search. In a pasted block it reads no command. */
+/**
+ * Whether the server can read this message as a web search: true for every one
+ * that it does. In a pasted block it reads no command.
+ */
 export function isWebSearch(message: string): boolean {
   return SEARCH_WITH_WORDS_RE.test(message)
+}
+
+/** Whether the server certainly reads this message as a web search. */
+export function isPlainWebSearch(message: string): boolean {
+  return PLAIN_SEARCH_RE.test(message)
 }
 
 /** Whether the text, sent as a message, would turn the web on. */
