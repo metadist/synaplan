@@ -82,6 +82,14 @@ final class ReaderReportTest extends TestCase
         self::assertSame("Visa\n---\n\nText. [1]", $reader['markdown']);
     }
 
+    public function testABoldHeadingWithItsDayGoesWhenNothingIsLeftUnderIt(): void
+    {
+        $reader = ReaderReport::from("## Costs\n\n**Today (31.12.2026)**\n\nFee 90 EUR. [e2]\n\n**Tomorrow (01.01.2027)**\n\n## Outlook", $this->ledger());
+
+        self::assertSame("## Costs\n\n**Today (31.12.2026)**\n\nFee 90 EUR. [1]", $reader['markdown']);
+        self::assertSame('', ReaderReport::from('**Today (31.12.2026)**', $this->ledger())['markdown']);
+    }
+
     public function testAHeadingWithOnlyAnEmptySubsectionGoesWithIt(): void
     {
         $reader = ReaderReport::from("## Answer\n\nText. [e1]\n\n## Costs\n\n### Portugal\n\n---\n\n### Spain", $this->ledger());

@@ -58,11 +58,13 @@ final class AcceptedEvidenceTest extends TestCase
         $ledger = new EvidenceLedger();
         $ledger->addPoint('Unit price');
         $ledger->addSource(Source::web('https://maker.example/price', 'Price list'));
-        $passages = array_map(static fn (int $number): Passage => new Passage('§'.$number, str_repeat((string) $number, 900)), range(1, 9));
-        $cards = (new AcceptedEvidence(new PassageVerifier()))->accept('s1', ['findings' => [['passages' => array_column($passages, 'id')] + $finding]], new PassageMap($passages), [], $ledger)['cards'];
+        $passages = array_map(static fn (int $number): Passage => new Passage('§'.$number, str_repeat($number.'234,5 ', 150)), range(1, 9));
+        $cited = (new AcceptedEvidence(new PassageVerifier()))->accept('s1', ['findings' => [['passages' => array_column($passages, 'id')] + $finding]], new PassageMap($passages), [], $ledger)['cards'][0]->cited;
 
-        self::assertCount(9, $cards[0]->passages);
-        self::assertSame([900, 900, 900, 900], array_map('strlen', explode("\n", $cards[0]->cited)));
+        self::assertStringStartsWith('1234,5 1234,5 ', $cited);
+        self::assertStringEndsWith(' 3234,5 ', $cited);
+        self::assertGreaterThan(2390, mb_strlen($cited));
+        self::assertLessThanOrEqual(2400, mb_strlen($cited));
     }
 
     public function testATitleThatStartsLikeAnIdNamesItsOwnPoint(): void

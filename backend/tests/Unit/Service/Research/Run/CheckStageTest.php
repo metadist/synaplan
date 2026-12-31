@@ -106,11 +106,25 @@ REPORT);
         self::assertStringNotContainsString('Shipping', (string) $ctx->state->ledger->report());
     }
 
-    public function testABoldHeadingWithADateStays(): void
+    public function testWhenTheCheckerDoesNotAnswerOnlyTheQuoteCounts(): void
+    {
+        [$ctx, $caller] = $this->open(false);
+        $this->card($ctx, 'Basic costs 5 EUR.', 'Basic costs 5 EUR. Pro costs 12 EUR.');
+        $ctx->state->ledger->setReport("Basic costs 5 EUR. [e1]\nBasic costs 12 EUR. [e1]");
+        $caller->script[] = new ResearchModelReply(false, true, null, '', 'test:checker', null);
+        $caller->script[] = new ResearchModelReply(false, true, null, '', 'test:checker', null);
+
+        $this->stage($caller)->run($ctx);
+
+        self::assertStringContainsString('5 EUR', (string) $ctx->state->ledger->report());
+        self::assertStringNotContainsString('12 EUR', (string) $ctx->state->ledger->report());
+    }
+
+    public function testABoldHeadingWithItsDayStays(): void
     {
         [$ctx, $caller] = $this->open(false);
         $this->card($ctx, 'It is 6 °C.');
-        $ctx->state->ledger->setReport("**Weather today (31.12.2026)**\n\nIt is 6 °C. [e1]\n\n**Tomorrow it is 9 °C**");
+        $ctx->state->ledger->setReport("**Weather today (31.12.2026)**\n\nIt is 6 °C. [e1]\n\n**Tomorrow it is 9 °C**\n\n**The bridge closes on 31.12.2026** [p1]");
         $caller->script[] = $this->verdicts([['c1', 'supported']]);
 
         $this->stage($caller)->run($ctx);
@@ -118,6 +132,7 @@ REPORT);
         $report = (string) $ctx->state->ledger->report();
         self::assertStringContainsString("**Weather today (31.12.2026)**\n\nIt is 6 °C.", $report);
         self::assertStringNotContainsString('9 °C', $report);
+        self::assertStringNotContainsString('bridge', $report);
     }
 
     public function testTheCheckerMayOnlyNameTheStatementsItWasAsked(): void

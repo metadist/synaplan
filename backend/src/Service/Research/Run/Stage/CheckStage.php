@@ -93,7 +93,7 @@ final readonly class CheckStage implements ResearchStage
             $verdicts[$item['id']] = ['verdict' => 'supported', 'part' => ''];
         }
         if ([] === $verdicts && [] !== $sorted['ask']) {
-            return $this->deliverUnchecked($ctx, $original, $sorted);
+            return $this->deliverUnchecked($ctx, $original, $prepared['plan']);
         }
 
         CheckVerdictEvents::announce($ctx, $sorted, $verdicts);
@@ -158,13 +158,19 @@ final readonly class CheckStage implements ResearchStage
     }
 
     /**
-     * The checker did not answer. Sentences the draft check already rejected
-     * still leave. The rest stay, and they are not counted as backed.
+     * The checker did not answer. Sentences the draft check rejects against
+     * the quotes still leave. The rest stay, and they are not counted as
+     * backed.
      *
-     * @param array{drop: list<array{sentence: string, text: string}>, ask: list<array{id: string, sentence: string, bare: string, passages: string}>} $sorted
+     * @param array<string, true> $plan
      */
-    private function deliverUnchecked(StageContext $ctx, string $original, array $sorted): StageResult
+    private function deliverUnchecked(StageContext $ctx, string $original, array $plan): StageResult
     {
+        $sorted = $this->withoutPlan(
+            $this->sort(CheckReport::withoutNotConfirmed($original), $this->passages($ctx, false), EvidenceWindow::freshIds($ctx->state->ledger)),
+            $plan,
+            $original,
+        );
         $counts = [
             'statements' => count($sorted['drop']) + count($sorted['ask']),
             'supported' => 0,
@@ -466,13 +472,15 @@ final readonly class CheckStage implements ResearchStage
     }
 
     /**
-     * What each piece of evidence rests on: the words of the passages it
-     * cites. The reader's own sentence stands in only for evidence stored
-     * before those words were kept and without a quote.
+     * What each piece of evidence rests on: its quote and the words of the
+     * passages it cites. Without either, the reader's own sentence stands in.
+     *
+     * @param bool $cited false leaves the passages out: a whole passage holds figures of other
+     *                    things too, so it only counts when the checker reads the statement as well
      *
      * @return array<string, string>
      */
-    private function passages(StageContext $ctx): array
+    private function passages(StageContext $ctx, bool $cited = true): array
     {
         $out = [];
         foreach ($ctx->state->ledger->evidenceForWriter() as $cards) {
@@ -483,7 +491,7 @@ final readonly class CheckStage implements ResearchStage
                         $parts[] = $quote['text'];
                     }
                 }
-                if (is_string($card['cited'] ?? null) && '' !== $card['cited']) {
+                if ($cited && is_string($card['cited'] ?? null) && '' !== $card['cited']) {
                     $parts[] = $card['cited'];
                 }
                 if ([] === $parts && is_string($card['fact'] ?? null)) {

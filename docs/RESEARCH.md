@@ -98,7 +98,7 @@ A plan point marked "answered" without an attached evidence card stays open. Dep
 
 ### Two-Stage Fact & Citation Check
 
-Every report is verified before delivery, one statement at a time. A statement is a sentence or a whole table row: a full stop inside a cell, after an abbreviation such as `feat.`, or inside an open bracket does not split it, and a citation written after the full stop (`… 90 EUR. [e2] Next …`) belongs to the sentence before it. A line written in bold and nothing else is a heading, unless it ends like a sentence, cites evidence or names a figure other than a date.
+Every report is verified before delivery, one statement at a time. A statement is a sentence or a whole table row: a full stop inside a cell, after an abbreviation such as `feat.`, or inside an open bracket does not split it, and a citation written after the full stop (`… 90 EUR. [e2] Next …`) belongs to the sentence before it. In a line in bold that ends with its day, such as `**Weather today (31.12.2026)**`, the date is a heading's label and needs no citation.
 
 1. **Stage 1 — Free deterministic check:**
    - Every cited statement must reference an evidence ID that actually exists (`p1` plan-point references are not valid sources).

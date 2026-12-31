@@ -20,6 +20,9 @@ final readonly class DraftCheck
     public const NAME = 'name';
     public const UNCITED = 'uncited';
 
+    /** A line in bold, its dates taken out, that ended with one: in brackets or after a comma, a colon or a dash. */
+    private const DAY_HEADING = '/^\*\*(?:(?:(?!\*\*).)*(?:\(|[,:–—-]\s))?\s*\)?\*\*:?$/u';
+
     /**
      * Words that open a capitalised run without being part of the name:
      * articles, and the prepositions and pronouns that start a sentence,
@@ -60,6 +63,17 @@ final readonly class DraftCheck
         }
 
         return $issues;
+    }
+
+    /**
+     * A line in bold that ends with the day it is about, such as
+     * "**Weather today (31.12.2026)**". There the date says which day the
+     * lines below are about; it is not a statement.
+     */
+    public static function isDayHeading(string $line): bool
+    {
+        return [] !== PassageText::datesIn($line)
+            && 1 === preg_match(self::DAY_HEADING, PassageText::withoutDates(trim($line)));
     }
 
     /**
@@ -134,7 +148,7 @@ final readonly class DraftCheck
     private function statesFact(string $sentence): bool
     {
         return [] !== PassageText::numbersIn(PassageText::withoutDates($sentence))
-            || [] !== PassageText::datesIn($sentence)
+            || ([] !== PassageText::datesIn($sentence) && !self::isDayHeading($sentence))
             || [] !== $this->names($sentence);
     }
 
