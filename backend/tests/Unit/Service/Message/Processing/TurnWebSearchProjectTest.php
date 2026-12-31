@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Service\Message\Processing;
 
+use App\Entity\File;
 use App\Entity\Message;
 use App\Plug\WebSearch\WebSearchGateway;
 use App\Service\Message\AttachmentSearchContextResolver;
@@ -14,6 +15,7 @@ use App\Service\Message\SearchQueryGenerator;
 use App\Service\Multitask\MultitaskRoutingConfig;
 use App\Service\Project\ProjectTurnContext;
 use App\Service\Research\UrlContentService;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 
@@ -98,6 +100,45 @@ final class TurnWebSearchProjectTest extends TestCase
         self::assertNull($result['searchResults']);
     }
 
+    /** Naming what a picture shows is a paid call: a search that is held back needs no name for it. */
+    #[TestWith(['Search the web for this', null])]
+    #[TestWith(['What is this?', true])]
+    public function testAPictureIsNotDescribedForASearchThatIsHeldBack(string $text, ?bool $vote): void
+    {
+        $pictures = $this->createMock(AttachmentSearchContextResolver::class);
+        $pictures->expects(self::never())->method('resolve');
+
+        $result = $this->turn($this->webSearch(0), $this->createStub(SearchQueryGenerator::class), $pictures)->run(
+            $this->message($text)->addFile((new File())->setFileName('bike.jpg')),
+            ['topic' => 'general', 'web_search' => $vote],
+            [],
+            [ProjectTurnContext::TURN_OPTION => true],
+            [],
+            new TurnStatus(null, new NullLogger()),
+        );
+
+        self::assertNull($result['searchResults']);
+    }
+
+    public function testAPictureIsDescribedForASearchThatThePersonTurnedOn(): void
+    {
+        $pictures = $this->createMock(AttachmentSearchContextResolver::class);
+        $pictures->expects(self::once())->method('resolve')->willReturn('A red bicycle');
+        $queries = $this->createMock(SearchQueryGenerator::class);
+        $queries->expects(self::once())->method('generate')->with('What is this?', self::anything(), 'A red bicycle')->willReturn('red bicycle');
+
+        $result = $this->turn($this->webSearch(1), $queries, $pictures)->run(
+            $this->message('What is this?')->addFile((new File())->setFileName('bike.jpg')),
+            ['topic' => 'general'],
+            [],
+            [ProjectTurnContext::TURN_OPTION => true, 'web_search' => true],
+            [],
+            new TurnStatus(null, new NullLogger()),
+        );
+
+        self::assertIsArray($result['searchResults']);
+    }
+
     public function testTheSameWordsStillSearchOutsideAProject(): void
     {
         $queries = $this->createStub(SearchQueryGenerator::class);
@@ -153,7 +194,7 @@ final class TurnWebSearchProjectTest extends TestCase
         return ['results' => [['title' => 'A page', 'url' => 'https://example.test/page', 'description' => 'Text']]];
     }
 
-    private function turn(WebSearchGateway $webSearch, SearchQueryGenerator $queries): TurnWebSearch
+    private function turn(WebSearchGateway $webSearch, SearchQueryGenerator $queries, ?AttachmentSearchContextResolver $pictures = null): TurnWebSearch
     {
         $urls = $this->createStub(UrlContentService::class);
         $urls->method('extractUrls')->willReturn([]);
@@ -161,7 +202,7 @@ final class TurnWebSearchProjectTest extends TestCase
         return new TurnWebSearch(
             $webSearch,
             $queries,
-            $this->createStub(AttachmentSearchContextResolver::class),
+            $pictures ?? $this->createStub(AttachmentSearchContextResolver::class),
             new LinkedContentReader($urls, new NullLogger(), $this->createStub(MultitaskRoutingConfig::class)),
             new NullLogger(),
         );

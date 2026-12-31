@@ -95,7 +95,6 @@ final readonly class TurnWebSearch
         $triggerReason = $widgetTurn
             ? 'widget_turn'
             : $this->triggerReasonFor($topic, $userRequestedSearch, $promptToolInternet, $classifierVote, $messageText, $shouldSearch, $scheduledAssistant);
-        $needsAttachmentContext = $shouldSearch && $message->hasFiles() && WebSearchTopicPolicy::refersToAttachment($messageText);
 
         $perfTimer?->start('url_read');
         $classification = $this->linkedContent->read($message, $promptMetadata, $classification, $status, $widgetTurn, empty($options[SharedChats::TURN_OPTION]));
@@ -109,6 +108,8 @@ final readonly class TurnWebSearch
             $shouldSearch = false;
             $triggerReason = self::REASON_PROJECT_FILES_FIRST;
         }
+        // Naming what a picture shows is a paid call: only for a search that is still to run.
+        $needsAttachmentContext = $shouldSearch && $message->hasFiles() && WebSearchTopicPolicy::refersToAttachment($messageText);
 
         // One decision line, so "search didn't trigger" reports need no
         // correlation across services.

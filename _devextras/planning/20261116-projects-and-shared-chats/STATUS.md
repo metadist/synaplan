@@ -6669,6 +6669,9 @@ in every project chat that the chat belongs to a project
   sent neither it nor the toggle. A guest's question sends the choice too.
 - The note a later turn reads about the tools of an earlier answer claims
   links only for a web call that worked (`ReplayedToolUse`).
+- The single search names what an attached picture shows, a paid call, only
+  when the search is still to run (`TurnWebSearch`). It did so before the
+  rule held the search back.
 
 **Limits.**
 
