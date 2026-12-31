@@ -160,6 +160,27 @@ final class VisitorChatInTheChatListTest extends KernelTestCase
         self::assertFileExists($newUpload);
     }
 
+    /** The widget uploads a file before the message that opens the next chat. */
+    public function testAVisitorWhoUploadsForTheirNextMessageMeanwhileKeepsTheUpload(): void
+    {
+        $chat = $this->chatOf($this->owner);
+        $session = $this->sessionOn($this->widget, 'sess_1', $chat, time());
+        [, $oldUpload] = $this->uploadIn($session);
+        $newUpload = null;
+        $this->beforeSql('/^DELETE FROM BWIDGET_SESSIONS/', function () use ($session, &$newUpload): bool {
+            [, $newUpload] = $this->uploadIn($session);
+
+            return true;
+        });
+
+        $this->delete($chat);
+
+        self::assertTrue($this->isStored(WidgetSession::class, $session->getId()), 'A file without its session is attached to no message.');
+        self::assertFileDoesNotExist($oldUpload);
+        self::assertNotNull($newUpload);
+        self::assertFileExists($newUpload);
+    }
+
     public function testAnUploadThatCouldNotBeDeletedGoesWithTheHourlyRun(): void
     {
         $chat = $this->chatOf($this->owner);

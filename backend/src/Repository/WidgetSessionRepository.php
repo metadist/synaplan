@@ -308,18 +308,21 @@ class WidgetSessionRepository extends ServiceEntityRepository
     }
 
     /**
-     * Deletes the emptied sessions of a deleted chat. A visitor who wrote
-     * again meanwhile has a new chat in theirs, so that one stays.
+     * Deletes the emptied sessions of a deleted chat. A visitor who went on
+     * meanwhile keeps theirs: it has a new chat, or a new upload, which the
+     * widget sends before the message it belongs to.
      *
      * @param list<int> $ids
+     * @param list<int> $uploadIds the uploads that go with the chat
      */
-    public function deleteWithoutChat(array $ids): void
+    public function deleteWithoutChat(array $ids, array $uploadIds): void
     {
         foreach (array_chunk($ids, self::WRITTEN_AT_ONCE) as $some) {
             $this->getEntityManager()->getConnection()->executeStatement(
-                'DELETE FROM BWIDGET_SESSIONS WHERE BID IN (?) AND BCHATID IS NULL',
-                [$some],
-                [ArrayParameterType::INTEGER],
+                'DELETE FROM BWIDGET_SESSIONS WHERE BID IN (?) AND BCHATID IS NULL'
+                .' AND NOT EXISTS (SELECT 1 FROM BFILES f WHERE f.BUSERSESSIONID = BWIDGET_SESSIONS.BID AND f.BID NOT IN (?))',
+                [$some, [0, ...$uploadIds]],
+                [ArrayParameterType::INTEGER, ArrayParameterType::INTEGER],
             );
         }
     }

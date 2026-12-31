@@ -75,9 +75,9 @@ final readonly class VisitorChatDeletion
             return;
         }
 
-        // The rows first: uploads without one are deleted by the hourly run
-        // ({@see DeletedWidgetCleanup}), should this be interrupted.
-        $this->sessions->deleteWithoutChat($sessionIds);
+        // The rows first: should this be interrupted, the hourly run deletes
+        // the uploads whose session is gone ({@see DeletedWidgetCleanup}).
+        $this->sessions->deleteWithoutChat($sessionIds, $uploadIds);
         foreach ($uploadIds as $uploadId) {
             $this->deleteUpload($uploadId, $ownerId);
         }
@@ -91,7 +91,7 @@ final readonly class VisitorChatDeletion
                 $this->uploadDeletion->delete($upload, $ownerId);
             }
         } catch (\Throwable $e) {
-            $this->logger->error('Upload of a deleted visitor chat is left for the hourly run', ['file_id' => $uploadId, 'exception' => $e]);
+            $this->logger->error('Upload of a deleted visitor chat could not be deleted', ['file_id' => $uploadId, 'exception' => $e]);
         }
     }
 

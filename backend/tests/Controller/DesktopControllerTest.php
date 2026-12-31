@@ -174,6 +174,19 @@ final class DesktopControllerTest extends WebTestCase
         self::assertSame(Response::HTTP_NOT_FOUND, $this->client->getResponse()->getStatusCode());
     }
 
+    /** The chat was deleted in another window: the job would go before a device gets it. */
+    public function testEnqueueForAChatThatIsGoneReturns404(): void
+    {
+        $this->enableFlag();
+        $this->authenticateClient($this->client, $this->createUser('desktop-rest-nochat@synaplan.internal'));
+
+        $this->postJson('/api/v1/desktop/jobs', ['type' => 'skill.run', 'input' => ['skill' => 'pptx'], 'chatId' => 987654321]);
+        self::assertSame(Response::HTTP_NOT_FOUND, $this->client->getResponse()->getStatusCode());
+
+        $this->postJson('/api/v1/desktop/jobs', ['type' => 'skill.run', 'input' => ['skill' => 'pptx'], 'chatId' => 0]);
+        self::assertSame(Response::HTTP_CREATED, $this->client->getResponse()->getStatusCode());
+    }
+
     public function testEnqueueRejectsInvalidSkillName(): void
     {
         $this->enableFlag();
