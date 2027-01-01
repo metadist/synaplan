@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\MessageHandler;
 
 use App\Message\SummarizeApiSessionCommand;
+use App\Service\MessagesGateway\ApiSessionChatNotHereYetException;
 use App\Service\MessagesGateway\ApiSessionSummaryService;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
@@ -40,6 +41,8 @@ final readonly class SummarizeApiSessionCommandHandler
                 $command->getSummaryModelId(),
                 $command->getId(),
             );
+        } catch (ApiSessionChatNotHereYetException $e) {
+            throw $e; // The queue hands it out again in a second or two.
         } catch (\Throwable $e) {
             $this->logger->warning('SummarizeApiSessionCommand: failed', [
                 'user_id' => $command->getUserId(),

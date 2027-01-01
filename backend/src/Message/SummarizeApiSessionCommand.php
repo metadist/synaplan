@@ -25,9 +25,9 @@ final readonly class SummarizeApiSessionCommand
     public const NO_MODEL = 0;
 
     /**
-     * @param int|null    $summaryModelId the model that writes the summary, or {@see NO_MODEL}; null for the one the account sums up with
-     * @param string|null $id             one of its own for each request ({@see newId()}), and the same when the queue
-     *                                    hands the command out again because a worker died over it
+     * @param int|null $summaryModelId the model that writes the summary, or {@see NO_MODEL}; null for the one the account sums up with
+     * @param int|null $id             one of its own for each request ({@see newId()}), and the same when the queue
+     *                                 hands the command out again because a worker died over it
      */
     public function __construct(
         private int $userId,
@@ -38,16 +38,17 @@ final readonly class SummarizeApiSessionCommand
         private string $responseExcerpt,
         private bool $interrupted = false,
         private ?int $summaryModelId = null,
-        private ?string $id = null,
+        private ?int $id = null,
     ) {
     }
 
-    public static function newId(): string
+    /** Above every time in milliseconds, which other tracking ids are, and exact in JavaScript. */
+    public static function newId(): int
     {
-        return bin2hex(random_bytes(8));
+        return random_int(1_000_000_000_000_000, 9_007_199_254_740_991);
     }
 
-    public function getId(): ?string
+    public function getId(): ?int
     {
         // A command queued before this field existed comes back without it.
         return $this->id ?? null;

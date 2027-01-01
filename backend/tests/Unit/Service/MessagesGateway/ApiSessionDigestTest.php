@@ -82,7 +82,7 @@ final class ApiSessionDigestTest extends TestCase
         $cache->save($cache->getItem('s')->set(['summary' => 'The parser is fixed.', 'pending' => ['Request: Add a test', 5, ['text' => null]], 'countSinceRefresh' => 2, 'lastRefreshAt' => 9, 'chatId' => 3]));
         $state = (new ApiSessionStates($cache))->read('s');
 
-        self::assertSame([['text' => 'Request: Add a test', 'reader' => null, 'model' => '']], $state['pending']);
+        self::assertSame([['text' => 'Request: Add a test', 'reader' => null]], $state['pending']);
         self::assertSame('The parser is fixed.', ApiSessionDigest::of($state, null)->summary);
         self::assertSame(['', []], [ApiSessionDigest::of($state, self::GLM)->summary, ApiSessionDigest::of($state, self::GLM)->entries]);
     }
@@ -97,7 +97,7 @@ final class ApiSessionDigestTest extends TestCase
     {
         $pending = [];
         foreach ($asked as $request => $reader) {
-            $pending[] = ['text' => 'Request: '.$request."\nResponse: Done.", 'reader' => $reader, 'model' => 'model'];
+            $pending[] = ['text' => 'Request: '.$request."\nResponse: Done.", 'reader' => $reader];
         }
 
         return ['pending' => $pending] + $sumUp + ApiSessionStates::EMPTY;

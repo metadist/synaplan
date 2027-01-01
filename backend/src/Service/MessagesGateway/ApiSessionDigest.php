@@ -21,8 +21,6 @@ final readonly class ApiSessionDigest
 {
     private const MAX_CHARS = 600;
     private const START_MAX_CHARS = 200;
-    private const READ_MAX_ENTRIES = 20;
-    private const READ_MAX_CHARS = 8000;
 
     /**
      * @param string       $start   how the session began, in front of a summary that does not cover it
@@ -52,22 +50,6 @@ final readonly class ApiSessionDigest
         }
 
         return new self($start, $isOwn ? $state['summary'] : '', $reader, array_column($own, 'text'));
-    }
-
-    /**
-     * The entries a model is asked to sum up: the newest that fit. The chat
-     * gets all of them.
-     *
-     * @return list<string>
-     */
-    public function toRead(): array
-    {
-        $entries = \array_slice($this->entries, -self::READ_MAX_ENTRIES);
-        while (\count($entries) > 1 && array_sum(array_map(mb_strlen(...), $entries)) > self::READ_MAX_CHARS) {
-            array_shift($entries);
-        }
-
-        return array_map(static fn (string $entry): string => self::clip($entry, self::READ_MAX_CHARS), $entries);
     }
 
     public function withSummary(string $summary): self

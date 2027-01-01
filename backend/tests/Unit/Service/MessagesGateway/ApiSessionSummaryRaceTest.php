@@ -9,16 +9,18 @@ use App\Entity\Chat;
 use App\Entity\Message;
 use App\Entity\User;
 use App\Repository\ChatRepository;
+use App\Repository\MessageRepository;
 use App\Repository\UserRepository;
+use App\Service\MessagesGateway\ApiSessionChats;
 use App\Service\MessagesGateway\ApiSessionStates;
 use App\Service\MessagesGateway\ApiSessionSummaryService;
 use App\Service\ModelConfigService;
 use App\Service\RateLimitService;
 use Doctrine\ORM\EntityManagerInterface;
-use Doctrine\ORM\EntityRepository;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
+use Symfony\Component\Clock\MockClock;
 use Symfony\Component\Lock\LockFactory;
 use Symfony\Component\Lock\Store\InMemoryStore;
 
@@ -31,40 +33,46 @@ final class ApiSessionSummaryRaceTest extends TestCase
     private ArrayAdapter $cache;
     private ApiSessionStates $states;
     private ApiSessionSummaryService $service;
-    private ?User $user;
+    private bool $accountExists = true;
     /** @var array<int, Chat> */
     private array $chats = [];
     /** @var list<Message> */
     private array $messages = [];
     /** @var list<\Closure(): void> what happens during the first, second … answer of the model */
     private array $meanwhile = [];
-    /** @var list<array{string, string}> which model was asked what */
+    /** @var list<string> what the model was asked */
     private array $asked = [];
+    /** What goes wrong when something is stored; null for nothing. */
+    private ?\Closure $onFlush = null;
 
     protected function setUp(): void
     {
-        $this->user = new User();
-        new \ReflectionProperty(User::class, 'id')->setValue($this->user, self::USER_ID);
+        $user = new User();
+        new \ReflectionProperty(User::class, 'id')->setValue($user, self::USER_ID);
         $users = $this->createStub(UserRepository::class);
-        $users->method('find')->willReturnCallback(fn (): ?User => $this->user);
-        $users->method('exists')->willReturnCallback(fn (): bool => null !== $this->user);
-        $messages = $this->createStub(EntityRepository::class);
-        $messages->method('findOneBy')->willReturnCallback(
-            fn (array $by): ?Message => array_find($this->messages, static fn (Message $message): bool => 'api_session' === $message->getTopic() && $message->getChatId() === $by['chatId'])
-        );
+        $users->method('find')->willReturn($user);
+        $users->method('exists')->willReturnCallback(fn (): bool => $this->accountExists);
+        $messages = $this->createStub(MessageRepository::class);
+        $messages->method('findOneBy')->willReturnCallback(fn (array $by): ?Message => array_find(
+            $this->messages,
+            static fn (Message $message): bool => isset($by['trackingId'])
+                ? $by['trackingId'] === $message->getTrackingId()
+                : 'api_session' === $message->getTopic() && $message->getChatId() === $by['chatId'],
+        ));
         $em = $this->createStub(EntityManagerInterface::class);
-        $em->method('getRepository')->willReturn($messages);
+        $em->method('wrapInTransaction')->willReturnCallback(static fn (callable $work): mixed => $work());
         $em->method('persist')->willReturnCallback($this->keep(...));
+        $em->method('flush')->willReturnCallback(function (): void {
+            null === $this->onFlush || ($this->onFlush)();
+        });
         $chats = $this->createStub(ChatRepository::class);
         $chats->method('find')->willReturnCallback(fn (int $id): ?Chat => $this->chats[$id] ?? null);
         $chats->method('isDeleted')->willReturnCallback(fn (int $id): bool => !isset($this->chats[$id]));
         $models = $this->createStub(ModelConfigService::class);
         $models->method('getSummaryModelConfig')->willReturn(['provider' => 'groq', 'model' => 'test-summary-model', 'model_id' => 42]);
-        $models->method('getModelName')->willReturnMap([[77, 'z-ai/glm-5.3'], [78, 'llama-4']]);
-        $models->method('getProviderForModel')->willReturnMap([[77, 'tensorx'], [78, 'groq']]);
         $ai = $this->createStub(AiFacade::class);
-        $ai->method('chat')->willReturnCallback(function (array $messages, int $userId, array $options): array {
-            $this->asked[] = [$options['model'], (string) $messages[1]['content']];
+        $ai->method('chat')->willReturnCallback(function (array $messages): array {
+            $this->asked[] = (string) $messages[1]['content'];
             $number = \count($this->asked);
             (array_shift($this->meanwhile) ?? static fn (): null => null)();
 
@@ -72,70 +80,44 @@ final class ApiSessionSummaryRaceTest extends TestCase
         });
         $this->cache = new ArrayAdapter();
         $this->states = new ApiSessionStates($this->cache);
-        $this->service = new ApiSessionSummaryService($ai, $models, $this->createStub(RateLimitService::class), $em, $this->states, $chats, $users, new LockFactory(new InMemoryStore()), new NullLogger());
+        $this->service = new ApiSessionSummaryService(
+            $ai,
+            $models,
+            $this->createStub(RateLimitService::class),
+            $this->states,
+            new ApiSessionChats($em, $chats, $messages, new MockClock()),
+            $users,
+            new LockFactory(new InMemoryStore()),
+            new NullLogger(),
+        );
     }
 
-    /** Such a request neither waits for the model nor gets lost. */
-    public function testARequestThatComesMeanwhileWaitsForTheNextSummary(): void
+    /** Such requests do not wait for the model. They are in the chat at once, and in the next summary. */
+    public function testRequestsThatComeMeanwhileAreInTheChatAtOnce(): void
     {
-        $this->meanwhile = [function (): void {
-            $this->record('Second task');
-            $this->record('Third task');
+        $all = array_map(static fn (int $number): string => 'Task '.$number.' '.str_repeat('x', 1400), range(1, 30));
+        $this->meanwhile = [function () use ($all): void {
+            foreach (\array_slice($all, 1) as $request) {
+                $this->record($request);
+            }
+            self::assertSame($all, $this->requests(), 'the model still writes');
         }];
 
-        $this->record('First task');
+        $this->record($all[0]);
 
-        self::assertSame(['Summary 1.', 2], [$this->state()['summary'], $this->state()['countSinceRefresh']]);
-        self::assertSame(['Second task', 'Third task'], $this->waiting());
-        self::assertSame(['First task'], $this->requests());
+        self::assertSame($all, $this->requests());
+        self::assertSame(['Summary 1.', 29, null], [$this->state()['summary'], $this->state()['countSinceRefresh'], $this->state()['turn']]);
+        self::assertCount(1, $this->asked);
 
-        $this->change(['lastRefreshAt' => time() - 3600]);
-        $this->record('Fourth task');
+        $this->record('One more');
 
-        self::assertSame(['First task', 'Second task', 'Third task', 'Fourth task'], $this->requests());
-        self::assertSame(['Summary 2.', []], [$this->state()['summary'], $this->waiting()]);
+        self::assertSame('Summary 2.', $this->state()['summary']);
+        self::assertStringContainsString('One more', $this->asked[1]);
+        self::assertSame([...$all, 'One more'], $this->requests());
+        self::assertSame('[Session log] Summary 2.', $this->inOrder()[62]->getText(), 'the summary is the last of all messages');
         self::assertCount(1, $this->chats);
     }
 
-    /** No other request has to come for them, and each is summed up by its own model. */
-    public function testTheWorkerGoesOnWithWhatBecameDueMeanwhile(): void
-    {
-        $this->meanwhile = [function (): void {
-            foreach (range(2, 6) as $number) {
-                $this->record('Task '.$number, model: 78);
-            }
-        }];
-
-        $this->record('Task 1', model: 77);
-
-        self::assertSame(['z-ai/glm-5.3', 'llama-4'], array_column($this->asked, 0));
-        self::assertStringNotContainsString('Task 1', $this->asked[1][1]);
-        self::assertSame(array_map(static fn (int $number): string => 'Task '.$number, range(1, 6)), $this->requests());
-        self::assertSame([[], 0, null], [$this->waiting(), $this->state()['countSinceRefresh'], $this->state()['turn']]);
-        self::assertSame('[Session log] Summary 1. Summary 2.', $this->inOrder()[\count($this->messages) - 1]->getText(), 'the summary stays last');
-        self::assertCount(1, $this->chats);
-    }
-
-    /** A model reads only so much at once. The chat gets everything all the same. */
-    public function testManyLongRequestsMeanwhileAreAllKept(): void
-    {
-        $long = static fn (int $number): string => 'Task '.$number.' '.str_repeat('x', 1480);
-        $this->meanwhile = [function () use ($long): void {
-            foreach (range(2, 31) as $number) {
-                $this->record($long($number), answer: str_repeat('y', 1500));
-            }
-        }];
-
-        $this->record('Task 1');
-
-        self::assertSame(['Task 1', ...array_map($long, range(2, 31))], $this->requests());
-        self::assertSame([], $this->waiting());
-        self::assertLessThan(9000, mb_strlen($this->asked[1][1]));
-        self::assertStringContainsString('Task 31 ', $this->asked[1][1]);
-        self::assertStringNotContainsString('Task 2 ', $this->asked[1][1]);
-    }
-
-    /** Both would otherwise write the same turns, the second one into a chat of its own. */
     public function testASummaryThatComesTooLateChangesNothing(): void
     {
         $this->meanwhile = [function (): void {
@@ -146,27 +128,38 @@ final class ApiSessionSummaryRaceTest extends TestCase
         $this->record('First task');
 
         self::assertCount(2, $this->asked);
-        self::assertStringContainsString('First task', $this->asked[1][1], 'the other worker found what this one had remembered');
+        self::assertStringContainsString('First task', $this->asked[1]);
         self::assertSame(['First task', 'Second task'], $this->requests());
-        self::assertCount(1, $this->chats);
-        self::assertSame(['Summary 2.', []], [$this->state()['summary'], $this->waiting()]);
+        self::assertSame(['Summary 2.', []], [$this->state()['summary'], $this->state()['pending']]);
+        self::assertSame('[Session log] Summary 2.', $this->inOrder()[4]->getText());
     }
 
-    /** The queue hands a command out again when its worker died, or when it took very long. */
-    public function testACommandThatComesAgainIsWrittenOnce(): void
+    /** The queue hands a request out again when its worker died, or when it took very long. */
+    public function testARequestThatComesAgainIsWrittenOnce(): void
     {
-        $this->meanwhile = [fn () => $this->record('First task', command: 'a')];
+        $this->meanwhile = [fn () => $this->record('First task', 1)];
 
-        $this->record('First task', command: 'a');
-        $this->record('First task', command: 'a');
+        $this->record('First task', 1);
+        $this->record('First task', 1);
 
         self::assertCount(2, $this->asked, 'the second worker did not wait for the one that may be dead');
         self::assertSame(['First task'], $this->requests());
-        self::assertSame(['Summary 2.', []], [$this->state()['summary'], $this->waiting()]);
-        self::assertCount(1, $this->chats);
+        self::assertSame('Summary 2.', $this->state()['summary']);
 
-        $this->record('First task', command: 'b');
-        self::assertSame(['First task'], $this->waiting(), 'a person may ask the same twice');
+        $this->record('First task', 2);
+        self::assertSame(['First task', 'First task'], $this->requests(), 'a person may ask the same twice');
+    }
+
+    public function testAWorkerThatDiedBeforeItCouldRememberTheChatLeavesNoSecondOne(): void
+    {
+        $this->record('First task', 1);
+        $this->cache->clear();
+
+        $this->record('First task', 1);
+        $this->record('Second task', 2);
+
+        self::assertSame(['First task', 'Second task'], $this->requests());
+        self::assertSame([$this->state()['chatId']], array_keys($this->chats));
     }
 
     public function testASessionThatGoesOnWithoutItsChatKeepsNothingOfIt(): void
@@ -174,9 +167,8 @@ final class ApiSessionSummaryRaceTest extends TestCase
         $this->record('The secret plan');
         $chatId = (int) $this->state()['chatId'];
         $this->change(['lastRefreshAt' => time() - 3600]);
-        $this->messages = [];
         $this->meanwhile = [function () use ($chatId): void {
-            unset($this->chats[$chatId]);
+            $this->deleteChat($chatId);
             $this->states->forgetChats([$chatId]);
             $this->record('Something new');
         }];
@@ -184,73 +176,86 @@ final class ApiSessionSummaryRaceTest extends TestCase
         $this->record('More of the secret plan');
 
         self::assertSame(['Something new'], $this->requests());
-        self::assertStringNotContainsString('secret', $this->asked[2][1]);
-        self::assertSame(['Summary 3.', []], [$this->state()['summary'], $this->waiting()]);
+        self::assertStringNotContainsString('secret', $this->asked[2]);
+        self::assertSame(['Summary 3.', []], [$this->state()['summary'], $this->state()['pending']]);
         self::assertSame([$this->state()['chatId']], array_keys($this->chats));
     }
 
-    /** Nothing would clear it away: the account has no chat any more that leads to it. */
+    /** Whoever deleted it forgot the state just before the worker wrote it again. */
+    public function testAChatDeletedInBetweenLeavesNoState(): void
+    {
+        $this->record('The secret plan');
+        $chatId = (int) $this->state()['chatId'];
+        $this->change(['lastRefreshAt' => time() - 3600]);
+        // The state stays, as when the worker writes it just after it was forgotten.
+        $this->meanwhile = [fn () => $this->deleteChat($chatId)];
+
+        $this->record('More of the secret plan');
+
+        self::assertCount(2, $this->asked);
+        self::assertSame(ApiSessionStates::EMPTY, $this->state());
+        self::assertSame([], $this->messages);
+    }
+
+    /** The account was still there when the worker read it, and is deleted while it waits for the lock. */
     public function testNothingIsKeptForADeletedAccount(): void
     {
-        $this->user = null;
+        $this->accountExists = false;
 
         $this->record('First task');
 
+        self::assertSame([[], [], []], [$this->chats, $this->messages, $this->asked]);
         self::assertSame([], $this->cache->getValues());
-        self::assertSame([], $this->asked);
     }
 
-    public function testAnAccountDeletedMeanwhileGetsNoChat(): void
+    /** The turn is given back before the summary is stored. */
+    public function testAFailureInTheDatabaseDoesNotKeepOthersFromSummingUp(): void
     {
         $this->meanwhile = [function (): void {
-            $this->user = null;
-        }];
-
-        $this->record('First task');
-
-        self::assertSame([[], []], [$this->chats, $this->messages]);
-        self::assertSame(ApiSessionStates::EMPTY, $this->state());
-    }
-
-    public function testAFailureInTheDatabaseGivesTheTurnBack(): void
-    {
-        $this->meanwhile = [function (): void {
-            $this->messages[] = $broken = $this->createStub(Message::class);
-            $broken->method('getTopic')->willThrowException(new \RuntimeException('database down'));
+            $this->onFlush = static fn () => throw new \RuntimeException('database down');
         }];
         try {
             $this->record('First task');
             self::fail('The failure is for the caller to log.');
         } catch (\RuntimeException) {
         }
-        self::assertSame([null, ['First task']], [$this->state()['turn'], $this->waiting()]);
+        self::assertNull($this->state()['turn']);
+        self::assertSame(['First task'], $this->requests());
 
-        $this->messages = [];
+        $this->onFlush = null;
+        $this->change(['lastRefreshAt' => time() - 3600]);
         $this->record('Second task');
 
-        self::assertSame(['First task', 'Second task'], $this->requests());
+        self::assertSame('Summary 2.', $this->state()['summary']);
     }
 
-    private function record(string $request, ?int $model = null, ?string $command = null, string $answer = 'Done.'): void
+    private function record(string $request, ?int $id = null): void
     {
-        $this->service->record(self::USER_ID, self::SESSION_KEY, 'kilo-code', 'model-'.$model, $request, $answer, summaryModelId: $model, commandId: $command);
+        $this->service->record(self::USER_ID, self::SESSION_KEY, 'kilo-code', 'z-ai/glm-5.3', $request, 'Done.', requestId: $id);
     }
 
     private function keep(object $entity): void
     {
-        new \ReflectionProperty($entity, 'id')->setValue($entity, \count($this->chats) + \count($this->messages) + 1);
+        static $id = 0;
+        new \ReflectionProperty($entity, 'id')->setValue($entity, ++$id);
         if ($entity instanceof Chat) {
-            $this->chats[(int) $entity->getId()] = $entity;
+            $this->chats[$id] = $entity;
         } elseif ($entity instanceof Message) {
             $this->messages[] = $entity;
         }
     }
 
-    /** @return list<Message> as a chat shows them */
+    private function deleteChat(int $chatId): void
+    {
+        unset($this->chats[$chatId]);
+        $this->messages = array_values(array_filter($this->messages, static fn (Message $message): bool => $chatId !== $message->getChatId()));
+    }
+
+    /** @return list<Message> as a chat shows them: by time, and within a second by id */
     private function inOrder(): array
     {
         $messages = $this->messages;
-        usort($messages, static fn (Message $a, Message $b): int => $a->getUnixTimestamp() <=> $b->getUnixTimestamp());
+        usort($messages, static fn (Message $a, Message $b): int => [$a->getUnixTimestamp(), $a->getId()] <=> [$b->getUnixTimestamp(), $b->getId()]);
 
         return $messages;
     }
@@ -261,12 +266,6 @@ final class ApiSessionSummaryRaceTest extends TestCase
         $requests = array_filter($this->inOrder(), static fn (Message $message): bool => 'IN' === $message->getDirection());
 
         return array_values(array_map(static fn (Message $message): string => (string) $message->getText(), $requests));
-    }
-
-    /** @return list<string> the requests that are not in the chat yet */
-    private function waiting(): array
-    {
-        return array_map(static fn (array $entry): string => substr((string) strtok($entry['text'], "\n"), 9), $this->state()['pending']);
     }
 
     /** @param array<string, mixed> $values */

@@ -51,7 +51,7 @@ final readonly class OgImageService
     {
         $messages = $this->messageRepository->findBy(
             ['chatId' => $chat->getId()],
-            ['unixTimestamp' => 'ASC']
+            ['unixTimestamp' => 'ASC', 'id' => 'ASC']
         );
 
         // Strategy 1: Find first suitable image

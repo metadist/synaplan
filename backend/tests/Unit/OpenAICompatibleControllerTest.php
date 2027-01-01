@@ -551,7 +551,7 @@ class OpenAICompatibleControllerTest extends TestCase
         $this->messagesGatewayConfig->method('isSessionSummaryEnabled')->willReturn(true);
         $this->messageBus->method('dispatch')->willReturnCallback(static function (object $command) use (&$sessions, &$ids): Envelope {
             self::assertInstanceOf(SummarizeApiSessionCommand::class, $command);
-            $ids[] = (string) $command->getId();
+            $ids[] = (int) $command->getId();
             $sessions[] = [$command->getClient(), $command->getSessionKey(), $command->getRequestExcerpt(), $command->getSummaryModelId()];
 
             return new Envelope($command);

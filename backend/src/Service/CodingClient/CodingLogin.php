@@ -26,8 +26,8 @@ use Symfony\Component\Clock\ClockInterface;
  *   coding_login:wait:{CODE}     -> when the terminal asked last, until the login lapses
  *   coding_login:networks:{CODE} -> the set of networks it asked from, until the login lapses
  *   coding_login:decision:{CODE} -> JSON {userId, at, networks}; a denied login names no account
- *   coding_login:taken:{CODE}    -> when a question of the terminal collected the account, or the login was ended
- *   coding_login:outcome:{CODE}  -> `connected`, or `expired` when no key could be made or the login was ended
+ *   coding_login:taken:{CODE}    -> when a question of the terminal collected the account, or `ended`
+ *   coding_login:outcome:{CODE}  -> `connected`, or `expired` when no key could be made
  *   coding_login:starts:{PLACE}  -> how many logins an address started within the hour
  */
 final readonly class CodingLogin
@@ -55,6 +55,8 @@ final readonly class CodingLogin
     private const DECISION = 'coding_login:decision:';
     private const TAKEN = 'coding_login:taken:';
     private const OUTCOME = 'coding_login:outcome:';
+    /** In the place of a time: nobody collects this login any more. */
+    private const ENDED = 'ended';
     private const STARTS = 'coding_login:starts:';
 
     public function __construct(
@@ -126,9 +128,7 @@ final readonly class CodingLogin
      */
     public function abandon(string $code): void
     {
-        if ($this->redis->setIfAbsent(self::TAKEN.$code, (string) $this->now(), self::DECIDED_SECONDS)) {
-            $this->finish($code, false);
-        }
+        $this->redis->setIfAbsent(self::TAKEN.$code, self::ENDED, self::DECIDED_SECONDS);
     }
 
     public function status(string $code): CodingLoginStatus
@@ -142,12 +142,15 @@ final readonly class CodingLogin
         if (null !== $outcome) {
             return $outcome;
         }
+        $taken = $this->redis->get(self::TAKEN.$code);
+        if (self::ENDED === $taken) {
+            return CodingLoginStatus::Expired;
+        }
         if (null === $decision) {
             $seen = $this->lastQuestion($code);
 
             return null === $seen || $now - $seen > self::PRESENT_SECONDS ? CodingLoginStatus::Expired : CodingLoginStatus::Waiting;
         }
-        $taken = $this->redis->get(self::TAKEN.$code);
         // Past the time of the terminal nobody collects the account any more, however late it was allowed.
         $isOver = null === $taken && null === $this->lastQuestion($code);
 
