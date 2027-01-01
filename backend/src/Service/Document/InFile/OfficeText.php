@@ -113,6 +113,14 @@ final class OfficeText
         return $this->paragraphs[$number]->text();
     }
 
+    /** @return list<int> the empty cells in the table row the paragraph stands in */
+    public function emptyBeside(int $number): array
+    {
+        $row = array_column($this->lines(), 'row', 'number')[$number] ?? 0;
+
+        return 0 === $row ? [] : array_column(array_filter($this->lines(), static fn (array $line): bool => $row === $line['row'] && '' === trim($line['text'])), 'number');
+    }
+
     /** @return array<int, int> number of each paragraph with the text => how often it was found there */
     public function replace(string $search, string $with): array
     {

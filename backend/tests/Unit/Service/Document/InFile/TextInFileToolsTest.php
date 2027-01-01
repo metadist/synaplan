@@ -84,6 +84,18 @@ final class TextInFileToolsTest extends TestCase
         self::assertStringContainsString("\n[5, empty] | [6, empty]\n[8] Box", (new ReadParagraphsTool())->execute($this->session, ['from' => 0])->message, 'The cells stay and can be filled again.');
     }
 
+    /** Asked to add a price "after Oars", a model puts it below the word, into the same cell. */
+    public function testTextBesideAnEmptyCellIsCalledInQuestion(): void
+    {
+        $cell = static fn (string $text): string => '<w:tc><w:p>'.('' === $text ? '' : '<w:r><w:t>'.$text.'</w:t></w:r>').'</w:p></w:tc>';
+        $this->open(OfficeFileFixture::word($this->dir, '<w:tbl><w:tr>'.$cell('Boat').$cell('1200 EUR').'</w:tr><w:tr>'.$cell('Oars').$cell('').'</w:tr></w:tbl>'));
+        $add = ['texts' => ['40 EUR'], 'like' => 2, 'place' => 'after'];
+
+        self::assertStringNotContainsString('empty cell', $this->ok(new AddParagraphsTool(), ['paragraph' => 1, ...$add]));
+        self::assertMatchesRegularExpression('/This stands in the same cell as \[3\], and the row has an empty cell: \[4\]\. .* remove_paragraphs \((\d+)\)/', $this->ok(new AddParagraphsTool(), ['paragraph' => 3, ...$add]));
+        self::assertStringNotContainsString('empty cell', $this->ok(new AddParagraphsTool(), ['paragraph' => 3, ...$add, 'place' => 'after_table']));
+    }
+
     /** They belong to the file, and a model leaves them out or adds one. */
     public function testLineBreaksAroundTheWordsStay(): void
     {
