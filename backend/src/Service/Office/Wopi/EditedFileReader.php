@@ -7,6 +7,7 @@ namespace App\Service\Office\Wopi;
 use App\Entity\File;
 use App\Model\EditedFileMark;
 use App\Repository\FileRepository;
+use App\Service\File\CloudFileVersion;
 use App\Service\File\FileFailure;
 use App\Service\File\FileHelper;
 use App\Service\File\FileProcessor;
@@ -15,7 +16,8 @@ use App\Service\File\Index\FileIndexer;
 use App\Service\File\Index\IndexRequest;
 use App\Service\File\Office\EditedFileMarks;
 use App\Service\File\ReaderOutage;
-use App\Service\RAG\VectorStorage\VectorStorageFacade;
+use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\ORM\EntityNotFoundException;
 
 /**
  * Reads a file again after it was changed in the editor, so that a chat it is
@@ -35,8 +37,8 @@ final readonly class EditedFileReader
         private EditedFileMarks $marks,
         private EditedFileQueue $queue,
         private FileProcessor $processor,
-        private VectorStorageFacade $entries,
         private FileIndexer $indexer,
+        private EntityManagerInterface $em,
     ) {
     }
 
@@ -54,7 +56,7 @@ final readonly class EditedFileReader
             return;
         }
         try {
-            $mark = $this->locks->exclusive($fileId, fn (): ?EditedFileMark => $this->begin($file, $fileId));
+            $mark = $this->alone($file, $fileId, fn (): ?EditedFileMark => $this->begin($file, $fileId));
             if (null !== $mark && !$this->readAs($file, $fileId, $mark) && null !== $this->marks->of($file->getFilePath())) {
                 // Saved again. Closing it asks for this once more, and if nobody closes it, this does.
                 self::require($this->queue->whenAbandoned($fileId));
@@ -64,9 +66,29 @@ final readonly class EditedFileReader
         }
     }
 
+    /**
+     * The row is as it is stored, and stays so until the work is done: the
+     * editor waits for its lock, and an upload that replaces the file for the
+     * one of the row.
+     *
+     * @template T
+     *
+     * @param callable(): T $work
+     *
+     * @return T|null null also when the file was deleted
+     */
+    private function alone(File $file, int $fileId, callable $work): mixed
+    {
+        try {
+            return $this->locks->exclusive($fileId, fn (): mixed => CloudFileVersion::locked($this->em, $file, $work));
+        } catch (EntityNotFoundException) {
+            return null;
+        }
+    }
+
     private function begin(File $file, int $fileId): ?EditedFileMark
     {
-        $mark = $this->updates->refresh($file) ? $this->marks->of($file->getFilePath()) : null;
+        $mark = $this->marks->of($file->getFilePath());
         if (null === $mark) {
             return null;
         }
@@ -95,11 +117,13 @@ final readonly class EditedFileReader
         $isEmpty = '' === trim($text);
         self::require(!$isEmpty || !ReaderOutage::in($meta));
 
-        $mark = $this->locks->exclusive($fileId, fn (): ?EditedFileMark => $this->publish($file, $mark, $text));
+        $mark = $this->alone($file, $fileId, fn (): ?EditedFileMark => $this->publish($file, $mark, $text));
         if (null === $mark) {
             return false;
         }
-        if ($mark->isSearchable && !$isEmpty) {
+        if ($mark->isSearchable && $isEmpty) {
+            self::require($this->indexer->clear($file));
+        } elseif ($mark->isSearchable) {
             $markdown = $meta['markdown'] ?? null;
             self::require($this->indexer->index($file, new IndexRequest(
                 $text,
@@ -110,12 +134,12 @@ final readonly class EditedFileReader
             ))->success);
         }
 
-        return $this->locks->exclusive($fileId, fn (): bool => $this->finish($file, $mark));
+        return true === $this->alone($file, $fileId, fn (): bool => $this->finish($file, $mark));
     }
 
     /**
-     * Not before the new text is there: until then the search finds the file
-     * with the one before.
+     * The entries of the text before are not touched here: who puts the new one
+     * into the index deletes them, and holds the lock of the index for it.
      *
      * @return EditedFileMark|null what is left to do, or null when the file was saved again meanwhile
      */
@@ -125,9 +149,6 @@ final readonly class EditedFileReader
             return null;
         }
         $mark = $this->withSearch($file, $mark);
-        if ($mark->isSearchable) {
-            $this->entries->deleteByFile($file->getUserId(), (int) $file->getId(), orFail: true);
-        }
         $file->setFileText($text)->setStatus('extracted')->setChunkCount(0);
         if ($mark->isSearchable && '' === trim($text)) {
             // Nothing is written in it, or it has a password now. The next version with a text is searchable again.
@@ -135,7 +156,7 @@ final readonly class EditedFileReader
         } else {
             $file->setVectorState(File::VECTOR_STATE_NONE);
         }
-        $this->files->save($file, true);
+        $this->em->flush();
 
         return $mark;
     }
@@ -171,7 +192,7 @@ final readonly class EditedFileReader
 
     private function isStillAbout(File $file, EditedFileMark $mark): bool
     {
-        return $this->updates->refresh($file) && $this->marks->of($file->getFilePath())?->revision === $mark->revision;
+        return $this->marks->of($file->getFilePath())?->revision === $mark->revision;
     }
 
     private static function require(bool $isDone): void

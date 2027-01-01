@@ -194,7 +194,7 @@ final readonly class FileIndexer
         if ($this->completion->stampOf($path) !== $stamp) {
             return true;
         }
-        $row = null !== $file->getSourceId() ? $this->rows->find((int) $file->getId()) : null;
+        $row = $this->rows->find((int) $file->getId());
 
         return null !== $row && $row->path !== $path;
     }
@@ -237,6 +237,23 @@ final readonly class FileIndexer
 
             return false;
         }
+    }
+
+    /**
+     * A file changed in the office editor in which nothing is written any more.
+     *
+     * @return bool false when somebody still puts the text before into the index
+     *
+     * @throws \RuntimeException when the index does not delete it
+     */
+    public function clear(File $file): bool
+    {
+        return $this->completion->alone((int) $file->getId(), function () use ($file): bool {
+            $lock = $this->dropEarlierRun($file);
+            $lock?->release();
+
+            return null !== $lock;
+        });
     }
 
     /**

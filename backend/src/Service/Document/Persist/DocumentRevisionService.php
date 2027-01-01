@@ -96,6 +96,7 @@ final readonly class DocumentRevisionService
         return $revision;
     }
 
+    /** @throws DocumentReplacedException when a newer file took its place meanwhile: nothing was written */
     public function restore(File $file, int $version): ?File
     {
         $revision = $this->revisions->findVersion((int) $file->getId(), $version);
@@ -107,7 +108,7 @@ final readonly class DocumentRevisionService
             return null;
         }
         if (null === $this->write($file, $model, 'Restored version '.$version)) {
-            throw new \RuntimeException('The file was replaced while one of its versions was restored');
+            throw new DocumentReplacedException('The file was replaced while one of its versions was restored');
         }
 
         return $file;

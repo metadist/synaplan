@@ -18,6 +18,7 @@ use App\Repository\ModelRepository;
 use App\Repository\WidgetSessionRepository;
 use App\Service\Document\DocumentKind;
 use App\Service\Document\DocumentOfficeMergeService;
+use App\Service\Document\Persist\DocumentReplacedException;
 use App\Service\Document\Persist\DocumentRevisionService;
 use App\Service\File\DocumentGeneratorService;
 use App\Service\File\DocumentImageReferenceResolver;
@@ -743,8 +744,7 @@ class FileController extends AbstractController
             $rows[] = [
                 'version' => $revision->getVersion(),
                 'summary' => $revision->getSummary(),
-                'source' => $revision->getSource(),
-                'created' => $revision->getCreated(),
+                'source' => $revision->getSource(), 'created' => $revision->getCreated(),
             ];
         }
 
@@ -764,6 +764,7 @@ class FileController extends AbstractController
             new OA\Response(response: 200, description: 'Version restored'),
             new OA\Response(response: 401, description: 'Not authenticated'),
             new OA\Response(response: 404, description: 'File or version not found'),
+            new OA\Response(response: 409, description: 'The file was replaced meanwhile; nothing was restored'),
         ]
     )]
     public function restoreRevision(int $id, int $version, #[CurrentUser] ?User $user): JsonResponse
@@ -775,16 +776,15 @@ class FileController extends AbstractController
         if (!$file || $file->getUserId() !== $user->getId()) {
             return $this->json(['error' => 'File not found'], Response::HTTP_NOT_FOUND);
         }
-        $restored = $this->documentRevisionService->restore($file, $version);
-        if (null === $restored) {
-            return $this->json(['error' => 'Version not found'], Response::HTTP_NOT_FOUND);
+        try {
+            if (null === $this->documentRevisionService->restore($file, $version)) {
+                return $this->json(['error' => 'Version not found'], Response::HTTP_NOT_FOUND);
+            }
+        } catch (DocumentReplacedException) {
+            return $this->json(['error' => 'The file was replaced meanwhile. Nothing was restored.'], Response::HTTP_CONFLICT);
         }
 
-        return $this->json([
-            'id' => $restored->getId(),
-            'filename' => $restored->getFileName(),
-            'file_size' => $restored->getFileSize(),
-        ]);
+        return $this->json(['id' => $file->getId(), 'filename' => $file->getFileName(), 'file_size' => $file->getFileSize()]);
     }
 
     #[Route('/{id}/thumb', name: 'thumb', methods: ['GET'])]
