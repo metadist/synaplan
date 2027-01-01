@@ -170,7 +170,7 @@ final class ApiSessionSummaryRaceTest extends TestCase
         $this->meanwhile = [function () use ($chatId): void {
             $this->deleteChat($chatId);
             $this->states->forgetChats([$chatId]);
-            $this->record('Something new', at: time() + 1);
+            $this->record('Something new');
         }];
 
         $this->record('More of the secret plan');
@@ -193,7 +193,7 @@ final class ApiSessionSummaryRaceTest extends TestCase
         $this->record('More of the secret plan');
 
         self::assertCount(2, $this->asked);
-        self::assertEquals(ApiSessionStates::EMPTY, ['deletedAt' => 0] + $this->state());
+        self::assertSame(ApiSessionStates::EMPTY, $this->state());
         self::assertSame([], $this->messages);
     }
 
@@ -219,9 +219,55 @@ final class ApiSessionSummaryRaceTest extends TestCase
         $this->record('More of the secret plan', at: time() - 5);
         self::assertSame([[], []], [$this->chats, $this->messages]);
 
-        $this->record('Something new', at: time() + 1);
+        $this->record('Something new');
         $this->record('Late, and still secret', at: time() - 5);
         self::assertSame(['Something new'], $this->requests());
+    }
+
+    /** The chat is gone, and whoever deleted it has not said so yet. */
+    public function testAWorkerThatIsFasterThanTheDeletionDoesNotBringTheChatBack(): void
+    {
+        $this->record('The secret plan');
+        $chatId = (int) $this->state()['chatId'];
+        $this->change(['chatMadeAt' => time() - 60]);
+        $this->deleteChat($chatId);
+
+        $this->record('More of the secret plan');
+        $this->states->forgetChats([$chatId]);
+        self::assertSame([[], []], [$this->chats, $this->messages]);
+
+        $this->record('Something new');
+        self::assertSame(['Something new'], $this->requests());
+    }
+
+    /** Its request comes again, and by then the person has deleted the chat. */
+    public function testAWorkerThatDiedBeforeTheStateDoesNotBringTheDeletedChatBack(): void
+    {
+        $at = microtime(true);
+        $this->record('The secret plan', 1, $at);
+        $chatId = (int) $this->state()['chatId'];
+        $this->cache->deleteItem(self::stateKey());
+        $this->deleteChat($chatId);
+        $this->states->forgetChats([$chatId]);
+
+        $this->record('The secret plan', 1, $at);
+
+        self::assertSame([[], []], [$this->chats, $this->messages]);
+    }
+
+    /** A request that failed waits until somebody hands it out again, and the state is long gone then. */
+    public function testTheTimeOfADeletionOutlivesTheState(): void
+    {
+        $clock = new MockClock();
+        $states = new ApiSessionStates(new ArrayAdapter(clock: $clock), new LockFactory(new InMemoryStore()));
+        $states->write('api_session_summary.s', ['chatId' => 7] + ApiSessionStates::EMPTY);
+
+        $clock->modify('+20 days');
+        self::assertSame(ApiSessionStates::EMPTY, $states->read('api_session_summary.s'));
+        $states->forgetChats([7]);
+        $clock->modify('+20 days');
+
+        self::assertEqualsWithDelta(microtime(true), $states->deletedAt('api_session_summary.s'), 5);
     }
 
     /** The first one was held up, or handed out again. The chat shows when each was answered. */
@@ -282,7 +328,7 @@ final class ApiSessionSummaryRaceTest extends TestCase
         self::assertSame([['api_session_summary.chat.7' => true], ['s' => true]], array_column($saved, 'result'));
     }
 
-    private function record(string $request, ?int $id = null, ?int $at = null): void
+    private function record(string $request, ?int $id = null, ?float $at = null): void
     {
         $this->service->record(self::USER_ID, self::SESSION_KEY, 'kilo-code', 'z-ai/glm-5.3', $request, 'Done.', requestId: $id, at: $at);
     }

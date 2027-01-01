@@ -13,16 +13,16 @@ use Symfony\Component\Lock\LockFactory;
  *
  * Both retell the chat, so they go with it. The state is kept under the
  * session, which nothing in the chat names, so a second entry leads from the
- * chat to it. It lives as long as the state and is written with it.
+ * chat to it. When the chat is deleted, a third one says when: requests
+ * answered before that can still be in the queue, and do not come back. Those
+ * two hold no word of the chat, and outlive the state.
  *
  * `reader` names who may read the summary or an entry ({@see ApiSessionDigest}).
  * `turn` names the request whose worker sums the session up right now.
- * `deletedAt` is when a chat of the session was deleted; what was asked until
- * then does not come back.
  *
  * @phpstan-type Entry array{text: string, reader: int|null}
  * @phpstan-type Turn array{request: int, token: string, until: int}
- * @phpstan-type State array{start: string, summary: string, reader: int|null, pending: list<Entry>, countSinceRefresh: int, lastRefreshAt: int, chatId: int|null, chatMadeAt: int, turn: Turn|null, deletedAt: int}
+ * @phpstan-type State array{start: string, summary: string, reader: int|null, pending: list<Entry>, countSinceRefresh: int, lastRefreshAt: int, chatId: int|null, chatMadeAt: int, turn: Turn|null}
  */
 final readonly class ApiSessionStates
 {
@@ -36,13 +36,15 @@ final readonly class ApiSessionStates
         'chatId' => null,
         'chatMadeAt' => 0,
         'turn' => null,
-        'deletedAt' => 0,
     ];
 
     private const TTL_SECONDS = 21600;
+    /** A request that failed can be handed out again by hand much later. */
+    private const TRACE_TTL_SECONDS = 2592000;
     private const LOCK_SECONDS = 15.0;
     private const PREFIX = 'api_session_summary.';
     private const CHAT_PREFIX = self::PREFIX.'chat.';
+    private const DELETED_SUFFIX = '.deleted';
 
     public function __construct(
         private CacheItemPoolInterface $cache,
@@ -75,7 +77,6 @@ final readonly class ApiSessionStates
             'chatId' => \is_int($raw['chatId'] ?? null) ? $raw['chatId'] : null,
             'chatMadeAt' => \is_int($raw['chatMadeAt'] ?? null) ? $raw['chatMadeAt'] : 0,
             'turn' => self::turn($raw['turn'] ?? null),
-            'deletedAt' => \is_int($raw['deletedAt'] ?? null) ? $raw['deletedAt'] : 0,
         ];
     }
 
@@ -107,15 +108,24 @@ final readonly class ApiSessionStates
     {
         // First what leads to the state. Otherwise it could be there and not be found.
         if (null !== $state['chatId']) {
-            $this->save(self::CHAT_PREFIX.$state['chatId'], $key);
+            $this->save(self::CHAT_PREFIX.$state['chatId'], $key, self::TRACE_TTL_SECONDS);
         }
-        $this->save($key, $state);
+        $this->save($key, $state, self::TTL_SECONDS);
+    }
+
+    /** When the chat of the session was deleted last, with the fraction of the second; 0 for never. */
+    public function deletedAt(string $key): float
+    {
+        $at = $this->cache->getItem($key.self::DELETED_SUFFIX)->get();
+
+        return \is_float($at) ? $at : 0.0;
     }
 
     /** The chat of the session is deleted. Inside {@see locked()}. */
     public function forget(string $key): void
     {
-        $this->save($key, ['deletedAt' => time()] + self::EMPTY);
+        $this->save($key.self::DELETED_SUFFIX, microtime(true), self::TRACE_TTL_SECONDS);
+        $this->cache->deleteItem($key);
     }
 
     /**
@@ -137,8 +147,10 @@ final readonly class ApiSessionStates
                 continue;
             }
             $this->locked($key, function () use ($key, $chatIds): void {
-                // A session can have gone on in another chat, which keeps it.
-                if (\in_array($this->read($key)['chatId'], $chatIds, true)) {
+                // A session can have gone on in another chat, which keeps it. None
+                // is named when the state expired, or its worker died before it was written.
+                $chatId = $this->read($key)['chatId'];
+                if (null === $chatId || \in_array($chatId, $chatIds, true)) {
                     $this->forget($key);
                 }
             });
@@ -175,11 +187,11 @@ final readonly class ApiSessionStates
         return ['request' => $turn['request'], 'token' => $turn['token'], 'until' => $turn['until']];
     }
 
-    private function save(string $key, mixed $value): void
+    private function save(string $key, mixed $value, int $seconds): void
     {
         $item = $this->cache->getItem($key);
         $item->set($value);
-        $item->expiresAfter(self::TTL_SECONDS);
+        $item->expiresAfter($seconds);
         $this->cache->save($item);
     }
 }

@@ -448,6 +448,7 @@ final class ApiSessionSummaryServiceTest extends TestCase
             $stored[] = $entity instanceof Message ? $entity->getText() : '';
         });
 
+        $this->record('More of the secret plan', 'Answered just before the chat was deleted');
         $this->record('New question', 'New answer');
 
         self::assertStringContainsString('New question', $asked);
@@ -498,9 +499,7 @@ final class ApiSessionSummaryServiceTest extends TestCase
 
         $this->record('Go on', 'Ok');
 
-        $left = $this->readState();
-        self::assertEqualsWithDelta(time(), $left['deletedAt'], 2);
-        self::assertEquals(ApiSessionStates::EMPTY, ['deletedAt' => 0] + $left, 'nothing of the chat is kept');
+        self::assertFalse($this->cache->hasItem($this->stateKey()), 'nothing of the chat is kept');
         self::assertSame(['Go on', 'Ok'], $written, 'written before, and deleted with the chat');
     }
 

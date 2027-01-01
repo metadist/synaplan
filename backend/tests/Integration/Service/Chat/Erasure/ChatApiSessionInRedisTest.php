@@ -73,9 +73,10 @@ final class ChatApiSessionInRedisTest extends KernelTestCase
 
         self::assertSame([], $this->keysWith($goneWord));
         self::assertSame([], $this->keysNaming($gone), 'Nor does anything lead from the deleted chat to the session.');
-        $left = $this->states->read(ApiSessionStates::key((int) $this->owner->getId(), 'session-1'));
-        self::assertEqualsWithDelta(time(), $left['deletedAt'], 5, 'A request from before the deletion does not open a new chat.');
-        self::assertEquals(ApiSessionStates::EMPTY, ['deletedAt' => 0] + $left);
+        $key = ApiSessionStates::key((int) $this->owner->getId(), 'session-1');
+        self::assertSame(ApiSessionStates::EMPTY, $this->states->read($key));
+        self::assertEqualsWithDelta(microtime(true), $this->states->deletedAt($key), 5, 'A request from before the deletion does not open a new chat.');
+        self::assertSame(0.0, $this->states->deletedAt(ApiSessionStates::key((int) $this->owner->getId(), 'session-2')));
         self::assertCount(1, $this->keysWith($keptWord));
         self::assertCount(1, $this->keysNaming($kept));
     }

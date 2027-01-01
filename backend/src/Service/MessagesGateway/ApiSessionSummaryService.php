@@ -87,10 +87,10 @@ final readonly class ApiSessionSummaryService
      * Writes one API request and its answer into the chat of the session, and
      * brings the summary up to date when that is due.
      *
-     * @param int|null $summaryModelId the model that writes the summary, or {@see SummarizeApiSessionCommand::NO_MODEL};
-     *                                 null for the one the account sums up with
-     * @param int|null $requestId      the same for a request the queue hands out again; null counts as new
-     * @param int|null $at             when the answer was complete, as a Unix time; null for now
+     * @param int|null   $summaryModelId the model that writes the summary, or {@see SummarizeApiSessionCommand::NO_MODEL};
+     *                                   null for the one the account sums up with
+     * @param int|null   $requestId      the same for a request the queue hands out again; null counts as new
+     * @param float|null $at             when the answer was complete, as a Unix time; null for now
      *
      * @throws \Throwable when the request is not in the chat. Nothing of it is written then, and the queue hands it out
      *                    again. The summary throws nothing.
@@ -105,7 +105,7 @@ final readonly class ApiSessionSummaryService
         bool $interrupted = false,
         ?int $summaryModelId = null,
         ?int $requestId = null,
-        ?int $at = null,
+        ?float $at = null,
     ): void {
         $humanRequest = AnthropicContentText::humanText($requestExcerpt);
         $request = ClaudeCodeTurnText::visibleRequest($humanRequest);
@@ -129,7 +129,7 @@ final readonly class ApiSessionSummaryService
 
         $stateKey = ApiSessionStates::key($userId, $sessionKey);
         $requestId ??= SummarizeApiSessionCommand::newId();
-        $state = $this->states->locked($stateKey, fn (): ?array => $this->write($user, $stateKey, $client, $request, $response, $summaryModelId, $requestId, $at ?? time()));
+        $state = $this->states->locked($stateKey, fn (): ?array => $this->write($user, $stateKey, $client, $request, $response, $summaryModelId, $requestId, $at ?? microtime(true)));
         if (null === $state) {
             return;
         }
@@ -141,23 +141,26 @@ final readonly class ApiSessionSummaryService
     }
 
     /** @return State|null the state when this worker has to bring the summary up to date */
-    private function write(User $user, string $stateKey, string $client, string $request, string $response, ?int $reader, int $requestId, int $at): ?array
+    private function write(User $user, string $stateKey, string $client, string $request, string $response, ?int $reader, int $requestId, float $at): ?array
     {
-        $state = $this->states->read($stateKey);
         // Asked only now: the lock can take a while, and the account can be deleted meanwhile.
-        if ($at <= $state['deletedAt'] || !$this->users->exists((int) $user->getId())) {
+        if ($at <= $this->states->deletedAt($stateKey) || !$this->users->exists((int) $user->getId())) {
             return null;
         }
+        $state = $this->states->read($stateKey);
         $chat = null === $state['chatId'] ? null : $this->chats->find($user, $state['chatId'], $state['chatMadeAt']);
         if (null !== $state['chatId'] && null === $chat) {
-            // The session goes on, and knows nothing of the deleted chat.
-            $state = ['deletedAt' => $state['deletedAt']] + ApiSessionStates::EMPTY;
+            // Whoever deleted the chat is about to say so. Until then nobody knows
+            // whether this was answered before, and it must not bring the chat back.
+            $this->states->forget($stateKey);
+
+            return null;
         }
         $known = $this->chats->messageOf($user, $requestId);
         if (null === $known) {
             $entry = sprintf("Request: %s\nResponse: %s", $request, $response);
             $isFirst = null === $chat;
-            $chat = $this->chats->write($user, $chat, $client, $requestId, $request, $response, $this->resolveSummaryLanguage($user, [$entry]), $at);
+            $chat = $this->chats->write($user, $chat, $client, $requestId, $request, $response, $this->resolveSummaryLanguage($user, [$entry]), (int) $at);
             $state['chatId'] = (int) $chat->getId();
             $state['chatMadeAt'] = $isFirst ? time() : $state['chatMadeAt'];
             $state['pending'] = $this->capPending([...$state['pending'], ['text' => trim($entry), 'reader' => $reader]]);
