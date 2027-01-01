@@ -36,6 +36,18 @@ final readonly class IssuedToolCalls
     private const RETURNS = 6;
     /** Kilo Code and OpenCode send the ids of a Mistral model back as their first nine letters and digits, filled up with zeros. */
     private const SHORT_LENGTH = 9;
+    /** In one step, so that two requests at the same moment cannot use up each other's last return for nothing. */
+    private const TAKE_ONE_OF_EACH = <<<'LUA'
+        for _, key in ipairs(KEYS) do
+            if tonumber(redis.call('GET', key) or '0') < 1 then
+                return 0
+            end
+        end
+        for _, key in ipairs(KEYS) do
+            redis.call('DECR', key)
+        end
+        return 1
+        LUA;
 
     public function __construct(
         private RedisService $redis,
@@ -60,20 +72,23 @@ final readonly class IssuedToolCalls
 
     /**
      * Takes one return of each call. False, and nothing is taken, when this
-     * account was not given one of them in this conversation. False as well
-     * when one came back too often.
+     * account was not given one of them in this conversation, or when one
+     * came back too often.
      *
      * @param list<string> $ids
      */
     public function takeReturns(int $userId, string $conversation, array $ids): bool
     {
-        $keys = array_unique(array_map(fn (string $id): ?string => $this->keyOf($userId, self::hash($conversation, $id)), $ids));
-        if ([] === $keys || \in_array(null, $keys, true)) {
-            return false;
+        $keys = [];
+        foreach ($ids as $id) {
+            $key = $this->keyOf($userId, self::hash($conversation, $id));
+            if (null === $key) {
+                return false;
+            }
+            $keys[$key] = $key;
         }
-        $left = array_map(fn (string $key): int => $this->redis->increment($key, -1) ?? -1, $keys);
 
-        return min($left) >= 0;
+        return [] !== $keys && 1 === $this->redis->eval(self::TAKE_ONE_OF_EACH, array_values($keys), []);
     }
 
     /** Where the count of a call is kept, by its id or by the short form of it. */

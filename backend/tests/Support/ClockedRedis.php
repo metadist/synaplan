@@ -50,6 +50,20 @@ trait ClockedRedis
 
             return $next;
         });
+        // The one script these classes run: one off each count, or off none.
+        $redis->method('eval')->willReturnCallback(static function (string $script, array $keys) use ($get, $store): int {
+            TestCase::assertStringContainsString("redis.call('DECR', key)", $script);
+            foreach ($keys as $key) {
+                if ((int) $get($key) < 1) {
+                    return 0;
+                }
+            }
+            foreach ($keys as $key) {
+                $store[$key] = [(string) ((int) $get($key) - 1), $store[$key][1]];
+            }
+
+            return 1;
+        });
         $redis->method('expire')->willReturnCallback(static function (string $key, int $ttl) use ($store, $now): bool {
             $store[$key] = [$store[$key][0], $now() + $ttl];
 

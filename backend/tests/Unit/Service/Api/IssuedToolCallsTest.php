@@ -84,6 +84,22 @@ final class IssuedToolCallsTest extends TestCase
         self::assertSame([true, true, true, true, true, true, false], $taken, 'the refused attempt took nothing');
     }
 
+    /** One call came back too often. The others must not lose a return to a request that is refused. */
+    public function testARefusedRequestTakesNothing(): void
+    {
+        $this->calls->issued(7, 'parser', ['call_1', 'call_2', 'call_3']);
+        foreach (range(1, 6) as $ignored) {
+            self::assertTrue($this->calls->takeReturns(7, 'parser', ['call_1']));
+        }
+
+        foreach ([['call_1', 'call_2'], ['call_2', 'call_1'], ['call_3', 'call_2', 'call_1']] as $batch) {
+            self::assertFalse($this->calls->takeReturns(7, 'parser', $batch));
+        }
+
+        $taken = array_map(fn (): bool => $this->calls->takeReturns(7, 'parser', ['call_2', 'call_3']), range(1, 7));
+        self::assertSame([true, true, true, true, true, true, false], $taken);
+    }
+
     /** An id that is its own short form leads to itself. */
     public function testAnIdOfNineLettersIsKnown(): void
     {
