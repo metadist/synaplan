@@ -244,15 +244,7 @@ final class WorkbookPackage
             if ('' === $target || 'External' === $relation->getAttribute('TargetMode')) {
                 continue;
             }
-            $path = [];
-            foreach (explode('/', str_starts_with($target, '/') ? $target : \dirname($part).'/'.$target) as $step) {
-                match ($step) {
-                    '', '.' => null,
-                    '..' => array_pop($path),
-                    default => $path[] = $step,
-                };
-            }
-            $relations[$relation->getAttribute('Id')] = ['type' => basename($relation->getAttribute('Type')), 'part' => implode('/', $path)];
+            $relations[$relation->getAttribute('Id')] = ['type' => basename($relation->getAttribute('Type')), 'part' => OfficePackage::partAt($part, $target)];
         }
 
         return $relations;

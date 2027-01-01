@@ -335,9 +335,14 @@ final class OfficeTextTest extends TestCase
         $this->assertStringContainsString($taken, $this->saved($text)['word/document.xml']);
     }
 
-    public function testTheSlidesComeInTheOrderTheyAreShownAndKeepTheirSize(): void
+    /** @param string $folder each program calls the slides in its own way */
+    #[TestWith(['slides/'])]
+    #[TestWith(['./slides/'])]
+    #[TestWith(['/ppt/slides/'])]
+    #[TestWith(['../ppt/./slideLayouts/../slides/'])]
+    public function testTheSlidesComeInTheOrderTheyAreShownAndKeepTheirSize(string $folder): void
     {
-        $path = OfficeFileFixture::slides($this->dir);
+        $path = OfficeFileFixture::slides($this->dir, folder: $folder);
         $before = $this->parts($path);
         $text = $this->open($path);
 
