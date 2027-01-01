@@ -84,8 +84,8 @@ final readonly class ApiSessionStates
 
     /**
      * The chats are deleted. A worker can be summing up one of the sessions
-     * right now; it holds a lock while the model answers, and nobody who
-     * deletes a chat waits for that. The worker looks for the chat afterwards.
+     * right now, and nobody who deletes a chat waits for the model. The worker
+     * looks for the chat afterwards.
      *
      * @param list<int> $chatIds
      */

@@ -18,7 +18,9 @@ use App\Service\Prompt\LanguageDirectiveBuilder;
 use App\Service\RateLimitService;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
+use Symfony\Component\Lock\Exception\ExceptionInterface;
 use Symfony\Component\Lock\LockFactory;
+use Symfony\Component\Lock\LockInterface;
 
 /**
  * Rolling record of an API/agent session, kept as one chat in the user's
@@ -63,6 +65,9 @@ final readonly class ApiSessionSummaryService
     private const REFRESH_MIN_INTERVAL_SECONDS = 120;
     private const REFRESH_EVERY_N_REQUESTS = 5;
     private const REPLICATED_AFTER_SECONDS = 10;
+    private const STATE_LEASE_SECONDS = 60.0;
+    /** Gemini 4 may take 15 minutes for an answer. A summary that comes later than this is not kept. */
+    private const SUMMARY_LEASE_SECONDS = 1200.0;
 
     /**
      * Reasoning models (the shipped SORT default) spend budget on thinking
@@ -126,13 +131,41 @@ final readonly class ApiSessionSummaryService
             $responseExcerpt = trim($responseExcerpt."\n\n".$this->interruptedSentence($userId));
         }
 
+        $requestExcerpt = AnthropicContentText::humanText($requestExcerpt);
+        $entry = trim(sprintf(
+            "Request: %s\nResponse: %s",
+            ApiSessionDigest::clip(trim($requestExcerpt), self::EXCERPT_MAX_CHARS),
+            ApiSessionDigest::clip(trim($responseExcerpt), self::EXCERPT_MAX_CHARS),
+        ));
         $stateKey = ApiSessionStates::key($userId, $sessionKey);
+        if (!$this->remember($stateKey, ['text' => $entry, 'reader' => $summaryModelId])) {
+            return;
+        }
 
-        // Serialize concurrent worker messages for the same session so the
-        // read-modify-write on the state and the chat upsert never race.
-        $lock = $this->lockFactory->createLock('lock_'.$stateKey, ttl: 60.0, autoRelease: true);
-        $lock->acquire(true);
+        // One worker sums up at a time, and no other waits for it: what they
+        // remembered meanwhile is for the next refresh.
+        $turn = $this->lockFactory->createLock('lock_'.$stateKey.'.summary', ttl: self::SUMMARY_LEASE_SECONDS);
+        if (!$turn->acquire()) {
+            return;
+        }
+        try {
+            $this->refresh($turn, $userId, $stateKey, $client, $model, $summaryModelId);
+        } finally {
+            $turn->release();
+        }
+    }
 
+    /**
+     * Keeps the excerpt until it is in the chat, whatever happens to the
+     * summary of this request.
+     *
+     * @param Entry $entry
+     *
+     * @return bool whether a refresh is due
+     */
+    private function remember(string $stateKey, array $entry): bool
+    {
+        $lock = $this->lockState($stateKey);
         try {
             $state = $this->states->read($stateKey);
             // A chat made a moment ago may not have reached this database node yet.
@@ -141,57 +174,89 @@ final readonly class ApiSessionSummaryService
                 // The session goes on, and knows nothing of the deleted chat.
                 $state = ApiSessionStates::EMPTY;
             }
-
-            $requestExcerpt = AnthropicContentText::humanText($requestExcerpt);
-            $entry = trim(sprintf(
-                "Request: %s\nResponse: %s",
-                ApiSessionDigest::clip(trim($requestExcerpt), self::EXCERPT_MAX_CHARS),
-                ApiSessionDigest::clip(trim($responseExcerpt), self::EXCERPT_MAX_CHARS),
-            ));
-            $state['pending'][] = ['text' => $entry, 'reader' => $summaryModelId];
-            $state['pending'] = $this->capPending($state['pending']);
+            $state['pending'] = $this->capPending([...$state['pending'], $entry]);
             ++$state['countSinceRefresh'];
+            $this->states->write($stateKey, $state);
 
-            if (!$this->isRefreshDue($state)) {
-                $this->states->write($stateKey, $state);
+            return $this->isRefreshDue($state);
+        } finally {
+            $lock->release();
+        }
+    }
 
+    /**
+     * Folds what is pending into the summary and the chat.
+     *
+     * @param LockInterface $turn says that no other worker does the same
+     */
+    private function refresh(LockInterface $turn, int $userId, string $stateKey, string $client, string $model, ?int $summaryModelId): void
+    {
+        $state = $this->states->read($stateKey);
+        $user = $this->em->getRepository(User::class)->find($userId);
+        // Another worker may have folded it in just now, or the chat was deleted.
+        if (null === $user || [] === $state['pending'] || !$this->isRefreshDue($state)) {
+            return;
+        }
+        $turns = array_column($state['pending'], 'text');
+        $language = $this->resolveSummaryLanguage($user, $turns);
+        $digest = $this->summarize($user, ApiSessionDigest::of($state, $summaryModelId), $client, $model, $language);
+
+        $lock = $this->lockState($stateKey);
+        try {
+            if (!$this->isStillOurs($turn)) {
                 return;
             }
-
-            $user = $this->em->getRepository(User::class)->find($userId);
-            if (null === $user) {
+            // Deleted while the model answered: what it wrote retells that chat.
+            $latest = $this->states->read($stateKey);
+            if ($latest['chatId'] !== $state['chatId']) {
                 return;
             }
-
-            $turns = array_column($state['pending'], 'text');
-            $language = $this->resolveSummaryLanguage($user, $turns);
-            $digest = $this->summarize($user, ApiSessionDigest::of($state, $summaryModelId), $client, $model, $language);
             $chat = null !== $state['chatId'] ? $this->chats->find($state['chatId']) : null;
             if (null !== $state['chatId'] && null === $chat) {
-                // Deleted while the model answered: what it wrote retells that chat.
                 $this->states->delete($stateKey);
 
                 return;
             }
             if (null === $digest) {
-                // Keep the pending excerpts; the next command retries the fold.
-                $this->states->write($stateKey, $state);
-
-                return;
+                return; // The excerpts stay pending; the next command retries the fold.
             }
-
             $chatId = $this->upsertSessionChat($userId, $user, $chat, $client, $digest->text(), $model, $language, $turns);
 
-            $state['start'] = $digest->start;
-            $state['summary'] = $digest->summary;
-            $state['reader'] = $digest->reader;
-            $state['pending'] = [];
-            $state['countSinceRefresh'] = 0;
-            $state['lastRefreshAt'] = time();
-            $state['chatId'] = $chatId;
-            $this->states->write($stateKey, $state);
+            $arrived = max(0, $latest['countSinceRefresh'] - $state['countSinceRefresh']);
+            $this->states->write($stateKey, [
+                'start' => $digest->start,
+                'summary' => $digest->summary,
+                'reader' => $digest->reader,
+                'pending' => 0 === $arrived ? [] : \array_slice($latest['pending'], -$arrived),
+                'countSinceRefresh' => $arrived,
+                'lastRefreshAt' => time(),
+                'chatId' => $chatId,
+            ]);
         } finally {
             $lock->release();
+        }
+    }
+
+    /** Workers that handle the same session read and write its state one after the other. */
+    private function lockState(string $stateKey): LockInterface
+    {
+        $lock = $this->lockFactory->createLock('lock_'.$stateKey, ttl: self::STATE_LEASE_SECONDS);
+        $lock->acquire(true);
+
+        return $lock;
+    }
+
+    /** A model that took too long: another worker may have folded the same excerpts by now. */
+    private function isStillOurs(LockInterface $turn): bool
+    {
+        try {
+            $turn->refresh();
+
+            return true;
+        } catch (ExceptionInterface $e) {
+            $this->logger->warning('ApiSessionSummaryService: the summary came too late', ['error' => $e->getMessage()]);
+
+            return false;
         }
     }
 
