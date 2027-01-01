@@ -14,12 +14,17 @@ use Psr\Cache\CacheItemPoolInterface;
  * session, which nothing in the chat names, so a second entry leads from the
  * chat to it. It lives as long as the state and is written with it.
  *
- * @phpstan-type State array{summary: string, pending: list<string>, countSinceRefresh: int, lastRefreshAt: int, chatId: int|null}
+ * `reader` names who may read the summary or an entry ({@see ApiSessionDigest}).
+ *
+ * @phpstan-type Entry array{text: string, reader: int|null}
+ * @phpstan-type State array{start: string, summary: string, reader: int|null, pending: list<Entry>, countSinceRefresh: int, lastRefreshAt: int, chatId: int|null}
  */
 final readonly class ApiSessionStates
 {
     public const EMPTY = [
+        'start' => '',
         'summary' => '',
+        'reader' => null,
         'pending' => [],
         'countSinceRefresh' => 0,
         'lastRefreshAt' => 0,
@@ -51,8 +56,10 @@ final readonly class ApiSessionStates
         }
 
         return [
+            'start' => \is_string($raw['start'] ?? null) ? $raw['start'] : '',
             'summary' => \is_string($raw['summary'] ?? null) ? $raw['summary'] : '',
-            'pending' => \is_array($raw['pending'] ?? null) ? array_values(array_filter($raw['pending'], 'is_string')) : [],
+            'reader' => \is_int($raw['reader'] ?? null) ? $raw['reader'] : null,
+            'pending' => \is_array($raw['pending'] ?? null) ? self::entries($raw['pending']) : [],
             'countSinceRefresh' => \is_int($raw['countSinceRefresh'] ?? null) ? $raw['countSinceRefresh'] : 0,
             'lastRefreshAt' => \is_int($raw['lastRefreshAt'] ?? null) ? $raw['lastRefreshAt'] : 0,
             'chatId' => \is_int($raw['chatId'] ?? null) ? $raw['chatId'] : null,
@@ -96,6 +103,25 @@ final readonly class ApiSessionStates
             }
         }
         $this->cache->deleteItems($forget);
+    }
+
+    /**
+     * @param array<array-key, mixed> $pending
+     *
+     * @return list<Entry>
+     */
+    private static function entries(array $pending): array
+    {
+        $entries = [];
+        foreach ($pending as $entry) {
+            // The release before kept the text alone; the model of the account read it.
+            $entry = \is_array($entry) ? $entry : ['text' => $entry];
+            if (\is_string($entry['text'] ?? null)) {
+                $entries[] = ['text' => $entry['text'], 'reader' => \is_int($entry['reader'] ?? null) ? $entry['reader'] : null];
+            }
+        }
+
+        return $entries;
     }
 
     private function save(string $key, mixed $value): void

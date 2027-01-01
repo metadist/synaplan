@@ -1,7 +1,7 @@
 {
     "_comment": "Size ratchet ledger (tests/Architecture/SizeRatchetTest.php). Frozen offenders only; entries may shrink or disappear, never grow or be added. Regenerate with UPDATE_SIZE_RATCHET=1 and review the diff.",
     "recorded": "2026-10-14",
-    "updated": "2026-12-11",
+    "updated": "2026-12-31",
     "limits": {
         "fileLines": 800,
         "constructorParams": 10,
@@ -9,8 +9,8 @@
     },
     "counts": {
         "fileLines": 46,
-        "constructorParams": 61,
-        "methodLines": 112
+        "constructorParams": 60,
+        "methodLines": 111
     },
     "fileLines": {
         "src/AI/Messages/MessagesGateway.php": 1025,
@@ -74,7 +74,6 @@
         "src/Controller/GuestChatController.php::GuestChatController": 12,
         "src/Controller/MessageController.php::MessageController": 14,
         "src/Controller/MessagesGatewayController.php::MessagesGatewayController": 15,
-        "src/Controller/OpenAICompatibleController.php::OpenAICompatibleController": 11,
         "src/Controller/PromptController.php::PromptController": 16,
         "src/Controller/SubscriptionController.php::SubscriptionController": 16,
         "src/Controller/WidgetController.php::WidgetController": 20,
@@ -135,7 +134,6 @@
         "src/Controller/MessageController.php::MessageController::sendMessage": 245,
         "src/Controller/MessageController.php::MessageController::uploadFileForChat": 225,
         "src/Controller/MessagesApiController.php::MessagesApiController::streamResponse": 182,
-        "src/Controller/OpenAICompatibleController.php::OpenAICompatibleController::handleStream": 153,
         "src/Controller/PhoneVerificationController.php::PhoneVerificationController::requestVerification": 139,
         "src/Controller/PromptController.php::PromptController::create": 103,
         "src/Controller/PromptController.php::PromptController::getAvailableFiles": 111,

@@ -79,6 +79,60 @@ final class ClientAddressTest extends TestCase
         $this->assertSame('198.51.100.9', ClientAddress::resolve($request));
     }
 
+    /**
+     * Where a proxy the deployment did not name may stand in front, every
+     * visitor has its address.
+     *
+     * @param list<string>          $trusted
+     * @param array<string, string> $headers
+     */
+    #[DataProvider('visitors')]
+    public function testItKnowsWhetherAnAddressIsTheVisitorsOwn(array $trusted, string $remote, array $headers, bool $expected): void
+    {
+        Request::setTrustedProxies($trusted, Request::HEADER_X_FORWARDED_FOR);
+        $request = Request::create('/', 'POST', server: ['REMOTE_ADDR' => $remote]);
+        $request->headers->add($headers);
+        ClientAddress::align($request);
+
+        $this->assertSame($expected, ClientAddress::isVisitors($request));
+    }
+
+    /** @return iterable<string, array{list<string>, string, array<string, string>, bool}> */
+    public static function visitors(): iterable
+    {
+        $visitor = '93.184.216.34';
+        $proxy = '81.2.69.160';
+        $edge = '104.16.1.1';
+        $edges = '104.16.0.0/13';
+
+        yield 'nothing stands in front' => [[], $visitor, [], true];
+        yield 'an IPv6 connection' => [[], '2a02:8108:1::5', [], true];
+        yield 'an unknown proxy names the visitor' => [[], $proxy, ['X-Forwarded-For' => $visitor], false];
+        yield 'with Forwarded' => [[], $proxy, ['Forwarded' => 'by=203.0.113.43;for="[2a02:8108:1::5]:4711";proto=https'], false];
+        yield 'with Forwarded, hiding the name' => [[], $proxy, ['Forwarded' => 'for=_hidden'], false];
+        yield 'with X-Real-IP' => [[], $proxy, ['X-Real-IP' => $visitor], false];
+        yield 'Cloudflare that nobody named' => [[], $edge, ['CF-Connecting-IP' => $visitor], false];
+        yield 'a header that names nobody else' => [[], $visitor, ['X-Forwarded-For' => '::ffff:'.$visitor], true];
+        yield 'a header without an address' => [[], $visitor, ['X-Forwarded-For' => 'unknown'], false];
+        yield 'an empty header' => [[], $visitor, ['X-Forwarded-For' => ' , '], true];
+        yield 'a proxy on the same host without a header' => [[], '127.0.0.1', [], false];
+        yield 'the network of Docker' => [[], '172.18.0.1', [], false];
+        yield 'a private IPv6 address' => [[], 'fd00::1', [], false];
+        yield 'a private address written as IPv6' => [[], '::ffff:10.0.0.8', [], false];
+        yield 'a known proxy names the visitor' => [['10.0.0.8'], '10.0.0.8', ['X-Forwarded-For' => $visitor], true];
+        yield 'a known proxy names a visitor in the office' => [['10.0.0.8'], '10.0.0.8', ['X-Forwarded-For' => '192.168.1.20'], true];
+        yield 'a known proxy names nobody' => [['10.0.0.8'], '10.0.0.8', [], false];
+        yield 'an unknown proxy in front of the known one' => [['10.0.0.8'], '10.0.0.8', ['X-Forwarded-For' => $visitor.', '.$proxy], false];
+        yield 'two known proxies, and the inner one names the outer' => [['10.0.0.8', $edges], '10.0.0.8', ['X-Forwarded-For' => $visitor.', '.$edge, 'X-Real-IP' => $edge], true];
+        yield 'the production image, opened directly' => [['127.0.0.1'], '127.0.0.1', ['X-Forwarded-For' => ','.$visitor], true];
+        yield 'the production image behind the network of Docker' => [['127.0.0.1'], '127.0.0.1', ['X-Forwarded-For' => ',172.18.0.1'], false];
+        yield 'the production image behind an unknown proxy' => [['127.0.0.1'], '127.0.0.1', ['X-Forwarded-For' => $visitor.',10.0.0.8'], false];
+        yield 'the production image behind a known proxy' => [['10.0.0.8', '127.0.0.1'], '127.0.0.1', ['X-Forwarded-For' => $visitor.',10.0.0.8'], true];
+        yield 'the same, with a visitor in the office' => [['10.0.0.8', '127.0.0.1'], '127.0.0.1', ['X-Forwarded-For' => '192.168.1.20,10.0.0.8'], true];
+        yield 'the same, with all private addresses named' => [['10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', '127.0.0.1'], '127.0.0.1', ['X-Forwarded-For' => '192.168.1.20,172.18.0.1'], true];
+        yield 'Cloudflare that the operator named' => [['10.0.0.8', $edges], '10.0.0.8', ['X-Forwarded-For' => $visitor.', '.$edge, 'CF-Connecting-IP' => $visitor], true];
+    }
+
     public function testTrustedCloudflareHeaderWinsOverASpoofedForwardedFor(): void
     {
         $this->trustCloudflareProxy();

@@ -40,7 +40,7 @@ final readonly class OpenAiModelList
     }
 
     /**
-     * @return list<array{id: string, object: string, created: int, owned_by: string, 'synaplan:kind': string, capabilities?: list<string>}>
+     * @return list<array{id: string, object: string, created: int, owned_by: string, name: string, 'synaplan:kind': string, context_window?: int, max_completion_tokens?: int, capabilities?: list<string>}>
      */
     public function forUser(int $userId): array
     {
@@ -58,16 +58,9 @@ final readonly class OpenAiModelList
      */
     public function modelsForUser(int $userId): array
     {
-        $candidates = [];
-        foreach (array_keys(self::KINDS) as $tag) {
-            foreach ($this->models->findActiveByTag($tag) as $model) {
-                $candidates[] = $model;
-            }
-        }
-
         $entries = [];
         $seen = [];
-        foreach ($this->allowList->filterAllowed($userId, $candidates) as $model) {
+        foreach ($this->allowList->filterAllowed($userId, $this->active(array_keys(self::KINDS))) as $model) {
             $id = $model->getProviderId() ?: $model->getName();
             if ('' === $id || isset($seen[$id])) {
                 continue;
@@ -77,6 +70,26 @@ final readonly class OpenAiModelList
         }
 
         return $entries;
+    }
+
+    /**
+     * The ids and names that more than one active chat model answers to, in
+     * lower case, as the database compares them. Only there can a chat
+     * completion run on another model than the one {@see modelsForUser()}
+     * lists.
+     *
+     * @return array<string, int> id or name => number of models
+     */
+    public function sharedChatIds(): array
+    {
+        $models = [];
+        foreach ($this->active(['chat']) as $model) {
+            foreach (array_unique([strtolower($model->getProviderId()), strtolower($model->getName())]) as $id) {
+                $models[$id] = ($models[$id] ?? 0) + 1;
+            }
+        }
+
+        return array_filter($models, static fn (int $count): bool => $count > 1);
     }
 
     /** The `synaplan:kind` of a model: which route takes it. */
@@ -92,7 +105,20 @@ final readonly class OpenAiModelList
     }
 
     /**
-     * @return array{id: string, object: string, created: int, owned_by: string, 'synaplan:kind': string, capabilities?: list<string>}
+     * @param list<string> $tags
+     *
+     * @return list<Model>
+     */
+    private function active(array $tags): array
+    {
+        return array_merge(...array_map($this->models->findActiveByTag(...), $tags));
+    }
+
+    /**
+     * A chat model says how much text it takes and writes, where the catalog
+     * knows it: a client that keeps a long conversation condenses it by that.
+     *
+     * @return array{id: string, object: string, created: int, owned_by: string, name: string, 'synaplan:kind': string, context_window?: int, max_completion_tokens?: int, capabilities?: list<string>}
      */
     private function toRow(Model $model, string $id): array
     {
@@ -101,8 +127,15 @@ final readonly class OpenAiModelList
             'object' => 'model',
             'created' => self::CREATED,
             'owned_by' => strtolower($model->getService()),
+            'name' => $model->getName(),
             'synaplan:kind' => self::kindOf($model),
         ];
+        if ('chat' === $row['synaplan:kind']) {
+            $row += array_filter([
+                'context_window' => $model->getContextWindowTokens(),
+                'max_completion_tokens' => $model->getMaxOutputTokens(),
+            ]);
+        }
         if ($this->passesTools($model)) {
             $row['capabilities'] = [OpenAiToolCallingGate::CAPABILITY];
         }

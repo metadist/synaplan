@@ -463,6 +463,9 @@ nelmio_api_doc:
             # The OAuth2 authorization server a cloud links people through.
             - ^/\.well-known/oauth-authorization-server$
             - ^/oauth/
+            # How Kilo Code and OpenCode sign in and load their configuration.
+            - ^/\.well-known/opencode$
+            - ^/v1/coding/config$
             # Desktop project companion (paired keys). The rest of /v1 stays
             # out of the published spec — it is the OpenAI/Anthropic gateway.
             - ^/v1/models/catalog

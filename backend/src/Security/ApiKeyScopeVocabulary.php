@@ -17,6 +17,7 @@ final class ApiKeyScopeVocabulary
     public const KNOWN = [
         ApiKeyScope::WILDCARD,
         ApiKeyScope::API,
+        ApiKeyScope::MODELS,
         ApiKeyScope::DESKTOP_MESSAGES,
         ApiKeyScope::DESKTOP_MCP,
         ApiKeyScope::DESKTOP_FILES,

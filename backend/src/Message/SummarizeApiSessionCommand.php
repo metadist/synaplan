@@ -21,6 +21,10 @@ namespace App\Message;
  */
 final readonly class SummarizeApiSessionCommand
 {
+    /** No model reads the session: the person's own words stand in for the summary. */
+    public const NO_MODEL = 0;
+
+    /** @param int|null $summaryModelId the model that writes the summary, or {@see NO_MODEL}; null for the one the account sums up with */
     public function __construct(
         private int $userId,
         private string $sessionKey,
@@ -29,6 +33,7 @@ final readonly class SummarizeApiSessionCommand
         private string $requestExcerpt,
         private string $responseExcerpt,
         private bool $interrupted = false,
+        private ?int $summaryModelId = null,
     ) {
     }
 
@@ -68,5 +73,11 @@ final readonly class SummarizeApiSessionCommand
     public function isInterrupted(): bool
     {
         return $this->interrupted;
+    }
+
+    public function getSummaryModelId(): ?int
+    {
+        // A command queued before this field existed comes back without it.
+        return $this->summaryModelId ?? null;
     }
 }

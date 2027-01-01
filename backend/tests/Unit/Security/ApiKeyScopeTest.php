@@ -586,8 +586,8 @@ final class ApiKeyScopeTest extends TestCase
     {
         self::assertTrue(ApiKeyScope::allows(['desktop:messages'], '/v1/chat/completions', 'POST'));
         self::assertTrue(ApiKeyScope::allows(['freeapi'], '/v1/chat/completions', 'POST'));
-        self::assertSame(['api', 'freeapi', 'desktop:messages', 'chat'], ApiKeyScope::requiredScopesForPath('/v1/chat/completions', 'POST'));
-        self::assertSame(['api', 'freeapi', 'desktop:messages'], ApiKeyScope::requiredScopesForPath('/v1/chat/completions', 'GET'));
+        self::assertSame(['api', 'freeapi', 'desktop:messages', 'chat', 'models'], ApiKeyScope::requiredScopesForPath('/v1/chat/completions', 'POST'));
+        self::assertSame(['api', 'freeapi', 'desktop:messages', 'models'], ApiKeyScope::requiredScopesForPath('/v1/chat/completions', 'GET'));
         self::assertSame(['chat', 'memories'], ApiKeyScope::requiredScopesForPath('/api/v1/config/memory-service/check', 'GET'));
     }
 

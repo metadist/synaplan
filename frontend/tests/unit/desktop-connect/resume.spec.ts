@@ -17,10 +17,13 @@ describe('desktop connect resume', () => {
     vi.useRealTimers()
   })
 
-  it('gives the connect page back once', () => {
-    rememberDesktopConnect(PAGE)
+  it.each([
+    ['Synaplan Desktop', PAGE],
+    ['a terminal', '/connect/coding?code=7K3MPQ9XWR2T'],
+  ])('gives the connect page of %s back once', (_label, page) => {
+    rememberDesktopConnect(page)
 
-    expect(takeDesktopConnectResume()).toBe(PAGE)
+    expect(takeDesktopConnectResume()).toBe(page)
     expect(takeDesktopConnectResume()).toBeNull()
   })
 

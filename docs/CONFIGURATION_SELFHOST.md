@@ -219,6 +219,7 @@ Off by default. [How to switch them on](#switch-coding-clients-on). What each se
 | `CONFIG_MESSAGES_GATEWAY_VISION_MODE` | App: `auto` | Which model reads an image: `auto`, `synaplan`, `passthrough` or `off` |
 | `CONFIG_MESSAGES_GATEWAY_VISION_IMAGE_DETAIL` | App: `auto` | Resolution hint for providers that take one: `auto`, `low` or `high` |
 | `CONFIG_MESSAGES_GATEWAY_VISION_MAX_IMAGES` | App: `0` | Images passed on per request, newest kept, 0 to 100. `0` passes all |
+| `CONFIG_MESSAGES_GATEWAY_CODING_MODEL` | App: `z-ai/glm-5.3` | The model Kilo Code and OpenCode start with. Works while the gateway is off. [Kilo Code with Synaplan](KILO_CODE.md) |
 
 ### Billing
 
@@ -308,6 +309,8 @@ A command that leaves the second file out starts the containers without these va
 ## Switch coding clients on
 
 Claude Code and other clients that speak the Anthropic protocol can use your install as their backend. Synaplan records each person's usage. It is off until you switch it on.
+
+Kilo Code and OpenCode use another interface and need no switch: `kilo auth login https://your-synaplan-host` connects them. [Kilo Code with Synaplan](KILO_CODE.md)
 
 1. Add to `deploy/.env`:
 

@@ -7,6 +7,7 @@ namespace App\Repository;
 use App\Entity\Model;
 use App\Entity\ModelPriceHistory;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
+use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\Persistence\ManagerRegistry;
 
 /**
@@ -34,6 +35,38 @@ class ModelPriceHistoryRepository extends ServiceEntityRepository
             ->setMaxResults(1)
             ->getQuery()
             ->getOneOrNullResult();
+    }
+
+    /**
+     * {@see findPriceAtTimestamp()} for many models at once.
+     *
+     * @param list<Model> $models
+     *
+     * @return array<int, ModelPriceHistory> by the id of the model; a model without an entry for that time is missing
+     */
+    public function findPricesAtTimestamp(array $models, \DateTimeInterface $timestamp): array
+    {
+        if ([] === $models) {
+            return [];
+        }
+
+        /** @var list<ModelPriceHistory> $entries */
+        $entries = $this->createQueryBuilder('mph')
+            ->where('mph.model IN (:models)')
+            ->andWhere('mph.validFrom <= :timestamp')
+            ->andWhere('mph.validTo IS NULL OR mph.validTo > :timestamp')
+            ->setParameter('models', array_map(static fn (Model $model): int => (int) $model->getId(), $models), ArrayParameterType::INTEGER)
+            ->setParameter('timestamp', $timestamp)
+            ->orderBy('mph.validFrom', 'ASC')
+            ->getQuery()
+            ->getResult();
+
+        $newest = [];
+        foreach ($entries as $entry) {
+            $newest[(int) $entry->getModel()->getId()] = $entry;
+        }
+
+        return $newest;
     }
 
     /**

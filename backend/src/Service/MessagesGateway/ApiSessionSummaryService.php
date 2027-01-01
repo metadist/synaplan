@@ -11,6 +11,7 @@ use App\AI\Service\AiFacade;
 use App\Entity\Chat;
 use App\Entity\Message;
 use App\Entity\User;
+use App\Message\SummarizeApiSessionCommand;
 use App\Repository\ChatRepository;
 use App\Service\ModelConfigService;
 use App\Service\Prompt\LanguageDirectiveBuilder;
@@ -38,13 +39,17 @@ use Symfony\Component\Lock\LockFactory;
  * window, not one per request.
  *
  * The summarizer model resolves via
- * {@see ModelConfigService::getSummaryModelConfig()} (ANALYZE → CHAT). Never
- * hardcodes a model name.
+ * {@see ModelConfigService::getSummaryModelConfig()} (ANALYZE → CHAT), unless
+ * the dispatcher names one: in a coding client the person chose the model, and
+ * with it the provider that reads their code. Each model gets only what was
+ * asked of itself ({@see ApiSessionDigest}). Never hardcodes a model name.
  *
  * Privacy: no full transcripts are persisted, only the short capped excerpts
  * ({@see self::EXCERPT_MAX_CHARS}) as turns plus the derived summary. Pending
  * excerpts live in the cache pool (capped) until folded, then are dropped.
  * They and the summary are forgotten with the chat ({@see ApiSessionStates}).
+ *
+ * @phpstan-import-type Entry from ApiSessionStates
  */
 final readonly class ApiSessionSummaryService
 {
@@ -55,7 +60,6 @@ final readonly class ApiSessionSummaryService
 
     private const PENDING_MAX_ITEMS = 20;
     private const PENDING_MAX_CHARS = 8000;
-    private const SUMMARY_MAX_CHARS = 600;
     private const REFRESH_MIN_INTERVAL_SECONDS = 120;
     private const REFRESH_EVERY_N_REQUESTS = 5;
     private const REPLICATED_AFTER_SECONDS = 10;
@@ -66,6 +70,8 @@ final readonly class ApiSessionSummaryService
      * MessageSorter::CLASSIFICATION_MAX_TOKENS.
      */
     private const SUMMARY_MAX_TOKENS = 1024;
+    /** A model people code with may think longer, and an answer cut off is paid for and worth nothing. */
+    private const SESSION_MODEL_MAX_TOKENS = 4096;
 
     private const CHAT_SOURCE = 'api';
     private const MESSAGE_TYPE = 'API';
@@ -95,6 +101,9 @@ final readonly class ApiSessionSummaryService
      *
      * Cheap when debounced (cache write only); one summarizer call plus a
      * BMESSAGES upsert when the refresh window is due.
+     *
+     * @param int|null $summaryModelId the model that writes the summary, or {@see SummarizeApiSessionCommand::NO_MODEL};
+     *                                 null for the one the account sums up with
      */
     public function record(
         int $userId,
@@ -104,6 +113,7 @@ final readonly class ApiSessionSummaryService
         string $requestExcerpt,
         string $responseExcerpt,
         bool $interrupted = false,
+        ?int $summaryModelId = null,
     ): void {
         $humanRequest = AnthropicContentText::humanText($requestExcerpt);
         $requestExcerpt = ClaudeCodeTurnText::visibleRequest($humanRequest);
@@ -135,10 +145,10 @@ final readonly class ApiSessionSummaryService
             $requestExcerpt = AnthropicContentText::humanText($requestExcerpt);
             $entry = trim(sprintf(
                 "Request: %s\nResponse: %s",
-                $this->clip(trim($requestExcerpt), self::EXCERPT_MAX_CHARS),
-                $this->clip(trim($responseExcerpt), self::EXCERPT_MAX_CHARS),
+                ApiSessionDigest::clip(trim($requestExcerpt), self::EXCERPT_MAX_CHARS),
+                ApiSessionDigest::clip(trim($responseExcerpt), self::EXCERPT_MAX_CHARS),
             ));
-            $state['pending'][] = $entry;
+            $state['pending'][] = ['text' => $entry, 'reader' => $summaryModelId];
             $state['pending'] = $this->capPending($state['pending']);
             ++$state['countSinceRefresh'];
 
@@ -153,8 +163,9 @@ final readonly class ApiSessionSummaryService
                 return;
             }
 
-            $language = $this->resolveSummaryLanguage($user, $state['pending']);
-            $summary = $this->summarize($user, $state['summary'], $state['pending'], $client, $model, $language);
+            $turns = array_column($state['pending'], 'text');
+            $language = $this->resolveSummaryLanguage($user, $turns);
+            $digest = $this->summarize($user, ApiSessionDigest::of($state, $summaryModelId), $client, $model, $language);
             $chat = null !== $state['chatId'] ? $this->chats->find($state['chatId']) : null;
             if (null !== $state['chatId'] && null === $chat) {
                 // Deleted while the model answered: what it wrote retells that chat.
@@ -162,16 +173,18 @@ final readonly class ApiSessionSummaryService
 
                 return;
             }
-            if (null === $summary) {
+            if (null === $digest) {
                 // Keep the pending excerpts; the next command retries the fold.
                 $this->states->write($stateKey, $state);
 
                 return;
             }
 
-            $chatId = $this->upsertSessionChat($userId, $user, $chat, $client, $summary, $model, $language, $state['pending']);
+            $chatId = $this->upsertSessionChat($userId, $user, $chat, $client, $digest->text(), $model, $language, $turns);
 
-            $state['summary'] = $summary;
+            $state['start'] = $digest->start;
+            $state['summary'] = $digest->summary;
+            $state['reader'] = $digest->reader;
             $state['pending'] = [];
             $state['countSinceRefresh'] = 0;
             $state['lastRefreshAt'] = time();
@@ -182,26 +195,32 @@ final readonly class ApiSessionSummaryService
         }
     }
 
-    /**
-     * @param list<string> $pending
-     */
-    private function summarize(User $user, string $previousSummary, array $pending, string $client, string $model, string $language): ?string
+    /** @return ApiSessionDigest|null null when the model gave no summary */
+    private function summarize(User $user, ApiSessionDigest $digest, string $client, string $model, string $language): ?ApiSessionDigest
     {
+        $summaryModelId = $digest->reader;
+        if (SummarizeApiSessionCommand::NO_MODEL === $summaryModelId) {
+            return $digest->inTheirWords();
+        }
         $userId = (int) $user->getId();
-        $modelConfig = $this->modelConfigService->getSummaryModelConfig($userId);
+        $modelConfig = null === $summaryModelId ? $this->modelConfigService->getSummaryModelConfig($userId) : [
+            'model' => $this->modelConfigService->getModelName($summaryModelId),
+            'provider' => $this->modelConfigService->getProviderForModel($summaryModelId),
+            'model_id' => $summaryModelId,
+        ];
         $provider = strtolower(trim((string) ($modelConfig['provider'] ?? '')));
         $modelName = $modelConfig['model'] ?? null;
         // The dev stub answers with a canned "demo mode" paragraph and a
         // placeholder image. That must not become the session log.
         if ('test' === $provider || !\is_string($modelName) || '' === trim($modelName)) {
-            return $this->plainExcerptSummary($pending);
+            return $digest->inTheirWords();
         }
 
         $sections = [];
-        if ('' !== $previousSummary) {
-            $sections[] = "## Previous session summary\n".$previousSummary;
+        if ('' !== $digest->summary) {
+            $sections[] = "## Previous session summary\n".$digest->summary;
         }
-        $sections[] = "## New API requests in this session\n".implode("\n---\n", $pending);
+        $sections[] = "## New API requests in this session\n".implode("\n---\n", $digest->entries);
 
         try {
             $response = $this->aiFacade->chat([
@@ -211,18 +230,18 @@ final readonly class ApiSessionSummaryService
                 'provider' => $modelConfig['provider'] ?? null,
                 'model' => $modelName,
                 'temperature' => 0.2,
-                'max_tokens' => self::SUMMARY_MAX_TOKENS,
+                'max_tokens' => null === $summaryModelId ? self::SUMMARY_MAX_TOKENS : self::SESSION_MODEL_MAX_TOKENS,
                 'caller_meters' => true,
             ]);
 
-            $summary = $this->clip(trim((string) ($response['content'] ?? '')), self::SUMMARY_MAX_CHARS);
+            $summary = trim((string) ($response['content'] ?? ''));
             if ('' === $summary) {
                 return null;
             }
+            $digest = $digest->withSummary($summary);
+            $this->recordSummarizerUsage($user, $modelConfig['model_id'] ?? null, $response, $digest->summary);
 
-            $this->recordSummarizerUsage($user, $modelConfig['model_id'] ?? null, $response, $summary);
-
-            return $summary;
+            return $digest;
         } catch (\Throwable $e) {
             $this->logger->warning('ApiSessionSummaryService: summarizer call failed', [
                 'user_id' => $userId,
@@ -377,7 +396,7 @@ final readonly class ApiSessionSummaryService
         // the compact trail.
         $tick = time();
         foreach ($turns as $entry) {
-            [$request, $response] = $this->splitTurn($entry);
+            [$request, $response] = ApiSessionDigest::splitTurn($entry);
             $request = AnthropicContentText::humanText($request);
             if ('' !== $request) {
                 $this->appendTurnMessage($userId, $chat, 'IN', $request, $language, $tick);
@@ -458,20 +477,6 @@ final readonly class ApiSessionSummaryService
     }
 
     /**
-     * Split a folded "Request: …\nResponse: …" entry back into its turns.
-     *
-     * @return array{0: string, 1: string} request text, response text (either may be empty)
-     */
-    private function splitTurn(string $entry): array
-    {
-        if (1 !== preg_match('/^Request:[ \t]*(.*?)(?:\nResponse:[ \t]*(.*))?$/s', $entry, $match)) {
-            return ['', ''];
-        }
-
-        return [trim((string) $match[1]), trim((string) ($match[2] ?? ''))];
-    }
-
-    /**
      * @param array<string, mixed> $response
      */
     private function recordSummarizerUsage(User $user, ?int $modelId, array $response, string $summary): void
@@ -511,9 +516,9 @@ final readonly class ApiSessionSummaryService
     }
 
     /**
-     * @param list<string> $pending
+     * @param list<Entry> $pending
      *
-     * @return list<string>
+     * @return list<Entry>
      */
     private function capPending(array $pending): array
     {
@@ -526,60 +531,22 @@ final readonly class ApiSessionSummaryService
             array_shift($pending);
         }
         if ([] !== $pending && $this->totalChars($pending) > self::PENDING_MAX_CHARS) {
-            $pending = [$this->clip($pending[0], self::PENDING_MAX_CHARS)];
+            $pending = [['text' => ApiSessionDigest::clip($pending[0]['text'], self::PENDING_MAX_CHARS)] + $pending[0]];
         }
 
         return $pending;
     }
 
     /**
-     * @param list<string> $items
+     * @param list<Entry> $entries
      */
-    private function totalChars(array $items): int
+    private function totalChars(array $entries): int
     {
-        $total = 0;
-        foreach ($items as $item) {
-            $total += mb_strlen($item);
-        }
-
-        return $total;
+        return array_sum(array_map(mb_strlen(...), array_column($entries, 'text')));
     }
 
     private function clientLabel(string $client): string
     {
         return ApiSessionClient::label($client);
-    }
-
-    /**
-     * Factual stand-in when no real summarizer model is configured.
-     * Uses the person's own request text, never the dev stub's canned reply.
-     *
-     * @param list<string> $pending
-     */
-    private function plainExcerptSummary(array $pending): string
-    {
-        $bits = [];
-        foreach ($pending as $entry) {
-            [$request] = $this->splitTurn($entry);
-            $text = trim(AnthropicContentText::humanText($request));
-            if ('' !== $text) {
-                $bits[] = $text;
-            }
-        }
-
-        if ([] === $bits) {
-            return '';
-        }
-
-        return $this->clip(implode(' ', $bits), self::SUMMARY_MAX_CHARS);
-    }
-
-    private function clip(string $value, int $maxChars): string
-    {
-        if (mb_strlen($value) <= $maxChars) {
-            return $value;
-        }
-
-        return rtrim(mb_substr($value, 0, $maxChars)).'…';
     }
 }

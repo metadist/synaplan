@@ -1,20 +1,24 @@
 import { isSafeRedirectPath } from '@/utils/pendingAuthRedirect'
 
 /**
- * The way back to /connect/desktop for a first sign-in in another tab.
+ * The way back to a connect page for a first sign-in in another tab.
  *
  * A new person leaves the connect page to create an account and confirms
  * their address from a mail. That link opens a new tab, which the
  * session-scoped redirect (`pendingAuthRedirect`) does not reach, so the
- * sign-in there would end in the chat while Synaplan Desktop is still
- * waiting. This note sits in localStorage, is read once by the sign-in page
+ * sign-in there would end in the chat while Synaplan Desktop, or a terminal,
+ * is still waiting. This note sits in localStorage, is read once by the sign-in page
  * when nothing else says where to go, and only ever leads to the connect
  * page — which asks before it does anything.
  */
 
 const RESUME_KEY = 'synaplan.desktopConnectResume'
 const TTL_MS = 30 * 60 * 1000
-const CONNECT_PATH = '/connect/desktop?'
+const CONNECT_PATHS = ['/connect/desktop?', '/connect/coding?']
+
+function isConnectPath(path: string): boolean {
+  return isSafeRedirectPath(path) && CONNECT_PATHS.some((start) => path.startsWith(start))
+}
 
 interface Resume {
   path: string
@@ -31,7 +35,7 @@ function drop(): void {
 
 /** Keep the connect page's address for the next sign-in in this browser. */
 export function rememberDesktopConnect(path: string): void {
-  if (!isSafeRedirectPath(path) || !path.startsWith(CONNECT_PATH)) return
+  if (!isConnectPath(path)) return
   try {
     const note: Resume = { path, expiresAt: Date.now() + TTL_MS }
     localStorage.setItem(RESUME_KEY, JSON.stringify(note))
@@ -63,7 +67,7 @@ export function takeDesktopConnectResume(): string | null {
     const note = JSON.parse(raw) as Partial<Resume>
     if (typeof note.path !== 'string' || typeof note.expiresAt !== 'number') return null
     if (note.expiresAt < Date.now()) return null
-    if (!isSafeRedirectPath(note.path) || !note.path.startsWith(CONNECT_PATH)) return null
+    if (!isConnectPath(note.path)) return null
     return note.path
   } catch {
     return null

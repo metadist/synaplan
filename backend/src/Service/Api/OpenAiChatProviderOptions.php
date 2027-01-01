@@ -61,6 +61,7 @@ final readonly class OpenAiChatProviderOptions
             'model' => $resolvedModel['providerModelId'],
             'provider' => $resolvedModel['provider'],
             'include_usage' => $parsed->includeUsage,
+            'usage_source' => 'OPENAI_API',
         ], $parsed->providerToolOptions());
         if (null !== $parsed->temperature) {
             $options['temperature'] = $parsed->temperature;

@@ -63,7 +63,9 @@ use App\Repository\SubscriptionRepository;
 use App\Repository\TopupRepository;
 use App\Repository\UserRepository;
 use App\Repository\WidgetRepository;
+use App\Service\Api\IssuedToolCalls;
 use App\Service\Api\OpenAiChatProviderOptions;
+use App\Service\Api\OpenAiChatRunner;
 use App\Service\Api\OpenAiEmbeddingsRequest;
 use App\Service\Api\OpenAiEmbeddingsService;
 use App\Service\Api\OpenAiGatewayModels;
@@ -71,6 +73,7 @@ use App\Service\Api\OpenAiImageGenerationRequest;
 use App\Service\Api\OpenAiImageGenerationService;
 use App\Service\Api\OpenAiModelList;
 use App\Service\Api\OpenAiToolCallingGate;
+use App\Service\Api\OpenAiTurnMeter;
 use App\Service\Billing\BillingService;
 use App\Service\Billing\PlanLimitEnforcement;
 use App\Service\Billing\PremiumFeatureGate;
@@ -97,12 +100,14 @@ use App\Service\File\TextChunker;
 use App\Service\File\ThumbnailService;
 use App\Service\File\UserUploadPathBuilder;
 use App\Service\File\VectorizationService;
+use App\Service\Http\ConnectionHeartbeat;
 use App\Service\Http\LimitWindow;
 use App\Service\Iam\Policy\GroupPolicyService;
 use App\Service\Iam\Policy\ModelAllowListGuard;
 use App\Service\Infrastructure\CircuitBreaker;
 use App\Service\Infrastructure\DatabaseConnectionRelease;
 use App\Service\Infrastructure\PerfTimer;
+use App\Service\Infrastructure\RedisService;
 use App\Service\Media\GeneratedFileMetadataNormalizer;
 use App\Service\Media\GeneratedFileRegistrar;
 use App\Service\Media\MediaCancellationStore;
@@ -129,6 +134,7 @@ use App\Service\Usage\AiChatUsageMeter;
 use App\Service\Usage\AiPipelineMeter;
 use App\Service\Usage\CostCalculationService;
 use App\Service\Usage\LegacyUsageWriter;
+use App\Service\Usage\PriceSnapshots;
 use App\Service\Usage\TranscriptionUsageRecorder;
 use App\Service\Usage\TurnUsageLedger;
 use App\Service\Usage\UsageFailureLogger;
@@ -161,6 +167,7 @@ use Psr\Cache\CacheItemPoolInterface;
 use Psr\Log\AbstractLogger;
 use Psr\Log\NullLogger;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
+use Symfony\Component\Clock\MockClock;
 use Symfony\Component\DependencyInjection\ServiceLocator;
 use Symfony\Component\HttpClient\Response\MockResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -1824,16 +1831,17 @@ final class AiPathHarness
         $policy = $this->createStub(GroupPolicyService::class);
         $policy->method('filterModelsByAllowList')->willReturnArgument(1);
 
+        $issued = new IssuedToolCalls($this->createStub(RedisService::class));
+
         return new OpenAICompatibleController(
-            $facade,
+            new OpenAiChatRunner($facade, $this->createStub(OpenAiGatewayToolLoop::class), new ConnectionHeartbeat(new MockClock(), new NullLogger()), $issued),
             new OpenAiGatewayModels($modelRepo, $modelConfig, $this->openAllowList()),
             new OpenAiModelList($modelRepo, new ModelAllowListGuard($policy, $modelConfig), $gate),
-            $limits,
+            new OpenAiTurnMeter($limits, $issued, new PriceSnapshots($this->createStub(ModelPriceHistoryRepository::class)), $this->createStub(PremiumFeatureGate::class), new NullLogger()),
             $gwConfig,
             $bus,
             new NullLogger(),
             new OpenAiChatProviderOptions($gate, 'test-secret'),
-            $this->createStub(OpenAiGatewayToolLoop::class),
         );
     }
 

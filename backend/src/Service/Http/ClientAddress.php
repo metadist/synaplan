@@ -22,6 +22,9 @@ use Symfony\Component\HttpFoundation\Request;
 final readonly class ClientAddress
 {
     private const RESOLVED_ATTRIBUTE = '_client_address';
+    /** Where the worker pools of the production image listen, behind Caddy. */
+    private const LOOPBACK = ['127.0.0.0/8', '::1'];
+    private const IPV4_IN_IPV6 = "\0\0\0\0\0\0\0\0\0\0\xff\xff";
 
     /**
      * The trusted Cloudflare edge address, or `false` when there is none.
@@ -77,6 +80,41 @@ final readonly class ClientAddress
         $ip = self::safeClientIp($request);
 
         return is_string($ip) && '' !== $ip ? $ip : null;
+    }
+
+    /**
+     * Whether {@see resolve()} is known to be the visitor's own address. When
+     * it is not, it may belong to a proxy the deployment did not name in
+     * `SYMFONY_TRUSTED_PROXIES`, and then every visitor has it.
+     *
+     * Two things give such a proxy away. It names somebody else in a header,
+     * which is not believed but shows that somebody stands behind it. Or the
+     * connection comes from a private address: that is where a proxy on the
+     * same host or Docker's own network answers from, with or without a header.
+     * A private address a trusted proxy named is the visitor's. The listener
+     * inside the production image is no such proxy: it only hands on the
+     * address of the connection.
+     *
+     * A visitor can send such a header themselves and only makes their own
+     * address count for less.
+     */
+    public static function isVisitors(Request $request): bool
+    {
+        $ip = self::resolve($request);
+        if (null === $ip || false === filter_var($ip, FILTER_VALIDATE_IP)) {
+            return false;
+        }
+        if (IpUtils::isPrivateIp($ip) && self::isOfTheConnection($ip, $request)) {
+            return false;
+        }
+
+        foreach (self::namedVisitors($request) as $named) {
+            if (null === $named || self::packed($named) !== self::packed($ip)) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**
@@ -235,6 +273,55 @@ final readonly class ClientAddress
         }
 
         return $chain;
+    }
+
+    /** Whether no proxy named this address: it is the one that connected to this host. */
+    private static function isOfTheConnection(string $ip, Request $request): bool
+    {
+        if ($ip === $request->server->get('REMOTE_ADDR')) {
+            return true;
+        }
+        $hops = array_filter(self::forwardingChain($request), static fn (?string $hop): bool => null !== $hop && !IpUtils::checkIp($hop, self::LOOPBACK));
+
+        return $ip === (array_last($hops) ?? $ip);
+    }
+
+    /**
+     * Whom the forwarding headers name as the visitor, whether or not they are
+     * trusted. Null stands for a value that is no address. `X-Real-IP` counts
+     * only on its own: in a chain of proxies the inner one writes the address
+     * of the outer one there.
+     *
+     * @return list<?string>
+     */
+    private static function namedVisitors(Request $request): array
+    {
+        $named = [];
+        $forwardedFor = trim((string) $request->headers->get('X-Forwarded-For', ''), ", \t");
+        if ('' !== $forwardedFor) {
+            $named[] = self::normalizeHop(explode(',', $forwardedFor)[0]);
+        }
+        if (1 === preg_match('/(?:^|[;,\s])for="?([^";,]+)/i', (string) $request->headers->get('Forwarded', ''), $forwarded)) {
+            $named[] = self::normalizeHop($forwarded[1]);
+        }
+        $cloudflare = (string) $request->headers->get('CF-Connecting-IP', '');
+        if ('' !== $cloudflare) {
+            $named[] = self::normalizeHop($cloudflare);
+        }
+        $realIp = (string) $request->headers->get('X-Real-IP', '');
+        if ([] === $named && '' !== $realIp) {
+            $named[] = self::normalizeHop($realIp);
+        }
+
+        return $named;
+    }
+
+    /** An address as bytes, so that two spellings of it are equal. An IPv4 address written as IPv6 is an IPv4 address. */
+    private static function packed(string $ip): string
+    {
+        $packed = (string) inet_pton($ip);
+
+        return 16 === strlen($packed) && str_starts_with($packed, self::IPV4_IN_IPV6) ? substr($packed, strlen(self::IPV4_IN_IPV6)) : $packed;
     }
 
     private static function normalizeHop(string $raw): ?string

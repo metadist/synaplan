@@ -42,6 +42,7 @@ final readonly class MessagesGatewayConfig
     public const KEY_SESSION_SUMMARY_ENABLED = 'SESSION_SUMMARY_ENABLED';
     public const KEY_MODEL_ALIASES = 'MODEL_ALIASES';
     public const KEY_UPSTREAM_URL = 'UPSTREAM_URL';
+    public const KEY_CODING_MODEL = 'CODING_MODEL';
 
     public const DEFAULT_UPSTREAM_URL = 'https://api.anthropic.com';
 
@@ -69,6 +70,7 @@ final readonly class MessagesGatewayConfig
         self::KEY_VISION_MODE,
         self::KEY_VISION_IMAGE_DETAIL,
         self::KEY_VISION_MAX_IMAGES,
+        self::KEY_CODING_MODEL,
     ];
 
     /** Synaplan runs the search whenever a search provider is configured, otherwise {@see self::WEB_SEARCH_PASSTHROUGH}. */
@@ -155,6 +157,9 @@ final readonly class MessagesGatewayConfig
     public const MAX_WEB_SEARCH_MAX_ROUNDS = 6;
     public const MIN_VISION_MAX_IMAGES = 0;
     public const MAX_VISION_MAX_IMAGES = 100;
+
+    /** GLM 5.3 on TensorX: strong at code, a window of a million tokens, and a low price for cached input. */
+    public const DEFAULT_CODING_MODEL = 'z-ai/glm-5.3';
 
     private const DEFAULT_ENABLED = false;
     private const DEFAULT_ALLOW_OPERATOR_KEY = false;
@@ -381,6 +386,17 @@ final readonly class MessagesGatewayConfig
             $userId,
             self::DEFAULT_SESSION_SUMMARY_ENABLED,
         );
+    }
+
+    /**
+     * The model id a coding client starts with after `kilo auth login`. An id
+     * that is not usable here is passed over, it is never an error.
+     */
+    public function codingModel(): string
+    {
+        $stored = trim((string) $this->configRepository->getValue(0, self::CONFIG_GROUP, self::KEY_CODING_MODEL));
+
+        return '' === $stored ? self::DEFAULT_CODING_MODEL : $stored;
     }
 
     /**

@@ -50,6 +50,18 @@ final class OpenAiGatewayException extends \RuntimeException
         return new self($e->getMessage(), 'invalid_request_error', $e->errorCode(), 403, 'model');
     }
 
+    /** For a coding client where the administrator did not switch Claude on. */
+    public static function claudeNotForCodingClients(): self
+    {
+        return new self('Claude models are not switched on for coding clients here. Choose another model.', 'invalid_request_error', 'model_not_allowed', 403, 'model');
+    }
+
+    /** For a key that covers the models only ({@see \App\Security\ModelsOnlyKey}). */
+    public static function insufficientScope(): self
+    {
+        return new self('This API key covers the models only. Assistants and synaplan_tools need a key with API access.', 'invalid_request_error', 'insufficient_scope', 403);
+    }
+
     public static function rateLimited(?RateLimitExceededException $e = null): self
     {
         return new self('Rate limit exceeded', 'rate_limit_error', 'rate_limit_exceeded', 429, null, $e?->headers() ?? []);

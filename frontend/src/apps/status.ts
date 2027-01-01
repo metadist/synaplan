@@ -14,6 +14,9 @@ import { listApiKeys } from '@/services/api/apiKeysApi'
 import { notionAppApi } from '@/services/api/notionAppApi'
 import type { AppDefinition } from './catalog'
 
+/** The scope of a key from `kilo auth login`. Its name is the person's to change. */
+const CODING_LOGIN_SCOPE = 'models'
+
 const DAV_TYPES = new Set(['webdav', 'caldav'])
 
 /**
@@ -23,6 +26,8 @@ const DAV_TYPES = new Set(['webdav', 'caldav'])
 export async function loadConnectedAppIds(apps: readonly AppDefinition[]): Promise<Set<string>> {
   let connections: Promise<ConnectionItem[]> | null = null
   let platformLinks: Promise<PlatformLink[]> | null = null
+  let keys: ReturnType<typeof listApiKeys> | null = null
+  const apiKeys = () => (keys ??= listApiKeys())
   const listConnections = () => (connections ??= connectionsApi.list())
   const listPlatformLinks = () => (platformLinks ??= platformLinksApi.listMine())
   const hasConnection = async (match: (row: ConnectionItem) => boolean) =>
@@ -44,11 +49,15 @@ export async function loadConnectedAppIds(apps: readonly AppDefinition[]): Promi
     outlook: () => hasPlatformLink('outlook'),
     'claude-code': async () =>
       (await getMessagesGatewayStatus())?.keys?.anthropic?.has_user_key === true,
+    'kilo-code': async () =>
+      ((await apiKeys()).api_keys ?? []).some(
+        (key) => key.status === 'active' && key.scopes.includes(CODING_LOGIN_SCOPE)
+      ),
     higgsfield: async () => (await getHiggsfieldCredentialState()).effective_source === 'user',
     mcp: async () => (await mcpServersApi.list()).servers.length > 0,
     'custom-tools': async () => (await customToolsApi.list()).length > 0,
     desktop: async () => (await desktopApi.listDevices()).length > 0,
-    api: async () => ((await listApiKeys()).api_keys ?? []).length > 0,
+    api: async () => ((await apiKeys()).api_keys ?? []).length > 0,
     notion: async () => (await notionAppApi.status()).status === 'connected',
   }
 

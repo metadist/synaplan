@@ -10,8 +10,8 @@ import { rememberDesktopConnect } from './resume'
 export type ConnectBlocker = 'plan' | 'unverified'
 
 /**
- * The account side of /connect/desktop: who is signed in, whether that
- * account may connect a computer, and the ways to sign in, sign up or switch
+ * The account side of /connect/desktop and /connect/coding: who is signed in,
+ * whether that account may connect a computer, and the ways to sign in, sign up or switch
  * account that lead back to the page.
  */
 export function useConnectAccount() {

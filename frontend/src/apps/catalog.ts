@@ -162,6 +162,13 @@ export const APPS: readonly AppDefinition[] = [
     panel: () => import('@/components/config/MessagesGatewayConfiguration.vue'),
   },
   {
+    id: 'kilo-code',
+    category: 'ai',
+    icon: 'heroicons:command-line',
+    available: always,
+    panel: () => import('@/components/apps/panels/KiloCodeAppPanel.vue'),
+  },
+  {
     id: 'higgsfield',
     category: 'ai',
     icon: 'heroicons:film',

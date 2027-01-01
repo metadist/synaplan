@@ -12,7 +12,9 @@ use App\Controller\OpenAICompatibleController;
 use App\Entity\Model;
 use App\Entity\User;
 use App\Repository\ModelRepository;
+use App\Service\Api\OpenAiChatCaller;
 use App\Service\Api\OpenAiChatProviderOptions;
+use App\Service\Api\OpenAiChatTurn;
 use App\Service\Api\OpenAiToolCallingGate;
 use App\Service\MessagesGateway\MessagesGatewayConfig;
 use App\Service\ModelConfigService;
@@ -62,7 +64,7 @@ final class OpenAICompatibleControllerToolsTest extends TestCase
         $this->toolCallingGate = $this->createMock(OpenAiToolCallingGate::class);
         $this->rateLimitService = $this->createMock(RateLimitService::class);
         $this->rateLimitService->method('checkLimit')->willReturn(['allowed' => true]);
-        $this->rateLimitService->method('checkCostBudget')->willReturn(['allowed' => true]);
+        $this->rateLimitService->method('checkCostBudget')->willReturn(['allowed' => true, 'budget' => '0.00']);
         $this->metered = null;
         $this->meteredAction = null;
         $this->rateLimitService->method('recordUsage')
@@ -143,16 +145,7 @@ final class OpenAICompatibleControllerToolsTest extends TestCase
     {
         $this->wireTestProvider();
         $method = new \ReflectionMethod(OpenAICompatibleController::class, 'handleStream');
-        $response = $method->invoke(
-            $this->controller(),
-            $this->user(),
-            [['role' => 'user', 'content' => 'TOOLTEST:get_weather:{"city":"Berlin"}']],
-            ['model' => 'test-model', 'provider' => 'test', 'tools' => [self::WEATHER_TOOL]],
-            'chatcmpl-fixed',
-            1700000000,
-            'test-model',
-            9,
-        );
+        $response = $method->invoke($this->controller(), $this->weatherTurn());
 
         self::assertInstanceOf(StreamedResponse::class, $response);
         $sse = $this->captureSse($response);
@@ -168,21 +161,7 @@ final class OpenAICompatibleControllerToolsTest extends TestCase
     {
         $this->wireTestProvider();
         $method = new \ReflectionMethod(OpenAICompatibleController::class, 'handleStream');
-        $response = $method->invoke(
-            $this->controller(),
-            $this->user(),
-            [['role' => 'user', 'content' => 'TOOLTEST:get_weather:{"city":"Berlin"}']],
-            [
-                'model' => 'test-model',
-                'provider' => 'test',
-                'tools' => [self::WEATHER_TOOL],
-                'include_usage' => true,
-            ],
-            'chatcmpl-fixed',
-            1700000000,
-            'test-model',
-            9,
-        );
+        $response = $method->invoke($this->controller(), $this->weatherTurn(['include_usage' => true]));
 
         $sse = $this->captureSse($response);
         self::assertStringContainsString('"finish_reason":"tool_calls"', $sse);
@@ -292,7 +271,7 @@ final class OpenAICompatibleControllerToolsTest extends TestCase
             static fn (Model $model): bool => 'test-model' === $model->getProviderId()
         );
 
-        $response = $this->controller()->listModels($this->user());
+        $response = $this->controller()->listModels(new Request(), $this->user());
         $data = json_decode((string) $response->getContent(), true);
         self::assertIsArray($data);
         self::assertSame(['synaplan:tool_use'], $data['data'][0]['capabilities']);
@@ -360,15 +339,31 @@ final class OpenAICompatibleControllerToolsTest extends TestCase
         );
 
         return new OpenAICompatibleController(
-            $this->aiFacade,
+            $this->chatRunner($this->aiFacade, $toolLoop),
             $this->gatewayModels($this->modelRepository, $this->modelConfigService),
             $this->modelList($this->modelRepository, $this->toolCallingGate),
-            $this->rateLimitService,
+            $this->turnMeter($this->rateLimitService),
             $this->createConfiguredMock(MessagesGatewayConfig::class, ['isSessionSummaryEnabled' => false]),
             $this->createMock(MessageBusInterface::class),
             new NullLogger(),
             new OpenAiChatProviderOptions($this->toolCallingGate, 'test-secret'),
-            $toolLoop,
+        );
+    }
+
+    /** @param array<string, mixed> $options */
+    private function weatherTurn(array $options = []): OpenAiChatTurn
+    {
+        $messages = [['role' => 'user', 'content' => 'TOOLTEST:get_weather:{"city":"Berlin"}']];
+
+        return new OpenAiChatTurn(
+            $this->user(),
+            $messages,
+            ['model' => 'test-model', 'provider' => 'test', 'tools' => [self::WEATHER_TOOL], ...$options],
+            'test-model',
+            9,
+            OpenAiChatCaller::of(new Request(), $messages),
+            id: 'chatcmpl-fixed',
+            created: 1700000000,
         );
     }
 

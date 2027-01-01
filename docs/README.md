@@ -133,7 +133,7 @@ Deep-dive into how Synaplan processes documents, maintains short- and long-term 
 
 ## Track 4: Channels, Gateways & Integrations
 
-Learn how to connect external cloud storage, mailboxes, calendars, automation webhooks, coding clients (Claude Code, Cursor), the Synaplan Desktop app, website widgets, messaging channels, and live voice.
+Learn how to connect external cloud storage, mailboxes, calendars, automation webhooks, coding clients (Kilo Code, Claude Code, Cursor), the Synaplan Desktop app, website widgets, messaging channels, and live voice.
 
 | Step | Guide | What you will learn |
 | ---- | ----- | ------------------- |
@@ -142,6 +142,7 @@ Learn how to connect external cloud storage, mailboxes, calendars, automation we
 | **4.2** | **[Saved Tasks & n8n Webhooks](N8N.md)** | Starting a Saved Task from n8n via HMAC-signed inbound webhooks and posting step results out to external HTTPS endpoints. |
 | **4.3** | **[OpenAI-Compatible API (`/v1`)](OPENAI_COMPATIBLE_API.md)** | Using Synaplan with any OpenAI SDK for `/v1/chat/completions`, client & server tool calling, and one-shot or streaming `/v1/audio/transcriptions`. |
 | **4.4** | **[Anthropic-Compatible Messages API (`/v1/messages`)](ANTHROPIC_COMPATIBLE_API.md)** | Connecting Claude Code and coding clients, the server-tool vs. client-tool funnel, `web_search`, `web_fetch`, vision routing, and model aliases. |
+| | **[Kilo Code with Synaplan](KILO_CODE.md)** | Three commands from nothing to coding with GLM 5.3: the login without a key, how the agentic loop works, the context window and condensing, what a step costs, limits, and what an operator sets up. OpenCode connects the same way. |
 | **4.5** | **[Synaplan Desktop Protocol](DESKTOP.md)** | How the Tauri desktop app pairs, mints scoped `desktop:*` API keys, uses the machine companion routes, and polls the frozen `protocol: 1` job queue. |
 | **4.6** | **[Embeddable Website Chat Widget](WIDGET.md)** | Embedding the Shadow DOM widget with one `<script>` tag, configuring domains and styling, and taking over live visitor chats over WebSockets. |
 | **4.7** | **[WhatsApp Business Channel](WHATSAPP.md)** | Connecting Meta's WhatsApp Business API webhook for multi-number AI replies, voice note transcription, and phone verification. |
@@ -188,6 +189,7 @@ Everything you need to develop, test, and ship changes to Synaplan while keeping
 | See how a Python or Node program is sandboxed | [File Work](COMPUTE.md#how-a-run-starts) |
 | Call every connected MCP server through Synaplan | [Hub](HUB.md) |
 | Turn on Jitsi or OpenTalk subtitles | [Jitsi](OPENDESK_MEETING_NOTES.md) · [OpenTalk](OPENTALK_MEETING_NOTES.md) |
+| Write code with Kilo Code or OpenCode on Synaplan's models | [Kilo Code with Synaplan](KILO_CODE.md) |
 | Point Claude Code or Cursor at Synaplan | [Anthropic-Compatible API](ANTHROPIC_COMPATIBLE_API.md) · [OpenAI-Compatible API](OPENAI_COMPATIBLE_API.md) |
 | Use my connected services from a script or another AI client | [Hub](HUB.md) |
 | Add a new AI provider in PHP | [Adding an AI Provider](PROVIDERS.md) |
