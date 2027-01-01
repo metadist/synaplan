@@ -24,7 +24,12 @@ final readonly class SummarizeApiSessionCommand
     /** No model reads the session: the person's own words stand in for the summary. */
     public const NO_MODEL = 0;
 
-    /** @param int|null $summaryModelId the model that writes the summary, or {@see NO_MODEL}; null for the one the account sums up with */
+    /**
+     * @param int|null   $summaryModelId the model that writes the summary, or {@see NO_MODEL}; null for the one the account sums up with
+     * @param int|null   $id             one of its own for each request ({@see newId()}), and the same when the queue
+     *                                   hands the command out again because a worker died over it
+     * @param float|null $at             when the answer was complete, as a Unix time. The queue can be far behind
+     */
     public function __construct(
         private int $userId,
         private string $sessionKey,
@@ -34,7 +39,27 @@ final readonly class SummarizeApiSessionCommand
         private string $responseExcerpt,
         private bool $interrupted = false,
         private ?int $summaryModelId = null,
+        private ?int $id = null,
+        private ?float $at = null,
     ) {
+    }
+
+    /** Above every time in milliseconds, which other tracking ids are, and exact in JavaScript. */
+    public static function newId(): int
+    {
+        return random_int(1_000_000_000_000_000, 9_007_199_254_740_991);
+    }
+
+    public function getId(): ?int
+    {
+        // A command queued before this field existed comes back without it.
+        return $this->id ?? null;
+    }
+
+    public function getAt(): ?float
+    {
+        // The same.
+        return $this->at ?? null;
     }
 
     public function getUserId(): int

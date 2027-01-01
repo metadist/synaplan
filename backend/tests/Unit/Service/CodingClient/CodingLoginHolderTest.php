@@ -58,6 +58,21 @@ final class CodingLoginHolderTest extends TestCase
         }
     }
 
+    /** The first program had shown its proof already when the second one asked. */
+    public function testASecondProgramStopsAQuestionThatIsOnItsWay(): void
+    {
+        $here = ClientNetwork::of('203.0.113.7');
+        $proof = (string) $this->hold('');
+        $this->login->poll(self::CODE, $this->expiresAt, $here);
+        $this->login->approve(self::CODE, 42, $here, true);
+
+        self::assertSame($proof, $this->hold($proof));
+        self::assertNull($this->hold(''));
+
+        self::assertSame(['status' => CodingLoginStatus::Expired, 'userId' => null], $this->login->poll(self::CODE, $this->expiresAt, $here));
+        self::assertSame(CodingLoginStatus::Expired, $this->login->status(self::CODE));
+    }
+
     /** Both saw a login nobody held yet. */
     public function testOfTwoFirstQuestionsAtTheSameMomentNeitherHoldsTheLogin(): void
     {

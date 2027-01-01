@@ -545,11 +545,14 @@ class OpenAICompatibleControllerTest extends TestCase
     public function testToolStepsAreOneMessageAndOneSession(): void
     {
         $sessions = [];
+        $ids = [];
         $call = ['id' => 'c1', 'type' => 'function', 'function' => ['name' => 'read', 'arguments' => '{}']];
         $this->allowChat(budget: '20.00', metered: true, toolCalls: [$call]);
         $this->messagesGatewayConfig->method('isSessionSummaryEnabled')->willReturn(true);
-        $this->messageBus->method('dispatch')->willReturnCallback(static function (object $command) use (&$sessions): Envelope {
+        $this->messageBus->method('dispatch')->willReturnCallback(static function (object $command) use (&$sessions, &$ids): Envelope {
             self::assertInstanceOf(SummarizeApiSessionCommand::class, $command);
+            $ids[] = (int) $command->getId();
+            self::assertEqualsWithDelta(time(), $command->getAt(), 5);
             $sessions[] = [$command->getClient(), $command->getSessionKey(), $command->getRequestExcerpt(), $command->getSummaryModelId()];
 
             return new Envelope($command);
@@ -573,6 +576,7 @@ class OpenAICompatibleControllerTest extends TestCase
         $this->assertSame([['kilo-code', 'fix the bug'], ['kilo-code', '']], array_map(static fn (array $s): array => [$s[0], $s[2]], $sessions));
         $this->assertSame($sessions[0][1], $sessions[1][1]);
         $this->assertSame([9, 9], array_column($sessions, 3), 'the model of the session writes the summary');
+        $this->assertCount(2, array_unique(array_filter($ids)), 'each request is known by an id of its own');
     }
 
     /** Any history can be written. A result of a tool call this account was never given is a message. */

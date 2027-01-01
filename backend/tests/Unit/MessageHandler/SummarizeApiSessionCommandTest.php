@@ -10,17 +10,25 @@ use PHPUnit\Framework\TestCase;
 final class SummarizeApiSessionCommandTest extends TestCase
 {
     /** Commands wait in the queue while a new version is installed. */
-    public function testACommandOfTheVersionBeforeNamesNoModel(): void
+    public function testACommandOfTheVersionBeforeComesBackWithoutTheNewFields(): void
     {
-        $now = serialize(new SummarizeApiSessionCommand(7, 'session', 'kilo-code', 'z-ai/glm-5.3', 'Fix it', 'Done.', false, 77));
-        $name = "\0".SummarizeApiSessionCommand::class."\0summaryModelId";
-        $before = str_replace([sprintf('s:%d:"%s";i:77;', \strlen($name), $name), '":8:{'], ['', '":7:{'], $now);
+        $before = serialize(new SummarizeApiSessionCommand(7, 'session', 'kilo-code', 'z-ai/glm-5.3', 'Fix it', 'Done.', false, 77, 4711, 1_798_800_000.25));
+        foreach (['summaryModelId' => 77, 'id' => 4711, 'at' => 1_798_800_000.25] as $field => $value) {
+            $before = str_replace(serialize("\0".SummarizeApiSessionCommand::class."\0".$field).serialize($value), '', $before);
+        }
 
-        $command = unserialize($before);
+        $command = unserialize(str_replace('":10:{', '":7:{', $before));
 
         self::assertInstanceOf(SummarizeApiSessionCommand::class, $command);
         self::assertSame('Fix it', $command->getRequestExcerpt());
-        self::assertNull($command->getSummaryModelId());
-        self::assertSame(77, unserialize($now)->getSummaryModelId());
+        self::assertSame([null, null, null], [$command->getSummaryModelId(), $command->getId(), $command->getAt()]);
+    }
+
+    public function testTheQueueKeepsTheIdAndTheTimeOfARequest(): void
+    {
+        $again = unserialize(serialize(new SummarizeApiSessionCommand(7, 'session', 'kilo-code', 'z-ai/glm-5.3', 'Fix it', 'Done.', false, 77, 4711, 1_798_800_000.25)));
+
+        self::assertInstanceOf(SummarizeApiSessionCommand::class, $again);
+        self::assertSame([77, 4711, 1_798_800_000.25], [$again->getSummaryModelId(), $again->getId(), $again->getAt()]);
     }
 }

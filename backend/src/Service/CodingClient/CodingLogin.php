@@ -26,7 +26,7 @@ use Symfony\Component\Clock\ClockInterface;
  *   coding_login:wait:{CODE}     -> when the terminal asked last, until the login lapses
  *   coding_login:networks:{CODE} -> the set of networks it asked from, until the login lapses
  *   coding_login:decision:{CODE} -> JSON {userId, at, networks}; a denied login names no account
- *   coding_login:taken:{CODE}    -> when a question of the terminal collected the account
+ *   coding_login:taken:{CODE}    -> when a question of the terminal collected the account, or `ended`
  *   coding_login:outcome:{CODE}  -> `connected`, or `expired` when no key could be made
  *   coding_login:starts:{PLACE}  -> how many logins an address started within the hour
  */
@@ -55,6 +55,8 @@ final readonly class CodingLogin
     private const DECISION = 'coding_login:decision:';
     private const TAKEN = 'coding_login:taken:';
     private const OUTCOME = 'coding_login:outcome:';
+    /** In the place of a time: nobody collects this login any more. */
+    private const ENDED = 'ended';
     private const STARTS = 'coding_login:starts:';
 
     public function __construct(
@@ -119,22 +121,21 @@ final readonly class CodingLogin
         $this->redis->set(self::OUTCOME.$code, $outcome->value, self::DECIDED_SECONDS);
     }
 
-    /** No terminal waits any more. The login cannot be allowed, and one allowed already lapses. */
+    /**
+     * Ends a login that nobody collected yet. It claims what a question of
+     * the terminal claims to collect the account. So of the two exactly one
+     * happens, also when the question is on its way already.
+     */
     public function abandon(string $code): void
     {
-        $this->redis->delete(self::WAIT.$code);
+        $this->redis->setIfAbsent(self::TAKEN.$code, self::ENDED, self::DECIDED_SECONDS);
     }
 
     public function status(string $code): CodingLoginStatus
     {
         $now = $this->now();
         $decision = $this->decision($code);
-        if (null === $decision) {
-            $seen = $this->lastQuestion($code);
-
-            return null === $seen || $now - $seen > self::PRESENT_SECONDS ? CodingLoginStatus::Expired : CodingLoginStatus::Waiting;
-        }
-        if (null === $decision['userId']) {
+        if (null !== $decision && null === $decision['userId']) {
             return CodingLoginStatus::Denied;
         }
         $outcome = CodingLoginStatus::tryFrom((string) $this->redis->get(self::OUTCOME.$code));
@@ -142,6 +143,14 @@ final readonly class CodingLogin
             return $outcome;
         }
         $taken = $this->redis->get(self::TAKEN.$code);
+        if (self::ENDED === $taken) {
+            return CodingLoginStatus::Expired;
+        }
+        if (null === $decision) {
+            $seen = $this->lastQuestion($code);
+
+            return null === $seen || $now - $seen > self::PRESENT_SECONDS ? CodingLoginStatus::Expired : CodingLoginStatus::Waiting;
+        }
         // Past the time of the terminal nobody collects the account any more, however late it was allowed.
         $isOver = null === $taken && null === $this->lastQuestion($code);
 

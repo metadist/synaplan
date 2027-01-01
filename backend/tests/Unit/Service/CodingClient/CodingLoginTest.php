@@ -72,6 +72,53 @@ final class CodingLoginTest extends TestCase
         self::assertSame(CodingLoginStatus::Expired, $this->login->status(self::CODE), 'the server died in between');
     }
 
+    public function testAnEndedLoginIsNotCollectedAnyMore(): void
+    {
+        $this->ask();
+        $this->login->approve(self::CODE, 42, self::here(), true);
+
+        $this->login->abandon(self::CODE);
+
+        self::assertSame(CodingLoginStatus::Expired, $this->login->status(self::CODE));
+        $this->assertAnswer(CodingLoginStatus::Expired, null);
+    }
+
+    /** The question had passed every check before the login was ended, and arrives after it. */
+    public function testALateQuestionDoesNotOpenAnEndedLoginAgain(): void
+    {
+        $this->ask();
+        $this->login->abandon(self::CODE);
+
+        $this->ask();
+
+        self::assertSame(CodingLoginStatus::Expired, $this->login->status(self::CODE));
+        self::assertFalse($this->login->approve(self::CODE, 42, self::here(), true));
+        self::assertFalse($this->login->deny(self::CODE));
+    }
+
+    public function testACollectedLoginIsNotEndedAnyMore(): void
+    {
+        $this->ask();
+        $this->login->approve(self::CODE, 42, self::here(), true);
+        $this->assertAnswer(CodingLoginStatus::Approved, 42);
+
+        $this->login->abandon(self::CODE);
+        self::assertSame(CodingLoginStatus::Approved, $this->login->status(self::CODE), 'the key is still being made');
+        $this->login->finish(self::CODE, true);
+
+        self::assertSame(CodingLoginStatus::Connected, $this->login->status(self::CODE));
+    }
+
+    public function testADeniedLoginStaysDenied(): void
+    {
+        $this->ask();
+        $this->login->deny(self::CODE);
+
+        $this->login->abandon(self::CODE);
+
+        self::assertSame(CodingLoginStatus::Denied, $this->login->status(self::CODE));
+    }
+
     public function testADeniedLoginEndsTheWait(): void
     {
         $this->ask();

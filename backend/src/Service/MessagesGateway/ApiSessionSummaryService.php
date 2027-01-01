@@ -8,32 +8,29 @@ use App\AI\Messages\AnthropicContentText;
 use App\AI\Messages\ApiSessionClient;
 use App\AI\Messages\ClaudeCodeTurnText;
 use App\AI\Service\AiFacade;
-use App\Entity\Chat;
-use App\Entity\Message;
 use App\Entity\User;
 use App\Message\SummarizeApiSessionCommand;
-use App\Repository\ChatRepository;
+use App\Repository\UserRepository;
 use App\Service\ModelConfigService;
 use App\Service\Prompt\LanguageDirectiveBuilder;
 use App\Service\RateLimitService;
-use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
-use Symfony\Component\Lock\LockFactory;
 
 /**
- * Rolling record of an API/agent session, kept as one chat in the user's
- * normal chat list (BCHATS source 'api').
+ * Record of an API/agent session, kept as one chat in the user's normal chat
+ * list (BCHATS source 'api', {@see ApiSessionChats}).
  *
- * The chat holds the actual turns the external client saw — one IN message
- * with the user's request excerpt and one OUT message with the assistant's
- * response excerpt per request — plus ONE rolling summary message (topic
- * `api_session`, labelled as a session log) that is updated in place. The
- * summary alone used to be the whole thread, so opening the conversation in
- * Synaplan showed a third-person recap instead of what was said (#2023).
+ * The chat gets every request the external client sent and its answer, as
+ * capped excerpts, as soon as they are here. The summary alone used to be the
+ * whole thread, so opening the conversation in Synaplan showed a third-person
+ * recap instead of what was said (#2023).
+ *
+ * In addition it holds ONE rolling summary, labelled as a session log. That
+ * one is best effort: it may lag behind or miss a request, the chat does not.
  *
  * Runs ONLY on the messenger worker ({@see \App\MessageHandler\SummarizeApiSessionCommandHandler})
  * — never on the API request path. Excerpts arrive pre-capped in the queue
- * payload; this service debounces so an agent burst (Claude Code fires dozens
+ * payload; the summary is debounced so an agent burst (Claude Code fires dozens
  * of requests per session) costs one summarizer call per
  * {@see self::REFRESH_MIN_INTERVAL_SECONDS} / {@see self::REFRESH_EVERY_N_REQUESTS}
  * window, not one per request.
@@ -45,11 +42,12 @@ use Symfony\Component\Lock\LockFactory;
  * asked of itself ({@see ApiSessionDigest}). Never hardcodes a model name.
  *
  * Privacy: no full transcripts are persisted, only the short capped excerpts
- * ({@see self::EXCERPT_MAX_CHARS}) as turns plus the derived summary. Pending
- * excerpts live in the cache pool (capped) until folded, then are dropped.
- * They and the summary are forgotten with the chat ({@see ApiSessionStates}).
+ * ({@see self::EXCERPT_MAX_CHARS}) as turns plus the derived summary. Excerpts
+ * the summary does not cover yet also live in the cache pool (capped). They
+ * and the summary are forgotten with the chat ({@see ApiSessionStates}).
  *
  * @phpstan-import-type Entry from ApiSessionStates
+ * @phpstan-import-type State from ApiSessionStates
  */
 final readonly class ApiSessionSummaryService
 {
@@ -62,7 +60,8 @@ final readonly class ApiSessionSummaryService
     private const PENDING_MAX_CHARS = 8000;
     private const REFRESH_MIN_INTERVAL_SECONDS = 120;
     private const REFRESH_EVERY_N_REQUESTS = 5;
-    private const REPLICATED_AFTER_SECONDS = 10;
+    /** Gemini 4 may take 15 minutes for an answer. A summary that comes later than this is not kept. */
+    private const TURN_SECONDS = 1200;
 
     /**
      * Reasoning models (the shipped SORT default) spend budget on thinking
@@ -73,37 +72,28 @@ final readonly class ApiSessionSummaryService
     /** A model people code with may think longer, and an answer cut off is paid for and worth nothing. */
     private const SESSION_MODEL_MAX_TOKENS = 4096;
 
-    private const CHAT_SOURCE = 'api';
-    private const MESSAGE_TYPE = 'API';
-    private const MESSAGE_TOPIC = 'api_session';
-    // Turns reuse the plain conversation topic, mirroring how MessageProcessor
-    // persists external history — the summary keeps its own topic so the
-    // in-place lookup below never grabs a turn.
-    private const TURN_TOPIC = 'CHAT';
-    // Language-neutral tag: the summary is machine text in the user's language
-    // and must not read as a message someone sent.
-    private const SUMMARY_LABEL = '[Session log]';
-
     public function __construct(
         private AiFacade $aiFacade,
         private ModelConfigService $modelConfigService,
         private RateLimitService $rateLimitService,
-        private EntityManagerInterface $em,
         private ApiSessionStates $states,
-        private ChatRepository $chats,
-        private LockFactory $lockFactory,
+        private ApiSessionChats $chats,
+        private UserRepository $users,
         private LoggerInterface $logger,
     ) {
     }
 
     /**
-     * Fold one API request/response excerpt into the session's rolling summary.
+     * Writes one API request and its answer into the chat of the session, and
+     * brings the summary up to date when that is due.
      *
-     * Cheap when debounced (cache write only); one summarizer call plus a
-     * BMESSAGES upsert when the refresh window is due.
+     * @param int|null   $summaryModelId the model that writes the summary, or {@see SummarizeApiSessionCommand::NO_MODEL};
+     *                                   null for the one the account sums up with
+     * @param int|null   $requestId      the same for a request the queue hands out again; null counts as new
+     * @param float|null $at             when the answer was complete, as a Unix time; null for now
      *
-     * @param int|null $summaryModelId the model that writes the summary, or {@see SummarizeApiSessionCommand::NO_MODEL};
-     *                                 null for the one the account sums up with
+     * @throws \Throwable when the request is not in the chat. Nothing of it is written then, and the queue hands it out
+     *                    again. The summary throws nothing.
      */
     public function record(
         int $userId,
@@ -114,85 +104,151 @@ final readonly class ApiSessionSummaryService
         string $responseExcerpt,
         bool $interrupted = false,
         ?int $summaryModelId = null,
+        ?int $requestId = null,
+        ?float $at = null,
     ): void {
         $humanRequest = AnthropicContentText::humanText($requestExcerpt);
-        $requestExcerpt = ClaudeCodeTurnText::visibleRequest($humanRequest);
+        $request = ClaudeCodeTurnText::visibleRequest($humanRequest);
         // A tool-only turn has no person text, but the assistant reply is
         // still part of the session. A side request or a reminder is not.
-        if ('' !== trim($humanRequest) && '' === $requestExcerpt) {
+        if ('' !== trim($humanRequest) && '' === $request) {
             return;
         }
+        $user = $this->users->find($userId);
+        if (null === $user) {
+            return;
+        }
+        $request = ApiSessionDigest::clip(trim(AnthropicContentText::humanText($request)), self::EXCERPT_MAX_CHARS);
+        $response = ApiSessionDigest::clip(trim($responseExcerpt), self::EXCERPT_MAX_CHARS);
         if ($interrupted) {
-            $responseExcerpt = trim($responseExcerpt."\n\n".$this->interruptedSentence($userId));
+            $response = trim($response."\n\n".$this->interruptedSentence($user));
+        }
+        if ('' === $request.$response) {
+            return;
         }
 
         $stateKey = ApiSessionStates::key($userId, $sessionKey);
-
-        // Serialize concurrent worker messages for the same session so the
-        // read-modify-write on the state and the chat upsert never race.
-        $lock = $this->lockFactory->createLock('lock_'.$stateKey, ttl: 60.0, autoRelease: true);
-        $lock->acquire(true);
-
-        try {
-            $state = $this->states->read($stateKey);
-            // A chat made a moment ago may not have reached this database node yet.
-            $isKnownEverywhere = time() - $state['lastRefreshAt'] > self::REPLICATED_AFTER_SECONDS;
-            if (null !== $state['chatId'] && $isKnownEverywhere && $this->chats->isDeleted($state['chatId'])) {
-                // The session goes on, and knows nothing of the deleted chat.
-                $state = ApiSessionStates::EMPTY;
-            }
-
-            $requestExcerpt = AnthropicContentText::humanText($requestExcerpt);
-            $entry = trim(sprintf(
-                "Request: %s\nResponse: %s",
-                ApiSessionDigest::clip(trim($requestExcerpt), self::EXCERPT_MAX_CHARS),
-                ApiSessionDigest::clip(trim($responseExcerpt), self::EXCERPT_MAX_CHARS),
-            ));
-            $state['pending'][] = ['text' => $entry, 'reader' => $summaryModelId];
-            $state['pending'] = $this->capPending($state['pending']);
-            ++$state['countSinceRefresh'];
-
-            if (!$this->isRefreshDue($state)) {
-                $this->states->write($stateKey, $state);
-
-                return;
-            }
-
-            $user = $this->em->getRepository(User::class)->find($userId);
-            if (null === $user) {
-                return;
-            }
-
-            $turns = array_column($state['pending'], 'text');
-            $language = $this->resolveSummaryLanguage($user, $turns);
-            $digest = $this->summarize($user, ApiSessionDigest::of($state, $summaryModelId), $client, $model, $language);
-            $chat = null !== $state['chatId'] ? $this->chats->find($state['chatId']) : null;
-            if (null !== $state['chatId'] && null === $chat) {
-                // Deleted while the model answered: what it wrote retells that chat.
-                $this->states->delete($stateKey);
-
-                return;
-            }
-            if (null === $digest) {
-                // Keep the pending excerpts; the next command retries the fold.
-                $this->states->write($stateKey, $state);
-
-                return;
-            }
-
-            $chatId = $this->upsertSessionChat($userId, $user, $chat, $client, $digest->text(), $model, $language, $turns);
-
-            $state['start'] = $digest->start;
-            $state['summary'] = $digest->summary;
-            $state['reader'] = $digest->reader;
-            $state['pending'] = [];
-            $state['countSinceRefresh'] = 0;
-            $state['lastRefreshAt'] = time();
-            $state['chatId'] = $chatId;
-            $this->states->write($stateKey, $state);
-        } finally {
-            $lock->release();
+        $requestId ??= SummarizeApiSessionCommand::newId();
+        $state = $this->states->locked($stateKey, fn (): ?array => $this->write($user, $stateKey, $client, $request, $response, $summaryModelId, $requestId, $at ?? microtime(true)));
+        if (null === $state) {
+            return;
         }
+        try {
+            $this->refreshSummary($user, $stateKey, $client, $model, $summaryModelId, $state);
+        } catch (\Throwable $e) {
+            $this->logger->warning('ApiSessionSummaryService: the summary was not stored', ['user_id' => $userId, 'error' => $e->getMessage()]);
+        }
+    }
+
+    /** @return State|null the state when this worker has to bring the summary up to date */
+    private function write(User $user, string $stateKey, string $client, string $request, string $response, ?int $reader, int $requestId, float $at): ?array
+    {
+        // Asked only now: the lock can take a while, and the account can be deleted meanwhile.
+        if ($at <= $this->states->deletedAt($stateKey) || !$this->users->exists((int) $user->getId())) {
+            return null;
+        }
+        $state = $this->states->read($stateKey);
+        $chat = null === $state['chatId'] ? null : $this->chats->find($user, $state['chatId'], $state['chatMadeAt']);
+        if (null !== $state['chatId'] && null === $chat) {
+            // Whoever deleted the chat is about to say so. Until then nobody knows
+            // whether this was answered before, and it must not bring the chat back.
+            $this->states->forget($stateKey);
+
+            return null;
+        }
+        $known = $this->chats->messageOf($user, $requestId);
+        if (null === $known) {
+            $entry = sprintf("Request: %s\nResponse: %s", $request, $response);
+            $isFirst = null === $chat;
+            $chat = $this->chats->write($user, $chat, $client, $requestId, $request, $response, $this->resolveSummaryLanguage($user, [$entry]), (int) $at);
+            $state['chatId'] = (int) $chat->getId();
+            $state['chatMadeAt'] = $isFirst ? time() : $state['chatMadeAt'];
+            $state['pending'] = $this->capPending([...$state['pending'], ['text' => trim($entry), 'reader' => $reader]]);
+            ++$state['countSinceRefresh'];
+        } elseif (null === $state['chatId']) {
+            // The worker died between the chat and the state.
+            $state['chatId'] = $known->getChatId();
+        }
+        $mine = $this->takeTurn($state, $requestId);
+
+        return $this->save($stateKey, $mine ?? $state) ? $mine : null;
+    }
+
+    /**
+     * One worker at a time writes the summary, and no other waits for it. A
+     * request that is handed out again gets its own turn back, since the
+     * worker that had it died.
+     *
+     * @param State $state
+     *
+     * @return State|null null when nothing is due or another worker is at it
+     */
+    private function takeTurn(array $state, int $requestId): ?array
+    {
+        $turn = $state['turn'];
+        $isTaken = null !== $turn && $turn['until'] > time() && $turn['request'] !== $requestId;
+        if ($isTaken || [] === $state['pending'] || !$this->isRefreshDue($state)) {
+            return null;
+        }
+        $state['turn'] = ['request' => $requestId, 'token' => bin2hex(random_bytes(8)), 'until' => time() + self::TURN_SECONDS];
+
+        return $state;
+    }
+
+    /**
+     * The state is not locked while the model writes.
+     *
+     * @param State $state with the turn of this worker
+     */
+    private function refreshSummary(User $user, string $stateKey, string $client, string $model, ?int $summaryModelId, array $state): void
+    {
+        $language = $this->resolveSummaryLanguage($user, array_column($state['pending'], 'text'));
+        $digest = $this->summarize($user, ApiSessionDigest::of($state, $summaryModelId), $client, $model, $language);
+
+        $this->states->locked($stateKey, function () use ($stateKey, $state, $digest, $model, $language): void {
+            $latest = $this->states->read($stateKey);
+            if (null === $latest['turn'] || $latest['turn'] !== $state['turn']) {
+                // The model took so long that another worker took over. Or the
+                // chat was deleted, and what the model wrote retells it.
+                return;
+            }
+            $latest['turn'] = null;
+            if (null === $digest) {
+                // Keep the pending excerpts; the next request retries the fold.
+                $this->save($stateKey, $latest);
+
+                return;
+            }
+            $arrived = $latest['countSinceRefresh'] - $state['countSinceRefresh'];
+            $latest['start'] = $digest->start;
+            $latest['summary'] = $digest->summary;
+            $latest['reader'] = $digest->reader;
+            $latest['pending'] = 0 === $arrived ? [] : \array_slice($latest['pending'], -$arrived);
+            $latest['countSinceRefresh'] = $arrived;
+            $latest['lastRefreshAt'] = time();
+            if ($this->save($stateKey, $latest) && '' !== $digest->text()) {
+                $this->chats->writeSummary((int) $latest['chatId'], $digest->text(), $model, $language);
+            }
+        });
+    }
+
+    /**
+     * Whoever deletes the chat forgets the state afterwards, and may have done
+     * so just before it is written here. So the chat is looked for last.
+     *
+     * @param State $state
+     *
+     * @return bool false when the chat is deleted and nothing was kept
+     */
+    private function save(string $stateKey, array $state): bool
+    {
+        $this->states->write($stateKey, $state);
+        if (null === $state['chatId'] || !$this->chats->isDeleted($state['chatId'])) {
+            return true;
+        }
+        $this->states->forget($stateKey);
+
+        return false;
     }
 
     /** @return ApiSessionDigest|null null when the model gave no summary */
@@ -203,26 +259,27 @@ final readonly class ApiSessionSummaryService
             return $digest->inTheirWords();
         }
         $userId = (int) $user->getId();
-        $modelConfig = null === $summaryModelId ? $this->modelConfigService->getSummaryModelConfig($userId) : [
-            'model' => $this->modelConfigService->getModelName($summaryModelId),
-            'provider' => $this->modelConfigService->getProviderForModel($summaryModelId),
-            'model_id' => $summaryModelId,
-        ];
-        $provider = strtolower(trim((string) ($modelConfig['provider'] ?? '')));
-        $modelName = $modelConfig['model'] ?? null;
-        // The dev stub answers with a canned "demo mode" paragraph and a
-        // placeholder image. That must not become the session log.
-        if ('test' === $provider || !\is_string($modelName) || '' === trim($modelName)) {
-            return $digest->inTheirWords();
-        }
-
-        $sections = [];
-        if ('' !== $digest->summary) {
-            $sections[] = "## Previous session summary\n".$digest->summary;
-        }
-        $sections[] = "## New API requests in this session\n".implode("\n---\n", $digest->entries);
 
         try {
+            $modelConfig = null === $summaryModelId ? $this->modelConfigService->getSummaryModelConfig($userId) : [
+                'model' => $this->modelConfigService->getModelName($summaryModelId),
+                'provider' => $this->modelConfigService->getProviderForModel($summaryModelId),
+                'model_id' => $summaryModelId,
+            ];
+            $provider = strtolower(trim((string) ($modelConfig['provider'] ?? '')));
+            $modelName = $modelConfig['model'] ?? null;
+            // The dev stub answers with a canned "demo mode" paragraph and a
+            // placeholder image. That must not become the session log.
+            if ('test' === $provider || !\is_string($modelName) || '' === trim($modelName)) {
+                return $digest->inTheirWords();
+            }
+
+            $sections = [];
+            if ('' !== $digest->summary) {
+                $sections[] = "## Previous session summary\n".$digest->summary;
+            }
+            $sections[] = "## New API requests in this session\n".implode("\n---\n", $digest->entries);
+
             $response = $this->aiFacade->chat([
                 ['role' => 'system', 'content' => $this->buildSystemPrompt($client, $model, $language)],
                 ['role' => 'user', 'content' => implode("\n\n", $sections)],
@@ -367,113 +424,15 @@ final readonly class ApiSessionSummaryService
         return $bestScore >= 2 && $bestScore > $runnerUp ? $best : null;
     }
 
-    /**
-     * Create the per-session chat on first refresh, append the folded turns as
-     * real IN/OUT messages, then update the single labelled summary message's
-     * text in place on subsequent refreshes.
-     *
-     * @param Chat|null    $chat  the session's chat; null before the first refresh
-     * @param list<string> $turns pending "Request: …\nResponse: …" entries being folded
-     */
-    private function upsertSessionChat(int $userId, User $user, ?Chat $chat, string $client, string $summary, string $model, string $language, array $turns): int
+    private function interruptedSentence(User $user): string
     {
-        if (null === $chat || $chat->getUserId() !== $userId) {
-            $chat = new Chat();
-            $chat->setUserId($userId);
-            $chat->setSource(self::CHAT_SOURCE);
-            $chat->setTitle(sprintf('%s · %s', $this->clientLabel($client), ApiSessionClient::localStamp($user)));
-            $this->em->persist($chat);
-            $this->em->flush();
-        } elseif (ApiSessionClient::DESKTOP === $client) {
-            $retitled = ApiSessionClient::retitleDesktop((string) $chat->getTitle());
-            if (null !== $retitled) {
-                $chat->setTitle($retitled);
-            }
-        }
-
-        // One second per message keeps the turn order stable for readers that
-        // sort by time; the summary lands last so list previews keep showing
-        // the compact trail.
-        $tick = time();
-        foreach ($turns as $entry) {
-            [$request, $response] = ApiSessionDigest::splitTurn($entry);
-            $request = AnthropicContentText::humanText($request);
-            if ('' !== $request) {
-                $this->appendTurnMessage($userId, $chat, 'IN', $request, $language, $tick);
-                ++$tick;
-            }
-            if ('' !== $response) {
-                $this->appendTurnMessage($userId, $chat, 'OUT', $response, $language, $tick);
-                ++$tick;
-            }
-        }
-
-        if ('' === trim($summary)) {
-            $chat->updateTimestamp();
-            $this->em->flush();
-
-            return (int) $chat->getId();
-        }
-
-        $message = $this->em->getRepository(Message::class)->findOneBy([
-            'chatId' => $chat->getId(),
-            'direction' => 'OUT',
-            'topic' => self::MESSAGE_TOPIC,
-        ]);
-
-        if (null === $message) {
-            $message = new Message();
-            $message->setUserId($userId);
-            $message->setTrackingId(time());
-            $message->setMessageType(self::MESSAGE_TYPE);
-            $message->setTopic(self::MESSAGE_TOPIC);
-            $message->setDirection('OUT');
-            $message->setChat($chat);
-            $this->em->persist($message);
-            // Flush to get the message ID — MessageMeta rows need it.
-            $this->em->flush();
-        }
-
-        $message->setText(self::SUMMARY_LABEL.' '.$summary);
-        $message->setLanguage($language);
-        $message->setUnixTimestamp($tick);
-        $message->setDateTime(date('YmdHis', $tick));
-        $message->setMeta('api_session.model', $model);
-        $chat->updateTimestamp();
-        $this->em->flush();
-
-        return (int) $chat->getId();
-    }
-
-    private function interruptedSentence(int $userId): string
-    {
-        $user = $this->em->getRepository(User::class)->find($userId);
-        $locale = $user instanceof User ? strtolower(substr($user->getLocale(), 0, 2)) : 'en';
-
-        return match ($locale) {
+        return match (strtolower(substr($user->getLocale(), 0, 2))) {
             'de' => 'Diese Antwort wurde unterbrochen. Der Text darüber ist angekommen, bevor die Verbindung geschlossen wurde.',
             'es' => 'Esta respuesta se interrumpió. El texto de arriba es lo que llegó antes de que se cerrara la conexión.',
             'fr' => 'Cette réponse a été interrompue. Le texte ci-dessus est arrivé avant la fermeture de la connexion.',
             'tr' => 'Bu yanıt yarıda kesildi. Yukarıdaki metin, bağlantı kapanmadan önce gelen kısımdır.',
             default => 'This answer was interrupted. The text above is what arrived before the connection closed.',
         };
-    }
-
-    private function appendTurnMessage(int $userId, Chat $chat, string $direction, string $text, string $language, int $timestamp): void
-    {
-        $turn = new Message();
-        $turn->setUserId($userId);
-        $turn->setTrackingId($timestamp);
-        $turn->setMessageType(self::MESSAGE_TYPE);
-        $turn->setTopic(self::TURN_TOPIC);
-        $turn->setDirection($direction);
-        $turn->setStatus('complete');
-        $turn->setText($text);
-        $turn->setLanguage($language);
-        $turn->setUnixTimestamp($timestamp);
-        $turn->setDateTime(date('YmdHis', $timestamp));
-        $turn->setChat($chat);
-        $this->em->persist($turn);
     }
 
     /**

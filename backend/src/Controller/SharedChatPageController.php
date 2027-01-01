@@ -89,7 +89,7 @@ class SharedChatPageController extends AbstractController
         // Get messages
         $messages = $this->messageRepository->findBy(
             ['chatId' => $chat->getId()],
-            ['unixTimestamp' => 'ASC']
+            ['unixTimestamp' => 'ASC', 'id' => 'ASC']
         );
 
         // Title and description come from what a reader of the shared chat

@@ -467,6 +467,8 @@ class OpenAICompatibleController extends AbstractController
                 responseExcerpt: mb_substr($responseText, 0, $cap),
                 interrupted: $interrupted,
                 summaryModelId: $turn->caller->keepsToItsModel() ? $turn->modelId : null,
+                id: SummarizeApiSessionCommand::newId(),
+                at: microtime(true),
             ));
         } catch (\Throwable $e) {
             $this->logger->warning('OpenAI-compatible: session summary dispatch failed', [

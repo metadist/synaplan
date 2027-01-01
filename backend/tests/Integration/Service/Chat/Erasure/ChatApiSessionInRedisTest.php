@@ -13,6 +13,7 @@ use App\Tests\Trait\ProjectFixturesTrait;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Cache\Adapter\RedisAdapter;
+use Symfony\Component\Lock\LockFactory;
 
 /**
  * An API session keeps its summary and its excerpts in Redis, under a key no
@@ -42,7 +43,7 @@ final class ChatApiSessionInRedisTest extends KernelTestCase
         $this->redis = $connection;
         $this->namespace = 'chat-erasure-'.bin2hex(random_bytes(4));
         $this->cache = new RedisAdapter($this->redis, $this->namespace);
-        $this->states = new ApiSessionStates($this->cache);
+        $this->states = new ApiSessionStates($this->cache, static::getContainer()->get(LockFactory::class));
         static::getContainer()->set(ApiSessionStates::class, $this->states);
         $this->em = static::getContainer()->get(EntityManagerInterface::class);
         $this->owner = $this->newUser('chat-erasure-api');
@@ -72,7 +73,10 @@ final class ChatApiSessionInRedisTest extends KernelTestCase
 
         self::assertSame([], $this->keysWith($goneWord));
         self::assertSame([], $this->keysNaming($gone), 'Nor does anything lead from the deleted chat to the session.');
-        self::assertSame(ApiSessionStates::EMPTY, $this->states->read(ApiSessionStates::key((int) $this->owner->getId(), 'session-1')));
+        $key = ApiSessionStates::key((int) $this->owner->getId(), 'session-1');
+        self::assertSame(ApiSessionStates::EMPTY, $this->states->read($key));
+        self::assertEqualsWithDelta(microtime(true), $this->states->deletedAt($key), 5, 'A request from before the deletion does not open a new chat.');
+        self::assertSame(0.0, $this->states->deletedAt(ApiSessionStates::key((int) $this->owner->getId(), 'session-2')));
         self::assertCount(1, $this->keysWith($keptWord));
         self::assertCount(1, $this->keysNaming($kept));
     }

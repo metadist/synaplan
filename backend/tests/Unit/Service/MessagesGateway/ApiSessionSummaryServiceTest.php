@@ -11,30 +11,34 @@ use App\Entity\Message;
 use App\Entity\User;
 use App\Message\SummarizeApiSessionCommand;
 use App\Repository\ChatRepository;
+use App\Repository\MessageRepository;
+use App\Repository\UserRepository;
+use App\Service\MessagesGateway\ApiSessionChatNotHereYetException;
+use App\Service\MessagesGateway\ApiSessionChats;
 use App\Service\MessagesGateway\ApiSessionStates;
 use App\Service\MessagesGateway\ApiSessionSummaryService;
 use App\Service\ModelConfigService;
 use App\Service\RateLimitService;
 use Doctrine\ORM\EntityManagerInterface;
-use Doctrine\ORM\EntityRepository;
 use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
+use Symfony\Component\Clock\MockClock;
 use Symfony\Component\Lock\LockFactory;
 use Symfony\Component\Lock\Store\InMemoryStore;
 
 /**
- * Unit tests for the debounced per-API-session summary fold.
+ * Unit tests for the chat of an API session and its debounced summary.
  *
  * The contract under test:
- * - the FIRST request of a session refreshes immediately (chat surfaces right
- *   away in the chat list),
- * - subsequent requests inside the debounce window only buffer their excerpt
- *   (no AI call, no DB write),
- * - the Nth buffered request forces a refresh,
+ * - every request and its answer go into the chat at once,
+ * - the FIRST request of a session is summed up immediately,
+ * - subsequent requests inside the debounce window only wait for the next
+ *   summary (no AI call),
+ * - the Nth waiting request forces a refresh,
  * - a summarizer failure keeps the pending excerpts so the next command
  *   retries the fold.
  */
@@ -48,10 +52,14 @@ final class ApiSessionSummaryServiceTest extends TestCase
     private AiFacade&MockObject $aiFacade;
     private RateLimitService&MockObject $rateLimitService;
     private EntityManagerInterface&MockObject $em;
-    private EntityRepository&MockObject $messageRepository;
     private User $user;
     private Chat $existingChat;
     private ChatRepository&Stub $chats;
+    private UserRepository&Stub $users;
+    private MessageRepository&Stub $messages;
+    /** The line that sums the session up; null before the first summary. */
+    private ?Message $sessionLog = null;
+    private MockClock $clock;
     /** Whether the session's chat is still there; a test deletes it in between. */
     private bool $chatExists = true;
 
@@ -72,41 +80,36 @@ final class ApiSessionSummaryServiceTest extends TestCase
         $modelConfigService->method('getProviderForModel')->willReturnMap([[77, 'tensorx'], [78, 'groq']]);
 
         $this->user = new User();
-        $userRepository = $this->createMock(EntityRepository::class);
-        $userRepository->method('find')->willReturn($this->user);
+        self::assignId($this->user, self::USER_ID);
+        $this->users = $this->createStub(UserRepository::class);
+        $this->users->method('find')->willReturn($this->user);
+        $this->users->method('exists')->willReturn(true);
 
         $this->existingChat = new Chat();
         $this->existingChat->setUserId(self::USER_ID);
+        self::assignId($this->existingChat, 7);
         $this->chats = $this->createStub(ChatRepository::class);
         $this->chats->method('find')->willReturnCallback(fn (): ?Chat => $this->chatExists ? $this->existingChat : null);
-        $this->chats->method('isDeleted')->willReturnCallback(fn (): bool => !$this->chatExists);
+        $this->chats->method('isDeleted')->willReturnCallback(fn (int $id): bool => 7 === $id && !$this->chatExists);
 
-        $this->messageRepository = $this->createMock(EntityRepository::class);
-
-        $this->em->method('getRepository')->willReturnCallback(
-            fn (string $class) => match ($class) {
-                User::class => $userRepository,
-                Message::class => $this->messageRepository,
-                default => self::fail('Unexpected repository: '.$class),
-            }
-        );
+        $this->clock = new MockClock();
+        $this->messages = $this->createStub(MessageRepository::class);
+        $this->messages->method('findOneBy')->willReturnCallback(fn (array $by): ?Message => isset($by['trackingId']) ? null : $this->sessionLog);
+        $this->em->method('wrapInTransaction')->willReturnCallback(static fn (callable $work): mixed => $work());
 
         $this->service = new ApiSessionSummaryService(
             $this->aiFacade,
             $modelConfigService,
             $this->rateLimitService,
-            $this->em,
-            new ApiSessionStates($this->cache),
-            $this->chats,
-            new LockFactory(new InMemoryStore()),
+            new ApiSessionStates($this->cache, new LockFactory(new InMemoryStore())),
+            new ApiSessionChats($this->em, $this->chats, $this->messages, $this->clock),
+            $this->users,
             new NullLogger(),
         );
     }
 
     public function testFirstRequestRefreshesImmediatelyAndMetersTheSummarizer(): void
     {
-        $this->messageRepository->method('findOneBy')->willReturn(null);
-
         $this->aiFacade->expects($this->once())
             ->method('chat')
             ->willReturn([
@@ -145,7 +148,6 @@ final class ApiSessionSummaryServiceTest extends TestCase
     /** In a coding client the person chose the model, and with it the provider that reads their code. */
     public function testTheModelOfACodingSessionWritesItsSummary(): void
     {
-        $this->messageRepository->method('findOneBy')->willReturn(null);
         $this->em->method('persist')->willReturnCallback(fn (object $entity) => self::assignId($entity));
         $this->aiFacade->expects($this->once())->method('chat')
             ->with($this->anything(), $this->anything(), $this->callback(static fn (array $options): bool => ['tensorx', 'z-ai/glm-5.3', 4096] === [$options['provider'], $options['model'], $options['max_tokens']]))
@@ -176,7 +178,6 @@ final class ApiSessionSummaryServiceTest extends TestCase
     {
         $turns = [];
         $read = [];
-        $this->messageRepository->method('findOneBy')->willReturn(null);
         $this->em->method('persist')->willReturnCallback(function (object $entity) use (&$turns): void {
             self::assignId($entity);
             $turns[] = $entity;
@@ -209,7 +210,6 @@ final class ApiSessionSummaryServiceTest extends TestCase
     /** No model folds the new requests in, so the task the session began with has to stay by itself. */
     public function testALaterRefreshWithoutAModelKeepsTheStartOfTheSession(): void
     {
-        $this->messageRepository->method('findOneBy')->willReturn(null);
         $this->em->method('persist')->willReturnCallback(fn (object $entity) => self::assignId($entity));
         $this->aiFacade->expects($this->never())->method('chat');
         $start = 'Fix the CSV parser. '.str_repeat('It fails on quoted fields. ', 30);
@@ -224,7 +224,7 @@ final class ApiSessionSummaryServiceTest extends TestCase
         }
     }
 
-    public function testRequestInsideDebounceWindowOnlyBuffersExcerpt(): void
+    public function testRequestInsideDebounceWindowGoesIntoTheChatAndWaitsForTheSummary(): void
     {
         $this->seedState([
             'summary' => 'Existing summary.',
@@ -235,9 +235,17 @@ final class ApiSessionSummaryServiceTest extends TestCase
         ]);
 
         $this->aiFacade->expects($this->never())->method('chat');
-        $this->em->expects($this->never())->method('flush');
+        $written = [];
+        $this->em->method('persist')->willReturnCallback(static function (object $entity) use (&$written): void {
+            $written[] = $entity instanceof Message ? [$entity->getChatId(), $entity->getDirection(), $entity->getText()] : [];
+        });
+        $this->sessionLog = (new Message())->setText('[Session log] Existing summary.');
 
         $this->record('Second request', 'Second response');
+
+        $this->assertSame([[7, 'IN', 'Second request'], [7, 'OUT', 'Second response']], $written);
+        $this->assertSame('[Session log] Existing summary.', $this->sessionLog->getText());
+        $this->assertSame($this->clock->now()->getTimestamp() + 1, $this->sessionLog->getUnixTimestamp(), 'the summary stays last');
 
         $state = $this->readState();
         $this->assertSame('Existing summary.', $state['summary']);
@@ -259,7 +267,7 @@ final class ApiSessionSummaryServiceTest extends TestCase
         $existingMessage = new Message();
         $existingMessage->setText('old summary text');
         self::assignId($existingMessage);
-        $this->messageRepository->method('findOneBy')->willReturn($existingMessage);
+        $this->sessionLog = $existingMessage;
 
         $this->aiFacade->expects($this->once())
             ->method('chat')
@@ -279,7 +287,6 @@ final class ApiSessionSummaryServiceTest extends TestCase
 
     public function testSummarizerPromptPinsEnglishFromTheRequestExcerpt(): void
     {
-        $this->messageRepository->method('findOneBy')->willReturn(null);
         $this->em->method('persist')->willReturnCallback(fn (object $entity) => self::assignId($entity));
         $this->em->method('flush');
 
@@ -299,7 +306,6 @@ final class ApiSessionSummaryServiceTest extends TestCase
 
     public function testSummarizerPromptPinsGermanWhenBitteIsTheRequestAnchor(): void
     {
-        $this->messageRepository->method('findOneBy')->willReturn(null);
         $this->em->method('persist')->willReturnCallback(fn (object $entity) => self::assignId($entity));
         $this->em->method('flush');
 
@@ -318,7 +324,6 @@ final class ApiSessionSummaryServiceTest extends TestCase
 
     public function testSummarizerPromptFallsBackToAccountLocaleOnALanguageTie(): void
     {
-        $this->messageRepository->method('findOneBy')->willReturn(null);
         $this->em->method('persist')->willReturnCallback(fn (object $entity) => self::assignId($entity));
         $this->em->method('flush');
 
@@ -338,7 +343,6 @@ final class ApiSessionSummaryServiceTest extends TestCase
 
     public function testSummarizerPromptFallsBackToAccountLocaleWhenExcerptHasNoSignal(): void
     {
-        $this->messageRepository->method('findOneBy')->willReturn(null);
         $this->em->method('persist')->willReturnCallback(fn (object $entity) => self::assignId($entity));
         $this->em->method('flush');
 
@@ -362,14 +366,6 @@ final class ApiSessionSummaryServiceTest extends TestCase
      */
     public function testRefreshPersistsTurnsAndLabelsTheSummary(): void
     {
-        // The summary lookup must stay on its own topic now that assistant
-        // turns share direction OUT.
-        $this->messageRepository->expects($this->once())
-            ->method('findOneBy')
-            ->with($this->callback(static fn (array $criteria): bool => 'OUT' === ($criteria['direction'] ?? null)
-                && 'api_session' === ($criteria['topic'] ?? null)))
-            ->willReturn(null);
-
         $this->aiFacade->method('chat')->willReturn(['content' => 'Greeting exchanged.', 'usage' => []]);
 
         $persisted = [];
@@ -402,7 +398,9 @@ final class ApiSessionSummaryServiceTest extends TestCase
         self::assertSame('api_session', $summary->getTopic());
         self::assertSame('[Session log] Greeting exchanged.', $summary->getText());
 
-        self::assertGreaterThan($userTurn->getUnixTimestamp(), $assistantTurn->getUnixTimestamp());
+        self::assertSame($this->clock->now()->getTimestamp(), $userTurn->getUnixTimestamp());
+        self::assertSame($userTurn->getUnixTimestamp(), $assistantTurn->getUnixTimestamp(), 'the order of the ids tells them apart');
+        self::assertSame($userTurn->getTrackingId(), $assistantTurn->getTrackingId(), 'they belong together');
         self::assertGreaterThan(
             $assistantTurn->getUnixTimestamp(),
             $summary->getUnixTimestamp(),
@@ -416,10 +414,16 @@ final class ApiSessionSummaryServiceTest extends TestCase
             ->method('chat')
             ->willThrowException(new \RuntimeException('provider down'));
 
-        $this->em->expects($this->never())->method('flush');
+        $written = [];
+        $this->em->method('persist')->willReturnCallback(static function (object $entity) use (&$written): void {
+            self::assignId($entity);
+            $written[] = $entity instanceof Message ? $entity->getText() : 'the chat';
+        });
         $this->rateLimitService->expects($this->never())->method('recordUsage');
 
         $this->record('Request text', 'Response text');
+
+        $this->assertSame(['the chat', 'Request text', 'Response text'], $written, 'the chat does not wait for the model');
 
         $state = $this->readState();
         $this->assertSame('', $state['summary']);
@@ -432,7 +436,6 @@ final class ApiSessionSummaryServiceTest extends TestCase
     {
         $this->seedState($this->longState());
         $this->chatExists = false;
-        $this->messageRepository->method('findOneBy')->willReturn(null);
         $asked = '';
         $this->aiFacade->expects($this->once())->method('chat')->willReturnCallback(static function (array $messages) use (&$asked): array {
             $asked = (string) $messages[1]['content'];
@@ -445,6 +448,7 @@ final class ApiSessionSummaryServiceTest extends TestCase
             $stored[] = $entity instanceof Message ? $entity->getText() : '';
         });
 
+        $this->record('More of the secret plan', 'Answered just before the chat was deleted');
         $this->record('New question', 'New answer');
 
         self::assertStringContainsString('New question', $asked);
@@ -455,8 +459,22 @@ final class ApiSessionSummaryServiceTest extends TestCase
     /** Another worker made the chat a moment ago, on another node of the database. */
     public function testAChatThisNodeDoesNotSeeYetIsNotTakenForDeleted(): void
     {
-        $this->seedState(['countSinceRefresh' => 0, 'lastRefreshAt' => time() - 1] + $this->longState());
+        $before = ['countSinceRefresh' => 0, 'lastRefreshAt' => time(), 'chatMadeAt' => $this->clock->now()->getTimestamp() - 1] + $this->longState();
+        $this->seedState($before);
         $this->chatExists = false;
+        $this->em->expects($this->never())->method('persist');
+
+        try {
+            $this->record('Go on', 'Ok');
+            self::fail('The queue has to hand the request out again.');
+        } catch (ApiSessionChatNotHereYetException) {
+        }
+        self::assertSame($before, $this->readState());
+    }
+
+    public function testWhatTheQueueHandsOutAgainGoesIntoTheChatThatIsHereNow(): void
+    {
+        $this->seedState(['countSinceRefresh' => 0, 'lastRefreshAt' => time(), 'chatMadeAt' => $this->clock->now()->getTimestamp() - 1] + $this->longState());
 
         $this->record('Go on', 'Ok');
 
@@ -474,12 +492,15 @@ final class ApiSessionSummaryServiceTest extends TestCase
 
             return $modelAnswers ? ['content' => 'The secret plan goes on.', 'usage' => []] : throw new \RuntimeException('provider down');
         });
-        $this->em->expects($this->never())->method('persist');
-        $this->em->expects($this->never())->method('flush');
+        $written = [];
+        $this->em->method('persist')->willReturnCallback(static function (object $entity) use (&$written): void {
+            $written[] = $entity instanceof Message ? $entity->getText() : '';
+        });
 
         $this->record('Go on', 'Ok');
 
-        self::assertFalse($this->cache->hasItem($this->stateKey()));
+        self::assertFalse($this->cache->hasItem($this->stateKey()), 'nothing of the chat is kept');
+        self::assertSame(['Go on', 'Ok'], $written, 'written before, and deleted with the chat');
     }
 
     /**
@@ -508,7 +529,6 @@ final class ApiSessionSummaryServiceTest extends TestCase
     public function testDesktopSessionIsTitledInTheAccountTimezone(): void
     {
         $this->user->setUserDetails(['timezone' => 'Europe/Berlin']);
-        $this->messageRepository->method('findOneBy')->willReturn(null);
         $this->aiFacade->method('chat')->willReturn(['content' => 'Slides drafted.', 'usage' => []]);
 
         $created = null;
@@ -538,7 +558,6 @@ final class ApiSessionSummaryServiceTest extends TestCase
             'lastRefreshAt' => time(),
             'chatId' => 7,
         ]);
-        $this->messageRepository->method('findOneBy')->willReturn(null);
         $this->aiFacade->method('chat')->willReturn(['content' => 'Updated.', 'usage' => []]);
         $this->em->method('persist')->willReturnCallback(static fn (object $entity) => self::assignId($entity));
 
@@ -550,7 +569,6 @@ final class ApiSessionSummaryServiceTest extends TestCase
     public function testDemoSummarizerStoresTheRequestInsteadOfTheCannedReply(): void
     {
         $this->useSummaryProvider('test', 'test-model');
-        $this->messageRepository->method('findOneBy')->willReturn(null);
         $this->aiFacade->expects($this->never())->method('chat');
 
         $messages = [];
@@ -583,7 +601,6 @@ final class ApiSessionSummaryServiceTest extends TestCase
 
     public function testToolResultJsonIsNotStoredAsTheUserTurn(): void
     {
-        $this->messageRepository->method('findOneBy')->willReturn(null);
         $this->aiFacade->method('chat')->willReturn(['content' => 'Slides are ready.', 'usage' => []]);
 
         $stored = [];
@@ -628,7 +645,6 @@ final class ApiSessionSummaryServiceTest extends TestCase
 
     public function testAttributionReminderIsStrippedFromTheStoredTurn(): void
     {
-        $this->messageRepository->method('findOneBy')->willReturn(null);
         $this->aiFacade->method('chat')->willReturn(['content' => 'Done.', 'usage' => []]);
 
         $stored = [];
@@ -669,10 +685,9 @@ final class ApiSessionSummaryServiceTest extends TestCase
             $this->aiFacade,
             $modelConfigService,
             $this->rateLimitService,
-            $this->em,
-            new ApiSessionStates($this->cache),
-            $this->chats,
-            new LockFactory(new InMemoryStore()),
+            new ApiSessionStates($this->cache, new LockFactory(new InMemoryStore())),
+            new ApiSessionChats($this->em, $this->chats, $this->messages, $this->clock),
+            $this->users,
             new NullLogger(),
         );
     }
