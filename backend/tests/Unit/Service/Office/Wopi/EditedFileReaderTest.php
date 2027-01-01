@@ -459,7 +459,7 @@ final class EditedFileReaderTest extends TestCase
 
     private function write(): StoredDocumentWrite
     {
-        return new StoredDocumentWrite($this->locks, $this->marks, new EditedFileQueue($this->bus(), new NullLogger()), $this->createStub(EntityManagerInterface::class));
+        return new StoredDocumentWrite($this->locks, $this->marks, new EditedFileQueue($this->bus(), new NullLogger()), $this->createStub(EntityManagerInterface::class), new NullLogger());
     }
 
     private function written(): File

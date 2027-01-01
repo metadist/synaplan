@@ -106,7 +106,9 @@ final readonly class DocumentRevisionService
         if (null === $this->absolutePath($file)) {
             return null;
         }
-        $this->write($file, $model, 'Restored version '.$version);
+        if (null === $this->write($file, $model, 'Restored version '.$version)) {
+            throw new \RuntimeException('The file was replaced while one of its versions was restored');
+        }
 
         return $file;
     }

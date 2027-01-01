@@ -9,6 +9,7 @@ use App\Service\File\CloudFileVersion;
 use App\Service\File\FileBefore;
 use App\Service\File\Office\EditedFileMarks;
 use Doctrine\ORM\EntityManagerInterface;
+use Psr\Log\LoggerInterface;
 
 /**
  * For whatever writes a stored document besides the editor: a change made in
@@ -25,6 +26,7 @@ final readonly class StoredDocumentWrite
         private EditedFileMarks $marks,
         private EditedFileQueue $queue,
         private EntityManagerInterface $em,
+        private LoggerInterface $logger,
     ) {
     }
 
@@ -43,10 +45,12 @@ final readonly class StoredDocumentWrite
     public function run(File $file, string $path, callable $isExpected, callable $write): ?object
     {
         $fileId = (int) $file->getId();
+        $storedAs = $file->getFilePath();
         $isAwaited = false;
         $before = null;
-        $replace = function () use ($file, $path, $isExpected, $write, &$isAwaited, &$before): ?object {
-            if (!$isExpected()) {
+        $replace = function () use ($file, $path, $storedAs, $isExpected, $write, &$isAwaited, &$before): ?object {
+            // The row was looked up again: a newer version from a cloud is stored elsewhere.
+            if ($storedAs !== $file->getFilePath() || !$isExpected()) {
                 return null;
             }
             $mark = $this->marks->of($file->getFilePath());
@@ -61,14 +65,17 @@ final readonly class StoredDocumentWrite
         };
         $written = $this->locks->exclusive($fileId, function () use ($file, $replace, &$before): ?object {
             try {
-                return CloudFileVersion::locked($this->em, $file, $replace);
+                $written = CloudFileVersion::locked($this->em, $file, $replace);
             } catch (\Throwable $e) {
-                $before?->restore();
+                if (null !== $before && !$before->restore()) {
+                    $this->logger->critical('A version that was not recorded is in the place of a document, the one before is kept beside it', ['file_id' => $file->getId(), 'kept' => $before->kept, 'error' => $e->getMessage()]);
+                }
 
                 throw $e;
-            } finally {
-                $before?->drop();
             }
+            $before?->drop();
+
+            return $written;
         });
         if ($isAwaited) {
             $this->queue->now($fileId);

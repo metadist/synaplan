@@ -34,11 +34,12 @@ trait StoredDocumentReadings
     private function storedDocumentReading(string $uploadDir = '/nowhere', ?EntityManagerInterface $em = null): StoredDocumentReading
     {
         $bus = $this->createStub(MessageBusInterface::class);
+        $em ??= $this->createStub(EntityManagerInterface::class);
 
         return new StoredDocumentReading(
             new WopiLockStore(new ArrayAdapter(), new LockFactory(new InMemoryStore())),
             new WopiFileUpdate(
-                $em ?? $this->createStub(EntityManagerInterface::class),
+                $em,
                 new DocumentThumbnailDispatcher($bus, new OfficeConverterClient(new MockHttpClient(), new NullLogger(), '', 1000)),
                 $this->createStub(StorageQuotaService::class),
                 new EditedFileMarks($uploadDir),
@@ -46,6 +47,7 @@ trait StoredDocumentReadings
                 new NullLogger(),
                 $uploadDir,
             ),
+            $em,
         );
     }
 }

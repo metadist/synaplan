@@ -53,8 +53,8 @@ final readonly class IndexCompletion
             return false;
         }
         // A request has put nothing aside when it ends here: what is there is of a newer one.
-        if ($of instanceof IndexRun && $of->token === $this->spool->load($file->getFilePath(), $of->fileId)?->token) {
-            $this->spool->discard($file->getFilePath());
+        if ($of instanceof IndexRun) {
+            $this->discard($of, $file->getFilePath());
         }
 
         if (!$of->retainSource && '' !== $path) {
@@ -75,16 +75,50 @@ final readonly class IndexCompletion
      */
     public function fail(File $file, int $userId, string $failure): void
     {
-        try {
-            $this->storage->deleteByFile($userId, (int) $file->getId());
-        } catch (\Throwable $e) {
-            $this->logger->error('IndexCompletion: entries of a failed file could not be deleted', ['file_id' => $file->getId(), 'error' => $e->getMessage()]);
-        }
+        $this->dropEntries($userId, (int) $file->getId());
         $this->spool->discard($file->getFilePath());
         $file->setStatus('extracted');
         $file->setVectorState(File::VECTOR_STATE_FAILED, $failure);
         $file->setChunkCount(0);
         $this->em->flush();
+    }
+
+    /** Only for who holds the lock of the file, or knows that nobody works on it. */
+    public function dropEntries(int $userId, int $fileId): void
+    {
+        try {
+            $this->storage->deleteByFile($userId, $fileId, true);
+        } catch (\Throwable $e) {
+            $this->logger->error('IndexCompletion: entries of a file that is not searchable could not be deleted', ['file_id' => $fileId, 'error' => $e->getMessage()]);
+        }
+    }
+
+    /** What was put aside for this run goes. A newer one can have taken its place at any moment, and that one stays. */
+    public function discard(IndexRun $run, string $path): void
+    {
+        $this->alone($run->fileId, function () use ($run, $path): void {
+            if ($this->isInPlace($run, $path)) {
+                $this->spool->discard($path);
+            }
+        });
+    }
+
+    /** @return bool false when a newer run or a newer version has the place by now: the file is left as it is */
+    public function giveUp(File $file, IndexRun $run, string $failure): bool
+    {
+        return $this->alone($run->fileId, function () use ($file, $run, $failure): bool {
+            if (!$this->isInPlace($run, $file->getFilePath())) {
+                return false;
+            }
+            $this->fail($file, $run->userId, $failure);
+
+            return true;
+        });
+    }
+
+    private function isInPlace(IndexRun $run, string $path): bool
+    {
+        return $run->token === $this->spool->load($path, $run->fileId)?->token;
     }
 
     /** Not when somebody has changed the file in the office editor: the text in the index is then the one before. */
