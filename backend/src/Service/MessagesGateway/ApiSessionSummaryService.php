@@ -168,6 +168,7 @@ final readonly class ApiSessionSummaryService
         } elseif (null === $state['chatId']) {
             // The worker died between the chat and the state.
             $state['chatId'] = $known->getChatId();
+            $state['chatMadeAt'] = time();
         }
         $mine = $this->takeTurn($state, $requestId);
 

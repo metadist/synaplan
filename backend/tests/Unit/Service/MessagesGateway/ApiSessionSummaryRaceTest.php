@@ -18,6 +18,7 @@ use App\Service\ModelConfigService;
 use App\Service\RateLimitService;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\TestCase;
+use Psr\Cache\CacheItemInterface;
 use Psr\Log\NullLogger;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\Cache\Adapter\TraceableAdapter;
@@ -156,6 +157,7 @@ final class ApiSessionSummaryRaceTest extends TestCase
         $this->cache->clear();
 
         $this->record('First task', 1);
+        self::assertEqualsWithDelta(time(), $this->state()['chatMadeAt'], 5, 'another database node may not have the chat yet');
         $this->record('Second task', 2);
 
         self::assertSame(['First task', 'Second task'], $this->requests());
@@ -253,6 +255,33 @@ final class ApiSessionSummaryRaceTest extends TestCase
         $this->record('The secret plan', 1, $at);
 
         self::assertSame([[], []], [$this->chats, $this->messages]);
+    }
+
+    /** Redis took nothing when the chat was deleted. The next request makes up for it. */
+    public function testADeletionThatCouldNotBeStoredIsNotForgotten(): void
+    {
+        $cache = new class extends ArrayAdapter {
+            public bool $isFull = false;
+
+            public function save(CacheItemInterface $item): bool
+            {
+                return !$this->isFull && parent::save($item);
+            }
+        };
+        $states = new ApiSessionStates($cache, new LockFactory(new InMemoryStore()));
+        $states->write('api_session_summary.s', ['chatId' => 7] + ApiSessionStates::EMPTY);
+        $cache->isFull = true;
+
+        try {
+            $states->forgetChats([7]);
+            self::fail('Whoever deletes the chat has to know.');
+        } catch (\RuntimeException) {
+        }
+        self::assertSame(7, $states->read('api_session_summary.s')['chatId']);
+
+        $cache->isFull = false;
+        $states->forgetChats([7]);
+        self::assertGreaterThan(0.0, $states->deletedAt('api_session_summary.s'));
     }
 
     /** A request that failed waits until somebody hands it out again, and the state is long gone then. */

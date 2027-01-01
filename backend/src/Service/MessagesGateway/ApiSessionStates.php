@@ -124,7 +124,10 @@ final readonly class ApiSessionStates
     /** The chat of the session is deleted. Inside {@see locked()}. */
     public function forget(string $key): void
     {
-        $this->save($key.self::DELETED_SUFFIX, microtime(true), self::TRACE_TTL_SECONDS);
+        if (!$this->save($key.self::DELETED_SUFFIX, microtime(true), self::TRACE_TTL_SECONDS)) {
+            // The state stays, and the next request finds its chat gone.
+            throw new \RuntimeException('The time a chat was deleted could not be stored.');
+        }
         $this->cache->deleteItem($key);
     }
 
@@ -187,11 +190,12 @@ final readonly class ApiSessionStates
         return ['request' => $turn['request'], 'token' => $turn['token'], 'until' => $turn['until']];
     }
 
-    private function save(string $key, mixed $value, int $seconds): void
+    private function save(string $key, mixed $value, int $seconds): bool
     {
         $item = $this->cache->getItem($key);
         $item->set($value);
         $item->expiresAfter($seconds);
-        $this->cache->save($item);
+
+        return $this->cache->save($item);
     }
 }
