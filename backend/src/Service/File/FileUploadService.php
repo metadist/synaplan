@@ -811,9 +811,6 @@ final readonly class FileUploadService
         $file->setStatus('extracted');
         $this->em->flush();
 
-        // Clear any prior vectors so a re-run cannot double-count chunks.
-        $this->vectorStorageFacade->deleteByFile($file->getUserId(), (int) $file->getId());
-
         // Sort: keep a user-chosen group, otherwise let the AI pick one.
         $groupKey = $file->getGroupKey() ?? '';
         if ('' === trim($groupKey) || 'DEFAULT' === $groupKey) {
@@ -850,7 +847,7 @@ final readonly class FileUploadService
     /**
      * "Add prompt to knowledge base" for an AI-generated file: vectorize the
      * supplied generation prompt so the artefact becomes findable by what the
-     * user asked for. Idempotent — existing vectors are cleared first.
+     * user asked for. Idempotent — existing vectors are replaced.
      *
      * @return array{success: bool, pending?: bool, status?: string, error?: string, errorType?: string, code?: string, chunksCreated?: int, groupKey?: string}
      */
@@ -863,8 +860,6 @@ final readonly class FileUploadService
 
         $file->setFileText($prompt);
         $this->em->flush();
-
-        $this->vectorStorageFacade->deleteByFile($user->getId(), $file->getId());
 
         $groupKey = $file->getGroupKey() ?? '';
         if ('' === trim($groupKey) || 'DEFAULT' === $groupKey) {

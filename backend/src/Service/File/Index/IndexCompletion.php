@@ -71,7 +71,7 @@ final readonly class IndexCompletion
         }
 
         if (!$of->retainSource && '' !== $path) {
-            $this->dropSource($file, $path);
+            $this->dropSource($file, $path, $stamp);
         }
         $reader = null === $of->usageSource || null === $of->readerId ? null : $this->users->find($of->readerId);
         if ($reader instanceof User) {
@@ -134,11 +134,11 @@ final readonly class IndexCompletion
         return $run->token === $this->spool->load($path, $run->fileId)?->token;
     }
 
-    /** Not when somebody has changed the file in the office editor: the text in the index is then the one before. */
-    private function dropSource(File $file, string $path): void
+    /** Not when somebody has changed the file in the office editor since: the text in the index can be the one before. */
+    private function dropSource(File $file, string $path, ?string $stamp): void
     {
-        CloudFileVersion::locked($this->em, $file, function () use ($file, $path): void {
-            if ($path === $file->getFilePath() && null === $this->marks->of($path)) {
+        CloudFileVersion::locked($this->em, $file, function () use ($file, $path, $stamp): void {
+            if ($path === $file->getFilePath() && null === $this->marks->of($path) && (null === $stamp || $stamp === $this->stampOf($path))) {
                 $this->files->deleteFile($path);
             }
         });
@@ -174,11 +174,5 @@ final readonly class IndexCompletion
     public function stampOf(string $path): ?string
     {
         return '' === $path ? null : FileHelper::versionStamp($this->files->getAbsolutePath($path));
-    }
-
-    /** It was changed in the office editor, and is not read again yet. */
-    public function isEdited(string $path): bool
-    {
-        return null !== $this->marks->of($path);
     }
 }

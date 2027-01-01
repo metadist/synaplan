@@ -216,6 +216,14 @@ final class BackgroundIndexingTest extends TestCase
         self::assertFileExists($this->dir.'/a.txt');
 
         $marks->clear('a.txt');
+        $stamp = $this->completion()->stampOf('a.txt');
+        // Saved, read and indexed again after this one had published: there is no mark any more.
+        $this->onRefresh = function (): void {
+            $this->onRefresh = fn () => self::assertTrue(FileHelper::replaceFile($this->dir.'/a.txt', 'what was typed since'));
+        };
+        self::assertTrue($this->completion()->succeed($this->file(), 3, $request, 'a.txt', null, $stamp));
+        self::assertStringEqualsFile($this->dir.'/a.txt', 'what was typed since');
+
         self::assertTrue($this->completion()->succeed($this->file(), 3, $request, 'a.txt', null, null));
         self::assertFileDoesNotExist($this->dir.'/a.txt');
     }
@@ -500,11 +508,13 @@ final class BackgroundIndexingTest extends TestCase
     }
 
     /** A reader of the version before was still at it when the new one took its place. */
-    public function testWhatAReaderOfTheVersionBeforeStoredLastDoesNotStay(): void
+    #[TestWith([null])]
+    #[TestWith(['v2'])]
+    public function testWhatAReaderOfTheVersionBeforeStoredLastDoesNotStay(?string $cloudVersion): void
     {
         $this->index = [900 => new VectorChunk(self::USER, self::FILE, 'plans', 0, 900, 1, 1, 'What the file said before.', [0.1])];
 
-        self::assertTrue($this->start(microtime(true) + 60, 'The new text.', 'v2')->success);
+        self::assertTrue($this->start(microtime(true) + 60, 'The new text.', $cloudVersion)->success);
 
         self::assertSame(['The new text.'], array_column($this->entries(), 0));
     }
@@ -837,11 +847,12 @@ final class BackgroundIndexingTest extends TestCase
         $somebody = $this->locks->createLock('file-index-'.self::FILE);
         $somebody->acquire();
 
-        self::assertFalse($this->indexer()->clear($this->file()));
+        self::assertFalse($this->indexer()->clear($this->file(), static fn (): bool => true));
+        $somebody->release();
+        self::assertFalse($this->indexer()->clear($this->file(), static fn (): bool => false));
         self::assertCount(1, $this->index);
 
-        $somebody->release();
-        self::assertTrue($this->indexer()->clear($this->file()));
+        self::assertTrue($this->indexer()->clear($this->file(), static fn (): bool => true));
         self::assertSame([], $this->index);
     }
 
