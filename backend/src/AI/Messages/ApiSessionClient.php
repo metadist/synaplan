@@ -26,6 +26,9 @@ final class ApiSessionClient
     public const COLLABORA = 'collabora';
     public const OPENAI_API = 'openai-api';
 
+    private const USAGE_OPENAI_API = 'OPENAI_API';
+    private const USAGE_OFFICE_EDITOR = 'COLLABORA';
+
     /** The client of a `/v1/messages` request. */
     public static function fromRequest(Request $request): string
     {
@@ -60,6 +63,12 @@ final class ApiSessionClient
         }
 
         return self::namedInHeaders($request) ?? self::OPENAI_API;
+    }
+
+    /** What the usage statistics call the channel of a request to an OpenAI compatible route. */
+    public static function usageSource(string $client): string
+    {
+        return self::COLLABORA === $client ? self::USAGE_OFFICE_EDITOR : self::USAGE_OPENAI_API;
     }
 
     public static function isCodingClient(string $client): bool

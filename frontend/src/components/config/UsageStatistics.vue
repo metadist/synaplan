@@ -689,6 +689,8 @@ const getSourceIcon = (source: string) => {
     case 'OPENAI_API':
     case 'API_SUMMARY':
       return 'mdi:console'
+    case 'COLLABORA':
+      return 'heroicons:document-text'
     case 'MCP':
     case 'MCP_TOOL':
       return 'mdi:tools'

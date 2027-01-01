@@ -117,10 +117,8 @@ Small, flag-gated improvements, each its own PR:
   inject RAG context for the user's message the same way the Anthropic
   gateway does (`MessagesContextInjector`). Default off.
 - **Memories**: same, for user memories.
-- **Metering and limits**: already applied by the gateway; add a
-  `source=collabora` tag so admins can see editor usage separately. Since 1.2
-  the gateway knows the client (`ApiSessionClient`: the key scope, or the
-  `COOLWSD HTTP Agent` user agent), so the tag has its source.
+- **Metering and limits** (done with 1.2): usage of the sidebar has the
+  channel `COLLABORA` in the statistics, "Document editor" on the page.
 
 ## Acceptance
 

@@ -139,10 +139,13 @@ final class OpenAIGatewayMediaController extends AbstractController
     #[OA\Response(response: 502, description: 'The image provider did not return a result')]
     public function imageGenerations(Request $request, #[CurrentUser] ?User $user): JsonResponse
     {
+        $client = ApiSessionClient::ofOpenAiRequest($request);
+
         return $this->handle($request, $user, fn (User $caller, array $body, bool $gated) => $this->images->create(
             $caller,
-            OpenAiImageGenerationRequest::fromBody($body, ApiSessionClient::COLLABORA === ApiSessionClient::ofOpenAiRequest($request)),
+            OpenAiImageGenerationRequest::fromBody($body, ApiSessionClient::COLLABORA === $client),
             $gated,
+            $client,
         ));
     }
 

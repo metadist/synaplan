@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
+use App\AI\Messages\ApiSessionClient;
 use App\AI\Messages\ClaudeCodeTurnText;
 use App\AI\OpenAI\OpenAiGatewayToolLoop;
 use App\Entity\Model;
@@ -311,7 +312,7 @@ class OpenAICompatibleController extends AbstractController
 
         $serverTools = $gateAllows && 'none' !== $parsed->toolChoice && [] !== $parsed->flags->serverTools;
         try {
-            $options = $this->providerOptions->build($parsed, $resolvedModel, $messages, (int) $user->getId(), $serverTools);
+            $options = $this->providerOptions->build($parsed, $resolvedModel, $messages, (int) $user->getId(), $serverTools, $caller->client);
         } catch (OpenAiChatCompletionRequestException $e) {
             return $this->openAiError($e->getMessage(), 'invalid_request_error', $e->errorCode, 400, $e->param);
         }
@@ -414,7 +415,7 @@ class OpenAICompatibleController extends AbstractController
             $answer = trim($answer."\n".implode("\n", $loopNotes));
         }
 
-        $this->meter->record($turn, FacadeMeteredChat::messages($result, 'OPENAI_API', array_last(OpenAiMessageText::ofUser($turn->messages)) ?? '', $answer, [
+        $this->meter->record($turn, FacadeMeteredChat::messages($result, ApiSessionClient::usageSource($turn->caller->client), array_last(OpenAiMessageText::ofUser($turn->messages)) ?? '', $answer, [
             'model_id' => $turn->modelId,
         ]));
         $this->dispatchSessionSummary($turn, $text, $interrupted);
