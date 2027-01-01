@@ -51,7 +51,7 @@ final class FormulasAreCalculatedInOnePlaceTest extends TestCase
             if (1 === preg_match('/\bnew FormulaEngine\b|\b(?:private|protected|public|readonly) FormulaEngine \$/', $source)) {
                 $usingTheEngine[] = $file;
             }
-            if (1 === preg_match('/\bwithResults:|->readSpreadsheet\(/', $source)) {
+            if (1 === preg_match('/\bcalculate:|->readSpreadsheet\(/', $source)) {
                 $askingForResults[] = $file;
             }
         }

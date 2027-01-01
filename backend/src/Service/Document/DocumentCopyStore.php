@@ -42,11 +42,17 @@ final readonly class DocumentCopyStore
         if (!FileHelper::ensureParentDirectory($absolute)) {
             return null;
         }
-        match (true) {
-            null !== $session->text => $session->text->saveAs($absolute),
-            null !== $session->workbook => $this->writeWorkbook($session->workbook, $absolute),
-            default => $this->renderer->render($session->model, $absolute),
-        };
+        try {
+            match (true) {
+                null !== $session->text => $session->text->saveAs($absolute),
+                null !== $session->workbook => $this->writeWorkbook($session->workbook, $absolute),
+                default => $this->renderer->render($session->model, $absolute),
+            };
+        } catch (\Throwable $e) {
+            @unlink($absolute);
+
+            throw new \RuntimeException('The document could not be written: '.$e->getMessage(), previous: $e);
+        }
         FileHelper::setFilePermissions($absolute);
         $size = filesize($absolute);
         if (false === $size) {

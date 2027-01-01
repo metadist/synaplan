@@ -71,6 +71,11 @@ final class SpreadsheetModel
         return false;
     }
 
+    public function hasBrokenFormula(): bool
+    {
+        return array_any($this->sheets, static fn (SheetModel $sheet): bool => array_any($sheet->cells, static fn (CellModel $cell): bool => '' !== (string) $cell->formula && null !== FormulaText::problem((string) $cell->formula)));
+    }
+
     public function insert(CellInsertion $insertion): void
     {
         $insertion->applyTo($this);

@@ -6,8 +6,10 @@ namespace App\Service\Document\Render;
 
 use App\Service\Document\Model\CellModel;
 use App\Service\Document\Model\ChartModel;
+use App\Service\Document\Model\FormulaText;
 use App\Service\Document\Model\SheetDate;
 use App\Service\Document\Model\SpreadsheetModel;
+use PhpOffice\PhpSpreadsheet\Cell\Cell;
 use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
 use PhpOffice\PhpSpreadsheet\Cell\DataType;
 use PhpOffice\PhpSpreadsheet\Chart\Chart;
@@ -27,14 +29,15 @@ use PhpOffice\PhpSpreadsheet\Writer\Xlsx as XlsxWriter;
 final class XlsxRenderer
 {
     /**
-     * @param bool $withResults Calculates the formulas in this process. Only {@see \App\Service\File\Office\FormulaEngine}
-     *                          may ask for it. Without results the program that opens the file calculates them.
+     * @param (\Closure(Cell): mixed)|null $calculate Calculates a formula in this process. Only {@see \App\Service\File\Office\FormulaEngine}
+     *                                                may do that. Without it the program that opens the file calculates all of them.
      */
-    public function render(SpreadsheetModel $model, string $absolutePath, bool $withResults = false): void
+    public function render(SpreadsheetModel $model, string $absolutePath, ?\Closure $calculate = null): void
     {
         $spreadsheet = new Spreadsheet();
         $spreadsheet->removeSheetByIndex(0);
 
+        $sheets = [];
         foreach ($model->sheets as $index => $sheetModel) {
             $worksheet = $spreadsheet->createSheet($index);
             $worksheet->setTitle($this->safeTitle($sheetModel->name));
@@ -43,8 +46,25 @@ final class XlsxRenderer
                 $this->writeCell($worksheet, $address, $cell);
             }
 
+            $sheets[] = [$worksheet, $sheetModel];
+        }
+
+        // After all cells: a formula can call a cell of another sheet.
+        foreach ($sheets as [$worksheet, $sheetModel]) {
+            $widths = new ColumnWidths($sheetModel->cells, static function (string $address, CellModel $cell) use ($worksheet, $calculate): mixed {
+                $written = $worksheet->getCell($address);
+
+                return match (true) {
+                    !$written->isFormula() => $written->getValue(),
+                    null !== $calculate => $calculate($written),
+                    default => $cell->value,
+                };
+            });
+            foreach ($widths->wide() as $column => $width) {
+                $worksheet->getColumnDimensionByColumn($column)->setWidth($width);
+            }
             foreach ($sheetModel->charts as $chart) {
-                $this->addChart($worksheet, $sheetModel->name, $chart);
+                $this->addChart($worksheet, $sheetModel->name, $chart, $widths);
             }
         }
 
@@ -60,7 +80,7 @@ final class XlsxRenderer
 
         $writer = new XlsxWriter($spreadsheet);
         $writer->setIncludeCharts(true);
-        $writer->setPreCalculateFormulas($withResults || !$model->needsCalculation());
+        $writer->setPreCalculateFormulas(null !== $calculate || !$model->needsCalculation());
         // Without results Excel calculates once, when it opens the file, and not again at every change.
         $writer->setForceFullCalc(false);
         $writer->save($absolutePath);
@@ -69,7 +89,8 @@ final class XlsxRenderer
 
     private function writeCell(\PhpOffice\PhpSpreadsheet\Worksheet\Worksheet $worksheet, string $address, CellModel $cell): void
     {
-        if (null !== $cell->formula && '' !== $cell->formula) {
+        // What is not in the new file cannot be called there. The last result stands in its place.
+        if (null !== $cell->formula && '' !== $cell->formula && !FormulaText::callsWhatIsNotKept($cell->formula)) {
             $formula = str_starts_with($cell->formula, '=') ? $cell->formula : '='.$cell->formula;
             $worksheet->setCellValue($address, $formula);
         } elseif (null !== ($day = SheetDate::number($cell->value, $cell->numberFormat))) {
@@ -113,7 +134,7 @@ final class XlsxRenderer
         }
     }
 
-    private function addChart(\PhpOffice\PhpSpreadsheet\Worksheet\Worksheet $worksheet, string $sheetName, ChartModel $chart): void
+    private function addChart(\PhpOffice\PhpSpreadsheet\Worksheet\Worksheet $worksheet, string $sheetName, ChartModel $chart, ColumnWidths $widths): void
     {
         if ('' === $chart->categoriesRange || '' === $chart->valuesRange) {
             return;
@@ -149,8 +170,7 @@ final class XlsxRenderer
         );
         $anchor = '' !== $chart->anchor ? $chart->anchor : 'D2';
         $excelChart->setTopLeftPosition($anchor);
-        $bottom = $this->offsetAddress($anchor, 8, 14);
-        $excelChart->setBottomRightPosition($bottom);
+        $excelChart->setBottomRightPosition($this->endOfChart($anchor, $widths));
         $worksheet->addChart($excelChart);
     }
 
@@ -166,12 +186,15 @@ final class XlsxRenderer
         return max(1, abs((int) $endRow - (int) $startRow) + 1);
     }
 
-    private function offsetAddress(string $address, int $cols, int $rows): string
+    /** As wide as eight usual columns and 14 rows high. */
+    private function endOfChart(string $anchor, ColumnWidths $widths): string
     {
-        [$col, $row] = Coordinate::coordinateFromString($address);
-        $colIndex = Coordinate::columnIndexFromString($col);
+        [$column, $row] = Coordinate::indexesFromString($anchor);
+        for ($width = 0.0; $width < 8 * ColumnWidths::USUAL && $column < ColumnWidths::LAST; ++$column) {
+            $width += $widths->of($column);
+        }
 
-        return Coordinate::stringFromColumnIndex($colIndex + $cols).((int) $row + $rows);
+        return Coordinate::stringFromColumnIndex($column).($row + 14);
     }
 
     private function indexOf(SpreadsheetModel $model, string $name): int
@@ -188,11 +211,11 @@ final class XlsxRenderer
     private function safeTitle(string $name): string
     {
         $clean = preg_replace('/[\\\\\/\\*\\?\\:\\[\\]]/', '', $name) ?? 'Sheet';
-        $clean = trim($clean);
+        $clean = trim(mb_substr(trim($clean, " '"), 0, 31), " '");
         if ('' === $clean) {
             $clean = 'Sheet';
         }
 
-        return substr($clean, 0, 31);
+        return $clean;
     }
 }

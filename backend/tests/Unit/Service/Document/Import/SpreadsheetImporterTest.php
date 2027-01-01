@@ -9,6 +9,7 @@ use App\Service\Document\Model\SpreadsheetModel;
 use App\Tests\Support\WorkbookFixture;
 use PhpOffice\PhpSpreadsheet\RichText\RichText;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Worksheet\Drawing;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Filesystem\Filesystem;
@@ -40,6 +41,22 @@ final class SpreadsheetImporterTest extends TestCase
         self::assertSame(2, $stored->sheets[0]->getCell('A2')->value);
     }
 
+    public function testAPictureInACellIsNoText(): void
+    {
+        $path = sys_get_temp_dir().'/importer-'.bin2hex(random_bytes(4));
+        $spreadsheet = new Spreadsheet();
+        try {
+            imagepng(imagecreatetruecolor(4, 4), $path.'.png');
+            $spreadsheet->getActiveSheet()->setCellValue('A1', (new Drawing())->setPath($path.'.png'))->setCellValue('A2', 'Bolt');
+            (new Xlsx($spreadsheet))->save($path.'.xlsx');
+            $sheet = self::stored((new SpreadsheetImporter())->import($path.'.xlsx')['model'])->sheets[0];
+        } finally {
+            array_map(unlink(...), glob($path.'.*') ?: []);
+        }
+
+        self::assertSame([null, 'Bolt'], [$sheet->getCell('A1')?->value, $sheet->getCell('A2')?->value]);
+    }
+
     /** What an old Excel for the Mac wrote counts the days from 1904. The day is the same one. */
     public function testADayIsTheSameInAFileOfAnOldMac(): void
     {
@@ -55,6 +72,14 @@ final class SpreadsheetImporterTest extends TestCase
         $model = $this->read(['xl/worksheets/sheet1.xml' => WorkbookFixture::offer('<row r="1"><c r="A1"><v>1</v></c></row><row r="1048576"><c r="XFD1048576" s="2"/></row>', '<pageMargins left="0.7" right="0.7" top="0.7" bottom="0.7" header="0.3" footer="0.3"/>')]);
 
         self::assertSame(['A1', 'XFD1048576'], array_keys($model->sheets[0]->cells));
+    }
+
+    /** Our own model has no tables, and a formula that calls one would be damaged in a file written from it. */
+    public function testAFormulaThatCallsATableNamesItsCells(): void
+    {
+        $cell = $this->read([])->sheets[1]->getCell('D2');
+
+        self::assertSame(['=SUM($B$2:$B$3)', 30], [$cell?->formula, $cell?->value]);
     }
 
     /** @param array<string, string> $parts */

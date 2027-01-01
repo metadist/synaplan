@@ -81,6 +81,40 @@ final class DocumentRendererTest extends TestCase
         self::assertSame([], glob($this->path.'*'));
     }
 
+    /** The result counts, which nobody knows before the workbook is calculated. */
+    public function testTheResultOfAFormulaFitsIntoItsColumn(): void
+    {
+        $sheet = $this->render(new SheetModel('S', ['A1' => new CellModel(1_234, 'number'), 'B1' => new CellModel(null, 'number', '=A1*1000000', '#,##0.00 "EUR"'), 'C1' => new CellModel('2026-05-04', 'string', null, 'yyyy-mm-dd')]));
+
+        self::assertSame([-1.0, 23.0, 13.0], array_map(static fn (string $column): float => $sheet->getColumnDimension($column)->getWidth(), ['A', 'B', 'C']));
+    }
+
+    public function testASheetMayHaveAnyName(): void
+    {
+        self::assertSame('Größe und Preis der Teile 2026', $this->render(new SheetModel("'Größe und Preis der Teile 2026' (neu)", ['A1' => new CellModel('x')]))->getTitle());
+    }
+
+    /** The same cell of several sheets: Excel can add them up, the library cannot. */
+    public function testAFormulaOnlyExcelKnowsIsLeftToExcel(): void
+    {
+        $sheet = $this->render(new SheetModel('S', ['A1' => new CellModel(1, 'number'), 'A2' => new CellModel(null, 'number', '=SUM(S:S!A1)')]));
+
+        self::assertSame(['=SUM(S:S!A1)', null], [$sheet->getCell('A2')->getValue(), $sheet->getCell('A2')->getOldCalculatedValue()]);
+        self::assertStringContainsString('fullCalcOnLoad="1"', $this->workbookXml());
+    }
+
+    /** The name of the other file is not in the new one, and Excel would take it for damaged. */
+    public function testAFormulaAboutAnotherFileIsItsLastResult(): void
+    {
+        $sheet = $this->render(new SheetModel('S', [
+            'A1' => new CellModel(12.5, 'number', '=[1]Prices!B2', '0.00'),
+            'A2' => new CellModel('Bolt', 'string', "='[1]Price list'!A2"),
+            'A3' => new CellModel(25, 'number', '=A1*2'),
+        ]));
+
+        self::assertSame([12.5, 'Bolt', '=A1*2', 25], [$sheet->getCell('A1')->getValue(), $sheet->getCell('A2')->getValue(), $sheet->getCell('A3')->getValue(), $sheet->getCell('A3')->getOldCalculatedValue()]);
+    }
+
     /** `fullCalcOnLoad` makes Excel ask to save a file that nobody changed. */
     public function testAWorkbookWithoutFormulasAsksForNoCalculation(): void
     {

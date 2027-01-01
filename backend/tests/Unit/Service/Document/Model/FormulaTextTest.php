@@ -23,6 +23,7 @@ final class FormulaTextTest extends TestCase
     #[TestWith(["=B2&'Costs 1'!B2"])]
     #[TestWith(['=5%'])]
     #[TestWith(['=""'])]
+    #[TestWith(['=[1]Prices!B2&"Stock[Count]"'])]
     public function testAFormulaThatCanBeRead(string $formula): void
     {
         self::assertNull(FormulaText::problem($formula));
@@ -39,6 +40,7 @@ final class FormulaTextTest extends TestCase
     #[TestWith(['=(A1+)', 'part'])]
     #[TestWith(['=SUM(,*A1)', 'part'])]
     #[TestWith(['="a"&', 'part'])]
+    #[TestWith(['=SUM(Stock[Count])', 'not a table'])]
     #[TestWith(['=', 'empty'])]
     #[TestWith(['', 'empty'])]
     public function testAFormulaThatCannotBeReadSaysWhy(string $formula, string $why): void
@@ -49,6 +51,18 @@ final class FormulaTextTest extends TestCase
     public function testAFormulaIsNotLongerThanAProgramTakes(): void
     {
         self::assertNotNull(FormulaText::problem('='.str_repeat('A1+', 3000).'1'));
+    }
+
+    #[TestWith(['=[1]Prices!B2', true])]
+    #[TestWith(["=SUM('C:\\prices\\[2026.xlsx]May'!B2:B9)", true])]
+    #[TestWith(['=[1]!Rate*2', true])]
+    #[TestWith(['=SUM(Stock[Count])', true])]
+    #[TestWith(['="[1]Prices!B2"&A1', false])]
+    #[TestWith(["='Prices 2026'!B2", false])]
+    #[TestWith(['=SUM(B2:B9)', false])]
+    public function testWhatANewFileDoesNotHave(string $formula, bool $isNotKept): void
+    {
+        self::assertSame($isNotKept, FormulaText::callsWhatIsNotKept($formula));
     }
 
     public function testAFormulaInAnotherCellCountsFromThere(): void

@@ -156,7 +156,13 @@ final readonly class DocumentEditCoordinator
         }
 
         $isNew = null === $session->fileId || $session->isCopy;
-        $file = $this->persistSession($session, $message, $ephemeral);
+        try {
+            $file = $this->persistSession($session, $message, $ephemeral);
+        } catch (\RuntimeException $e) {
+            $this->logger->error('DocumentEditCoordinator: the document could not be written, falling back', ['file_id' => $session->fileId, 'error' => $e->getMessage()]);
+
+            return null;
+        }
         $summary = $this->summarize($session);
         $version = null === $file ? null : $this->versionOf($file, $session, $summary);
         $content = self::replyText($loopResult->content, $isNew ? $file : null, $summary);
@@ -199,7 +205,13 @@ final readonly class DocumentEditCoordinator
         if (!$session->hasMutations()) {
             return new DocumentEditResult($loopResult->content, null, $session->operations, $loopResult->usage, null, $fidelityLossy, $loopResult->facadeMetered, $loopResult->facadeChargedCost, $loopResult->facadePriceKnown);
         }
-        $copy = $this->persistSession($session, $message, false);
+        try {
+            $copy = $this->persistSession($session, $message, false);
+        } catch (\RuntimeException $e) {
+            $this->logger->error('DocumentEditCoordinator: the changed copy could not be written', ['file_id' => $file->getId(), 'error' => $e->getMessage()]);
+
+            return null;
+        }
         if (null === $copy) {
             return null;
         }

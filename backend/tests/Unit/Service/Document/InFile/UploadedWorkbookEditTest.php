@@ -23,6 +23,8 @@ use App\Service\Document\Model\SpreadsheetModel;
 use App\Service\Document\Persist\DocumentRevisionService;
 use App\Service\Document\Persist\DocumentTextProjector;
 use App\Service\Document\Render\DocumentRenderer;
+use App\Service\Document\Render\DocxRenderer;
+use App\Service\Document\Render\PptxRendererAdapter;
 use App\Service\Document\Render\XlsxRenderer;
 use App\Service\Document\Serializer\DocumentModelSerializer;
 use App\Service\Document\Tool\AddChartTool;
@@ -39,6 +41,7 @@ use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use Symfony\Component\Filesystem\Filesystem;
+use Symfony\Component\Finder\Finder;
 
 /** An edit of a workbook somebody uploaded, from the file of the message to the file of the answer. */
 final class UploadedWorkbookEditTest extends TestCase
@@ -108,6 +111,26 @@ final class UploadedWorkbookEditTest extends TestCase
         self::assertStringContainsString('Notes', $this->part($result->file, 'xl/workbook.xml'));
         self::assertStringContainsString('Paid', $result->file->getFileText());
         self::assertSame($this->original, file_get_contents($this->dir.'/offer.xlsx'));
+        self::assertMatchesRegularExpression('~<f>SUM\(\$B\$2:\$B\$3\)</f><v>30</v>~', $this->part($result->file, 'xl/worksheets/sheet2.xml'), 'The new file has no table, so the formula calls the cells.');
+    }
+
+    /** Without an answer the chat would wait for the file for ever. */
+    #[TestWith([true])]
+    #[TestWith([false])]
+    public function testAFileThatCannotBeWrittenIsNoResult(bool $fromTheChatTool): void
+    {
+        $renderer = $this->createStub(DocumentRenderer::class);
+        $renderer->method('render')->willReturnCallback(static function (SpreadsheetModel $model, string $path): string {
+            file_put_contents($path, 'half a file');
+
+            throw new \OutOfBoundsException('no column');
+        });
+        $chart = static function (DocumentSession $session): void {
+            $session->record((new AddChartTool())->execute($session, ['sheet' => 'Offer 2027', 'type' => 'bar', 'title' => 'Price', 'categoriesRange' => 'A4:A6', 'valuesRange' => 'C4:C6']));
+        };
+
+        self::assertNull($this->ask($fromTheChatTool, $this->coordinator($chart, $renderer)));
+        self::assertSame([$this->dir.'/offer.xlsx'], array_map('strval', array_keys(iterator_to_array((new Finder())->files()->in($this->dir)))));
     }
 
     public function testANewSheetStandsBesideTheOthers(): void
@@ -134,6 +157,14 @@ final class UploadedWorkbookEditTest extends TestCase
     /** @param \Closure(DocumentSession): void $model what the model does */
     private function edit(bool $fromTheChatTool, \Closure $model): DocumentEditResult
     {
+        $result = $this->ask($fromTheChatTool, $this->coordinator($model));
+        self::assertNotNull($result);
+
+        return $result;
+    }
+
+    private function ask(bool $fromTheChatTool, DocumentEditCoordinator $coordinator): ?DocumentEditResult
+    {
         $file = (new File())->setUserId(2)->setFileName('offer.xlsx')->setFileType('xlsx')->setFilePath('offer.xlsx');
         (new \ReflectionProperty(File::class, 'id'))->setValue($file, 7);
         $message = new Message();
@@ -141,14 +172,12 @@ final class UploadedWorkbookEditTest extends TestCase
         $message->setText('Add the glue.');
         $message->addFile($file);
         $ask = [['role' => 'user', 'content' => 'Add the glue.']];
-        $result = $fromTheChatTool ? $this->coordinator($model)->editCopy($file, $message, $ask, []) : $this->coordinator($model)->run($ask, $message, []);
-        self::assertNotNull($result);
 
-        return $result;
+        return $fromTheChatTool ? $coordinator->editCopy($file, $message, $ask, []) : $coordinator->run($ask, $message, []);
     }
 
     /** @param \Closure(DocumentSession): void $model */
-    private function coordinator(\Closure $model): DocumentEditCoordinator
+    private function coordinator(\Closure $model, ?DocumentRenderer $renderer = null): DocumentEditCoordinator
     {
         $loop = $this->createStub(ChatToolLoop::class);
         $loop->method('run')->willReturnCallback(static function (array $messages, DocumentSession $session) use ($model): ChatToolLoopResult {
@@ -161,13 +190,8 @@ final class UploadedWorkbookEditTest extends TestCase
         });
         $revisions = $this->createStub(DocumentRevisionService::class);
         $revisions->method('append')->willReturn((new DocumentRevision())->setVersion(1));
-        $renderer = $this->createStub(DocumentRenderer::class);
-        $renderer->method('render')->willReturnCallback(static function (SpreadsheetModel $model, string $path): string {
-            (new XlsxRenderer())->render($model, $path);
-
-            return 'xlsx';
-        });
         $formulas = new FormulaProcess(new NullLogger());
+        $renderer ??= new DocumentRenderer(new XlsxRenderer(), new DocxRenderer(), $this->createStub(PptxRendererAdapter::class), $formulas);
 
         return new DocumentEditCoordinator(
             $this->createStub(DocumentToolsConfig::class),

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service\File\Office;
 
+use App\Service\Document\InFile\TableNames;
 use App\Service\Document\Model\SpreadsheetModel;
 use App\Service\Document\Render\XlsxRenderer;
 use PhpOffice\PhpSpreadsheet\Calculation\Calculation;
@@ -39,7 +40,7 @@ final readonly class FormulaEngine
 
     public function render(SpreadsheetModel $model, string $path): void
     {
-        (new XlsxRenderer())->render($model, $path, withResults: true);
+        (new XlsxRenderer())->render($model, $path, calculate: static fn (Cell $cell): mixed => $cell->getCalculatedValue());
     }
 
     /**
@@ -70,13 +71,13 @@ final readonly class FormulaEngine
     private function results(string $path): array
     {
         $workbook = IOFactory::createReader(IOFactory::READER_XLSX)->load($path);
-        $this->calculate($workbook);
+        $this->calculate($workbook, $path);
         $results = self::read($workbook);
         if (self::forgetUnknown($workbook)) {
             // For those the library takes what the file holds, which may be the result before the change. With
             // something else there, every cell that depends on one of them has another result as well.
             Calculation::getInstance($workbook)->clearCalculationCache();
-            $this->calculate($workbook);
+            $this->calculate($workbook, $path);
             foreach (self::read($workbook) as $sheet => $others) {
                 foreach ($others as $address => $other) {
                     $results[$sheet][$address] = $other === $results[$sheet][$address] ? $other : null;
@@ -131,9 +132,12 @@ final readonly class FormulaEngine
      * Replaces the result that the file holds for a formula. It is no proof:
      * some programs store 0 for every formula and leave the calculation to the
      * program that opens the file.
+     *
+     * @param string $path the file the workbook was read from
      */
-    public function calculate(Spreadsheet $workbook): void
+    public function calculate(Spreadsheet $workbook, string $path): void
     {
+        $called = self::nameCells($workbook, TableNames::of($path));
         $results = [];
         foreach (self::formulaCells($workbook) as $cell) {
             // Read first: the library moves on to other cells while it calculates.
@@ -148,8 +152,35 @@ final readonly class FormulaEngine
         }
         // Not before all are calculated: the library falls back to the result of a cell it cannot calculate.
         foreach ($results as [$sheet, $coordinate, $result]) {
-            $sheet->getCell($coordinate)->setCalculatedValue($result, false);
+            $cell = $sheet->getCell($coordinate);
+            $formula = $called[$sheet->getTitle()][$coordinate] ?? null;
+            if (null !== $formula) {
+                $result = $result === $cell->getValue() ? $formula : $result;
+                $cell = $cell->setValueExplicit($formula, DataType::TYPE_FORMULA);
+            }
+            $cell->setCalculatedValue($result, false);
         }
+    }
+
+    /**
+     * Puts cells in the place of the tables the formulas call, for as long as
+     * they are calculated.
+     *
+     * @return array<string, array<string, string>> the formulas as the file has them, by sheet and address
+     */
+    private static function nameCells(Spreadsheet $workbook, TableNames $tables): array
+    {
+        $called = [];
+        foreach (self::formulaCells($workbook) as $cell) {
+            [$sheet, $coordinate, $formula] = [$cell->getWorksheet()->getTitle(), $cell->getCoordinate(), $cell->getValueString()];
+            $named = $tables->resolve($formula, $sheet, $coordinate);
+            if ($named !== $formula) {
+                $called[$sheet][$coordinate] = $formula;
+                $cell->setValueExplicit($named, DataType::TYPE_FORMULA);
+            }
+        }
+
+        return $called;
     }
 
     public static function hasFormulas(Spreadsheet $workbook): bool

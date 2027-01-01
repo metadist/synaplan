@@ -17,13 +17,19 @@ final class FormulaText
     /** An operator with nothing behind it or nothing before it. An argument may be empty. */
     private const PART_MISSING = '~[-+*/^&=<>]\s*[*/^&,)]|[(,]\s*[*/^&]|[-+*/^&=<>,]\s*$~';
 
+    /** `[1]Prices!B2` or `'[1]Price list'!B2`: a cell of another file, and the number says where in this one its name is. */
+    private const OTHER_FILE = '/\'[^\']*\[[^\]]+\](?:[^\']|\'\')*\'!|(?<![\p{L}\p{N}._\\\\\]])\[\d+\][^!\s(),]*!/u';
+
+    /** `Stock[Count]`. Our own model has no tables, so a file written from it has none. */
+    private const TABLE = '/(?<![\p{L}\p{N}._\\\\!\]])[\p{L}_\\\\][\p{L}\p{N}._]*+\[/u';
+
     /**
      * A program that cannot read one formula takes the whole file for
      * damaged, so the model is told before the formula is in there.
      */
     public static function problem(string $formula): ?string
     {
-        $bare = (string) preg_replace('/"(?:[^"]|"")*"|\'(?:[^\']|\'\')*\'/', self::QUOTED, ltrim($formula, '= '));
+        $bare = self::bare($formula);
         if ('' === trim($bare)) {
             return 'The formula is empty';
         }
@@ -32,6 +38,9 @@ final class FormulaText
         }
         if (str_contains((string) preg_replace('/\{[^{}]*\}/', '', $bare), ';')) {
             return 'Separate the arguments of a formula with commas and use the English names of the functions, such as =ROUND(B2*0.19,2)';
+        }
+        if (1 === preg_match(self::TABLE, $bare)) {
+            return 'Name the cells in a formula, such as =SUM(B2:B9), and not a table';
         }
         $isOpen = [];
         foreach (str_split($bare) as $sign) {
@@ -54,5 +63,16 @@ final class FormulaText
         $moved = ReferenceHelper::getInstance()->updateFormulaReferences('='.ltrim($formula, '='), 'A1', $columns, $rows);
 
         return str_starts_with($formula, '=') ? $moved : substr($moved, 1);
+    }
+
+    /** Whether it calls something a file written from our own model does not have: another file, or a table. */
+    public static function callsWhatIsNotKept(string $formula): bool
+    {
+        return 1 === preg_match(self::OTHER_FILE, (string) preg_replace('/"(?:[^"]|"")*"/', self::QUOTED, $formula)) || 1 === preg_match(self::TABLE, self::bare($formula));
+    }
+
+    private static function bare(string $formula): string
+    {
+        return (string) preg_replace('/"(?:[^"]|"")*"|\'(?:[^\']|\'\')*\'/', self::QUOTED, ltrim($formula, '= '));
     }
 }

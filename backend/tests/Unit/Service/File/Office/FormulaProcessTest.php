@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Service\File\Office;
 
 use App\Service\File\Office\FormulaProcess;
+use App\Tests\Support\WorkbookFixture;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use PHPUnit\Framework\TestCase;
@@ -81,6 +82,17 @@ final class FormulaProcessTest extends TestCase
             ['Worksheet' => ['A1' => null, 'A2' => null, 'A3' => null, 'A6' => null]],
             (new FormulaProcess($this->loggerThatExpects(0)))->changedResults($this->path, $this->path),
         );
+    }
+
+    /** The library finds the tables of some programs only. The text keeps the formula as the file has it. */
+    public function testAFormulaThatCallsATableHasAResult(): void
+    {
+        $cells = '<row r="1"><c r="A1"><v>1</v></c></row><row r="2"><c r="B2"><v>10</v></c><c r="D2"><f>SUM(Stock[Count])</f></c></row><row r="3"><c r="B3"><v>25</v></c><c r="D3"><f>Stock[@Count]*D2</f></c></row>';
+        rename(WorkbookFixture::create(dirname($this->path), ['xl/worksheets/sheet2.xml' => WorkbookFixture::stock($cells)]), $this->path);
+        $text = (new FormulaProcess($this->loggerThatExpects(0)))->text($this->path, 'xlsx', 500);
+
+        self::assertStringContainsString('| =SUM(Stock[Count]) → 35 |', $text);
+        self::assertStringContainsString('| =Stock[@Count]*D2 → 875 |', $text);
     }
 
     public function testWithoutAResultTheFileIsStillThere(): void

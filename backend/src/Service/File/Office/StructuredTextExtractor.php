@@ -92,7 +92,7 @@ final readonly class StructuredTextExtractor
         $spreadsheet = $reader->load($absolutePath);
         // Before calculating: a formula that looks at an empty cell creates it.
         $sizes = array_map(static fn (Worksheet $sheet): array => [$sheet->getHighestDataRow(), $sheet->getHighestDataColumn()], $spreadsheet->getAllSheets());
-        $engine?->calculate($spreadsheet);
+        $engine?->calculate($spreadsheet, $absolutePath);
 
         $parts = null === $engine && FormulaEngine::hasFormulas($spreadsheet) ? [ReadingNote::formulasNotCalculated()] : [];
         foreach ($spreadsheet->getAllSheets() as $index => $sheet) {

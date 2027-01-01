@@ -8,6 +8,8 @@ namespace App\Tests\Support;
  * A workbook as Excel writes it, with what our own model does not know: two
  * sheets, one of them named like a number, with a look for every second row, a
  * shared formula, a chart, a comment, a table, rules and names that point at cells.
+ * The table is named from the top of the file, as some programs do. PhpSpreadsheet
+ * does not find it there.
  */
 final class WorkbookFixture
 {
@@ -114,7 +116,7 @@ final class WorkbookFixture
             'xl/worksheets/sheet1.xml' => self::offer(),
             'xl/worksheets/sheet2.xml' => self::stock(),
             'xl/worksheets/_rels/sheet1.xml.rels' => self::relations(['rId1' => ['drawing', '../drawings/drawing1.xml'], 'rId2' => ['vmlDrawing', '../drawings/notes.vml'], 'rId3' => ['comments', '../comments1.xml']]),
-            'xl/worksheets/_rels/sheet2.xml.rels' => self::relations(['rId1' => ['table', '../tables/table1.xml']]),
+            'xl/worksheets/_rels/sheet2.xml.rels' => self::relations(['rId1' => ['table', '/xl/tables/table1.xml']]),
             'xl/tables/table1.xml' => self::table(),
             'xl/styles.xml' => self::HEAD.'<styleSheet '.self::S.'><numFmts count="2"><numFmt numFmtId="164" formatCode="dd\.mm\.yyyy"/><numFmt numFmtId="165" formatCode="#,##0.00\ &quot;EUR&quot;"/></numFmts>'
                 .'<fonts count="3">'.$font('', 'theme="1"').$font('<b/>', 'rgb="FFFFFFFF"').$font('<b/>', 'theme="1"').'</fonts>'
