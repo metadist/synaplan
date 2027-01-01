@@ -57,8 +57,8 @@ final readonly class FileIndexer
     }
 
     /**
-     * The index holds nothing of the file yet: a caller that replaces its
-     * text has deleted the old entries.
+     * Whatever the index holds of the file is replaced. The caller deletes
+     * nothing: it does not know whether a newer text is in there by now.
      *
      * @param string|null $version the version of a cloud file the text is of, when each one is counted as read
      */
@@ -242,13 +242,18 @@ final readonly class FileIndexer
     /**
      * A file changed in the office editor in which nothing is written any more.
      *
-     * @return bool false when somebody still puts the text before into the index
+     * @param callable(): bool $isCurrent whether nobody has changed it again since; what is in the index can be of that version
+     *
+     * @return bool false when somebody has, or still puts the text before into the index
      *
      * @throws \RuntimeException when the index does not delete it
      */
-    public function clear(File $file): bool
+    public function clear(File $file, callable $isCurrent): bool
     {
-        return $this->completion->alone((int) $file->getId(), function () use ($file): bool {
+        return $this->completion->alone((int) $file->getId(), function () use ($file, $isCurrent): bool {
+            if (!$isCurrent()) {
+                return false;
+            }
             $lock = $this->dropEarlierRun($file);
             $lock?->release();
 
@@ -271,11 +276,8 @@ final readonly class FileIndexer
         if (!$lock->acquire()) {
             return null;
         }
-        $isEdited = $this->completion->isEdited($file->getFilePath());
-        if (null !== $run || null !== $file->getSourceId() || $isEdited) {
-            // A reader of the version before can have stored entries after they were deleted.
-            $this->storage->deleteByFile($run->userId ?? $file->getUserId(), $fileId, $isEdited);
-        }
+        // Entries that stay would be found beside the new ones, so this has to work.
+        $this->storage->deleteByFile($run->userId ?? $file->getUserId(), $fileId, true);
 
         return $lock;
     }

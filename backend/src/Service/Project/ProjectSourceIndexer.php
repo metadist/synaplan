@@ -15,7 +15,6 @@ use App\Service\File\FileUploadService;
 use App\Service\File\Index\FileIndexer;
 use App\Service\File\Index\IndexRequest;
 use App\Service\Project\File\FileReadingAdmission;
-use App\Service\RAG\VectorStorage\VectorStorageFacade;
 use App\Service\RateLimitService;
 use App\Service\Usage\StorageQuotaService;
 use Doctrine\ORM\EntityManagerInterface;
@@ -31,7 +30,6 @@ final readonly class ProjectSourceIndexer
     public function __construct(
         private FileStorageService $storage,
         private FileIndexer $indexer,
-        private VectorStorageFacade $vectorStorage,
         private StorageQuotaService $quota,
         private RateLimitService $rates,
         private EntityManagerInterface $em,
@@ -110,7 +108,6 @@ final readonly class ProjectSourceIndexer
 
     private function indexText(File $file, User $user, Project $project): bool
     {
-        $this->vectorStorage->deleteByFile($file->getUserId(), (int) $file->getId());
         $indexed = $this->indexer->index($file, new IndexRequest(
             $file->getFileText(),
             $file->getUserId(),

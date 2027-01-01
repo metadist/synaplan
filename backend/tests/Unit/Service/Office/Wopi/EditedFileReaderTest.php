@@ -53,6 +53,7 @@ final class EditedFileReaderTest extends TestCase
     private array|\Throwable $content = ['What it says now', []];
     private bool $isIndexed = true;
     private bool $isIndexBusy = false;
+    private ?\Closure $beforeClear = null;
     /** What somebody else has written into the row before it is locked. */
     private ?\Closure $onRefresh = null;
     private bool $isPending = false;
@@ -320,6 +321,17 @@ final class EditedFileReaderTest extends TestCase
         $this->assertNull($this->marks->of('notes.docx'));
     }
 
+    /** The entries can be of that version: somebody made it searchable right away. */
+    public function testAnEmptiedDocumentThatIsSavedAgainKeepsWhatTheIndexHas(): void
+    {
+        $this->saved(isSearchable: true);
+        $this->content = ['', []];
+        $this->beforeClear = fn () => $this->saved(isSearchable: true);
+        $this->assertFailedReading();
+
+        $this->assertSame(['read'], $this->done);
+    }
+
     /** It takes only the lock of the row, and comes between two looks at it. */
     public function testAFileThatAnUploadReplacesKeepsNothingOfTheVersionBefore(): void
     {
@@ -447,7 +459,11 @@ final class EditedFileReaderTest extends TestCase
             return \is_array($this->content) ? $this->content : throw $this->content;
         });
         $indexer = $this->createStub(FileIndexer::class);
-        $indexer->method('clear')->willReturnCallback(function (): bool {
+        $indexer->method('clear')->willReturnCallback(function (File $file, callable $isCurrent): bool {
+            ($this->beforeClear ?? static fn () => null)();
+            if (!$isCurrent()) {
+                return false;
+            }
             $this->done[] = 'clear the index';
 
             return !$this->isIndexBusy;
