@@ -120,6 +120,7 @@ final class CodingLoginTest extends TestCase
                 return $value;
             });
             $late->method('setIfAbsent')->willReturnCallback($redis->setIfAbsent(...));
+            $late->method('sMembers')->willReturnCallback($redis->sMembers(...));
 
             self::assertFalse($decide(new CodingLogin($late, $clock), $second));
             self::assertSame($expected, $login->status(self::CODE));
@@ -192,6 +193,20 @@ final class CodingLoginTest extends TestCase
 
         $this->assertAnswer(CodingLoginStatus::Expired, null);
         self::assertFalse($this->login->approve(self::CODE, 42, self::IP, true));
+    }
+
+    /** The address in the browser says until when the login is open. A late click on Allow must not add to it. */
+    public function testADecisionGivesTheTerminalNoMoreTime(): void
+    {
+        $this->clock->sleep(590);
+        $this->ask();
+        $this->clock->sleep(9);
+        self::assertTrue($this->login->approve(self::CODE, 42, self::IP, true));
+        $this->clock->sleep(1);
+
+        $this->assertAnswer(CodingLoginStatus::Expired, null);
+        $this->clock->sleep(60);
+        self::assertSame(CodingLoginStatus::Expired, $this->login->status(self::CODE));
     }
 
     public function testAUsedCodeStaysUsed(): void
@@ -315,14 +330,51 @@ final class CodingLoginTest extends TestCase
         self::assertSame(CodingLoginStatus::Expired, $this->login->status(self::CODE));
     }
 
-    /** Behind a pool of addresses each question may come from another one. The person was told "elsewhere". */
-    public function testATerminalThePersonKnewToMoveCollectsFromAnywhere(): void
+    /**
+     * Behind a pool of addresses each question may come from another one. All
+     * that asked before the person decided may collect. One that only comes
+     * afterwards may not, however many there were.
+     */
+    public function testATerminalThatMovesCollectsFromWhereItAskedBefore(): void
     {
-        $this->ask('198.51.100.4');
-        $this->ask('198.51.100.5');
+        $pool = ['198.51.100.4', '198.51.100.5', '198.51.100.6', '198.51.100.7'];
+        foreach ($pool as $ip) {
+            $this->ask($ip);
+        }
         self::assertTrue($this->login->approve(self::CODE, 42, self::IP, false));
 
-        self::assertSame(['status' => CodingLoginStatus::Approved, 'userId' => 42], $this->ask('198.51.100.6'));
+        self::assertSame(['status' => CodingLoginStatus::Waiting, 'userId' => null], $this->ask('198.51.100.8'));
+        self::assertSame(['status' => CodingLoginStatus::Approved, 'userId' => 42], $this->ask('198.51.100.7'));
+    }
+
+    /**
+     * While one question is being answered another one comes from elsewhere.
+     * Whichever is written last, the person is told about both networks.
+     */
+    public function testOfTwoQuestionsAtTheSameMomentNeitherHidesTheOther(): void
+    {
+        foreach (['get', 'sAdd', 'expire', 'set'] as $moment) {
+            $redis = $this->clockedRedis($this->clock);
+            $login = new CodingLogin($redis, $this->clock);
+            $login->poll(self::CODE, $this->expiresAt, self::IP);
+            $elsewhere = null;
+            $late = $this->createStub(RedisService::class);
+            foreach (['get', 'sAdd', 'expire', 'set'] as $method) {
+                $late->method($method)->willReturnCallback(function (mixed ...$arguments) use ($redis, $login, $method, $moment, &$elsewhere): mixed {
+                    $value = $redis->{$method}(...$arguments);
+                    if ($method === $moment) {
+                        $elsewhere ??= $login->poll(self::CODE, $this->expiresAt, '198.51.100.4');
+                    }
+
+                    return $value;
+                });
+            }
+
+            (new CodingLogin($late, $this->clock))->poll(self::CODE, $this->expiresAt, self::IP);
+
+            self::assertSame(['status' => CodingLoginStatus::Waiting, 'userId' => null], $elsewhere, $moment);
+            self::assertFalse($login->isSameNetwork(self::CODE, self::IP), 'another question after '.$moment);
+        }
     }
 
     public function testAnotherAddressOfOneIpv6ConnectionStartsNoFreshCount(): void

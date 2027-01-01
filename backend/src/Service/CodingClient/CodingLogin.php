@@ -23,7 +23,8 @@ use Symfony\Component\Clock\ClockInterface;
  * it are each written once and never changed, so two requests at the same
  * moment cannot both win. They outlive the login they belong to: a used code
  * stays used.
- *   coding_login:wait:{CODE}     -> JSON {seen, networks}, until the login lapses
+ *   coding_login:wait:{CODE}     -> when the terminal asked last, until the login lapses
+ *   coding_login:networks:{CODE} -> the set of networks it asked from, until the login lapses
  *   coding_login:decision:{CODE} -> JSON {userId, at, networks}; a denied login names no account
  *   coding_login:taken:{CODE}    -> when a question of the terminal collected the account
  *   coding_login:outcome:{CODE}  -> `connected`, or `expired` when no key could be made
@@ -51,6 +52,7 @@ final readonly class CodingLogin
     private const IPV4_IN_IPV6 = "\0\0\0\0\0\0\0\0\0\0\xff\xff";
 
     private const WAIT = 'coding_login:wait:';
+    private const NETWORKS = 'coding_login:networks:';
     private const DECISION = 'coding_login:decision:';
     private const TAKEN = 'coding_login:taken:';
     private const OUTCOME = 'coding_login:outcome:';
@@ -80,7 +82,12 @@ final readonly class CodingLogin
     /**
      * A question of the terminal. `Approved` names the account, to one
      * question only; the caller then makes the key and calls
-     * {@see finish()}.
+     * {@see finish()}. When the time of the terminal is over, a decision does
+     * not give it more.
+     *
+     * The network is noted before the terminal counts as waiting, and one at a
+     * time: of two questions at the same moment, neither hides the other's
+     * network from the person who decides.
      *
      * @param int $expiresAt when the terminal has to give up, as a Unix time
      *
@@ -89,19 +96,19 @@ final readonly class CodingLogin
     public function poll(string $code, int $expiresAt, string $ip): array
     {
         $now = $this->now();
+        if ($now >= $expiresAt) {
+            return self::answer(CodingLoginStatus::Expired);
+        }
         $decision = $this->decision($code);
         if (null !== $decision) {
             return $this->collect($code, $decision, $now, self::network($ip));
         }
-        if ($now >= $expiresAt) {
-            return self::answer(CodingLoginStatus::Expired);
-        }
-        $wait = $this->waiting($code);
-        if (null === $wait && !$this->mayStart($ip)) {
+        if (null === $this->lastQuestion($code) && !$this->mayStart($ip)) {
             return self::answer(CodingLoginStatus::Denied);
         }
-        $wait = ['seen' => $now, 'networks' => self::withNetwork($wait['networks'] ?? [], self::network($ip))];
-        $this->redis->set(self::WAIT.$code, json_encode($wait, \JSON_THROW_ON_ERROR), $expiresAt - $now);
+        $this->redis->sAdd(self::NETWORKS.$code, self::network($ip));
+        $this->redis->expire(self::NETWORKS.$code, $expiresAt - $now);
+        $this->redis->set(self::WAIT.$code, (string) $now, $expiresAt - $now);
 
         return self::answer(CodingLoginStatus::Waiting);
     }
@@ -118,7 +125,7 @@ final readonly class CodingLogin
         $now = $this->now();
         $decision = $this->decision($code);
         if (null === $decision) {
-            $seen = $this->waiting($code)['seen'] ?? null;
+            $seen = $this->lastQuestion($code);
 
             return null === $seen || $now - $seen > self::PRESENT_SECONDS ? CodingLoginStatus::Expired : CodingLoginStatus::Waiting;
         }
@@ -140,7 +147,7 @@ final readonly class CodingLogin
      */
     public function isSameNetwork(string $code, string $ip): ?bool
     {
-        return self::compare($this->waiting($code)['networks'] ?? [], self::network($ip));
+        return self::compare($this->redis->sMembers(self::NETWORKS.$code), self::network($ip));
     }
 
     /**
@@ -160,7 +167,7 @@ final readonly class CodingLogin
         if (CodingLoginStatus::Waiting !== $this->status($code)) {
             return false;
         }
-        $networks = $this->waiting($code)['networks'] ?? [];
+        $networks = $this->redis->sMembers(self::NETWORKS.$code);
         $now = self::compare($networks, self::network($ip));
         if (true !== $now && false !== $shown && $now !== $shown) {
             throw new CodingLoginMovedException();
@@ -199,7 +206,7 @@ final readonly class CodingLogin
         if ($now - $decision['at'] > self::GRANT_SECONDS) {
             return self::answer(CodingLoginStatus::Expired);
         }
-        if (self::withNetwork($decision['networks'], $network) !== $decision['networks']) {
+        if (!\in_array($network, $decision['networks'], true)) {
             return self::answer(CodingLoginStatus::Waiting);
         }
 
@@ -211,36 +218,26 @@ final readonly class CodingLogin
     /** @return array{userId: ?int, at: int, networks: list<string>}|null */
     private function decision(string $code): ?array
     {
-        $decision = $this->record(self::DECISION.$code);
+        $decision = json_decode($this->redis->get(self::DECISION.$code) ?? '', true);
+        if (!\is_array($decision) || !\is_int($decision['at'] ?? null)) {
+            return null;
+        }
         $userId = $decision['userId'] ?? null;
+        $networks = $decision['networks'] ?? null;
 
-        return \is_int($decision['at'] ?? null)
-            ? ['userId' => \is_int($userId) ? $userId : null, 'at' => $decision['at'], 'networks' => self::strings($decision['networks'] ?? null)]
-            : null;
+        return [
+            'userId' => \is_int($userId) ? $userId : null,
+            'at' => $decision['at'],
+            'networks' => \is_array($networks) ? array_values(array_filter($networks, is_string(...))) : [],
+        ];
     }
 
-    /** @return array{seen: int, networks: list<string>}|null */
-    private function waiting(string $code): ?array
+    /** @return int|null when the terminal asked last; null when none waits */
+    private function lastQuestion(string $code): ?int
     {
-        $wait = $this->record(self::WAIT.$code);
+        $seen = $this->redis->get(self::WAIT.$code);
 
-        return \is_int($wait['seen'] ?? null) && \is_array($wait['networks'] ?? null)
-            ? ['seen' => $wait['seen'], 'networks' => self::strings($wait['networks'])]
-            : null;
-    }
-
-    /** @return list<string> */
-    private static function strings(mixed $list): array
-    {
-        return \is_array($list) ? array_values(array_filter($list, is_string(...))) : [];
-    }
-
-    /** @return array<array-key, mixed> */
-    private function record(string $key): array
-    {
-        $record = json_decode($this->redis->get($key) ?? '', true);
-
-        return \is_array($record) ? $record : [];
+        return null === $seen ? null : (int) $seen;
     }
 
     private function now(): int
@@ -283,37 +280,12 @@ final readonly class CodingLogin
      */
     private static function compare(array $networks, string $browser): ?bool
     {
-        $comparable = self::ofSameFamily($networks, $browser);
+        $comparable = array_values(array_filter($networks, static fn (string $network): bool => $network[0] === $browser[0]));
         if ([] !== $comparable && [$browser] !== $comparable) {
             return false;
         }
 
         return [$browser] === $networks ? true : null;
-    }
-
-    /**
-     * Two networks of one family already say that the terminal is not where
-     * the browser is, so no more are kept.
-     *
-     * @param list<string> $networks
-     *
-     * @return list<string>
-     */
-    private static function withNetwork(array $networks, string $network): array
-    {
-        return \in_array($network, $networks, true) || \count(self::ofSameFamily($networks, $network)) > 1
-            ? $networks
-            : [...$networks, $network];
-    }
-
-    /**
-     * @param list<string> $networks
-     *
-     * @return list<string>
-     */
-    private static function ofSameFamily(array $networks, string $network): array
-    {
-        return array_values(array_filter($networks, static fn (string $other): bool => $other[0] === $network[0]));
     }
 
     /** @return array{status: CodingLoginStatus, userId: ?int} */
