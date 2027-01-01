@@ -57,23 +57,33 @@ final class EditorRequestsTest extends TestCase
     }
 
     /** A small model answers a short question at times without having read the document. */
-    public function testTheModelIsToldThatItHasNotReadTheDocumentYet(): void
+    public function testTheQuestionSaysThatTheDocumentIsNotReadYet(): void
     {
         $parsed = OpenAiChatCompletionRequest::fromJson(self::body('writer-question.json'));
-        $messages = EditorInstruction::addTo($parsed->messages, $parsed->tools, self::caller('writer-question.json'));
+        $caller = self::caller('writer-question.json');
+        [$own, $question] = $parsed->messages;
+        $messages = EditorInstruction::addTo($parsed->messages, $parsed->tools, $caller);
 
-        self::assertSame(['system', 'user'], array_column($messages, 'role'), 'not every model takes a second system message');
-        self::assertStringStartsWith((string) $parsed->messages[0]['content'], $messages[0]['content']);
-        self::assertStringContainsString('until you have read it with a tool', $messages[0]['content']);
-        self::assertSame($parsed->messages[1], $messages[1]);
+        self::assertCount(2, $messages);
+        self::assertSame($own, $messages[0], 'a sentence behind the long text of the editor is passed over');
+        self::assertStringContainsString('until you have read it with a tool', $messages[1]['content']);
+        self::assertStringEndsWith("\n\n".$question['content'], $messages[1]['content']);
 
-        $withoutOne = EditorInstruction::addTo([$parsed->messages[1]], $parsed->tools, self::caller('writer-question.json'));
-        self::assertSame(['system', 'user'], array_column($withoutOne, 'role'));
+        $inParts = EditorInstruction::addTo([['role' => 'user', 'content' => [['type' => 'text', 'text' => 'When?']]]], $parsed->tools, $caller);
+        self::assertStringContainsString('until you have read it', $inParts[0]['content'][0]['text']);
+        self::assertSame('When?', $inParts[0]['content'][1]['text']);
 
         // Who cannot read the document, and who is another client, gets what was sent.
-        self::assertSame($parsed->messages, EditorInstruction::addTo($parsed->messages, [], self::caller('writer-question.json')));
+        self::assertSame($parsed->messages, EditorInstruction::addTo($parsed->messages, [], $caller));
         $other = OpenAiChatCaller::of(Request::create('/v1/chat/completions', 'POST'), $parsed->messages);
         self::assertSame($parsed->messages, EditorInstruction::addTo($parsed->messages, $parsed->tools, $other));
+    }
+
+    public function testWhatAToolHasReadIsPassedOnAsItIs(): void
+    {
+        $parsed = OpenAiChatCompletionRequest::fromJson(self::body('writer-tool-result.json'));
+
+        self::assertSame($parsed->messages, EditorInstruction::addTo($parsed->messages, $parsed->tools, self::caller('writer-tool-result.json')));
     }
 
     /** The editor shows a picture only when its bytes are in the answer, and does not ask for them. */
