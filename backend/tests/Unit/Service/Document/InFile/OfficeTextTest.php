@@ -151,6 +151,51 @@ final class OfficeTextTest extends TestCase
         $this->assertStringContainsString('<w:sectPr>', $body);
     }
 
+    /** Word takes two tables in a row for one, and repairs a cell that ends with a table. */
+    public function testAParagraphWordNeedsNextToATableStaysWithoutItsText(): void
+    {
+        $line = static fn (string $text): string => '<w:p><w:r><w:t>'.$text.'</w:t></w:r></w:p>';
+        $table = static fn (string $inside): string => '<w:tbl><w:tr><w:tc>'.$inside.'</w:tc></w:tr></w:tbl>';
+        $text = $this->open(OfficeFileFixture::word($this->dir, $table($line('Above').$table($line('Inner')).'<w:bookmarkStart w:id="1" w:name="x"/>'.$line('Below')).$line('Between').$table($line('Next')).$line('End').'<w:sectPr/>'));
+        foreach (['Below', 'Between', 'End', 'Above'] as $gone) {
+            self::assertTrue($text->remove($this->numberOf($text, $gone)));
+        }
+
+        $empty = '<w:p><w:r><w:t></w:t></w:r></w:p>';
+        $this->assertStringContainsString(
+            '<w:body>'.$table($table($line('Inner')).'<w:bookmarkStart w:id="1" w:name="x"/>'.$empty).$empty.$table($line('Next')).$empty.'<w:sectPr/>',
+            str_replace('<w:t/>', '<w:t></w:t>', $this->saved($text)['word/document.xml']),
+        );
+    }
+
+    public function testANewParagraphInATextBoxIsInBothOfItsCopies(): void
+    {
+        $text = $this->open(OfficeFileFixture::word($this->dir));
+        $box = $this->numberOf($text, 'Box: 1200 EUR');
+        $text->add($box, OfficeText::AFTER, ['Valid until June'], $box);
+        $text->replace('until June', 'until July');
+
+        $this->assertSame(2, substr_count($this->saved($text)['word/document.xml'], '<w:p><w:r><w:t>Box: 1200 EUR</w:t></w:r></w:p><w:p><w:r><w:t>Valid until July</w:t></w:r></w:p>'));
+    }
+
+    /** Word writes the number of a page or a date anew. The words of a link or a table of contents are text. */
+    public function testWhatWordFillsInIsNotChangedAndTheWordsOfALinkAre(): void
+    {
+        $run = static fn (string $inside): string => '<w:r>'.$inside.'</w:r>';
+        $mark = static fn (string $type): string => '<w:r><w:fldChar w:fldCharType="'.$type.'"/></w:r>';
+        $field = static fn (string $says, string $shows): string => $mark('begin').$run('<w:instrText xml:space="preserve"> '.$says.' </w:instrText>').$mark('separate').$shows.$mark('end');
+        $say = static fn (string $text): string => $run('<w:t xml:space="preserve">'.$text.'</w:t>');
+        $text = $this->open(OfficeFileFixture::word($this->dir, '<w:p>'.$say('Page ').$field('PAGE', $say('12')).$say(' of ').'<w:fldSimple w:instr=" NUMPAGES ">'.$say('12').'</w:fldSimple></w:p>'
+            .'<w:p>'.$mark('begin').$run('<w:instrText> TOC \\h </w:instrText>').$mark('separate').$field('HYPERLINK \\l "a"', $say('Prices of 12 boats').$field('PAGEREF a', $say('12'))).'</w:p>'
+            .'<w:p>'.$say('Sizes ').$field('REF a \\r', $say('12')).$say(' and ').$field('REF a', $say('12 boats')).$mark('end').'</w:p>'));
+
+        $this->assertSame(['Page 12 of 12', 'Prices of 12 boats12', 'Sizes 12 and 12 boats'], \array_slice(array_column($text->lines(), 'text'), 0, 3));
+        $this->assertSame([2 => 1, 3 => 1, 4 => 1], $text->replace('12', '14'), 'The last one is the header.');
+        $this->assertSame(['Page 12 of 12', 'Prices of 14 boats12', 'Sizes 12 and 14 boats'], \array_slice(array_column($text->lines(), 'text'), 0, 3));
+        $this->assertTrue($text->write(1, 'Seite 12 von 12'));
+        $this->assertFalse($text->write(1, 'Seite 13 von 12'));
+    }
+
     public function testOneEndOfAFieldIsNotRemoved(): void
     {
         $text = $this->open(OfficeFileFixture::word($this->dir, '<w:p><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText> TOC </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>Contents</w:t></w:r></w:p><w:p><w:r><w:t>Offer 1</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>'));

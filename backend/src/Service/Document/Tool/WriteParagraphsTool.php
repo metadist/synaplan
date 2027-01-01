@@ -43,11 +43,14 @@ final class WriteParagraphsTool extends TextInFileTool
         $written = 0;
         $unknown = [];
         $kept = [];
+        $long = [];
         foreach ($entries as $entry) {
             $number = \is_array($entry) ? self::number($text, $entry['number'] ?? null) : null;
             $new = \is_array($entry) && \is_scalar($entry['text'] ?? null) ? trim((string) $entry['text'], "\r\n") : '';
             if (null === $number || '' === trim($new)) {
                 $unknown[] = \is_array($entry) && \is_scalar($entry['number'] ?? null) ? (string) $entry['number'] : '?';
+            } elseif (mb_strlen($text->text($number)) > self::WHOLE_CHARS) {
+                $long[] = $number;
             } elseif ($text->write($number, $new)) {
                 ++$written;
             } else {
@@ -57,6 +60,7 @@ final class WriteParagraphsTool extends TextInFileTool
         $notes = [
             [] === $unknown ? '' : sprintf('Not changed, no such paragraph or no text (remove_paragraphs takes one out): %s.', implode(', ', $unknown)),
             [] === $kept ? '' : sprintf('Not changed, because a tab, line break or page number in them would move: %s. Use replace_text for the words between them.', implode(', ', $kept)),
+            [] === $long ? '' : sprintf('Not changed, too long to be written anew as a whole: %s. Use replace_text for the words that change.', implode(', ', $long)),
         ];
 
         return 0 === $written

@@ -37,9 +37,9 @@ final class ReadParagraphsTool extends TextInFileTool
         $shown = '';
         $area = null;
         $row = 0;
-        $lines = $text->lines();
+        $lines = self::pieces($text->lines());
         foreach (\array_slice($lines, $from, null, true) as $index => $line) {
-            $entry = sprintf('[%d%s] %s', $line['number'], '' === $line['look'] ? '' : ' '.$line['look'], $line['text']);
+            $entry = sprintf('[%d%s%s] %s', $line['number'], '' === $line['look'] ? '' : ' '.$line['look'], $line['piece'], $line['text']);
             $entry = match (true) {
                 $area !== $line['area'] => ('' === $shown ? '' : "\n\n").'## '.$line['area']."\n".$entry,
                 0 !== $line['row'] && $row === $line['row'] => ' | '.$entry,
@@ -53,6 +53,26 @@ final class ReadParagraphsTool extends TextInFileTool
         }
 
         return '' === $shown ? '(no more text)' : $shown;
+    }
+
+    /**
+     * A paragraph too long for one answer takes several lines.
+     *
+     * @param list<array{number: int, area: string, look: string, row: int, text: string}> $lines
+     *
+     * @return list<array{number: int, area: string, look: string, row: int, text: string, piece: string}>
+     */
+    private static function pieces(array $lines): array
+    {
+        $shown = [];
+        foreach ($lines as $line) {
+            $pieces = mb_strlen($line['text']) > self::WHOLE_CHARS ? mb_str_split($line['text'], self::WHOLE_CHARS) : [$line['text']];
+            foreach ($pieces as $index => $piece) {
+                $shown[] = ['text' => $piece, 'piece' => 1 === \count($pieces) ? '' : sprintf(', piece %d of %d, change it with replace_text', $index + 1, \count($pieces))] + $line;
+            }
+        }
+
+        return $shown;
     }
 
     protected function on(OfficeText $text, DocumentSession $session, array $input): DocumentToolResult

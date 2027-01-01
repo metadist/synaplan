@@ -22,9 +22,19 @@ final readonly class Paragraph
     private const MARKS = ['bookmarkStart', 'bookmarkEnd', 'commentRangeStart', 'commentRangeEnd', 'permStart', 'permEnd'];
     private const PICTURES = ['drawing', 'pict', 'object'];
 
+    /** Between two tables, or behind one at the end of a cell, Word needs a paragraph. */
+    private const BLOCKS = ['tbl', 'sdt'];
+
     public function __construct(
         public \DOMElement $element,
+        private ?FixedFields $fixed = null,
     ) {
+    }
+
+    /** Another paragraph of the same part of the file. */
+    public function at(\DOMElement $element): self
+    {
+        return new self($element, $this->fixed);
     }
 
     public function text(): string
@@ -139,7 +149,7 @@ final readonly class Paragraph
         if ($fields['begin'] !== $fields['end']) {
             return false;
         }
-        if ($keep || !$this->hasSibling()) {
+        if ($keep || $this->isNeeded()) {
             foreach ($this->pieces() as [$node]) {
                 if (null !== $node) {
                     self::set($node, '');
@@ -184,16 +194,29 @@ final readonly class Paragraph
         return null === $style ? '' : self::value($style);
     }
 
-    /** Word wants a paragraph in every cell and a text box in every shape: the last one stays. */
-    private function hasSibling(): bool
+    /**
+     * A cell and a shape have at least one paragraph, and a cell ends with one.
+     * Word takes two tables with nothing between them for one.
+     */
+    private function isNeeded(): bool
     {
-        foreach ($this->element->parentNode->childNodes ?? [] as $node) {
-            if ($node !== $this->element && 'p' === $node->localName) {
-                return true;
-            }
+        [$before, $after] = [$this->neighbour(false), $this->neighbour(true)];
+        if ('p' === $before || 'p' === $after) {
+            return false;
         }
 
-        return 'body' === $this->element->parentNode?->localName;
+        return \in_array($before, self::BLOCKS, true) || !\in_array($after, self::BLOCKS, true);
+    }
+
+    /** What stands next to the paragraph, or '' at the end of its cell, shape or document. */
+    private function neighbour(bool $isAfter): string
+    {
+        $node = $this->element;
+        do {
+            $node = $isAfter ? $node->nextSibling : $node->previousSibling;
+        } while (null !== $node && (!$node instanceof \DOMElement || \in_array($node->localName, self::MARKS, true)));
+
+        return \in_array($node?->localName, ['p', ...self::BLOCKS], true) ? (string) $node->localName : '';
     }
 
     private function firstRun(): ?\DOMElement
@@ -212,13 +235,13 @@ final readonly class Paragraph
     private function pieces(): array
     {
         $pieces = [];
-        self::collect($this->element, $pieces);
+        $this->collect($this->element, $pieces);
 
         return $pieces;
     }
 
     /** @param list<array{0: \DOMElement|null, 1: string}> $pieces */
-    private static function collect(\DOMElement $in, array &$pieces): void
+    private function collect(\DOMElement $in, array &$pieces): void
     {
         foreach ($in->childNodes as $node) {
             $name = (string) $node->localName;
@@ -227,14 +250,13 @@ final readonly class Paragraph
                 continue;
             }
             if ('t' === $name) {
-                $pieces[] = [$node, $node->textContent];
-            } elseif ('fld' === $name) {
-                // The number or date a program fills in.
+                $pieces[] = [true === $this->fixed?->holds($node) ? null : $node, $node->textContent];
+            } elseif (FixedFields::isOne($node)) {
                 $pieces[] = [null, trim($node->textContent)];
             } elseif (isset(self::GAPS[$name])) {
                 $pieces[] = [null, self::GAPS[$name]];
             } else {
-                self::collect($node, $pieces);
+                $this->collect($node, $pieces);
             }
         }
     }

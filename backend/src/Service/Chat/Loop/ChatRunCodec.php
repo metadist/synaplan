@@ -56,6 +56,7 @@ final readonly class ChatRunCodec implements RunStateCodec
             'media' => $state->media,
             'changed' => (object) $state->changed,
             'rebuilt' => $state->rebuilt,
+            'built_anew' => (object) $state->builtAnew,
             'head' => $state->head,
             'window' => $state->window,
             'maxOutput' => $state->maxOutput,
@@ -194,6 +195,7 @@ final readonly class ChatRunCodec implements RunStateCodec
         $state->media = ChatRunMediaBook::decode($data['media'] ?? []);
         $state->changed = self::changed($data['changed'] ?? []);
         $state->rebuilt = self::names($data['rebuilt'] ?? []);
+        $state->builtAnew = self::builtAnew($data['built_anew'] ?? []);
         $head = $data['head'] ?? 0;
         $state->head = \is_int($head) ? min(max(0, $head), \count($state->messages)) : 0;
         $state->window = self::positiveInt($data['window'] ?? null) ? (int) $data['window'] : null;
@@ -340,7 +342,7 @@ final readonly class ChatRunCodec implements RunStateCodec
     }
 
     /**
-     * @return array<int, array{to: int, step: int, rebuilt?: string}>
+     * @return array<int, array{to: int, step: int}>
      */
     private static function changed(mixed $raw): array
     {
@@ -350,9 +352,19 @@ final readonly class ChatRunCodec implements RunStateCodec
             $step = \is_array($copy) ? ($copy['step'] ?? null) : null;
             if (is_numeric($from) && (int) $from > 0 && \is_int($to) && $to > 0 && \is_int($step) && \count($out) < self::MAX_FILES) {
                 $out[(int) $from] = ['to' => $to, 'step' => $step];
-                foreach (self::names([$copy['rebuilt'] ?? null]) as $name) {
-                    $out[(int) $from]['rebuilt'] = $name;
-                }
+            }
+        }
+
+        return $out;
+    }
+
+    /** @return array<int, string> */
+    private static function builtAnew(mixed $raw): array
+    {
+        $out = [];
+        foreach (\is_array($raw) ? $raw : [] as $copy => $name) {
+            foreach ((int) $copy > 0 && \count($out) < self::MAX_FILES ? self::names([$name]) : [] as $plain) {
+                $out[(int) $copy] = $plain;
             }
         }
 

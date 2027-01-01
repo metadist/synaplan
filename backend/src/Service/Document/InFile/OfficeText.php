@@ -23,9 +23,10 @@ final class OfficeText
         private readonly OfficePackage $package,
     ) {
         foreach ($package->parts() as $part) {
+            $fixed = FixedFields::in($part['document']);
             foreach ($part['document']->getElementsByTagName('*') as $element) {
                 if ('p' === $element->localName && !self::isCopyForOldPrograms($element)) {
-                    $this->paragraphs[\count($this->paragraphs) + 1] = new Paragraph($element);
+                    $this->paragraphs[\count($this->paragraphs) + 1] = new Paragraph($element, $fixed);
                 }
             }
         }
@@ -101,6 +102,11 @@ final class OfficeText
         return isset($this->paragraphs[$number]);
     }
 
+    public function text(int $number): string
+    {
+        return $this->paragraphs[$number]->text();
+    }
+
     /** @return array<int, int> number of each paragraph with the text => how often it was found there */
     public function replace(string $search, string $with): array
     {
@@ -139,25 +145,21 @@ final class OfficeText
      */
     public function add(int $number, string $place, array $texts, int $like): ?array
     {
-        $anchor = $this->paragraphs[$number]->element;
-        if (self::AFTER_TABLE === $place) {
-            $anchor = $this->outermostTable($this->paragraphs[$number]);
-            if (null === $anchor) {
-                return null;
-            }
+        $paragraph = $this->paragraphs[$number];
+        $twin = $this->twin($paragraph);
+        $new = self::insert($paragraph, $place, $texts, $this->paragraphs[$like]);
+        if (null === $new) {
+            return null;
         }
-        $document = $anchor->ownerDocument;
-        $parent = $anchor->parentNode;
-        \assert($document instanceof \DOMDocument && $parent instanceof \DOMNode);
-        $next = self::BEFORE === $place ? $anchor : $anchor->nextSibling;
+        if (null !== $twin) {
+            self::insert($twin, $place, $texts, $this->twin($this->paragraphs[$like]) ?? $this->paragraphs[$like]);
+        }
         $added = [];
-        foreach ($texts as $text) {
-            $new = $this->paragraphs[$like]->another($text, $document);
-            $parent->insertBefore($new->element, $next);
-            $this->paragraphs[] = $new;
+        foreach ($new as $one) {
+            $this->paragraphs[] = $one;
             $added[] = (int) array_key_last($this->paragraphs);
         }
-        $this->package->touch($anchor);
+        $this->package->touch($paragraph->element);
 
         return $added;
     }
@@ -185,7 +187,31 @@ final class OfficeText
         $this->package->saveAs($absolutePath);
     }
 
-    private function outermostTable(Paragraph $paragraph): ?\DOMElement
+    /**
+     * @param list<string> $texts
+     *
+     * @return list<Paragraph>|null null when there is no table to go below
+     */
+    private static function insert(Paragraph $at, string $place, array $texts, Paragraph $like): ?array
+    {
+        $anchor = self::AFTER_TABLE === $place ? self::outermostTable($at) : $at->element;
+        if (null === $anchor) {
+            return null;
+        }
+        $document = $anchor->ownerDocument;
+        $parent = $anchor->parentNode;
+        \assert($document instanceof \DOMDocument && $parent instanceof \DOMNode);
+        $next = self::BEFORE === $place ? $anchor : $anchor->nextSibling;
+        $new = [];
+        foreach ($texts as $text) {
+            $new[] = $one = $like->another($text, $document);
+            $parent->insertBefore($one->element, $next);
+        }
+
+        return $new;
+    }
+
+    private static function outermostTable(Paragraph $paragraph): ?\DOMElement
     {
         $table = $paragraph->within('tbl');
         while (null !== $table && null !== ($around = new Paragraph($table)->within('tbl'))) {
@@ -215,7 +241,7 @@ final class OfficeText
         $copied = self::paragraphsIn($copy);
         $index = array_search($paragraph->element, $own, true);
 
-        return false !== $index && \count($own) === \count($copied) ? new Paragraph($copied[$index]) : null;
+        return false !== $index && \count($own) === \count($copied) ? $paragraph->at($copied[$index]) : null;
     }
 
     /** @return list<\DOMElement> */
