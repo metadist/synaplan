@@ -21,7 +21,10 @@ namespace App\Message;
  */
 final readonly class SummarizeApiSessionCommand
 {
-    /** @param int|null $summaryModelId the model that writes the summary; null for the one the account sums up with */
+    /** No model reads the session: the person's own words stand in for the summary. */
+    public const NO_MODEL = 0;
+
+    /** @param int|null $summaryModelId the model that writes the summary, or {@see NO_MODEL}; null for the one the account sums up with */
     public function __construct(
         private int $userId,
         private string $sessionKey,

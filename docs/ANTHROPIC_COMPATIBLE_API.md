@@ -70,7 +70,7 @@ search or vision:
 | `UPSTREAM_URL` | `https://api.anthropic.com` | Admin-set global upstream (HTTPS; http only for loopback/private) |
 | `MODEL_ALIASES` | `{}` | Map Claude Code model IDs → catalog IDs |
 | `BUDGET_NOTICE_ENABLED` | `1` | One-time ≥90% budget notice in the response |
-| `SESSION_SUMMARY_ENABLED` | `1` | Debounced AI summary chat per API session (uses the sorting model, shared with the OpenAI-compatible API) |
+| `SESSION_SUMMARY_ENABLED` | `1` | Debounced AI summary chat per API session, shared with the OpenAI-compatible API. The analysis model of the account writes the summary. For Kilo Code and OpenCode it is the model of the request, and no model when the request ran on your own provider key: the chat then shows the start of what you asked |
 | `MCP_TOOLS_ENABLED` | `0` | Inject the user’s MCP catalog and run a server-side tool loop |
 | `MCP_TOOLS_WITH_CLIENT_TOOLS` | `0` | Also inject when the client already sent `tools` (off — Claude Code brings its own) |
 | `MCP_MAX_ITERATIONS` | `8` | Max LLM↔tool rounds per request (applies to every server-side tool) |

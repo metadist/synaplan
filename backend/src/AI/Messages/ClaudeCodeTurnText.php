@@ -42,8 +42,8 @@ final class ClaudeCodeTurnText
             return true;
         }
 
-        // Kilo Code and OpenCode: name the session, and condense a long one.
-        if (1 === preg_match('/^(generate a title for this conversation|here is the conversation so far:\s*<conversation>)/i', $trimmed)) {
+        // Kilo Code and OpenCode: name the session, and condense a long one. Nothing else stands on the line.
+        if (1 === preg_match('/^(generate a title for this conversation:[ \t]*(\R|$)|here is the conversation so far:\s*<conversation>)/i', $trimmed)) {
             return true;
         }
 

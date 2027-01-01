@@ -11,6 +11,7 @@ use App\AI\Service\AiFacade;
 use App\Entity\Chat;
 use App\Entity\Message;
 use App\Entity\User;
+use App\Message\SummarizeApiSessionCommand;
 use App\Repository\ChatRepository;
 use App\Service\ModelConfigService;
 use App\Service\Prompt\LanguageDirectiveBuilder;
@@ -99,7 +100,8 @@ final readonly class ApiSessionSummaryService
      * Cheap when debounced (cache write only); one summarizer call plus a
      * BMESSAGES upsert when the refresh window is due.
      *
-     * @param int|null $summaryModelId the model that writes the summary; null for the one the account sums up with
+     * @param int|null $summaryModelId the model that writes the summary, or {@see SummarizeApiSessionCommand::NO_MODEL};
+     *                                 null for the one the account sums up with
      */
     public function record(
         int $userId,
@@ -193,6 +195,9 @@ final readonly class ApiSessionSummaryService
      */
     private function summarize(User $user, string $previousSummary, array $pending, string $client, string $model, string $language, ?int $summaryModelId): ?string
     {
+        if (SummarizeApiSessionCommand::NO_MODEL === $summaryModelId) {
+            return $this->plainExcerptSummary($pending);
+        }
         $userId = (int) $user->getId();
         $modelConfig = null === $summaryModelId ? $this->modelConfigService->getSummaryModelConfig($userId) : [
             'model' => $this->modelConfigService->getModelName($summaryModelId),
@@ -561,7 +566,7 @@ final readonly class ApiSessionSummaryService
     }
 
     /**
-     * Factual stand-in when no real summarizer model is configured.
+     * Factual stand-in when no real summarizer model is configured, or none may read the session.
      * Uses the person's own request text, never the dev stub's canned reply.
      *
      * @param list<string> $pending

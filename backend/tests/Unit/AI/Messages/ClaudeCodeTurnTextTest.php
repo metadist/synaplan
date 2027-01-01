@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit\AI\Messages;
 
 use App\AI\Messages\ClaudeCodeTurnText;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 final class ClaudeCodeTurnTextTest extends TestCase
@@ -32,7 +33,23 @@ final class ClaudeCodeTurnTextTest extends TestCase
     {
         self::assertSame('', ClaudeCodeTurnText::visibleRequest("Generate a title for this conversation:\n\n1. fix the bug"));
         self::assertSame('', ClaudeCodeTurnText::visibleRequest("Here is the conversation so far:\n\n<conversation>\n[User]: fix the bug\n</conversation>\n\nCreate a new anchored summary."));
-        self::assertNotSame('', ClaudeCodeTurnText::visibleRequest('Generate a title for my blog post.'));
+        self::assertSame('', ClaudeCodeTurnText::visibleRequest("Generate a title for this conversation:\n"), 'OpenCode sends the conversation after it');
+    }
+
+    #[DataProvider('requestsForATitle')]
+    public function testKeepsARequestThatOnlyStartsLikeASideRequest(string $request): void
+    {
+        self::assertSame($request, ClaudeCodeTurnText::visibleRequest($request));
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function requestsForATitle(): iterable
+    {
+        yield 'for something else' => ['Generate a title for my blog post.'];
+        yield 'for this conversation, with a topic' => ['Generate a title for this conversation about HTTP caching.'];
+        yield 'with a colon and the topic behind it' => ['Generate a title for this conversation: it should name HTTP caching.'];
+        yield 'as a sentence' => ['Generate a title for this conversation'];
+        yield 'about a conversation of their own' => ['Here is the conversation so far: I asked, he refused. What now?'];
     }
 
     public function testDropsSuggestionMode(): void

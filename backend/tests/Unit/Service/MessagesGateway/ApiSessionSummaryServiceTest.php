@@ -9,6 +9,7 @@ use App\AI\Service\AiFacade;
 use App\Entity\Chat;
 use App\Entity\Message;
 use App\Entity\User;
+use App\Message\SummarizeApiSessionCommand;
 use App\Repository\ChatRepository;
 use App\Service\MessagesGateway\ApiSessionStates;
 use App\Service\MessagesGateway\ApiSessionSummaryService;
@@ -155,6 +156,16 @@ final class ApiSessionSummaryServiceTest extends TestCase
         $this->service->record(self::USER_ID, self::SESSION_KEY, 'kilo-code', 'z-ai/glm-5.3', 'Fix the parser', 'Done.', summaryModelId: 77);
 
         $this->assertSame('The session fixes the CSV parser.', $this->readState()['summary']);
+    }
+
+    public function testASessionNoModelMayReadKeepsThePersonsOwnWords(): void
+    {
+        $this->aiFacade->expects($this->never())->method('chat');
+        $this->rateLimitService->expects($this->never())->method('recordUsage');
+
+        $this->service->record(self::USER_ID, self::SESSION_KEY, 'kilo-code', 'claude-opus-5-6', 'Fix the parser', 'Done.', summaryModelId: SummarizeApiSessionCommand::NO_MODEL);
+
+        $this->assertSame('Fix the parser', $this->readState()['summary']);
     }
 
     public function testRequestInsideDebounceWindowOnlyBuffersExcerpt(): void
