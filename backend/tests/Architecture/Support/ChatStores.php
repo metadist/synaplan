@@ -220,6 +220,7 @@ final class ChatStores
         'Security/LegacyApiKeyUsageSubscriber',
         'Service/Admin/SystemConfig/EnvSettings',
         'Service/Admin/SystemConfig/SystemConfigWriter',
+        'Service/Api/IssuedToolCalls',
         'Service/Auth/AppleIdentityTokenVerifier',
         'Service/Auth/CodeSignup',
         'Service/Auth/JwtValidator',

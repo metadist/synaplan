@@ -51,21 +51,22 @@ final class OpenAiGatewayAdmission
      *
      * One coding task takes tens of requests, one for each round of tool
      * calls. Counted as messages they would use up an hour's allowance within
-     * a few tasks. So a request that only returns a tool's result is held by
-     * the cost budget alone. Where the budget does not hold it, every request
-     * counts as a message: the account has no budget, or Synaplan's own tools
-     * run, whose web searches the budget does not see. The third case, a model
-     * that costs nothing, is for {@see admitStep()}, once the model is known.
+     * a few tasks. So a request that only returns the result of a tool call
+     * this account was given ({@see IssuedToolCalls}) is held by the cost
+     * budget alone. Where the budget does not hold it, every request counts as
+     * a message: the account has no budget, or Synaplan's own tools run, whose
+     * web searches the budget does not see. The third case, a model that costs
+     * nothing, is for {@see admitStep()}, once the model is known.
      *
      * @param list<string> $serverTools the Synaplan tools the caller asked for
      *
      * @throws OpenAiGatewayException when the request must not reach a provider
      */
-    public static function admitTurn(RateLimitService $rateLimitService, User $user, OpenAiChatCaller $caller, array $serverTools = []): bool
+    public static function admitTurn(RateLimitService $rateLimitService, IssuedToolCalls $issued, User $user, OpenAiChatCaller $caller, array $serverTools = []): bool
     {
-        if ($caller->continuesTurn && !$caller->gated && [] === $serverTools) {
+        if (null !== $caller->returnedCall && !$caller->gated && [] === $serverTools) {
             $budget = $rateLimitService->checkCostBudget($user);
-            if ((float) $budget['budget'] > 0) {
+            if ((float) $budget['budget'] > 0 && $issued->takeReturn((int) $user->getId(), $caller->returnedCall)) {
                 return $budget['allowed'] ? true : throw OpenAiGatewayException::budgetExhausted();
             }
         }

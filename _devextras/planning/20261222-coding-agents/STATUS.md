@@ -82,7 +82,8 @@ What the pull request brings:
   editor, the models.
 - A tool step is held by the budget and does not count as a message of
   the hour. One task takes tens of steps; an EDU, CORE or PRO account has
-  100 messages an hour.
+  100 messages an hour. Synaplan notes the tool calls it gives out, so a
+  made-up result counts as a message.
 - A streamed answer sends a sign of life every 10 seconds. GLM 5.3 was
   silent for 45 seconds on a hard question.
 - Cached tokens are reported and the price is the one in force, so Kilo
@@ -99,7 +100,7 @@ Rules set here, for the owner to confirm or change:
 | A session starts with `z-ai/glm-5.3` (`CONFIG_MESSAGES_GATEWAY_CODING_MODEL`) | The owner's first use case |
 | Kilo works with at most 256,000 tokens of a larger window | A cached step costs US$0.10 there and US$0.46 at a million |
 | Claude models only with Allow the server key | D11, the same rule as on `/v1/messages` |
-| Side jobs (session titles) go to the model of the session | A fixed model would send a part of every session to one provider, whatever the person chose |
+| Side jobs (session titles) and the summary of the session chat go to the model of the session | Another model would send a part of every session to one provider, whatever the person chose. A summary with GLM 5.3 came to US$0.002. What stays: the search index reads the title and the first three instructions with the search model of the installation, as for every chat |
 | The working window ends 20,000 tokens before a size from which a provider charges more | The clients drop that higher price from a configuration, so they could not show it |
 
 Left out, each its own pull request: the same treatment of tool steps on

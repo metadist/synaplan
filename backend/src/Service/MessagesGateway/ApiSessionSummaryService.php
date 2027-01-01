@@ -38,8 +38,9 @@ use Symfony\Component\Lock\LockFactory;
  * window, not one per request.
  *
  * The summarizer model resolves via
- * {@see ModelConfigService::getSummaryModelConfig()} (ANALYZE → CHAT). Never
- * hardcodes a model name.
+ * {@see ModelConfigService::getSummaryModelConfig()} (ANALYZE → CHAT), unless
+ * the dispatcher names one: in a coding client the person chose the model, and
+ * with it the provider that reads their code. Never hardcodes a model name.
  *
  * Privacy: no full transcripts are persisted, only the short capped excerpts
  * ({@see self::EXCERPT_MAX_CHARS}) as turns plus the derived summary. Pending
@@ -66,6 +67,8 @@ final readonly class ApiSessionSummaryService
      * MessageSorter::CLASSIFICATION_MAX_TOKENS.
      */
     private const SUMMARY_MAX_TOKENS = 1024;
+    /** A model people code with may think longer, and an answer cut off is paid for and worth nothing. */
+    private const SESSION_MODEL_MAX_TOKENS = 4096;
 
     private const CHAT_SOURCE = 'api';
     private const MESSAGE_TYPE = 'API';
@@ -95,6 +98,8 @@ final readonly class ApiSessionSummaryService
      *
      * Cheap when debounced (cache write only); one summarizer call plus a
      * BMESSAGES upsert when the refresh window is due.
+     *
+     * @param int|null $summaryModelId the model that writes the summary; null for the one the account sums up with
      */
     public function record(
         int $userId,
@@ -104,6 +109,7 @@ final readonly class ApiSessionSummaryService
         string $requestExcerpt,
         string $responseExcerpt,
         bool $interrupted = false,
+        ?int $summaryModelId = null,
     ): void {
         $humanRequest = AnthropicContentText::humanText($requestExcerpt);
         $requestExcerpt = ClaudeCodeTurnText::visibleRequest($humanRequest);
@@ -154,7 +160,7 @@ final readonly class ApiSessionSummaryService
             }
 
             $language = $this->resolveSummaryLanguage($user, $state['pending']);
-            $summary = $this->summarize($user, $state['summary'], $state['pending'], $client, $model, $language);
+            $summary = $this->summarize($user, $state['summary'], $state['pending'], $client, $model, $language, $summaryModelId);
             $chat = null !== $state['chatId'] ? $this->chats->find($state['chatId']) : null;
             if (null !== $state['chatId'] && null === $chat) {
                 // Deleted while the model answered: what it wrote retells that chat.
@@ -185,10 +191,14 @@ final readonly class ApiSessionSummaryService
     /**
      * @param list<string> $pending
      */
-    private function summarize(User $user, string $previousSummary, array $pending, string $client, string $model, string $language): ?string
+    private function summarize(User $user, string $previousSummary, array $pending, string $client, string $model, string $language, ?int $summaryModelId): ?string
     {
         $userId = (int) $user->getId();
-        $modelConfig = $this->modelConfigService->getSummaryModelConfig($userId);
+        $modelConfig = null === $summaryModelId ? $this->modelConfigService->getSummaryModelConfig($userId) : [
+            'model' => $this->modelConfigService->getModelName($summaryModelId),
+            'provider' => $this->modelConfigService->getProviderForModel($summaryModelId),
+            'model_id' => $summaryModelId,
+        ];
         $provider = strtolower(trim((string) ($modelConfig['provider'] ?? '')));
         $modelName = $modelConfig['model'] ?? null;
         // The dev stub answers with a canned "demo mode" paragraph and a
@@ -211,7 +221,7 @@ final readonly class ApiSessionSummaryService
                 'provider' => $modelConfig['provider'] ?? null,
                 'model' => $modelName,
                 'temperature' => 0.2,
-                'max_tokens' => self::SUMMARY_MAX_TOKENS,
+                'max_tokens' => null === $summaryModelId ? self::SUMMARY_MAX_TOKENS : self::SESSION_MODEL_MAX_TOKENS,
                 'caller_meters' => true,
             ]);
 

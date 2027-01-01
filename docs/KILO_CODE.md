@@ -167,7 +167,7 @@ To settle it for good, for yourself in `~/.config/kilo/kilo.jsonc` or for everyb
 
 Here questions and searches through the code go to the cheaper model, and the work stays with GLM 5.3. A model id in `kilo.jsonc` is always `synaplan/` and the id from the list. The file of the project wins over your own, and your own over what Synaplan sends.
 
-**Side jobs**, such as the title of a new session, go to the model of the session. So nothing you type reaches a provider you did not choose. To give them to a cheaper model, set `"small_model": "synaplan/z-ai/glm-5.3-flash"`.
+**Side jobs**, such as the title of a new session, go to the model of the session, and so does the summary in [your session in Synaplan](#your-sessions-in-synaplan). To give titles and the like to a cheaper model, set `"small_model": "synaplan/z-ai/glm-5.3-flash"`.
 
 ### Change the model in the middle of a session
 
@@ -359,14 +359,16 @@ To spend less: one session for one task, `/compact` between parts, names of file
 | Limit | What happens |
 | ----- | ------------ |
 | **Budget** of the account used up | The request is refused with a message that says so. Kilo Code stops; the session is kept. |
-| **Messages per hour** of the plan | Each instruction counts as one message. So does the title Kilo Code asks for in a new session, and each time it condenses one. The steps in which it only returns the result of a tool do not count, as long as the budget of the account holds them. On an account without a budget, and on a model that costs nothing, every step counts. |
+| **Messages per hour** of the plan | Each instruction counts as one message. So does the title Kilo Code asks for in a new session, and each time it condenses one. The steps in which it only returns the result of a tool do not count, as long as the budget of the account holds them. A result that comes back more than a day after the model asked for it, or for the seventh time, counts. On an account without a budget, and on a model that costs nothing, every step counts. |
 | **Provider busy** or too many requests | Kilo Code waits and tries again by itself, up to five times. |
 | **Long thinking** | A hard question can take the model a minute before the first word. Synaplan sends a sign of life every 10 seconds, so no proxy in between gives up. Kilo Code itself waits five minutes for an answer to begin. |
 | **API keys** per account | 50 active keys. Each `kilo auth login` creates one. |
 
 ## Your sessions in Synaplan
 
-Each Kilo Code session is kept as one chat, "Kilo Code · …", with your instructions, what the model says, and a short summary. Tool calls and their output are not written to it, so the files the agent reads and writes and the commands it runs stay out. The model that sums up documents on your account writes the summary, which can be another one than the one you code with. Deleting the chat does not touch the session on your computer. An administrator can switch these chats off (`SESSION_SUMMARY_ENABLED`, [settings](CONFIGURATION.md#messages-gateway-messages_gateway)).
+Each Kilo Code session is kept as one chat, "Kilo Code · …", with your instructions, what the model says, and a short summary. Tool calls and their output are not written to it, so the files the agent reads and writes and the commands it runs stay out. The model of the session writes the summary, with its first answer and again after five more, or with the next one once two minutes have passed. With GLM 5.3 a summary costs less than a US cent, on your account. Deleting the chat does not touch the session on your computer. An administrator can switch these chats off (`SESSION_SUMMARY_ENABLED`, [settings](CONFIGURATION.md#messages-gateway-messages_gateway)).
+
+So what you type and what the model answers goes to the provider of the model you chose. There is one exception: the search in Synaplan finds these chats like any other. For that, the title and the start of your first three instructions go to the search model of the installation, which can be at another provider. When an administrator has switched the chats off, that does not happen either.
 
 ## Disconnect a computer
 

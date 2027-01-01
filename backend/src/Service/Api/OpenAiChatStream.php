@@ -29,6 +29,8 @@ final class OpenAiChatStream
 
     /** @var array<int, true> */
     private array $announcedToolCalls = [];
+    /** @var list<string> */
+    private array $toolCallIds = [];
     private string $content = '';
     private string $finishReason = 'stop';
     private bool $roleSent = false;
@@ -79,7 +81,12 @@ final class OpenAiChatStream
         if ('tool_call_delta' === $type) {
             $this->toolCalls->addDelta($chunk);
             $this->sendRole();
-            $this->send(OpenAiChatCompletionResponder::toolCallDeltaChunk($this->id, $this->created, $this->model, $chunk, $this->announcedToolCalls));
+            $event = OpenAiChatCompletionResponder::toolCallDeltaChunk($this->id, $this->created, $this->model, $chunk, $this->announcedToolCalls);
+            $callId = $event['choices'][0]['delta']['tool_calls'][0]['id'] ?? null;
+            if (\is_string($callId)) {
+                $this->toolCallIds[] = $callId;
+            }
+            $this->send($event);
 
             return;
         }
@@ -151,6 +158,12 @@ final class OpenAiChatStream
             $this->content,
             $this->toolCalls->isEmpty() ? [] : $this->toolCalls->complete(),
         );
+    }
+
+    /** @return list<string> the tool calls the client was given, by the ids it knows */
+    public function toolCallIds(): array
+    {
+        return $this->toolCallIds;
     }
 
     /** Whether the client closed the connection before the end. */

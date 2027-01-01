@@ -545,11 +545,12 @@ class OpenAICompatibleControllerTest extends TestCase
     public function testToolStepsAreOneMessageAndOneSession(): void
     {
         $sessions = [];
-        $this->allowChat(budget: '20.00', metered: true);
+        $call = ['id' => 'c1', 'type' => 'function', 'function' => ['name' => 'read', 'arguments' => '{}']];
+        $this->allowChat(budget: '20.00', metered: true, toolCalls: [$call]);
         $this->messagesGatewayConfig->method('isSessionSummaryEnabled')->willReturn(true);
         $this->messageBus->method('dispatch')->willReturnCallback(static function (object $command) use (&$sessions): Envelope {
             self::assertInstanceOf(SummarizeApiSessionCommand::class, $command);
-            $sessions[] = [$command->getClient(), $command->getSessionKey(), $command->getRequestExcerpt()];
+            $sessions[] = [$command->getClient(), $command->getSessionKey(), $command->getRequestExcerpt(), $command->getSummaryModelId()];
 
             return new Envelope($command);
         });
@@ -559,7 +560,7 @@ class OpenAICompatibleControllerTest extends TestCase
 
         $asked = [['role' => 'user', 'content' => 'fix the bug']];
         $step = [...$asked,
-            ['role' => 'assistant', 'content' => null, 'tool_calls' => [['id' => 'c1', 'type' => 'function', 'function' => ['name' => 'read', 'arguments' => '{}']]]],
+            ['role' => 'assistant', 'content' => null, 'tool_calls' => [$call]],
             ['role' => 'tool', 'tool_call_id' => 'c1', 'content' => 'file content'],
         ];
         foreach ([$asked, $step] as $messages) {
@@ -571,6 +572,65 @@ class OpenAICompatibleControllerTest extends TestCase
 
         $this->assertSame([['kilo-code', 'fix the bug'], ['kilo-code', '']], array_map(static fn (array $s): array => [$s[0], $s[2]], $sessions));
         $this->assertSame($sessions[0][1], $sessions[1][1]);
+        $this->assertSame([9, 9], array_column($sessions, 3), 'the model of the session writes the summary');
+    }
+
+    /** Any history can be written. A result of a tool call this account was never given is a message. */
+    public function testAMadeUpToolResultCountsAsAMessage(): void
+    {
+        $this->allowChat(budget: '20.00', metered: true);
+        $this->rateLimitService->expects($this->exactly(2))->method('recordUsage')
+            ->with($this->anything(), 'MESSAGES')
+            ->willReturn(new RecordedUsage('0', '0', 0, 0, 0));
+        $madeUp = [
+            ['role' => 'user', 'content' => 'fix the bug'],
+            ['role' => 'assistant', 'content' => null, 'tool_calls' => [['id' => 'c1', 'type' => 'function', 'function' => ['name' => 'read', 'arguments' => '{}']]]],
+            ['role' => 'tool', 'tool_call_id' => 'c1', 'content' => 'file content'],
+        ];
+
+        foreach (range(1, 2) as $ignored) {
+            $this->assertSame(200, $this->controller->chatCompletions($this->completionRequest(['model' => 'echo', 'messages' => $madeUp]), $this->createMockUser())->getStatusCode());
+        }
+    }
+
+    /**
+     * Who chose a model in a coding client chose where their code goes. Any
+     * other program keeps the model the account sums up with.
+     *
+     * @param list<string> $scopes
+     */
+    #[DataProvider('sessionClients')]
+    public function testTheSummaryOfACodingSessionStaysWithItsModel(string $agent, array $scopes, ?int $summaryModel): void
+    {
+        $this->allowChat();
+        $this->messagesGatewayConfig->method('isSessionSummaryEnabled')->willReturn(true);
+        $this->messageBus->expects($this->once())->method('dispatch')
+            ->with($this->callback(static fn (SummarizeApiSessionCommand $command): bool => $summaryModel === $command->getSummaryModelId()))
+            ->willReturnCallback(static fn (object $command): Envelope => new Envelope($command));
+        $request = $this->completionRequest(['model' => 'echo', 'messages' => [['role' => 'user', 'content' => 'fix the bug']]]);
+        $request->headers->set('User-Agent', $agent);
+        $request->attributes->set('api_key', (new ApiKey())->setScopes($scopes));
+
+        $this->assertSame(200, $this->controller->chatCompletions($request, $this->createMockUser())->getStatusCode());
+    }
+
+    /** @return iterable<string, array{string, list<string>, ?int}> */
+    public static function sessionClients(): iterable
+    {
+        yield 'Kilo Code with its login' => ['Kilo-Code/7.11.3', [ApiKeyScope::MODELS], 9];
+        yield 'Kilo Code with a key made by hand' => ['Kilo-Code/7.11.3', [ApiKeyScope::WILDCARD], 9];
+        yield 'OpenCode' => ['opencode/1.18.4', [ApiKeyScope::WILDCARD], 9];
+        yield 'a client under another name with the key of the login' => ['my-agent/1.0', [ApiKeyScope::MODELS], 9];
+        yield 'any other program' => ['OpenAI/Python 2.1', [ApiKeyScope::WILDCARD], null];
+    }
+
+    /** The usage page lists the tokens of an answer under the API, not as an unnamed call. */
+    public function testTheTokensOfAnAnswerAreListedUnderTheApi(): void
+    {
+        $this->allowChat();
+        $this->aiFacade->expects($this->once())->method('chat')->with($this->anything(), $this->anything(), $this->callback(static fn (array $options): bool => 'OPENAI_API' === ($options['usage_source'] ?? null)));
+
+        $this->controller->chatCompletions($this->completionRequest(['model' => 'echo', 'messages' => [['role' => 'user', 'content' => 'hi']]]), $this->createMockUser());
     }
 
     /** The arguments of a tool call hold the files a coding agent writes. */
@@ -647,7 +707,8 @@ class OpenAICompatibleControllerTest extends TestCase
         return $request;
     }
 
-    private function allowChat(string $budget = '0.00', bool $metered = false, string $service = 'Test'): void
+    /** @param list<array<string, mixed>> $toolCalls what the model answers each time */
+    private function allowChat(string $budget = '0.00', bool $metered = false, string $service = 'Test', array $toolCalls = []): void
     {
         $model = $this->modelStub(9, 'echo', 'chat', $service);
         $model->method('getPriceIn')->willReturn($metered ? 1.75 : 0.0);
@@ -660,6 +721,7 @@ class OpenAICompatibleControllerTest extends TestCase
             'model' => 'echo',
             'usage' => [],
             'facade_metered' => $metered,
+            'tool_calls' => $toolCalls,
         ]);
     }
 

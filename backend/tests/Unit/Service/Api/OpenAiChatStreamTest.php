@@ -25,6 +25,7 @@ use App\Service\Http\ConnectionHeartbeat;
 use App\Service\RateLimitService;
 use App\Service\Usage\AiPipelineMeter;
 use App\Service\Usage\CostCalculationService;
+use App\Tests\Support\OpenAiGatewayDoubles;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
@@ -33,6 +34,8 @@ use Symfony\Component\HttpFoundation\Request;
 
 final class OpenAiChatStreamTest extends TestCase
 {
+    use OpenAiGatewayDoubles;
+
     private OpenAiChatStream $stream;
 
     protected function setUp(): void
@@ -100,7 +103,7 @@ final class OpenAiChatStreamTest extends TestCase
 
             return ['usage' => []];
         });
-        $runner = new OpenAiChatRunner($facade, $this->createStub(OpenAiGatewayToolLoop::class), $connections);
+        $runner = new OpenAiChatRunner($facade, $this->createStub(OpenAiGatewayToolLoop::class), $connections, $this->issuedToolCalls());
         $turn = new OpenAiChatTurn(new User(), [], [], 'glm', 1, OpenAiChatCaller::of(new Request(), []));
 
         $sent = $this->sent(function () use ($runner, $turn): void {
@@ -112,6 +115,46 @@ final class OpenAiChatStreamTest extends TestCase
         self::assertStringStartsWith(": keep-alive\n\n", $sent);
         self::assertCount(3, self::events($sent), 'a comment is no event');
         self::assertSame('done', $this->stream->answer());
+    }
+
+    /** The client may return a result as soon as the stream ends, so the calls are known before that. */
+    public function testTheToolCallsAreKnownBeforeTheStreamEnds(): void
+    {
+        $facade = $this->createStub(AiFacade::class);
+        $facade->method('chatStream')->willReturnCallback(static function (array $messages, callable $onChunk): array {
+            $onChunk(['type' => 'tool_call_delta', 'index' => 0, 'id' => 'call_1', 'name' => 'read', 'arguments' => '{}']);
+            $onChunk(['type' => 'tool_call_delta', 'index' => 0, 'arguments' => '']);
+            $onChunk(['type' => 'tool_call_delta', 'index' => 1, 'name' => 'grep', 'arguments' => '{}']);
+
+            return ['usage' => []];
+        });
+        $runner = $this->chatRunner($facade, $this->createStub(OpenAiGatewayToolLoop::class));
+        $user = $this->createStub(User::class);
+        $user->method('getId')->willReturn(7);
+
+        $sent = $this->sent(fn () => $runner->stream(new OpenAiChatTurn($user, [], [], 'glm', 1, OpenAiChatCaller::of(new Request(), [])), $this->stream));
+
+        self::assertStringNotContainsString('[DONE]', $sent);
+        $ids = array_values(array_filter(array_map(static fn (array $event): ?string => $event['choices'][0]['delta']['tool_calls'][0]['id'] ?? null, self::events($sent))));
+        self::assertCount(2, $ids, 'a call without an id gets one');
+        self::assertSame('call_1', $ids[0]);
+        foreach ($ids as $id) {
+            self::assertTrue($runner->issuedToolCalls->takeReturn(7, $id), $id);
+        }
+    }
+
+    public function testTheToolCallsOfAnAnswerInOnePieceAreKnown(): void
+    {
+        $facade = $this->createStub(AiFacade::class);
+        $facade->method('chat')->willReturn(['tool_calls' => [['id' => 'call_1', 'function' => ['name' => 'read']], ['function' => ['name' => 'grep']]]]);
+        $runner = $this->chatRunner($facade, $this->createStub(OpenAiGatewayToolLoop::class));
+        $user = $this->createStub(User::class);
+        $user->method('getId')->willReturn(7);
+
+        $runner->complete(new OpenAiChatTurn($user, [], [], 'glm', 1, OpenAiChatCaller::of(new Request(), [])));
+
+        self::assertTrue($runner->issuedToolCalls->takeReturn(7, 'call_1'));
+        self::assertFalse($runner->issuedToolCalls->takeReturn(7, ''));
     }
 
     /** Admission let the step pass without the message limit; the usage hook must not refuse it after all. */
@@ -134,7 +177,7 @@ final class OpenAiChatStreamTest extends TestCase
         });
         $user = $this->createStub(User::class);
         $user->method('getId')->willReturn(7);
-        $runner = new OpenAiChatRunner($facade, $this->createStub(OpenAiGatewayToolLoop::class), new ConnectionHeartbeat(new MockClock(), new NullLogger()), $meter);
+        $runner = new OpenAiChatRunner($facade, $this->createStub(OpenAiGatewayToolLoop::class), new ConnectionHeartbeat(new MockClock(), new NullLogger()), $this->issuedToolCalls(), $meter);
 
         $runner->complete(new OpenAiChatTurn($user, [], [], 'glm', 1, OpenAiChatCaller::of(new Request(), []), $isStep));
 

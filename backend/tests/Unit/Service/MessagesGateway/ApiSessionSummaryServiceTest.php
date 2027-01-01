@@ -67,6 +67,8 @@ final class ApiSessionSummaryServiceTest extends TestCase
             'model' => 'test-summary-model',
             'model_id' => 42,
         ]);
+        $modelConfigService->method('getModelName')->willReturnMap([[77, 'z-ai/glm-5.3']]);
+        $modelConfigService->method('getProviderForModel')->willReturnMap([[77, 'tensorx']]);
 
         $this->user = new User();
         $userRepository = $this->createMock(EntityRepository::class);
@@ -137,6 +139,22 @@ final class ApiSessionSummaryServiceTest extends TestCase
         $this->assertSame([], $state['pending']);
         $this->assertSame(0, $state['countSinceRefresh']);
         $this->assertGreaterThan(0, $state['lastRefreshAt']);
+    }
+
+    /** In a coding client the person chose the model, and with it the provider that reads their code. */
+    public function testTheModelOfACodingSessionWritesItsSummary(): void
+    {
+        $this->messageRepository->method('findOneBy')->willReturn(null);
+        $this->em->method('persist')->willReturnCallback(fn (object $entity) => self::assignId($entity));
+        $this->aiFacade->expects($this->once())->method('chat')
+            ->with($this->anything(), $this->anything(), $this->callback(static fn (array $options): bool => ['tensorx', 'z-ai/glm-5.3', 4096] === [$options['provider'], $options['model'], $options['max_tokens']]))
+            ->willReturn(['content' => 'The session fixes the CSV parser.', 'usage' => [], 'provider' => 'tensorx', 'model' => 'z-ai/glm-5.3']);
+        $this->rateLimitService->expects($this->once())->method('recordUsage')
+            ->with($this->anything(), 'SORTING', $this->callback(static fn (array $meta): bool => 77 === $meta['model_id']));
+
+        $this->service->record(self::USER_ID, self::SESSION_KEY, 'kilo-code', 'z-ai/glm-5.3', 'Fix the parser', 'Done.', summaryModelId: 77);
+
+        $this->assertSame('The session fixes the CSV parser.', $this->readState()['summary']);
     }
 
     public function testRequestInsideDebounceWindowOnlyBuffersExcerpt(): void

@@ -176,6 +176,7 @@ final class SeatModelTakersTest extends TestCase
         'Service/Message/Processing/TurnDispatcher.php#provider' => [1, 'ModelConfigService::getDefaultModel'],
         'Service/Message/Routing/EmbeddingRouterService.php#provider' => [1, self::EMBEDDING],
         'Service/Message/SearchQueryGenerator.php#provider' => [1, 'ModelConfigService::getDefaultModel'],
+        'Service/MessagesGateway/ApiSessionSummaryService.php#provider' => [1, 'The model of a coding session sums that session up; OpenAiGatewayModels asked before it answered the request.'],
         'Service/Model/ModelDefaultsService.php#stores' => [1, 'ModelAllowListGuard::assertIdInPlan'],
         'Service/Model/PromptModelEligibilityValidator.php#named' => [2, 'ModelAllowListGuard::assertIdInPlan'],
         'Service/Model/RoutingModelsService.php#stores' => [1, 'Stores the summary model an admin sets for the whole instance. No member names it.'],

@@ -56,6 +56,11 @@ final class ApiSessionClient
         return self::namedInHeaders($request) ?? self::OPENAI_API;
     }
 
+    public static function isCodingClient(string $client): bool
+    {
+        return \in_array($client, [self::KILO_CODE, self::OPENCODE], true);
+    }
+
     /**
      * Kilo Code is built on OpenCode and names itself in the title header
      * too, so it is looked for first.

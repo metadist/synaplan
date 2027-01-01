@@ -985,7 +985,7 @@
                 "metadata": {
                     "model": "gpt-4o",
                     "provider": "openai",
-                    "source": "ai_facade"
+                    "source": "OPENAI_API"
                 },
                 "model": "gpt-4o",
                 "model_id": 12,
@@ -1131,7 +1131,7 @@
                 "metadata": {
                     "model": "gpt-4o",
                     "provider": "openai",
-                    "source": "ai_facade"
+                    "source": "OPENAI_API"
                 },
                 "model": "gpt-4o",
                 "model_id": 12,

@@ -7,6 +7,7 @@ namespace App\Tests\Support;
 use App\AI\OpenAI\OpenAiGatewayToolLoop;
 use App\AI\Service\AiFacade;
 use App\Repository\ModelRepository;
+use App\Service\Api\IssuedToolCalls;
 use App\Service\Api\OpenAiChatRunner;
 use App\Service\Api\OpenAiGatewayModels;
 use App\Service\Api\OpenAiModelList;
@@ -24,6 +25,8 @@ use Symfony\Component\Clock\MockClock;
  */
 trait OpenAiGatewayDoubles
 {
+    use ClockedRedis;
+
     private function openAllowList(): ModelAllowListGuard
     {
         return new ModelAllowListGuard($this->openPolicy(), $this->createStub(ModelConfigService::class));
@@ -45,7 +48,16 @@ trait OpenAiGatewayDoubles
 
     private function chatRunner(AiFacade $facade, OpenAiGatewayToolLoop $toolLoop): OpenAiChatRunner
     {
-        return new OpenAiChatRunner($facade, $toolLoop, new ConnectionHeartbeat(new MockClock(), new NullLogger()));
+        return new OpenAiChatRunner($facade, $toolLoop, new ConnectionHeartbeat(new MockClock(), new NullLogger()), $this->issuedToolCalls());
+    }
+
+    /** @param list<string> $ids tool calls user 7 was given before */
+    private function issuedToolCalls(array $ids = []): IssuedToolCalls
+    {
+        $issued = new IssuedToolCalls($this->clockedRedis(new MockClock()));
+        $issued->issued(7, $ids);
+
+        return $issued;
     }
 
     private function modelList(ModelRepository $models, OpenAiToolCallingGate $gate): OpenAiModelList

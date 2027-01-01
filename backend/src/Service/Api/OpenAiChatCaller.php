@@ -25,6 +25,8 @@ final readonly class OpenAiChatCaller
      * @param string      $client        a client id of {@see ApiSessionClient}
      * @param string|null $sessionId     the client's own id of the conversation
      * @param bool        $continuesTurn the last message is a tool result
+     * @param string|null $returnedCall  the id of the tool call that result answers; the results of one answer come
+     *                                   together, so the last stands for all
      * @param bool        $gated         the Synaplan Demo gate already applied its own limits
      * @param bool        $modelsOnly    a coding client that signed in ({@see ModelsOnlyKey})
      */
@@ -32,6 +34,7 @@ final readonly class OpenAiChatCaller
         public string $client,
         public ?string $sessionId,
         public bool $continuesTurn,
+        public ?string $returnedCall,
         public bool $gated,
         public bool $modelsOnly,
     ) {
@@ -41,14 +44,28 @@ final readonly class OpenAiChatCaller
     public static function of(Request $request, array $messages): self
     {
         $sessionId = trim((string) $request->headers->get('X-Session-Id', ''));
+        $last = [] === $messages ? [] : $messages[array_key_last($messages)];
+        $continuesTurn = 'tool' === ($last['role'] ?? null);
+        $call = $last['tool_call_id'] ?? null;
 
         return new self(
             ApiSessionClient::ofChatCompletion($request),
             '' === $sessionId || \strlen($sessionId) > self::MAX_SESSION_ID_LENGTH ? null : $sessionId,
-            [] !== $messages && 'tool' === ($messages[array_key_last($messages)]['role'] ?? null),
+            $continuesTurn,
+            $continuesTurn && \is_string($call) && '' !== $call ? $call : null,
             FreeApiGatewayGuard::isGated($request),
             ModelsOnlyKey::sent($request),
         );
+    }
+
+    /**
+     * Whether the person chose the model in a coding client. That choice also
+     * says which provider reads their code, so the same model writes the
+     * summary of the session.
+     */
+    public function keepsToItsModel(): bool
+    {
+        return $this->modelsOnly || ApiSessionClient::isCodingClient($this->client);
     }
 
     /**

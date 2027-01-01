@@ -198,7 +198,7 @@ class OpenAICompatibleController extends AbstractController
             $parsed = OpenAiChatCompletionRequest::fromJson($request->getContent());
             OpenAiGatewayAdmission::assertCovered($request, $parsed);
             $caller = OpenAiChatCaller::of($request, $parsed->messages);
-            $isStep = OpenAiGatewayAdmission::admitTurn($this->rateLimitService, $user, $caller, $parsed->flags->serverTools);
+            $isStep = OpenAiGatewayAdmission::admitTurn($this->rateLimitService, $this->chatRunner->issuedToolCalls, $user, $caller, $parsed->flags->serverTools);
 
             return $this->dispatchChatCompletion($user, $parsed, $caller, $isStep);
         } catch (OpenAiChatCompletionRequestException $e) {
@@ -469,6 +469,7 @@ class OpenAICompatibleController extends AbstractController
                 requestExcerpt: $request,
                 responseExcerpt: mb_substr($responseText, 0, $cap),
                 interrupted: $interrupted,
+                summaryModelId: $turn->caller->keepsToItsModel() ? $turn->modelId : null,
             ));
         } catch (\Throwable $e) {
             $this->logger->warning('OpenAI-compatible: session summary dispatch failed', [

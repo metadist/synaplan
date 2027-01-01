@@ -63,6 +63,7 @@ use App\Repository\SubscriptionRepository;
 use App\Repository\TopupRepository;
 use App\Repository\UserRepository;
 use App\Repository\WidgetRepository;
+use App\Service\Api\IssuedToolCalls;
 use App\Service\Api\OpenAiChatProviderOptions;
 use App\Service\Api\OpenAiChatRunner;
 use App\Service\Api\OpenAiEmbeddingsRequest;
@@ -105,6 +106,7 @@ use App\Service\Iam\Policy\ModelAllowListGuard;
 use App\Service\Infrastructure\CircuitBreaker;
 use App\Service\Infrastructure\DatabaseConnectionRelease;
 use App\Service\Infrastructure\PerfTimer;
+use App\Service\Infrastructure\RedisService;
 use App\Service\Media\GeneratedFileMetadataNormalizer;
 use App\Service\Media\GeneratedFileRegistrar;
 use App\Service\Media\MediaCancellationStore;
@@ -1828,7 +1830,7 @@ final class AiPathHarness
         $policy->method('filterModelsByAllowList')->willReturnArgument(1);
 
         return new OpenAICompatibleController(
-            new OpenAiChatRunner($facade, $this->createStub(OpenAiGatewayToolLoop::class), new ConnectionHeartbeat(new MockClock(), new NullLogger())),
+            new OpenAiChatRunner($facade, $this->createStub(OpenAiGatewayToolLoop::class), new ConnectionHeartbeat(new MockClock(), new NullLogger()), new IssuedToolCalls($this->createStub(RedisService::class))),
             new OpenAiGatewayModels($modelRepo, $modelConfig, $this->openAllowList()),
             new OpenAiModelList($modelRepo, new ModelAllowListGuard($policy, $modelConfig), $gate),
             $limits,

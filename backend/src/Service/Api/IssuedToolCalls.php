@@ -1,0 +1,72 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Service\Api;
+
+use App\Service\Infrastructure\RedisService;
+
+/**
+ * The tool calls Synaplan handed to an account, so that a tool result can be
+ * told from one a caller made up.
+ *
+ * A coding client answers a tool call with the whole conversation and the
+ * result at its end. Synaplan keeps no conversations for it, and a caller can
+ * write any history. The id of the call is what shows that an earlier, counted
+ * request led here ({@see OpenAiGatewayAdmission::admitTurn()}).
+ *
+ * Redis layout:
+ *   openai_tool_call:{userId}:{hash of the id} -> how often its result may still come back
+ *
+ * Without Redis no id is known, and every request counts as a message.
+ */
+final readonly class IssuedToolCalls
+{
+    private const PREFIX = 'openai_tool_call:';
+    /** A person may leave a tool call open overnight before they allow it. */
+    private const KEPT_SECONDS = 86_400;
+    /** A client sends the same step again when the provider failed or was busy. */
+    private const RETURNS = 6;
+    /** Kilo Code and OpenCode send the ids of a Mistral model back as their first nine letters and digits, filled up with zeros. */
+    private const SHORT_LENGTH = 9;
+
+    public function __construct(
+        private RedisService $redis,
+    ) {
+    }
+
+    /**
+     * Notes the calls of an answer. It has to happen before the answer ends:
+     * a client may return a result at once. Some models count their ids anew
+     * in each answer, so an id that comes again starts afresh.
+     *
+     * @param list<string> $ids
+     */
+    public function issued(int $userId, array $ids): void
+    {
+        foreach (array_unique([...$ids, ...array_map(self::shortened(...), $ids)]) as $id) {
+            $this->redis->set(self::key($userId, $id), (string) self::RETURNS, self::KEPT_SECONDS);
+        }
+    }
+
+    /** Takes one return of a call. False for a call this account was not given, and for one that came back too often. */
+    public function takeReturn(int $userId, string $id): bool
+    {
+        $key = self::key($userId, $id);
+        if (null === $this->redis->get($key)) {
+            return false;
+        }
+
+        return ($this->redis->increment($key, -1) ?? -1) >= 0;
+    }
+
+    private static function shortened(string $id): string
+    {
+        return str_pad(substr((string) preg_replace('/[^a-zA-Z0-9]/', '', $id), 0, self::SHORT_LENGTH), self::SHORT_LENGTH, '0');
+    }
+
+    private static function key(int $userId, string $id): string
+    {
+        return self::PREFIX.$userId.':'.hash('sha256', $id);
+    }
+}
