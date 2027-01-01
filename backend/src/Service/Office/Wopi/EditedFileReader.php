@@ -122,7 +122,7 @@ final readonly class EditedFileReader
             return false;
         }
         if ($mark->isSearchable && $isEmpty) {
-            self::require($this->indexer->clear($file));
+            self::require($this->indexer->clear($file, fn (): bool => $this->isStillAbout($file, $mark)));
         } elseif ($mark->isSearchable) {
             $markdown = $meta['markdown'] ?? null;
             self::require($this->indexer->index($file, new IndexRequest(
