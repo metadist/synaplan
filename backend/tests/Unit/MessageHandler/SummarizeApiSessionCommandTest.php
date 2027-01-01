@@ -10,17 +10,27 @@ use PHPUnit\Framework\TestCase;
 final class SummarizeApiSessionCommandTest extends TestCase
 {
     /** Commands wait in the queue while a new version is installed. */
-    public function testACommandOfTheVersionBeforeNamesNoModel(): void
+    public function testACommandOfTheVersionBeforeNamesNoModelAndNoId(): void
     {
-        $now = serialize(new SummarizeApiSessionCommand(7, 'session', 'kilo-code', 'z-ai/glm-5.3', 'Fix it', 'Done.', false, 77));
-        $name = "\0".SummarizeApiSessionCommand::class."\0summaryModelId";
-        $before = str_replace([sprintf('s:%d:"%s";i:77;', \strlen($name), $name), '":8:{'], ['', '":7:{'], $now);
+        $new = new SummarizeApiSessionCommand(7, 'session', 'kilo-code', 'z-ai/glm-5.3', 'Fix it', 'Done.', false, 77, 'request-1');
+        $before = serialize($new);
+        foreach (['id' => $new->getId(), 'summaryModelId' => 77] as $field => $value) {
+            $before = str_replace(serialize("\0".SummarizeApiSessionCommand::class."\0".$field).serialize($value), '', $before);
+        }
 
-        $command = unserialize($before);
+        $command = unserialize(str_replace('":9:{', '":7:{', $before));
 
         self::assertInstanceOf(SummarizeApiSessionCommand::class, $command);
         self::assertSame('Fix it', $command->getRequestExcerpt());
         self::assertNull($command->getSummaryModelId());
-        self::assertSame(77, unserialize($now)->getSummaryModelId());
+        self::assertNull($command->getId());
+    }
+
+    public function testTheQueueKeepsTheIdOfACommand(): void
+    {
+        $again = unserialize(serialize(new SummarizeApiSessionCommand(7, 'session', 'kilo-code', 'z-ai/glm-5.3', 'Fix it', 'Done.', false, 77, 'request-1')));
+
+        self::assertInstanceOf(SummarizeApiSessionCommand::class, $again);
+        self::assertSame(['request-1', 77], [$again->getId(), $again->getSummaryModelId()]);
     }
 }

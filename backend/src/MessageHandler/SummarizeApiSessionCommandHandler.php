@@ -38,6 +38,7 @@ final readonly class SummarizeApiSessionCommandHandler
                 $command->getResponseExcerpt(),
                 $command->isInterrupted(),
                 $command->getSummaryModelId(),
+                $command->getId(),
             );
         } catch (\Throwable $e) {
             $this->logger->warning('SummarizeApiSessionCommand: failed', [

@@ -99,7 +99,7 @@ final class ChatApiSessionInRedisTest extends KernelTestCase
         $word = 'gone'.bin2hex(random_bytes(4));
         $this->states->write(
             ApiSessionStates::key((int) $this->owner->getId(), $sessionKey),
-            ['summary' => 'About '.$word, 'pending' => [['text' => 'User: '.$word, 'reader' => null]], 'countSinceRefresh' => 1, 'lastRefreshAt' => time(), 'chatId' => (int) $chat->getId()] + ApiSessionStates::EMPTY,
+            ['summary' => 'About '.$word, 'pending' => [['text' => 'User: '.$word, 'reader' => null, 'model' => 'z-ai/glm-5.3']], 'countSinceRefresh' => 1, 'lastRefreshAt' => time(), 'chatId' => (int) $chat->getId()] + ApiSessionStates::EMPTY,
         );
 
         return [$chat, $word];

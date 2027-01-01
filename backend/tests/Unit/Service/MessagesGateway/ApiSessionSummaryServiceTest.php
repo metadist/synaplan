@@ -11,6 +11,7 @@ use App\Entity\Message;
 use App\Entity\User;
 use App\Message\SummarizeApiSessionCommand;
 use App\Repository\ChatRepository;
+use App\Repository\UserRepository;
 use App\Service\MessagesGateway\ApiSessionStates;
 use App\Service\MessagesGateway\ApiSessionSummaryService;
 use App\Service\ModelConfigService;
@@ -52,6 +53,7 @@ final class ApiSessionSummaryServiceTest extends TestCase
     private User $user;
     private Chat $existingChat;
     private ChatRepository&Stub $chats;
+    private UserRepository&Stub $users;
     /** Whether the session's chat is still there; a test deletes it in between. */
     private bool $chatExists = true;
 
@@ -72,8 +74,10 @@ final class ApiSessionSummaryServiceTest extends TestCase
         $modelConfigService->method('getProviderForModel')->willReturnMap([[77, 'tensorx'], [78, 'groq']]);
 
         $this->user = new User();
-        $userRepository = $this->createMock(EntityRepository::class);
-        $userRepository->method('find')->willReturn($this->user);
+        new \ReflectionProperty(User::class, 'id')->setValue($this->user, self::USER_ID);
+        $this->users = $this->createStub(UserRepository::class);
+        $this->users->method('find')->willReturn($this->user);
+        $this->users->method('exists')->willReturn(true);
 
         $this->existingChat = new Chat();
         $this->existingChat->setUserId(self::USER_ID);
@@ -85,7 +89,6 @@ final class ApiSessionSummaryServiceTest extends TestCase
 
         $this->em->method('getRepository')->willReturnCallback(
             fn (string $class) => match ($class) {
-                User::class => $userRepository,
                 Message::class => $this->messageRepository,
                 default => self::fail('Unexpected repository: '.$class),
             }
@@ -98,6 +101,7 @@ final class ApiSessionSummaryServiceTest extends TestCase
             $this->em,
             new ApiSessionStates($this->cache),
             $this->chats,
+            $this->users,
             new LockFactory(new InMemoryStore()),
             new NullLogger(),
         );
@@ -672,6 +676,7 @@ final class ApiSessionSummaryServiceTest extends TestCase
             $this->em,
             new ApiSessionStates($this->cache),
             $this->chats,
+            $this->users,
             new LockFactory(new InMemoryStore()),
             new NullLogger(),
         );

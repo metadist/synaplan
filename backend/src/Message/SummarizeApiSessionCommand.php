@@ -24,7 +24,11 @@ final readonly class SummarizeApiSessionCommand
     /** No model reads the session: the person's own words stand in for the summary. */
     public const NO_MODEL = 0;
 
-    /** @param int|null $summaryModelId the model that writes the summary, or {@see NO_MODEL}; null for the one the account sums up with */
+    /**
+     * @param int|null    $summaryModelId the model that writes the summary, or {@see NO_MODEL}; null for the one the account sums up with
+     * @param string|null $id             one of its own for each request ({@see newId()}), and the same when the queue
+     *                                    hands the command out again because a worker died over it
+     */
     public function __construct(
         private int $userId,
         private string $sessionKey,
@@ -34,7 +38,19 @@ final readonly class SummarizeApiSessionCommand
         private string $responseExcerpt,
         private bool $interrupted = false,
         private ?int $summaryModelId = null,
+        private ?string $id = null,
     ) {
+    }
+
+    public static function newId(): string
+    {
+        return bin2hex(random_bytes(8));
+    }
+
+    public function getId(): ?string
+    {
+        // A command queued before this field existed comes back without it.
+        return $this->id ?? null;
     }
 
     public function getUserId(): int

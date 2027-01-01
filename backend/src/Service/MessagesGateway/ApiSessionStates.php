@@ -15,9 +15,11 @@ use Psr\Cache\CacheItemPoolInterface;
  * chat to it. It lives as long as the state and is written with it.
  *
  * `reader` names who may read the summary or an entry ({@see ApiSessionDigest}).
+ * `turn` names the command whose worker sums the session up right now.
  *
- * @phpstan-type Entry array{text: string, reader: int|null}
- * @phpstan-type State array{start: string, summary: string, reader: int|null, pending: list<Entry>, countSinceRefresh: int, lastRefreshAt: int, chatId: int|null}
+ * @phpstan-type Entry array{text: string, reader: int|null, model: string}
+ * @phpstan-type Turn array{command: string, token: string, until: int}
+ * @phpstan-type State array{start: string, summary: string, reader: int|null, pending: list<Entry>, countSinceRefresh: int, lastRefreshAt: int, chatId: int|null, turn: Turn|null}
  */
 final readonly class ApiSessionStates
 {
@@ -29,11 +31,13 @@ final readonly class ApiSessionStates
         'countSinceRefresh' => 0,
         'lastRefreshAt' => 0,
         'chatId' => null,
+        'turn' => null,
     ];
 
     private const TTL_SECONDS = 21600;
     private const PREFIX = 'api_session_summary.';
     private const CHAT_PREFIX = self::PREFIX.'chat.';
+    private const COMMAND_PREFIX = self::PREFIX.'command.';
 
     public function __construct(
         private CacheItemPoolInterface $cache,
@@ -63,6 +67,7 @@ final readonly class ApiSessionStates
             'countSinceRefresh' => \is_int($raw['countSinceRefresh'] ?? null) ? $raw['countSinceRefresh'] : 0,
             'lastRefreshAt' => \is_int($raw['lastRefreshAt'] ?? null) ? $raw['lastRefreshAt'] : 0,
             'chatId' => \is_int($raw['chatId'] ?? null) ? $raw['chatId'] : null,
+            'turn' => self::turn($raw['turn'] ?? null),
         ];
     }
 
@@ -75,6 +80,17 @@ final readonly class ApiSessionStates
         if (null !== $state['chatId']) {
             $this->save(self::CHAT_PREFIX.$state['chatId'], $key);
         }
+    }
+
+    /** Whether the excerpt of this command was written before. It may be in the chat by now, or deleted with it. */
+    public function knowsCommand(string $id): bool
+    {
+        return $this->cache->hasItem(self::COMMAND_PREFIX.$id);
+    }
+
+    public function rememberCommand(string $id): void
+    {
+        $this->save(self::COMMAND_PREFIX.$id, true);
     }
 
     public function delete(string $key): void
@@ -117,11 +133,25 @@ final readonly class ApiSessionStates
             // The release before kept the text alone; the model of the account read it.
             $entry = \is_array($entry) ? $entry : ['text' => $entry];
             if (\is_string($entry['text'] ?? null)) {
-                $entries[] = ['text' => $entry['text'], 'reader' => \is_int($entry['reader'] ?? null) ? $entry['reader'] : null];
+                $entries[] = [
+                    'text' => $entry['text'],
+                    'reader' => \is_int($entry['reader'] ?? null) ? $entry['reader'] : null,
+                    'model' => \is_string($entry['model'] ?? null) ? $entry['model'] : '',
+                ];
             }
         }
 
         return $entries;
+    }
+
+    /** @return Turn|null */
+    private static function turn(mixed $turn): ?array
+    {
+        if (!\is_array($turn) || !\is_string($turn['command'] ?? null) || !\is_string($turn['token'] ?? null) || !\is_int($turn['until'] ?? null)) {
+            return null;
+        }
+
+        return ['command' => $turn['command'], 'token' => $turn['token'], 'until' => $turn['until']];
     }
 
     private function save(string $key, mixed $value): void
