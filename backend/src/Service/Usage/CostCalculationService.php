@@ -10,7 +10,6 @@ use App\Model\FeeOnProviderCost;
 use App\Model\ImageTokenUsage;
 use App\Model\ModelCatalog;
 use App\Model\ProviderReportedCost;
-use App\Model\ScheduledPriceSteps;
 use App\Model\SpeechTokenUsage;
 use App\Repository\ModelPriceHistoryRepository;
 use App\Repository\ModelRepository;
@@ -20,13 +19,16 @@ use Psr\Log\LoggerInterface;
 
 final readonly class CostCalculationService
 {
+    private PriceSnapshots $prices;
+
     public function __construct(
         private ModelRepository $modelRepository,
-        private ModelPriceHistoryRepository $priceHistoryRepository,
+        ModelPriceHistoryRepository $priceHistoryRepository,
         private LoggerInterface $logger,
         private CachePriceResolver $cachePriceResolver = new CachePriceResolver(),
         private ?ProviderFee $providerFee = null,
     ) {
+        $this->prices = new PriceSnapshots($priceHistoryRepository);
     }
 
     /**
@@ -61,7 +63,7 @@ final readonly class CostCalculationService
             return $this->zeroCostResult();
         }
 
-        $priceSnapshot = $this->getPriceSnapshot($model, $timestamp);
+        $priceSnapshot = $this->prices->of($model, $timestamp);
         $priceIn = (float) $priceSnapshot['price_in'];
         $priceOut = (float) $priceSnapshot['price_out'];
         $priceSnapshot['price_known'] = $model->isPriceKnown() || $priceIn > 0.0 || $priceOut > 0.0;
@@ -141,81 +143,6 @@ final readonly class CostCalculationService
     }
 
     /**
-     * The prices a call at that time is billed at, before the long-context rates and the fee.
-     *
-     * @return array{price_in: string, price_out: string, in_unit: string, out_unit: string, cache_price_in: string|null, source: string, scheduled_step?: string}
-     */
-    public function getPriceSnapshot(Model $model, ?int $timestamp): array
-    {
-        $dateTime = $timestamp ? (new \DateTime())->setTimestamp($timestamp) : new \DateTime();
-
-        // Try price history first
-        $historyEntry = $this->priceHistoryRepository->findPriceAtTimestamp($model, $dateTime);
-
-        if ($historyEntry) {
-            return $this->withScheduledStep($model, [
-                'price_in' => $historyEntry->getPriceIn(),
-                'price_out' => $historyEntry->getPriceOut(),
-                'in_unit' => $historyEntry->getInUnit(),
-                'out_unit' => $historyEntry->getOutUnit(),
-                'cache_price_in' => $historyEntry->getCachePriceIn(),
-                'source' => 'history',
-            ], $dateTime);
-        }
-
-        // Fallback to current model prices
-        $cachePrice = $model->getJson()['cache_read_price_per_1M'] ?? null;
-
-        return $this->withScheduledStep($model, [
-            'price_in' => number_format($model->getPriceIn(), 8, '.', ''),
-            'price_out' => number_format($model->getPriceOut(), 8, '.', ''),
-            'in_unit' => $model->getInUnit(),
-            'out_unit' => $model->getOutUnit(),
-            'cache_price_in' => null !== $cachePrice ? number_format((float) $cachePrice, 8, '.', '') : null,
-            'source' => 'model',
-        ], $dateTime);
-    }
-
-    /**
-     * Bill a price the provider announced for a fixed date from that date on,
-     * by the request's own time. The stored row only follows on the next seed
-     * run, and a price sync can move early or late, so the stored price alone
-     * would bill the wrong side around the date. A stored price that is
-     * neither side of the step is an operator's or the sync's own value and is
-     * billed as stored. `scheduled_step` records the step's date whenever the
-     * billed price differs from the stored one.
-     *
-     * @param array{price_in: string, price_out: string, in_unit: string, out_unit: string, cache_price_in: string|null, source: string} $snapshot
-     *
-     * @return array{price_in: string, price_out: string, in_unit: string, out_unit: string, cache_price_in: string|null, source: string, scheduled_step?: string}
-     */
-    private function withScheduledStep(Model $model, array $snapshot, \DateTimeInterface $at): array
-    {
-        $inForce = ScheduledPriceSteps::priceAt($model->getService(), $model->getProviderId(), [
-            'priceIn' => (float) $snapshot['price_in'],
-            'priceOut' => (float) $snapshot['price_out'],
-            'cacheRead' => null !== $snapshot['cache_price_in'] ? (float) $snapshot['cache_price_in'] : null,
-            'inUnit' => $snapshot['in_unit'],
-            'outUnit' => $snapshot['out_unit'],
-        ], $at);
-        if (null === $inForce) {
-            return $snapshot;
-        }
-
-        $stepped = $snapshot;
-        $stepped['price_in'] = number_format($inForce['priceIn'], 8, '.', '');
-        $stepped['price_out'] = number_format($inForce['priceOut'], 8, '.', '');
-        $stepped['cache_price_in'] = null !== $inForce['cacheRead'] ? number_format($inForce['cacheRead'], 8, '.', '') : null;
-
-        if ((float) $stepped['price_in'] === (float) $snapshot['price_in'] && (float) $stepped['price_out'] === (float) $snapshot['price_out']) {
-            return $snapshot;
-        }
-        $stepped['scheduled_step'] = $inForce['effectiveFrom'];
-
-        return $stepped;
-    }
-
-    /**
      * Calculate cost for non-token-based models (TTS, image gen, video gen, transcription).
      *
      * Honours `BMODELS.BINUNIT` / `BMODELS.BOUTUNIT` and converts the catalog
@@ -279,7 +206,7 @@ final readonly class CostCalculationService
             return $this->zeroCostResult();
         }
 
-        $priceSnapshot = $this->getPriceSnapshot($model, $timestamp);
+        $priceSnapshot = $this->prices->of($model, $timestamp);
 
         // Honour the catalog-authored unit. e.g. OpenAI tts-1 is authored
         // as $0.015 per 1000 chars; we want $0.000015 per char before
@@ -692,7 +619,7 @@ final readonly class CostCalculationService
         }
 
         /** @var array<string, mixed> $priceSnapshot */
-        $priceSnapshot = $this->getPriceSnapshot($model, $timestamp);
+        $priceSnapshot = $this->prices->of($model, $timestamp);
         $json = $model->getJson();
         $textIn = self::normaliseToPerUnit((float) $priceSnapshot['price_in'], (string) $priceSnapshot['in_unit']) * $meter->textInTokens;
         $textOut = self::normaliseToPerUnit((float) $priceSnapshot['price_out'], (string) $priceSnapshot['out_unit']) * $meter->textOutTokens;

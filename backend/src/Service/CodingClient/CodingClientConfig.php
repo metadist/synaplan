@@ -76,9 +76,10 @@ final readonly class CodingClientConfig
             return [];
         }
 
+        $prices = $this->prices->ofAll(array_column($models, 'model'));
         $entries = [];
         foreach ($models as $entry) {
-            $entries[$entry['id']] = $this->entry($entry['model']);
+            $entries[$entry['id']] = self::entry($entry['model'], $prices[(int) $entry['model']->getId()] ?? null);
         }
 
         return [
@@ -102,9 +103,11 @@ final readonly class CodingClientConfig
      * `reasoning` is left out on purpose: with it the clients offer a choice
      * of effort that most providers behind this API do not take.
      *
+     * @param array{input: float, output: float, cache_read: float}|null $cost
+     *
      * @return array<string, mixed>
      */
-    private function entry(Model $model): array
+    private static function entry(Model $model, ?array $cost): array
     {
         $vision = $model->hasFeature('vision');
         $entry = [
@@ -115,7 +118,6 @@ final readonly class CodingClientConfig
             'modalities' => ['input' => $vision ? ['text', 'image'] : ['text'], 'output' => ['text']],
             'limit' => CodingModelLimits::of($model)->toConfig(),
         ];
-        $cost = $this->prices->of($model);
         if (null !== $cost) {
             $entry['cost'] = $cost;
         }

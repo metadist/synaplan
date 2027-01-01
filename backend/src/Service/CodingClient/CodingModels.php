@@ -42,9 +42,10 @@ final readonly class CodingModels
     }
 
     /**
-     * Best quality first. The id is what the client sends as `model`, and the
-     * model is the one a chat completion with that id runs on: several rows
-     * may share an id, at another price or without tool calls.
+     * Best quality first; before them a default that only an administrator can
+     * change ({@see unlistedDefault()}). The id is what the client sends as
+     * `model`, and the model is the one a chat completion with that id runs
+     * on: several rows may share an id, at another price or without tool calls.
      *
      * @return list<array{id: string, model: Model}>
      */
@@ -52,6 +53,11 @@ final readonly class CodingModels
     {
         $availability = $this->readiness->providerAvailability();
         $claudeAllowed = $this->gatewayConfig->allowOperatorKey($userId);
+        $fits = fn (?Model $model): bool => null !== $model
+            && $this->modelList->passesTools($model)
+            && ($model->getContextWindowTokens() ?? 0) >= self::MIN_CONTEXT_WINDOW
+            && ($claudeAllowed || !self::isClaude($model))
+            && $this->readiness->modelAvailability($model->getService(), $model->getProviderId(), $availability)['available'];
 
         $shared = $this->modelList->sharedChatIds();
 
@@ -61,20 +67,39 @@ final readonly class CodingModels
             if ($model->isRetired() || isset($shared[strtolower($id)])) {
                 $model = $this->runs($id, $userId);
             }
-            if (null !== $model
-                && $this->modelList->passesTools($model)
-                && ($model->getContextWindowTokens() ?? 0) >= self::MIN_CONTEXT_WINDOW
-                && ($claudeAllowed || !self::isClaude($model))
-                && $this->readiness->modelAvailability($model->getService(), $model->getProviderId(), $availability)['available']) {
+            if ($fits($model)) {
                 $entries[] = ['id' => $id, 'model' => $model];
             }
+        }
+
+        $default = $this->unlistedDefault(array_column($entries, 'id'), $userId);
+        if (null !== $default && $fits($default['model'])) {
+            array_unshift($entries, $default);
         }
 
         return $entries;
     }
 
-    /** The model a chat completion with this id runs on. Null when it would be refused. */
-    private function runs(string $id, int $userId): ?Model
+    /**
+     * The default chat model, when the list does not have it. The list leaves
+     * out what the group of the person is not allowed, but a default the
+     * administrator locked runs for everybody, here as in the chat.
+     *
+     * @param list<string> $listed
+     *
+     * @return array{id: string, model: Model}|null
+     */
+    private function unlistedDefault(array $listed, int $userId): ?array
+    {
+        $default = $this->runs(null, $userId);
+        $id = null === $default ? '' : ($default->getProviderId() ?: $default->getName());
+        $model = '' === $id || \in_array($id, $listed, true) ? null : $this->runs($id, $userId);
+
+        return null === $model ? null : ['id' => $id, 'model' => $model];
+    }
+
+    /** The model a chat completion with this id runs on, without an id the default. Null when it would be refused. */
+    private function runs(?string $id, int $userId): ?Model
     {
         try {
             return $this->gatewayModels->ofChat($id, $userId);

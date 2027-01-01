@@ -10,6 +10,8 @@ use App\Entity\ModelPriceHistory;
 use App\Model\ModelCatalog;
 use App\Repository\ModelPriceHistoryRepository;
 use App\Repository\ModelRepository;
+use App\Service\Api\OpenAiGatewayModels;
+use App\Service\Api\OpenAiModelList;
 use App\Service\Api\OpenAiToolCallingGate;
 use App\Service\Billing\BillingSetting;
 use App\Service\Billing\ProviderFee;
@@ -17,13 +19,14 @@ use App\Service\CodingClient\CodingClientConfig;
 use App\Service\CodingClient\CodingClientSetup;
 use App\Service\CodingClient\CodingModelPrices;
 use App\Service\CodingClient\CodingModels;
+use App\Service\Iam\Policy\GroupPolicyService;
+use App\Service\Iam\Policy\ModelAllowListGuard;
 use App\Service\MessagesGateway\MessagesGatewayConfig;
 use App\Service\ModelConfigService;
 use App\Service\RateLimitService;
 use App\Service\Usage\CachePriceResolver;
-use App\Service\Usage\CostCalculationService;
+use App\Service\Usage\PriceSnapshots;
 use App\Tests\Support\BillingSettingsDoubles;
-use App\Tests\Support\OpenAiGatewayDoubles;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
@@ -33,7 +36,6 @@ use Symfony\Component\Clock\MockClock;
 final class CodingClientConfigTest extends TestCase
 {
     use BillingSettingsDoubles;
-    use OpenAiGatewayDoubles;
 
     private const USER = 7;
 
@@ -45,6 +47,8 @@ final class CodingClientConfigTest extends TestCase
     private string $now = '2026-12-31 12:00:00';
     /** @var list<string> services without a key on this installation */
     private array $unavailable = [];
+    /** @var list<int> models the group of the person may not pick */
+    private array $forbidden = [];
     /** @var array<int, ModelPriceHistory> prices entered later, by model */
     private array $history = [];
 
@@ -277,6 +281,40 @@ final class CodingClientConfigTest extends TestCase
         self::assertSame('synaplan/claude-opus-5-6', $this->config()->forUser(self::USER)['model']);
     }
 
+    /** An administrator may lock a default the group is not allowed to pick. It runs, so a session can start on it. */
+    public function testALockedDefaultOutsideTheAllowListIsOffered(): void
+    {
+        $this->catalog = [
+            $this->model(1, 'A', 'allowed', ['tool_use', 'code'], 200_000, 16_000),
+            $this->model(2, 'B', 'locked', ['tool_use'], 200_000, 16_000),
+        ];
+        $this->forbidden = [2];
+        self::assertSame(['allowed'], array_keys($this->config()->forUser(self::USER)['provider']['synaplan']['models']));
+
+        $this->defaultModel = 2;
+        $config = $this->config()->forUser(self::USER);
+
+        self::assertSame('synaplan/locked', $config['model']);
+        self::assertSame(['locked', 'allowed'], array_keys($config['provider']['synaplan']['models']));
+        self::assertSame(1.1, $config['provider']['synaplan']['models']['locked']['cost']['input']);
+
+        $this->catalog[1]->setJson(['features' => [], 'meta' => ['context_window' => 200_000]]);
+        self::assertSame('synaplan/allowed', $this->config()->forUser(self::USER)['model'], 'without tool calls it cannot code');
+    }
+
+    /** A client asks on every start, and a catalog has more than a hundred models. */
+    public function testThePricesOfAllModelsAreAskedForOnce(): void
+    {
+        $models = array_map(fn (int $id): Model => $this->model($id, 'TensorX', 'model-'.$id, ['tool_use'], 200_000, 16_000), range(1, 50));
+        $history = $this->createMock(ModelPriceHistoryRepository::class);
+        $history->expects(self::once())->method('findPricesAtTimestamp')->with($models)->willReturn([]);
+        $history->expects(self::never())->method('findPriceAtTimestamp');
+        $limits = $this->createMock(RateLimitService::class);
+        $limits->expects(self::once())->method('getMarkupPercent')->willReturn(10.0);
+
+        self::assertCount(50, (new CodingModelPrices(new PriceSnapshots($history), $limits, new ProviderFee($this->billingSettings(env: []), new NullLogger()), new CachePriceResolver(), new MockClock($this->now)))->ofAll($models));
+    }
+
     public function testTheMainModelFollowsTheSettingThenThePersonThenTheCatalog(): void
     {
         $this->catalog = [
@@ -358,10 +396,9 @@ final class CodingClientConfigTest extends TestCase
         $fees = new ProviderFee($this->billingSettings(env: [BillingSetting::PROVIDER_FEE_PERCENT->envVar() => '{"openrouter":5}']), new NullLogger());
 
         $history = $this->createStub(ModelPriceHistoryRepository::class);
-        $history->method('findPriceAtTimestamp')->willReturnCallback(fn (Model $model): ?ModelPriceHistory => $this->history[(int) $model->getId()] ?? null);
-        $costs = new CostCalculationService($this->createStub(ModelRepository::class), $history, new NullLogger());
+        $history->method('findPricesAtTimestamp')->willReturnCallback(fn (): array => $this->history);
 
-        return new CodingModelPrices($costs, $limits, $fees, new CachePriceResolver(), new MockClock($this->now));
+        return new CodingModelPrices(new PriceSnapshots($history), $limits, $fees, new CachePriceResolver(), new MockClock($this->now));
     }
 
     private function models(): CodingModels
@@ -381,7 +418,12 @@ final class CodingClientConfigTest extends TestCase
         $config->method('getDefaultModel')->willReturn($this->defaultModel);
         $config->method('getConfiguredDefaultModel')->willReturn($this->defaultModel);
 
-        return new CodingModels($this->modelList($repository, $gate), $this->gatewayModels($repository, $config), $readiness, $gateway, $config);
+        $policy = $this->createStub(GroupPolicyService::class);
+        $policy->method('isModelAllowed')->willReturnCallback(fn (?int $userId, int $modelId): bool => !\in_array($modelId, $this->forbidden, true));
+        $policy->method('filterModelsByAllowList')->willReturnCallback(fn (?int $userId, array $rows): array => array_values(array_filter($rows, fn (array $row): bool => !\in_array($row['id'], $this->forbidden, true))));
+        $allowList = new ModelAllowListGuard($policy, $config);
+
+        return new CodingModels(new OpenAiModelList($repository, $allowList, $gate), new OpenAiGatewayModels($repository, $config, $allowList), $readiness, $gateway, $config);
     }
 
     /**
