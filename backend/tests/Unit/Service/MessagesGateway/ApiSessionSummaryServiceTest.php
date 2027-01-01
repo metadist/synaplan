@@ -68,8 +68,8 @@ final class ApiSessionSummaryServiceTest extends TestCase
             'model' => 'test-summary-model',
             'model_id' => 42,
         ]);
-        $modelConfigService->method('getModelName')->willReturnMap([[77, 'z-ai/glm-5.3']]);
-        $modelConfigService->method('getProviderForModel')->willReturnMap([[77, 'tensorx']]);
+        $modelConfigService->method('getModelName')->willReturnMap([[77, 'z-ai/glm-5.3'], [78, 'llama-4']]);
+        $modelConfigService->method('getProviderForModel')->willReturnMap([[77, 'tensorx'], [78, 'groq']]);
 
         $this->user = new User();
         $userRepository = $this->createMock(EntityRepository::class);
@@ -168,6 +168,44 @@ final class ApiSessionSummaryServiceTest extends TestCase
         $this->assertSame('Fix the parser', $this->readState()['summary']);
     }
 
+    /**
+     * The person went on with another model. An answer of the one before that
+     * arrives late must not hand its provider what the new one was asked.
+     */
+    public function testALateAnswerGetsNothingOfAnotherModel(): void
+    {
+        $turns = [];
+        $read = [];
+        $this->messageRepository->method('findOneBy')->willReturn(null);
+        $this->em->method('persist')->willReturnCallback(function (object $entity) use (&$turns): void {
+            self::assignId($entity);
+            $turns[] = $entity;
+        });
+        $this->aiFacade->method('chat')->willReturnCallback(static function (array $messages, int $userId, array $options) use (&$read): array {
+            $read[] = [$options['provider'], $messages[1]['content']];
+
+            return ['content' => 'Summary '.\count($read).' by '.$options['provider'].'.', 'usage' => []];
+        });
+        $ask = fn (string $request, ?int $model) => $this->service->record(self::USER_ID, self::SESSION_KEY, 'kilo-code', 'model', $request, 'Done.', summaryModelId: $model);
+
+        $ask('Fix the parser', 77);
+        $ask('Secret plan for the other provider', 77);
+        $this->seedState(['lastRefreshAt' => 1] + $this->readState());
+        $ask('Late question', 78);
+        $this->seedState(['lastRefreshAt' => 1] + $this->readState());
+        $ask('Now the docs', 77);
+
+        self::assertSame(['tensorx', 'groq', 'tensorx'], array_column($read, 0));
+        self::assertStringContainsString('Late question', $read[1][1]);
+        self::assertStringNotContainsString('Secret plan', $read[1][1]);
+        self::assertStringNotContainsString('Summary 1', $read[1][1]);
+        self::assertStringNotContainsString('Late question', $read[2][1]);
+        self::assertStringNotContainsString('Summary 2', $read[2][1]);
+        $texts = array_map(static fn (Message $message): string => (string) $message->getText(), array_values(array_filter($turns, static fn (object $entity): bool => $entity instanceof Message)));
+        self::assertContains('Secret plan for the other provider', $texts, 'the chat keeps every turn');
+        self::assertSame('[Session log] Summary 1 by tensorx. Summary 2 by groq. Summary 3 by tensorx.', end($texts));
+    }
+
     /** No model folds the new requests in, so the task the session began with has to stay by itself. */
     public function testALaterRefreshWithoutAModelKeepsTheStartOfTheSession(): void
     {
@@ -178,7 +216,7 @@ final class ApiSessionSummaryServiceTest extends TestCase
 
         foreach ([$start, 'Now add a test for quotes. '.str_repeat('Cover each case. ', 60), 'And update the changelog'] as $request) {
             $this->service->record(self::USER_ID, self::SESSION_KEY, 'kilo-code', 'claude-opus-5-6', $request, 'Done.', summaryModelId: SummarizeApiSessionCommand::NO_MODEL);
-            $summary = $this->readState()['summary'];
+            $summary = trim($this->readState()['start'].' '.$this->readState()['summary']);
             self::assertStringStartsWith('Fix the CSV parser.', $summary);
             self::assertStringContainsString(substr($request, 0, 24), $summary);
             self::assertLessThanOrEqual(601, mb_strlen($summary));
@@ -204,7 +242,7 @@ final class ApiSessionSummaryServiceTest extends TestCase
         $state = $this->readState();
         $this->assertSame('Existing summary.', $state['summary']);
         $this->assertCount(1, $state['pending']);
-        $this->assertStringContainsString('Second request', $state['pending'][0]);
+        $this->assertStringContainsString('Second request', $state['pending'][0]['text']);
         $this->assertSame(2, $state['countSinceRefresh']);
     }
 
