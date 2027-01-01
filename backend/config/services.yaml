@@ -1793,6 +1793,10 @@ services:
         arguments:
             $uploadDir: '%kernel.project_dir%/var/uploads'
 
+    App\Service\Document\DocumentCopyStore:
+        arguments:
+            $uploadDir: '%kernel.project_dir%/var/uploads'
+
     App\Service\Document\DocumentEditCoordinator:
         arguments:
             $uploadDir: '%kernel.project_dir%/var/uploads'

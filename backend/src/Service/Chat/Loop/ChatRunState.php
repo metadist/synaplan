@@ -194,8 +194,11 @@ final class ChatRunState implements ShortLivedRunState
      */
     public array $media = [];
 
-    /** @var array<int, array{to: int, step: int}> a file this run changed: the copy the change was written to, and the step that asked for it */
+    /** @var array<int, array{to: int, step: int, rebuilt?: string}> a file this run changed: the copy the change was written to, the step that asked for it, and the file's name when the copy was built anew ({@see ChatRunRebuilt}) */
     public array $changed = [];
+
+    /** @var list<string> files the run this one goes on from had built anew ({@see ChatRunRebuilt}) */
+    public array $rebuilt = [];
 
     /**
      * How many messages at the start of the transcript are the conversation

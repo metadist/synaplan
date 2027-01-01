@@ -19,6 +19,7 @@ final readonly class ChatRunCodec implements RunStateCodec
     private const KIND = 'chat';
     /** Files of one run the state keeps track of; a run that makes more forgets the later ones. */
     private const MAX_FILES = 200;
+    private const NAME_CHARS = 255;
     private const VERSION = 1;
     /**
      * The reads that worked. An earlier release kept failed and declined ones
@@ -54,6 +55,7 @@ final readonly class ChatRunCodec implements RunStateCodec
             'startedAt' => $state->startedAt,
             'media' => $state->media,
             'changed' => (object) $state->changed,
+            'rebuilt' => $state->rebuilt,
             'head' => $state->head,
             'window' => $state->window,
             'maxOutput' => $state->maxOutput,
@@ -191,6 +193,7 @@ final readonly class ChatRunCodec implements RunStateCodec
         $state->shown = null === $state->incognito ? [] : self::fileIds($data['shown'] ?? []);
         $state->media = ChatRunMediaBook::decode($data['media'] ?? []);
         $state->changed = self::changed($data['changed'] ?? []);
+        $state->rebuilt = self::names($data['rebuilt'] ?? []);
         $head = $data['head'] ?? 0;
         $state->head = \is_int($head) ? min(max(0, $head), \count($state->messages)) : 0;
         $state->window = self::positiveInt($data['window'] ?? null) ? (int) $data['window'] : null;
@@ -337,7 +340,7 @@ final readonly class ChatRunCodec implements RunStateCodec
     }
 
     /**
-     * @return array<int, array{to: int, step: int}>
+     * @return array<int, array{to: int, step: int, rebuilt?: string}>
      */
     private static function changed(mixed $raw): array
     {
@@ -347,10 +350,21 @@ final readonly class ChatRunCodec implements RunStateCodec
             $step = \is_array($copy) ? ($copy['step'] ?? null) : null;
             if (is_numeric($from) && (int) $from > 0 && \is_int($to) && $to > 0 && \is_int($step) && \count($out) < self::MAX_FILES) {
                 $out[(int) $from] = ['to' => $to, 'step' => $step];
+                foreach (self::names([$copy['rebuilt'] ?? null]) as $name) {
+                    $out[(int) $from]['rebuilt'] = $name;
+                }
             }
         }
 
         return $out;
+    }
+
+    /** @return list<string> */
+    private static function names(mixed $raw): array
+    {
+        $names = array_filter(\is_array($raw) ? $raw : [], static fn (mixed $name): bool => \is_string($name) && '' !== $name);
+
+        return array_map(static fn (string $name): string => mb_substr($name, 0, self::NAME_CHARS), \array_slice(array_values($names), 0, self::MAX_FILES));
     }
 
     /**

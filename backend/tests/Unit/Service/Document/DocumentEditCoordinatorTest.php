@@ -13,6 +13,7 @@ use App\Entity\Model;
 use App\Repository\FileRepository;
 use App\Service\Document\ChatToolLoop;
 use App\Service\Document\ChatToolLoopResult;
+use App\Service\Document\DocumentCopyStore;
 use App\Service\Document\DocumentEditCoordinator;
 use App\Service\Document\DocumentKind;
 use App\Service\Document\DocumentToolsConfig;
@@ -130,11 +131,9 @@ final class DocumentEditCoordinatorTest extends TestCase
             $revisions,
             $this->createStub(DocumentImporter::class),
             $this->createStub(DocumentModelSerializer::class),
-            $renderer,
             new DocumentTextProjector(),
             $this->createStub(FileRepository::class),
-            new UserUploadPathBuilder(),
-            $this->createStub(EntityManagerInterface::class),
+            $this->copies($renderer),
             new NullLogger(),
             sys_get_temp_dir(),
         );
@@ -620,9 +619,7 @@ final class DocumentEditCoordinatorTest extends TestCase
             return new ChatToolLoopResult('', $session);
         });
 
-        $result = $this->storing($loop, $importer, $files)->run([], $message, []);
-
-        self::assertSame('Table cell updated', $result?->content);
+        self::assertSame('Table cell updated', $this->storing($loop, $importer, $files)->editCopy($file, $message, [], [])?->content);
     }
 
     public function testABlockCanBePutFirst(): void
@@ -678,11 +675,9 @@ final class DocumentEditCoordinatorTest extends TestCase
             $revisions,
             $importer ?? $this->createStub(DocumentImporter::class),
             $this->createStub(DocumentModelSerializer::class),
-            $renderer,
             new DocumentTextProjector(),
             $files ?? $this->createStub(FileRepository::class),
-            new UserUploadPathBuilder(),
-            $this->createStub(EntityManagerInterface::class),
+            $this->copies($renderer),
             new NullLogger(),
             sys_get_temp_dir(),
         );
@@ -702,14 +697,17 @@ final class DocumentEditCoordinatorTest extends TestCase
             $revisions,
             $importer ?? $this->createStub(DocumentImporter::class),
             $this->createStub(DocumentModelSerializer::class),
-            $renderer,
             new DocumentTextProjector(),
             $files ?? $this->createStub(FileRepository::class),
-            new UserUploadPathBuilder(),
-            $this->createStub(EntityManagerInterface::class),
+            $this->copies($renderer),
             new NullLogger(),
             sys_get_temp_dir(),
         );
+    }
+
+    private function copies(?DocumentRenderer $renderer = null): DocumentCopyStore
+    {
+        return new DocumentCopyStore(new UserUploadPathBuilder(), $renderer ?? $this->createStub(DocumentRenderer::class), new DocumentTextProjector(), $this->createStub(EntityManagerInterface::class), sys_get_temp_dir());
     }
 
     private function coordinator(DocumentToolsConfig $config): DocumentEditCoordinator
@@ -720,11 +718,9 @@ final class DocumentEditCoordinatorTest extends TestCase
             $this->createMock(DocumentRevisionService::class),
             $this->createMock(DocumentImporter::class),
             $this->createMock(DocumentModelSerializer::class),
-            $this->createMock(DocumentRenderer::class),
             $this->createMock(DocumentTextProjector::class),
             $this->createMock(FileRepository::class),
-            $this->createMock(UserUploadPathBuilder::class),
-            $this->createMock(EntityManagerInterface::class),
+            $this->copies(),
             new NullLogger(),
             sys_get_temp_dir(),
         );

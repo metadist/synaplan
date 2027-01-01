@@ -86,7 +86,6 @@
         "src/Service/Chat/ConnectedAppProbe.php::ConnectedAppProbe": 20,
         "src/Service/Config/FeatureStatusReporter.php::FeatureStatusReporter": 11,
         "src/Service/Digest/MessageDigestService.php::MessageDigestService": 11,
-        "src/Service/Document/DocumentEditCoordinator.php::DocumentEditCoordinator": 12,
         "src/Service/Document/DocumentOfficeMergeService.php::DocumentOfficeMergeService": 11,
         "src/Service/File/FileProcessor.php::FileProcessor": 17,
         "src/Service/File/FileUploadService.php::FileUploadService": 12,

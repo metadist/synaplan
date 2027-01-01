@@ -62,8 +62,10 @@ final class ChatStores
         'a file of the library: it belongs to its person, wherever it came from (#1826), and only a session-only file goes with the chat' => [
             'MessageHandler/AdvanceMediaJobCommandHandler',
             'Service/Compute/ComputeArtefactStore',
-            'Service/Document/DocumentEditCoordinator',
+            'Service/Document/DocumentCopyStore',
             'Service/Document/DocumentOfficeMergeService',
+            'Service/Document/InFile/OfficePackage',
+            'Service/Document/InFile/OfficeText',
             'Service/Document/Render/DocxRenderer',
             'Service/Document/Render/PptxRendererAdapter',
             'Service/Document/Render/XlsxRenderer',

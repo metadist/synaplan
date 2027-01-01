@@ -6,6 +6,7 @@ namespace App\Service\Document\Tool;
 
 use App\Entity\Message;
 use App\Service\Document\DocumentKind;
+use App\Service\Document\InFile\OfficeText;
 use App\Service\Document\Model\DeckModel;
 use App\Service\Document\Model\SpreadsheetModel;
 use App\Service\Document\Model\WordModel;
@@ -24,6 +25,15 @@ final class DocumentSession
     /** The message this turn answers. In a chat several people write in it decides which files count. */
     public ?Message $message = null;
 
+    /** The result is stored as a new file beside the one that is open, which stays as it is. */
+    public bool $isCopy = false;
+
+    /** Set by {@see inFile()}; the model is empty then and not used. */
+    public private(set) ?OfficeText $text = null;
+
+    /** The change needs more than text: the file has to be built anew ({@see RebuildDocumentTool}). */
+    public bool $needsRebuild = false;
+
     public function __construct(
         public SpreadsheetModel|WordModel|DeckModel $model,
         public ?int $fileId = null,
@@ -31,9 +41,25 @@ final class DocumentSession
     ) {
     }
 
+    /** Only the text of the file is changed, in a copy of it. */
+    public static function inFile(OfficeText $text, ?int $fileId, string $filename): self
+    {
+        $session = new self(WordModel::empty(), $fileId, $filename);
+        $session->text = $text;
+        $session->isCopy = true;
+
+        return $session;
+    }
+
     public function kind(): string
     {
-        return $this->model->kind();
+        return null !== $this->text ? DocumentKind::TEXT_IN_FILE : $this->model->kind();
+    }
+
+    /** The extension of the file that is stored. */
+    public function format(): string
+    {
+        return null !== $this->text ? $this->text->format() : $this->model->kind();
     }
 
     public function spreadsheet(): ?SpreadsheetModel
@@ -43,7 +69,7 @@ final class DocumentSession
 
     public function word(): ?WordModel
     {
-        return $this->model instanceof WordModel ? $this->model : null;
+        return null === $this->text && $this->model instanceof WordModel ? $this->model : null;
     }
 
     public function deck(): ?DeckModel
