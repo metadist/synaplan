@@ -257,31 +257,28 @@ final class ApiSessionSummaryRaceTest extends TestCase
         self::assertSame([[], []], [$this->chats, $this->messages]);
     }
 
-    /** Redis took nothing when the chat was deleted. The next request makes up for it. */
-    public function testADeletionThatCouldNotBeStoredIsNotForgotten(): void
+    /** Redis does not take the time of the deletion. Whoever deletes the chats finds out, and their text is gone all the same. */
+    public function testADeletionRedisDidNotTakeLeavesNoTextAndIsReported(): void
     {
         $cache = new class extends ArrayAdapter {
-            public bool $isFull = false;
-
             public function save(CacheItemInterface $item): bool
             {
-                return !$this->isFull && parent::save($item);
+                return !str_ends_with($item->getKey(), '.deleted') && parent::save($item);
             }
         };
         $states = new ApiSessionStates($cache, new LockFactory(new InMemoryStore()));
-        $states->write('api_session_summary.s', ['chatId' => 7] + ApiSessionStates::EMPTY);
-        $cache->isFull = true;
+        $states->write('api_session_summary.a', ['summary' => 'The secret plan.', 'chatId' => 7] + ApiSessionStates::EMPTY);
+        $states->write('api_session_summary.b', ['summary' => 'Another one.', 'chatId' => 8] + ApiSessionStates::EMPTY);
 
+        $reported = null;
         try {
-            $states->forgetChats([7]);
-            self::fail('Whoever deletes the chat has to know.');
-        } catch (\RuntimeException) {
+            $states->forgetChats([7, 8]);
+        } catch (\RuntimeException $e) {
+            $reported = $e->getMessage();
         }
-        self::assertSame(7, $states->read('api_session_summary.s')['chatId']);
 
-        $cache->isFull = false;
-        $states->forgetChats([7]);
-        self::assertGreaterThan(0.0, $states->deletedAt('api_session_summary.s'));
+        self::assertSame('Redis did not take the deletion of a session chat.', $reported);
+        self::assertSame([], array_filter($cache->getValues()));
     }
 
     /** A request that failed waits until somebody hands it out again, and the state is long gone then. */
@@ -313,11 +310,13 @@ final class ApiSessionSummaryRaceTest extends TestCase
     public function testARequestTheDatabaseDidNotTakeIsForTheQueueToHandOutAgain(): void
     {
         $this->onFlush = static fn () => throw new \RuntimeException('database down');
+        $thrown = null;
         try {
             $this->record('First task', 1);
-            self::fail('The queue has to know.');
-        } catch (\RuntimeException) {
+        } catch (\RuntimeException $e) {
+            $thrown = $e->getMessage();
         }
+        self::assertSame('database down', $thrown, 'The queue has to know.');
         self::assertSame([], array_filter($this->cache->getValues()));
 
         $this->onFlush = null;
