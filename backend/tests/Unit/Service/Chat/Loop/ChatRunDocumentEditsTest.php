@@ -109,6 +109,15 @@ final class ChatRunDocumentEditsTest extends TestCase
         self::assertSame(['Concept.docx'], ChatRunRebuilt::names($state));
     }
 
+    public function testAnUnfinishedChangeIsGoneOnWithInTheCopy(): void
+    {
+        $result = $this->tool($this->editorReturning(new DocumentEditResult('Translated.', $this->file(80, 'Concept.docx', 'docx'), [], isComplete: false)))
+            ->run($this->scope(), $this->state(), ['file_id' => 55, 'changes' => 'Translate it.']);
+
+        self::assertStringContainsString('The change is not complete', $result->text);
+        self::assertStringContainsString('file_id 80, with what is still missing', $result->text);
+    }
+
     public function testAFileOfAnotherChatOrAnotherKindIsNeverOpened(): void
     {
         $editor = $this->createMock(DocumentEditCoordinator::class);

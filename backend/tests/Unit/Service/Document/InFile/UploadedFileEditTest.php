@@ -48,6 +48,8 @@ final class UploadedFileEditTest extends TestCase
     /** @var list<\Closure(DocumentSession): string> what the model does in each run, and its answer */
     private array $model = [];
     private ?string $known = null;
+    private bool $isFinished = true;
+    private bool $isReadable = true;
 
     protected function setUp(): void
     {
@@ -128,6 +130,53 @@ final class UploadedFileEditTest extends TestCase
         self::assertSame([DocumentKind::DOCX], array_column($this->runs, 'kind'));
     }
 
+    /** An older version of the app changed an upload in place and kept a history of it. It is still the file of the person. */
+    public function testAnUploadWithAHistoryIsNotOverwrittenEither(): void
+    {
+        $this->known = 'model';
+        $this->model = [static function (DocumentSession $session): string {
+            $session->record((new InsertBlockTool())->execute($session, ['type' => 'paragraph', 'text' => 'As of today']));
+
+            return 'Added a line.';
+        }];
+        $result = $this->edit(false);
+
+        self::assertNotNull($result->file);
+        self::assertNotSame('offer.docx', $result->file->getFilePath());
+        self::assertSame($this->original, file_get_contents($this->dir.'/offer.docx'));
+    }
+
+    /** What is there so far is given to the person, and nobody takes it for the whole. */
+    public function testAnEditALimitEndedIsNotTakenForComplete(): void
+    {
+        $this->model = [static function (DocumentSession $session): string {
+            $session->record((new ReplaceTextTool())->execute($session, ['search' => '1200 EUR', 'replace' => '1350 EUR']));
+
+            return '';
+        }];
+        $this->isFinished = false;
+
+        self::assertStringContainsString('so a part of it may be missing', $this->edit(false)->content);
+        $this->runs = [];
+        self::assertFalse($this->edit(true)->isComplete);
+    }
+
+    /** Only the text was changed then, and the table the person asked for is not in it. */
+    public function testWithoutTheRebuildThatWasAskedForThereIsNoFile(): void
+    {
+        $this->isReadable = false;
+        $this->model = [static function (DocumentSession $session): string {
+            $session->record((new ReplaceTextTool())->execute($session, ['search' => '1200 EUR', 'replace' => '1350 EUR']));
+            $session->record((new RebuildDocumentTool())->execute($session, ['why' => 'a table']));
+
+            return 'ok';
+        }];
+
+        self::assertNull($this->ask(true));
+        $this->runs = [];
+        self::assertNull($this->ask(false));
+    }
+
     public function testAnAnswerWithoutAChangeMakesNoFile(): void
     {
         $this->model = [static function (DocumentSession $session): string {
@@ -143,6 +192,14 @@ final class UploadedFileEditTest extends TestCase
 
     private function edit(bool $fromTheChatTool): DocumentEditResult
     {
+        $result = $this->ask($fromTheChatTool);
+        self::assertNotNull($result);
+
+        return $result;
+    }
+
+    private function ask(bool $fromTheChatTool): ?DocumentEditResult
+    {
         $file = (new File())->setUserId(2)->setFileName('offer.docx')->setFileType('docx')->setFilePath('offer.docx');
         (new \ReflectionProperty(File::class, 'id'))->setValue($file, 7);
         $message = new Message();
@@ -150,10 +207,8 @@ final class UploadedFileEditTest extends TestCase
         $message->setText('Change the price to 1350 EUR.');
         $message->addFile($file);
         $ask = [['role' => 'user', 'content' => 'Change the price to 1350 EUR.']];
-        $result = $fromTheChatTool ? $this->coordinator()->editCopy($file, $message, $ask, []) : $this->coordinator()->run($ask, $message, []);
-        self::assertNotNull($result);
 
-        return $result;
+        return $fromTheChatTool ? $this->coordinator()->editCopy($file, $message, $ask, []) : $this->coordinator()->run($ask, $message, []);
     }
 
     private function coordinator(): DocumentEditCoordinator
@@ -164,10 +219,10 @@ final class UploadedFileEditTest extends TestCase
             $shown = end($messages);
             $this->runs[] = ['kind' => $session->kind(), 'shown' => \is_array($shown) ? (string) $shown['content'] : ''];
 
-            return new ChatToolLoopResult($this->model[\count($this->runs) - 1]($session), $session, ['tokens' => 11, 'model' => 'm'], true, '0.010000');
+            return new ChatToolLoopResult($this->model[\count($this->runs) - 1]($session), $session, ['tokens' => 11, 'model' => 'm'], true, '0.010000', true, $this->isFinished);
         });
         $importer = $this->createStub(DocumentImporter::class);
-        $importer->method('import')->willReturnCallback(static fn (): array => [
+        $importer->method('import')->willReturnCallback(fn (): ?array => !$this->isReadable ? null : [
             'model' => new WordModel([new WordBlock('p_1', WordBlock::TYPE_PARAGRAPH, ['text' => 'From the importer'])]),
             'report' => ImportFidelityReport::lossy([]),
         ]);

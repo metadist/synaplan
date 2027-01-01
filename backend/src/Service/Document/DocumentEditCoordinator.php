@@ -158,8 +158,11 @@ final readonly class DocumentEditCoordinator
         $summary = $this->summarize($session);
         $version = null === $file ? null : $this->versionOf($file, $session, $summary);
         $content = self::replyText($loopResult->content, $isNew ? $file : null, $summary);
+        if (!$loopResult->finished && null !== $attached && null !== $file) {
+            $content .= "\n\n".UnfinishedEdit::note($message->getLanguage());
+        }
 
-        return new DocumentEditResult($content, $file, $session->operations, $loopResult->usage, $version, $fidelityLossy, $loopResult->facadeMetered, $loopResult->facadeChargedCost, $loopResult->facadePriceKnown);
+        return new DocumentEditResult($content, $file, $session->operations, $loopResult->usage, $version, $fidelityLossy, $loopResult->facadeMetered, $loopResult->facadeChargedCost, $loopResult->facadePriceKnown, $loopResult->finished);
     }
 
     /**
@@ -203,7 +206,7 @@ final readonly class DocumentEditCoordinator
         $explanation = trim($loopResult->content);
         $said = '' !== $explanation && mb_strlen($explanation) <= self::EXPLANATION_CHARS && !\in_array($explanation[0], ['[', '{'], true);
 
-        return new DocumentEditResult($said ? $explanation : $summary, $copy, $session->operations, $loopResult->usage, $version, $fidelityLossy, $loopResult->facadeMetered, $loopResult->facadeChargedCost, $loopResult->facadePriceKnown);
+        return new DocumentEditResult($said ? $explanation : $summary, $copy, $session->operations, $loopResult->usage, $version, $fidelityLossy, $loopResult->facadeMetered, $loopResult->facadeChargedCost, $loopResult->facadePriceKnown, $loopResult->finished);
     }
 
     /**
@@ -225,10 +228,10 @@ final readonly class DocumentEditCoordinator
         // The editor of a copy sees the file as it stands, so it need not spend a round on reading it.
         $shown = $session->isCopy ? [$this->shown($session)] : [];
         $result = $this->loop->run([...$messages, ...$shown], $session, $options, Message::personOf($message), $onStep);
-        $again = $session->needsRebuild && null !== $file ? $this->rebuilt($file) : null;
-        if (null === $again) {
+        if (!$session->needsRebuild || null === $file) {
             return [$result, $session, $isLossy];
         }
+        $again = $this->rebuilt($file) ?? throw new \RuntimeException('The file could not be built anew, and its text alone is not what was asked for');
         [$rebuilt, $session, $isLossy] = $this->change($again, $file, $messages, $message, $options, $onStep);
 
         return [$rebuilt->including($result), $session, $isLossy];
@@ -331,7 +334,11 @@ final readonly class DocumentEditCoordinator
             try {
                 $model = $this->serializer->decode($latest->getModel());
 
-                return [new DocumentSession($model, $attached->getId(), $attached->getFileName()), false];
+                $session = new DocumentSession($model, $attached->getId(), $attached->getFileName());
+                // An upload changed by an older version has a history as well. It is still the file of the person.
+                $session->isCopy = 'generated' !== $attached->getSource();
+
+                return [$session, false];
             } catch (\Throwable) {
                 // fall through to importer
             }

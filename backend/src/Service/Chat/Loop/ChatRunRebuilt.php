@@ -34,9 +34,9 @@ final class ChatRunRebuilt
     public static function names(ChatRunState $state): array
     {
         $names = $state->rebuilt;
-        foreach ($state->changed as $change) {
-            if (isset($change['rebuilt']) && \in_array(self::last($state, $change['to']), $state->made, true)) {
-                $names[] = $change['rebuilt'];
+        foreach ($state->builtAnew as $copy => $name) {
+            if (\in_array(self::last($state, $copy), $state->made, true)) {
+                $names[] = $name;
             }
         }
 

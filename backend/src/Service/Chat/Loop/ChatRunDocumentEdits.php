@@ -33,6 +33,7 @@ final readonly class ChatRunDocumentEdits
     public const FAILED = 'The file could not be changed. Nothing was changed; tell the person so.';
     public const NOT_SHOWN = 'The changed file could not be put into this chat. Tell the person so.';
     public const LOSSY = 'The copy keeps the text and headings only: images, headers, footers and most styles of the original are not in it. A note under your answer tells the person so by itself; never say the copy keeps them.';
+    public const UNFINISHED = 'The change is not complete: it took more steps than one call allows, and the copy holds what was done so far. Call this tool again for the copy, file_id %d, with what is still missing. If you do not, tell the person that a part is missing.';
 
     private const SYSTEM = <<<'PROMPT'
         You change one office document for another assistant. The document is open: use the listed document tools to make exactly the changes asked for, and leave everything else as it is. Do not return a file envelope and do not paste the document.
@@ -127,12 +128,15 @@ final readonly class ChatRunDocumentEdits
         }
         $this->projectFiles?->made($result->file, $incoming->getId());
         $state->made[] = (int) $result->file->getId();
-        $state->changed[$id] = ['to' => (int) $result->file->getId(), 'step' => $state->steps, ...($result->fidelityLossy ? ['rebuilt' => $file->getFileName()] : [])];
+        $state->changed[$id] = ['to' => (int) $result->file->getId(), 'step' => $state->steps];
+        if ($result->fidelityLossy) {
+            $state->builtAnew[(int) $result->file->getId()] = $file->getFileName();
+        }
         $replaced = true === ($args['replaces_draft'] ?? false) ? $this->drafts->giveWay($state, $file) : null;
 
-        $lossy = $result->fidelityLossy ? "\n".self::LOSSY : '';
+        $notes = [$replaced, $result->fidelityLossy ? self::LOSSY : null, $result->isComplete ? null : sprintf(self::UNFINISHED, (int) $result->file->getId())];
 
-        return ChatToolResult::text("Changed copy in this chat:\n".ChatRunReplyFiles::line($result->file)."\n".trim($result->content).(null === $replaced ? '' : "\n".$replaced).$lossy)
+        return ChatToolResult::text(implode("\n", ['Changed copy in this chat:', ChatRunReplyFiles::line($result->file), trim($result->content), ...array_filter($notes)]))
             ->named($result->file->getFileName(), 'document');
     }
 }

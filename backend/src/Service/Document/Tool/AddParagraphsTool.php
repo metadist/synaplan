@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service\Document\Tool;
 
+use App\Service\Document\DocumentKind;
 use App\Service\Document\InFile\OfficeText;
 
 /** New paragraphs or bullets that look like one that is there. */
@@ -22,7 +23,7 @@ final class AddParagraphsTool extends TextInFileTool
             'paragraph' => ['type' => 'integer', 'description' => 'Number of the paragraph they go next to. The end of the document is the last paragraph of Body, not one of a footer or a footnote.'],
             'texts' => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => 'One entry for each new paragraph, plain text.'],
             'like' => ['type' => 'integer', 'description' => 'Number of the paragraph whose look they take, often the one they go next to.'],
-            'place' => ['type' => 'string', 'enum' => OfficeText::PLACES, 'description' => 'after, before, or after_table: below the table the paragraph stands in. Next to a table cell, after and before stay inside the cell.'],
+            'place' => ['type' => 'string', 'enum' => OfficeText::PLACES, 'description' => 'after, before, or after_table: below the table the paragraph stands in, only in a Word file. Next to a table cell, after and before stay inside the cell.'],
         ], ['paragraph', 'texts', 'like', 'place']);
     }
 
@@ -36,6 +37,9 @@ final class AddParagraphsTool extends TextInFileTool
         $place = $input['place'] ?? OfficeText::AFTER;
         if (!\in_array($place, OfficeText::PLACES, true)) {
             return self::refused('"place" is one of: '.implode(', ', OfficeText::PLACES).'. Nothing was changed.');
+        }
+        if (OfficeText::AFTER_TABLE === $place && DocumentKind::PPTX === $text->format()) {
+            return self::refused('On a slide, text below a table needs a text box of its own, and that needs rebuild_document. Nothing was changed.');
         }
         $texts = self::texts($input['texts'] ?? null);
         if ([] === $texts || \count($texts) > self::MAX_PARAGRAPHS) {

@@ -15,6 +15,9 @@ use App\Service\Document\InFile\OfficeText;
 abstract class TextInFileTool extends AbstractDocumentTool
 {
     protected const UNKNOWN = 'There is no paragraph with that number. Call read_paragraphs to see them.';
+
+    /** A longer paragraph is shown in pieces, and cannot be written anew as a whole. */
+    protected const WHOLE_CHARS = 8_000;
     private const SHOWN_LINES = 20;
     private const SHOWN_CHARS = 240;
     private const WRONG_FILE = 'This tool is for a Word or PowerPoint file that is open as text.';

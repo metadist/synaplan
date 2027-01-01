@@ -115,6 +115,35 @@ final class TextInFileToolsTest extends TestCase
         self::assertSame('(no more text)', $tool->execute($this->session, ['from' => 5000])->message);
     }
 
+    /** All of it can be read, and none of it is lost by writing back the piece that was shown. */
+    public function testAParagraphLongerThanOneAnswerIsReadInPieces(): void
+    {
+        $this->open(OfficeFileFixture::word($this->dir, '<w:p><w:r><w:t>'.str_repeat('word ', 4_000).'end</w:t></w:r></w:p>'));
+        $seen = '';
+        foreach ([0, 1, 2] as $from) {
+            $shown = (new ReadParagraphsTool())->execute($this->session, ['from' => $from])->message;
+            self::assertSame($shown, ToolLimits::clamp($shown));
+            self::assertStringContainsString(sprintf('[1, piece %d of 3, change it with replace_text] ', $from + 1), $shown);
+            $seen .= $shown;
+        }
+        self::assertSame(4_000, substr_count($seen, 'word'));
+        self::assertStringContainsString(' end', $seen);
+
+        $refused = (new WriteParagraphsTool())->execute($this->session, ['paragraphs' => [['number' => 1, 'text' => 'short']]]);
+        self::assertTrue($refused->isError);
+        self::assertStringContainsString('too long to be written anew as a whole: 1. Use replace_text', $refused->message);
+    }
+
+    /** Beside the table on a slide there is no place for a paragraph. */
+    public function testBelowATableOfASlideNeedsARebuild(): void
+    {
+        $this->open(OfficeFileFixture::slides($this->dir));
+        $refused = (new AddParagraphsTool())->execute($this->session, ['paragraph' => 1, 'texts' => ['x'], 'like' => 1, 'place' => 'after_table']);
+
+        self::assertTrue($refused->isError);
+        self::assertStringContainsString('rebuild_document', $refused->message);
+    }
+
     public function testRebuildingIsAWishAndNoChange(): void
     {
         $result = (new RebuildDocumentTool())->execute($this->session, ['why' => 'a new table']);

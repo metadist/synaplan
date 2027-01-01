@@ -160,12 +160,14 @@ final class ChatRunDeliveryTest extends TestCase
         $state = $this->finished();
         $state->said = 'The answer.';
         $state->changed = [
-            5 => ['to' => 6, 'step' => 1, 'rebuilt' => "My_*offer*\n.docx"],
+            5 => ['to' => 12, 'step' => 4],
             6 => ['to' => 7, 'step' => 2],
-            8 => ['to' => 9, 'step' => 3, 'rebuilt' => 'thrown-away.docx'],
+            8 => ['to' => 9, 'step' => 3],
             10 => ['to' => 11, 'step' => 3],
         ];
-        $state->made = [7, 11];
+        // File 5 was changed twice: first into 6, which was built anew and is 7 now, then into 12.
+        $state->builtAnew = [6 => "My_*offer*\n.docx", 9 => 'thrown-away.docx'];
+        $state->made = [7, 11, 12];
 
         $rest = ChatRunDelivery::rest($state);
 
@@ -176,7 +178,8 @@ final class ChatRunDeliveryTest extends TestCase
     public function testARunThatGoesOnStillNamesTheFileBuiltAnewBefore(): void
     {
         $old = $this->finished();
-        $old->changed = [5 => ['to' => 6, 'step' => 1, 'rebuilt' => 'Offer.docx']];
+        $old->changed = [5 => ['to' => 6, 'step' => 1]];
+        $old->builtAnew = [6 => 'Offer.docx'];
         $old->made = [6];
         $next = new ChatRunState(self::NEXT_RUN_ID, self::OWNER, self::CHAT_ID, null, 'anthropic', 'm', 'de', '', [], 1);
         ChatRunContinuation::carry($next, $old);
