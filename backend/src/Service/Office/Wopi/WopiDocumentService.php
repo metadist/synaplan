@@ -6,10 +6,14 @@ namespace App\Service\Office\Wopi;
 
 use App\Entity\File;
 use App\Entity\User;
+use App\Message\ReadEditedFileMessage;
 use App\Repository\FileRepository;
 use App\Repository\UserRepository;
 use App\Service\File\Office\DocumentThumbnailGenerator;
+use Psr\Log\LoggerInterface;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Messenger\Exception\ExceptionInterface as MessengerException;
+use Symfony\Component\Messenger\MessageBusInterface;
 
 /**
  * CheckFileInfo, GetFile, PutFile and the lock verbs for one Synaplan file.
@@ -30,6 +34,8 @@ final readonly class WopiDocumentService
         private WopiLockStore $locks,
         private WopiFileUpdate $updates,
         private OfficeEditorConfig $config,
+        private MessageBusInterface $bus,
+        private LoggerInterface $logger,
         private string $uploadDir,
     ) {
     }
@@ -49,6 +55,9 @@ final readonly class WopiDocumentService
         }
         if ($file->getUserId() !== $userId) {
             return $this->error(Response::HTTP_FORBIDDEN, 'Only the owner can open this file in the editor.');
+        }
+        if ($file->isKeepSynced() && null === $file->getSourceDeletedAt()) {
+            return $this->error(Response::HTTP_CONFLICT, 'This is a copy that follows a file in a connected cloud. The next version from there would replace every change made here.');
         }
         $absolute = $this->absolutePath($file);
         if (null === $absolute || !is_file($absolute)) {
@@ -71,6 +80,8 @@ final readonly class WopiDocumentService
             'accessToken' => $this->tokens->issue($fileId, $userId, $now),
             'accessTokenTtl' => ($now + WopiTokenService::TTL_SECONDS) * 1000,
             'wopiSrc' => $wopiSrc,
+            'fileName' => self::nameOf($file),
+            'canWrite' => $action['writable'],
         ]);
     }
 
@@ -84,13 +95,9 @@ final readonly class WopiDocumentService
         $extension = DocumentThumbnailGenerator::extensionOf($file);
         $action = $this->discovery->actionFor($extension);
         $canWrite = null === $action || $action['writable'];
-        $name = basename($file->getFileName());
-        if ('' === $name || '.' === $name || '..' === $name) {
-            $name = 'document';
-        }
 
         return new WopiHttpResult(Response::HTTP_OK, [
-            'BaseFileName' => $name,
+            'BaseFileName' => self::nameOf($file),
             'Size' => $file->getFileSize(),
             'OwnerId' => (string) $file->getUserId(),
             'UserId' => (string) $access->userId,
@@ -191,8 +198,24 @@ final readonly class WopiDocumentService
         if (!$result['ok']) {
             return new WopiHttpResult(Response::HTTP_CONFLICT, headers: ['X-WOPI-Lock' => $result['current']]);
         }
+        if ('UNLOCK' === $verb && WopiFileUpdate::isUnread($loaded[0])) {
+            $this->readAgain($fileId);
+        }
 
         return new WopiHttpResult(Response::HTTP_OK, headers: ['X-WOPI-Lock' => $result['current']]);
+    }
+
+    /** The document is saved and unlocked already, so a queue that is down is no reason to refuse the editor. */
+    private function readAgain(int $fileId): void
+    {
+        try {
+            $this->bus->dispatch(new ReadEditedFileMessage($fileId));
+        } catch (MessengerException $e) {
+            $this->logger->error('A file changed in the office editor is not read again, the queue did not take it', [
+                'file_id' => $fileId,
+                'error' => $e->getMessage(),
+            ]);
+        }
     }
 
     /**
@@ -213,6 +236,13 @@ final readonly class WopiDocumentService
         }
 
         return [$file, $user];
+    }
+
+    private static function nameOf(File $file): string
+    {
+        $name = basename($file->getFileName());
+
+        return \in_array($name, ['', '.', '..'], true) ? 'document' : $name;
     }
 
     private function absolutePath(File $file): ?string

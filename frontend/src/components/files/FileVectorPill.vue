@@ -58,6 +58,14 @@ const variant = computed(() => {
         badge: null,
         spin: false,
       }
+    case 'stale':
+      return {
+        color: 'text-[var(--status-success-text)]',
+        icon: 'mdi:check-circle',
+        glyph: true,
+        badge: 'clock' as const,
+        spin: false,
+      }
     case 'pending':
       return {
         color: 'text-[var(--status-info)]',
@@ -88,6 +96,7 @@ const variant = computed(() => {
 const label = computed(() => {
   switch (props.state) {
     case 'vectorized':
+    case 'stale':
       return t('files.vectorState.vectorized')
     case 'pending':
       return t('files.vectorState.processing')
@@ -108,6 +117,8 @@ const tooltip = computed(() => {
         })
       }
       return t('files.help.vectorized')
+    case 'stale':
+      return t('files.help.stale')
     case 'pending':
       return t('files.help.processing')
     case 'failed':

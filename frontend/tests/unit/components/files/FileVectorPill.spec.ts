@@ -24,6 +24,7 @@ const i18n = createI18n({
         },
         help: {
           vectorized: 'Its contents are in your knowledge base.',
+          stale: 'It still knows an older text.',
           notSearchable: 'The assistant cannot use this file yet.',
           processing: 'This file is being prepared for the assistant.',
           failed: 'This file could not be made searchable.',
@@ -65,6 +66,12 @@ describe('FileVectorPill', () => {
   it('falls back to the plain help tooltip when there is no group', () => {
     const el = pill(mountPill({ state: 'vectorized', chunkCount: 0, groupKey: null }))
     expect(el.attributes('title')).toBe('Its contents are in your knowledge base.')
+  })
+
+  it('keeps a changed file searchable, and says that its text is an older one', () => {
+    const wrapper = mountPill({ state: 'stale', chunkCount: 12, groupKey: 'Contracts' })
+    expect(wrapper.text()).toContain('Searchable by AI')
+    expect(pill(wrapper).attributes('title')).toBe('It still knows an older text.')
   })
 
   it('renders the reading state as a word', () => {

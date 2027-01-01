@@ -492,6 +492,13 @@ const router = createRouter({
       meta: { requiresAuth: true, titleKey: 'pageTitles.files', i18n: ['files'], tour: 'library' },
     },
     {
+      // A Word, Excel, or PowerPoint file in the Collabora editor.
+      path: '/files/:id(\\d+)/edit',
+      name: 'file-edit',
+      component: () => import('@/views/DocumentEditView.vue'),
+      meta: { requiresAuth: true, titleKey: 'pageTitles.files', i18n: ['files'] },
+    },
+    {
       path: '/memories',
       name: 'memories',
       component: () => import('@/views/MemoriesView.vue'),

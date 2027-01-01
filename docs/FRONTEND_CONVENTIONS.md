@@ -141,6 +141,7 @@ and the live-conversation waveform.
 | Download | `ArrowDownTrayIcon` |
 | Print (a chat on paper or as PDF) | `PrinterIcon` |
 | Preview / view | `EyeIcon` |
+| Edit a document in the office editor | `PencilSquareIcon` |
 | Delete | `TrashIcon` (`text-red-400/70 hover:text-red-500`, never the secondary ink) |
 | Open in chat | `ChatBubbleLeftRightIcon` |
 | Add to a Notion page | `simple-icons:notion` (brand glyph, as on the Notion app tile) |
@@ -159,7 +160,7 @@ and the live-conversation waveform.
 | Reasoning level (a state, not an action) | `ReasoningLevelIcon.vue`: Lucide's `Brain`, solid in `--brand` up to the level (empty when off, a third at medium, two thirds at high, full at maximum). Heroicons has no brain. The chip shows only the brain; the level stays in its `title` and `aria-label`, and the level list names each one next to its brain |
 
 File rows never hand-roll buttons: `frontend/src/components/files/FileRowActions.vue`
-owns the glyphs, order (chat → preview → download → Notion → share → move → delete), density (`p-1.5`,
+owns the glyphs, order (chat → preview → edit → download → Notion → share → move → delete), density (`p-1.5`,
 `w-4 h-4` icons) and delete styling. Callers pass titles, test IDs and handlers
 only. A new file-row action extends the component, never a second button set.
 Row deletes carry `data-testid="btn-delete"` (E2E deletion journey); keep it stable.

@@ -1,6 +1,6 @@
 # Epic 0 — Synaplan WOPI host and "Open in editor"
 
-Status: 0.1 done on `main` (#2944, #3175). 0.2 planned — next code step.
+Status: done. 0.1 is on `main` (#2944, #3175), 0.2 is `feat/office-editor-view`.
 Depends on: office-docs A0 (`collabora/code` sidecar, `OFFICE_CONVERT_URL`)
 Prerequisite from ops: a public HTTPS hostname per cluster for the editor
 (e.g. `office.<domain>`) terminated at the existing edge and proxied to the
@@ -46,11 +46,20 @@ the bearer-header follow-up [#3175](https://github.com/metadist/synaplan/pull/31
 
 ## Step 0.2 — Editor view (frontend)
 
-Status: planned. The backend already answers `GET /api/v1/files/{id}/edit-session`.
-The frontend has no route, no iframe, and no "Open in editor" entry.
-`docs/FEATURES.md` already mentions browser editing; the UI does not.
+Status: done on `feat/office-editor-view` (2027-01-01). What was built differs
+from the list below in these points:
 
-Branch: `feat/office-editor-view`
+- The editor answers nothing before it got `Host_PostmessageReady`, so that is
+  sent on `Frame_Ready`, not after `Document_Loaded`.
+- The entry shows for a fixed list of endings (`useOfficeEditorFeature.ts`).
+  The discovery map stays on the server, which answers 422 for the rest.
+- The texts are `files.editor.*`. There is no text for a save conflict:
+  Collabora asks the person itself.
+- Closing saves first, and asks when that did not work. Download and Download
+  as PDF save first as well.
+- The access lasts an hour and is renewed from the page.
+- New: an edited file is read again once the last editor is closed.
+- New: a copy that is kept up to date from a connected cloud is not opened.
 
 - Route `/files/:id/edit` → `views/DocumentEditView.vue`: Synaplan header
   (back, filename, Download / Download as PDF from office-docs A2), then a

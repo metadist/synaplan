@@ -6,11 +6,11 @@ namespace App\Service\Office\Wopi;
 
 use App\Entity\File;
 use App\Entity\User;
+use App\Message\ReadEditedFileMessage;
 use App\Service\File\FileHelper;
 use App\Service\File\FileStorageService;
 use App\Service\File\Office\DocumentExportService;
 use App\Service\File\Office\DocumentThumbnailDispatcher;
-use App\Service\RAG\VectorStorage\VectorStorageFacade;
 use App\Service\Usage\StorageQuotaService;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\EntityNotFoundException;
@@ -21,18 +21,28 @@ use Symfony\Component\HttpFoundation\Response;
  * The bytes and the records a WOPI save has to leave behind.
  *
  * The previous document revision is left in place. Its binary hash then no
- * longer matches, so the next chat edit re-imports the file.
+ * longer matches, so the next chat edit re-imports the file. Collabora saves
+ * while people type, so the text is read again when the last one closes the
+ * editor ({@see ReadEditedFileMessage}). Until then the knowledge search finds
+ * the file with what it said before.
  */
 final readonly class WopiFileUpdate
 {
+    private const SAVED = 'uploaded';
+
     public function __construct(
         private EntityManagerInterface $em,
         private DocumentThumbnailDispatcher $thumbnails,
-        private VectorStorageFacade $vectors,
         private StorageQuotaService $quota,
         private LoggerInterface $logger,
         private string $uploadDir,
     ) {
+    }
+
+    /** Saved from the editor, and not read since. A chat may have read the text, but not the search index. */
+    public static function isUnread(File $file): bool
+    {
+        return self::SAVED === $file->getStatus() && ($file->isStale() || '' === trim($file->getFileText()));
     }
 
     public function refresh(File $file): bool
@@ -82,10 +92,12 @@ final readonly class WopiFileUpdate
             ]);
         }
 
+        $isSearchable = self::isSearchable($file);
         $file->setFileSize(strlen($bytes));
         $file->setFileText('');
-        $file->setStatus('uploaded');
-        $file->setVectorState(File::VECTOR_STATE_PENDING);
+        $file->setStatus(self::SAVED);
+        $file->setStale($isSearchable);
+        $file->setVectorState($isSearchable ? File::VECTOR_STATE_STALE : File::VECTOR_STATE_NONE);
         $this->dropThumbnail($file);
         // setStatus() writes time() into updatedAt. Advance after that so two
         // saves in the same second cannot share a WOPI version.
@@ -93,7 +105,6 @@ final readonly class WopiFileUpdate
         $file->setUpdatedAt($now > $file->getUpdatedAt() ? $now : $file->getUpdatedAt() + 1);
         $this->em->flush();
         $this->invalidateExportCache($file);
-        $this->dropVectors($file, $userId);
         $this->thumbnails->dispatchIfNeeded($file);
         $this->logger->info('WOPI PutFile', [
             'file_id' => $fileId,
@@ -104,21 +115,11 @@ final readonly class WopiFileUpdate
         return null;
     }
 
-    private function dropVectors(File $file, int $userId): void
+    /** A file that is being indexed counts: saving it ends that run. */
+    private static function isSearchable(File $file): bool
     {
-        $fileId = $file->getId();
-        if (null === $fileId) {
-            return;
-        }
-        try {
-            $this->vectors->deleteByFile($userId, $fileId);
-        } catch (\Throwable $e) {
-            $this->logger->warning('WOPI save could not drop the old search index', [
-                'file_id' => $fileId,
-                'user_id' => $userId,
-                'error' => $e->getMessage(),
-            ]);
-        }
+        return $file->isStale() || $file->getChunkCount() > 0
+            || in_array($file->getVectorState(), [File::VECTOR_STATE_VECTORIZED, File::VECTOR_STATE_PENDING], true);
     }
 
     private function dropThumbnail(File $file): void

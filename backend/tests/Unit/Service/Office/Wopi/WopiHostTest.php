@@ -6,6 +6,7 @@ namespace App\Tests\Unit\Service\Office\Wopi;
 
 use App\Entity\File;
 use App\Entity\User;
+use App\Message\ReadEditedFileMessage;
 use App\Repository\FileRepository;
 use App\Repository\UserRepository;
 use App\Service\File\Office\DocumentThumbnailDispatcher;
@@ -18,7 +19,6 @@ use App\Service\Office\Wopi\WopiFileUpdate;
 use App\Service\Office\Wopi\WopiLockStore;
 use App\Service\Office\Wopi\WopiTimestamp;
 use App\Service\Office\Wopi\WopiTokenService;
-use App\Service\RAG\VectorStorage\VectorStorageFacade;
 use App\Service\Usage\StorageQuotaService;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\TestCase;
@@ -30,6 +30,7 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Lock\LockFactory;
 use Symfony\Component\Lock\Store\InMemoryStore;
 use Symfony\Component\Messenger\Envelope;
+use Symfony\Component\Messenger\Exception\TransportException;
 use Symfony\Component\Messenger\MessageBusInterface;
 
 final class WopiHostTest extends TestCase
@@ -39,6 +40,9 @@ final class WopiHostTest extends TestCase
     private File $file;
 
     private WopiLockStore $locks;
+
+    /** @var list<object> what closing the editor asked for */
+    private array $asked = [];
 
     public function testTokenIsScopedToOneFileAndExpires(): void
     {
@@ -153,6 +157,7 @@ final class WopiHostTest extends TestCase
         $this->assertNotNull($access);
         $this->file->setFileText('stale text');
         $this->file->setVectorState(File::VECTOR_STATE_VECTORIZED);
+        $this->file->setChunkCount(3);
         $this->file->setThumbPath('posters/notes.jpg');
         mkdir($dir.'/posters');
         file_put_contents($dir.'/posters/notes.jpg', 'poster');
@@ -166,7 +171,7 @@ final class WopiHostTest extends TestCase
         $this->assertGreaterThan(1_700_000_000, $this->file->getUpdatedAt());
         $this->assertSame('', $this->file->getFileText());
         $this->assertSame('uploaded', $this->file->getStatus());
-        $this->assertSame(File::VECTOR_STATE_PENDING, $this->file->getVectorState());
+        $this->assertSame([File::VECTOR_STATE_STALE, true], [$this->file->getVectorState(), $this->file->isStale()], 'It stays searchable, with the text before.');
         $this->assertNull($this->file->getThumbPath());
         $this->assertFileDoesNotExist($dir.'/posters/notes.jpg');
     }
@@ -231,6 +236,52 @@ final class WopiHostTest extends TestCase
         $this->assertSame('beta', $this->locks->current(9));
     }
 
+    /** Collabora saves every few seconds while somebody types. The text is read once, when the last one is done. */
+    public function testASavedFileIsReadAgainWhenTheEditorIsClosed(): void
+    {
+        $service = $this->service(expectThumbnail: true);
+        $access = $this->tokens()->verify($this->tokens()->issue(9, 4));
+        $this->assertNotNull($access);
+        $service->lock($access, 'LOCK', 'held', '');
+        $this->assertSame(Response::HTTP_OK, $service->putFile($access, 'after', '', 'held')->status);
+        $this->assertSame([], $this->asked);
+        $this->assertSame(File::VECTOR_STATE_NONE, $this->file->getVectorState(), 'It was not searchable before.');
+
+        $this->assertSame(Response::HTTP_CONFLICT, $service->lock($access, 'UNLOCK', 'somebody else', '')->status);
+        $this->assertSame([], $this->asked);
+
+        $service->lock($access, 'UNLOCK', 'held', '');
+        $this->assertEquals([new ReadEditedFileMessage(9)], $this->asked);
+    }
+
+    /** Collabora tells the person that the document is broken when this request fails, and the file is saved already. */
+    public function testAQueueThatIsDownDoesNotRefuseTheEditor(): void
+    {
+        $down = $this->createStub(MessageBusInterface::class);
+        $down->method('dispatch')->willThrowException(new TransportException('no connection'));
+        $service = $this->service(expectThumbnail: true, queue: $down);
+        $access = $this->tokens()->verify($this->tokens()->issue(9, 4));
+        $this->assertNotNull($access);
+        $service->lock($access, 'LOCK', 'held', '');
+        $service->putFile($access, 'after', '', 'held');
+
+        $this->assertSame(Response::HTTP_OK, $service->lock($access, 'UNLOCK', 'held', '')->status);
+        $this->assertSame('', $this->locks->current(9));
+    }
+
+    public function testAFileNobodyChangedIsNotReadAgain(): void
+    {
+        $service = $this->service();
+        $this->file->setFileText('What it says');
+        $access = $this->tokens()->verify($this->tokens()->issue(9, 4));
+        $this->assertNotNull($access);
+
+        $service->lock($access, 'LOCK', 'held', '');
+        $service->lock($access, 'UNLOCK', 'held', '');
+
+        $this->assertSame([], $this->asked);
+    }
+
     public function testEditSessionIsOwnerOnlyAndHidesWhenUnconfigured(): void
     {
         $owner = $this->user(4);
@@ -249,10 +300,24 @@ final class WopiHostTest extends TestCase
         $this->assertNotNull($verified);
         $this->assertSame(9, $verified->fileId);
         $this->assertSame(4, $verified->userId);
+        $this->assertSame(['notes.docx', true], [$session->json['fileName'], $session->json['canWrite']]);
 
         $off = new OfficeEditorConfig('', '', '', 'http://localhost:5173');
         $hidden = $this->service($dir, $off)->editSession($owner, 9);
         $this->assertSame(Response::HTTP_NOT_FOUND, $hidden->status);
+    }
+
+    public function testACopyThatFollowsACloudIsNotOpenedForEditing(): void
+    {
+        $dir = $this->tempDir();
+        file_put_contents($dir.'/notes.docx', 'before');
+        $service = $this->service($dir, discoveryXml: (string) file_get_contents(dirname(__DIR__, 4).'/Fixtures/wopi/discovery.xml'));
+        $this->file->setKeepSynced(true);
+
+        $this->assertSame(Response::HTTP_CONFLICT, $service->editSession($this->user(4), 9)->status);
+
+        $this->file->setSourceDeletedAt(1_767_000_000);
+        $this->assertSame(Response::HTTP_OK, $service->editSession($this->user(4), 9)->status, 'Nothing replaces it any more.');
     }
 
     private function tokens(string $secret = self::SECRET): WopiTokenService
@@ -270,7 +335,7 @@ final class WopiHostTest extends TestCase
         );
     }
 
-    private function service(?string $dir = null, ?OfficeEditorConfig $config = null, bool $expectThumbnail = false, ?string $discoveryXml = null, int $fileSize = 12, int $remainingBytes = 1_073_741_824): WopiDocumentService
+    private function service(?string $dir = null, ?OfficeEditorConfig $config = null, bool $expectThumbnail = false, ?string $discoveryXml = null, int $fileSize = 12, int $remainingBytes = 1_073_741_824, ?MessageBusInterface $queue = null): WopiDocumentService
     {
         $dir ??= $this->tempDir();
         $file = new File();
@@ -315,7 +380,6 @@ final class WopiHostTest extends TestCase
         $this->locks = new WopiLockStore(new ArrayAdapter(), new LockFactory(new InMemoryStore()));
         $quota = $this->createStub(StorageQuotaService::class);
         $quota->method('getRemainingStorage')->willReturn($remainingBytes);
-        $vectors = $this->createStub(VectorStorageFacade::class);
 
         return new WopiDocumentService(
             $files,
@@ -323,10 +387,24 @@ final class WopiHostTest extends TestCase
             $this->tokens(),
             $discovery,
             $this->locks,
-            new WopiFileUpdate($em, new DocumentThumbnailDispatcher($bus, $converter), $vectors, $quota, new NullLogger(), $dir),
+            new WopiFileUpdate($em, new DocumentThumbnailDispatcher($bus, $converter), $quota, new NullLogger(), $dir),
             $config ?? $this->config(),
+            $queue ?? $this->queue(),
+            new NullLogger(),
             $dir,
         );
+    }
+
+    private function queue(): MessageBusInterface
+    {
+        $bus = $this->createStub(MessageBusInterface::class);
+        $bus->method('dispatch')->willReturnCallback(function (object $message): Envelope {
+            $this->asked[] = $message;
+
+            return new Envelope($message);
+        });
+
+        return $bus;
     }
 
     private function user(int $id): User

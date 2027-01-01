@@ -1017,10 +1017,26 @@ OFFICE_PUBLIC_URL=https://office.example.com
 OFFICE_WOPI_URL=https://app.example.com
 ```
 
-Collabora's `aliasgroup1` must list the WOPI host (`OFFICE_WOPI_URL`'s
-scheme, host and port). The editor iframe also needs that page's origin in
-`net.frame_ancestors`. Dev compose does both. A self-host that only wants
-thumbnails and PDF export leaves the two URLs empty.
+With both set, **Edit document** appears in the Library and in the menu of a
+file in a chat, for Word, Excel, PowerPoint, OpenDocument and RTF files. Only
+the owner of a file can edit it, and a copy that is kept up to date from a
+connected cloud is edited there, not here. The mobile apps do not offer it.
+
+What has to be in place around it:
+
+- Collabora's `aliasgroup1` lists the WOPI host (`OFFICE_WOPI_URL`'s scheme,
+  host and port), and its `net.frame_ancestors` lists the address people open
+  Synaplan at. Dev compose does both.
+- `OFFICE_PUBLIC_URL` is an address every browser can reach. It uses `https`
+  when Synaplan does, and the proxy in front of it passes WebSockets on.
+- `OFFICE_WOPI_URL` is an address the Collabora server can reach.
+- A worker reads the `async_index` queue, as in every standard setup. It reads
+  an edited file again after the editor is closed, so that chats and the
+  knowledge search know the new text.
+
+An editor that loads for a minute and then says that it does not answer is
+most often one of the first two. A self-host that only wants thumbnails and
+PDF export leaves the two URLs empty.
 
 ---
 

@@ -47,12 +47,14 @@ final class WopiController extends AbstractController
                 response: 200,
                 description: 'Editor session',
                 content: new OA\JsonContent(
-                    required: ['editorUrl', 'accessToken', 'accessTokenTtl', 'wopiSrc'],
+                    required: ['editorUrl', 'accessToken', 'accessTokenTtl', 'wopiSrc', 'fileName', 'canWrite'],
                     properties: [
                         new OA\Property(property: 'editorUrl', type: 'string', example: 'http://localhost:9981/browser/abc/cool.html?WOPISrc=http%3A%2F%2Fbackend%2Fapi%2Fv1%2Fwopi%2Ffiles%2F1'),
                         new OA\Property(property: 'accessToken', type: 'string'),
                         new OA\Property(property: 'accessTokenTtl', type: 'integer', description: 'Unix expiry in milliseconds', example: 1762100000000),
                         new OA\Property(property: 'wopiSrc', type: 'string', example: 'http://backend/api/v1/wopi/files/1'),
+                        new OA\Property(property: 'fileName', type: 'string', example: 'offer.docx'),
+                        new OA\Property(property: 'canWrite', type: 'boolean', description: 'False when Collabora can only show this file type', example: true),
                     ],
                     type: 'object',
                 ),
@@ -60,6 +62,7 @@ final class WopiController extends AbstractController
             new OA\Response(response: 401, description: 'Not authenticated'),
             new OA\Response(response: 403, description: 'Only the owner can open the editor'),
             new OA\Response(response: 404, description: 'File not found, or the editor is not configured'),
+            new OA\Response(response: 409, description: 'The file is a copy that follows one in a connected cloud, which would replace every change'),
             new OA\Response(response: 422, description: 'This file type cannot be opened in the editor'),
             new OA\Response(response: 503, description: 'Collabora discovery is not reachable'),
         ],

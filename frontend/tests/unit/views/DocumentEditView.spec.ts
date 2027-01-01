@@ -1,0 +1,235 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
+import { createMemoryHistory, createRouter, RouterView, type Router } from 'vue-router'
+import { createI18n } from 'vue-i18n'
+import files from '@/i18n/locales/en/files.json'
+
+const ORIGIN = 'https://office.example.test'
+
+const { openEditSession, downloadFile, exportFile, confirm, showError } = vi.hoisted(() => ({
+  openEditSession: vi.fn(),
+  downloadFile: vi.fn(),
+  exportFile: vi.fn(),
+  confirm: vi.fn(),
+  showError: vi.fn(),
+}))
+
+vi.mock('@/services/filesService', () => ({ openEditSession, downloadFile, exportFile }))
+vi.mock('@/composables/useDialog', () => ({ useDialog: () => ({ confirm }) }))
+vi.mock('@/composables/useNotification', () => ({ useNotification: () => ({ error: showError }) }))
+vi.mock('@/composables/useOfficeConvertFeature', () => ({ isOfficeConvertEnabled: () => true }))
+vi.mock('@/services/api/httpClient', () => ({
+  ApiError: class extends Error {
+    constructor(
+      public readonly status: number,
+      message: string
+    ) {
+      super(message)
+    }
+  },
+}))
+
+import DocumentEditView from '@/views/DocumentEditView.vue'
+import { ApiError } from '@/services/api/httpClient'
+
+// Gives the empty frame a window of its own, as in a browser.
+;(
+  window as unknown as { happyDOM: { settings: Record<string, unknown> } }
+).happyDOM.settings.enableIframePageLoading = true
+
+describe('DocumentEditView', () => {
+  const submitted = vi.fn()
+  let router: Router
+  let page: VueWrapper
+
+  beforeEach(() => {
+    vi.useFakeTimers()
+    vi.resetAllMocks()
+    vi.spyOn(HTMLFormElement.prototype, 'submit').mockImplementation(submitted)
+    openEditSession.mockResolvedValue({
+      editorUrl: `${ORIGIN}/browser/abc/cool.html?WOPISrc=https%3A%2F%2Fapi.test%2Ffiles%2F7`,
+      accessToken: 'for-file-7',
+      accessTokenTtl: Date.now() + 3_600_000,
+      wopiSrc: 'https://api.test/files/7',
+      fileName: 'offer.docx',
+      canWrite: true,
+    })
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+    vi.useRealTimers()
+  })
+
+  const openPage = async (): Promise<void> => {
+    router = createRouter({
+      history: createMemoryHistory(),
+      routes: [
+        { path: '/files', name: 'files', component: { template: '<p>the list</p>' } },
+        { path: '/files/:id/edit', name: 'file-edit', component: DocumentEditView },
+      ],
+    })
+    await router.push('/files')
+    await router.push('/files/7/edit')
+    page = mount(RouterView, {
+      attachTo: document.body,
+      global: {
+        plugins: [
+          router,
+          createI18n({
+            legacy: false,
+            locale: 'en',
+            missingWarn: false,
+            fallbackWarn: false,
+            messages: { en: files },
+          }),
+        ],
+        stubs: { Icon: true },
+      },
+    })
+    await flushPromises()
+    const frame = page.find<HTMLIFrameElement>('[data-testid="frame-editor"]')
+    if (frame.exists()) {
+      vi.spyOn(frame.element.contentWindow!, 'postMessage').mockImplementation(() => undefined)
+    }
+  }
+
+  const says = async (id: string, values: Record<string, unknown> = {}): Promise<void> => {
+    const frame = page.get('[data-testid="frame-editor"]').element as HTMLIFrameElement
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        data: JSON.stringify({ MessageId: id, Values: values }),
+        origin: ORIGIN,
+        source: frame.contentWindow,
+      })
+    )
+    await flushPromises()
+  }
+
+  const openChanged = async (): Promise<void> => {
+    await openPage()
+    await says('App_LoadingStatus', { Status: 'Document_Loaded' })
+    await says('Doc_ModifiedStatus', { Modified: true })
+  }
+
+  const click = async (testid: string): Promise<void> => {
+    await page.get(`[data-testid="${testid}"]`).trigger('click')
+    await flushPromises()
+  }
+
+  const problem = (): string =>
+    page.get('[data-testid="section-editor-problem"] [role=alert]').text()
+
+  it('sends the access as a form into the frame, and never in the address', async () => {
+    await openPage()
+
+    expect(openEditSession).toHaveBeenCalledWith(7)
+    expect(submitted).toHaveBeenCalledOnce()
+    const form = page.get('form')
+    const frame = page.get('[data-testid="frame-editor"]')
+    expect(form.attributes('target')).toBe(frame.attributes('name'))
+    expect(form.attributes('action')).toContain('lang=en')
+    expect(form.attributes('action')).not.toContain('for-file-7')
+    expect((form.get('[name=access_token]').element as HTMLInputElement).value).toBe('for-file-7')
+    expect(page.text()).toContain('offer.docx')
+  })
+
+  it('covers the frame until the document is there', async () => {
+    await openPage()
+    expect(page.find('[data-testid="section-editor-loading"]').exists()).toBe(true)
+
+    await says('App_LoadingStatus', { Status: 'Document_Loaded' })
+    expect(page.find('[data-testid="section-editor-loading"]').exists()).toBe(false)
+  })
+
+  it.each([
+    [403, files.files.editor.notYours, false],
+    [404, files.files.editor.notFound, false],
+    [409, files.files.editor.followsCloud, false],
+    [422, files.files.editor.unsupported, false],
+    [503, files.files.editor.unreachable, true],
+    [500, files.files.editor.failed, true],
+  ])('explains an answer with %i', async (status, text, canRetry) => {
+    openEditSession.mockRejectedValue(new ApiError(status, 'no'))
+    await openPage()
+
+    expect(problem()).toBe(text)
+    expect(page.find('[data-testid="btn-editor-retry"]').exists()).toBe(canRetry)
+  })
+
+  it('gives up on an editor the browser cannot reach, and tries again on request', async () => {
+    await openPage()
+    vi.advanceTimersByTime(60_000)
+    await flushPromises()
+    expect(problem()).toBe(files.files.editor.unreachable)
+
+    await click('btn-editor-retry')
+    await says('App_LoadingStatus', { Status: 'Document_Loaded' })
+    vi.advanceTimersByTime(60_000)
+    await flushPromises()
+
+    expect(openEditSession).toHaveBeenCalledTimes(2)
+    expect(page.find('[data-testid="section-editor-problem"]').exists()).toBe(false)
+  })
+
+  it('saves before it goes back', async () => {
+    await openChanged()
+    await click('btn-editor-close')
+    expect(router.currentRoute.value.name).toBe('file-edit')
+
+    await says('Action_Save_Resp', { success: true })
+    expect(router.currentRoute.value.name).toBe('files')
+    expect(confirm).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    [false, 'file-edit'],
+    [true, 'files'],
+  ])('asks when the changes could not be saved (%s)', async (answer, where) => {
+    confirm.mockResolvedValue(answer)
+    await openChanged()
+    await click('btn-editor-close')
+    await says('Action_Save_Resp', { success: false })
+
+    expect(confirm).toHaveBeenCalledOnce()
+    expect(router.currentRoute.value.name).toBe(where)
+  })
+
+  it('saves as well when the browser goes back', async () => {
+    await openChanged()
+    router.back()
+    await flushPromises()
+    expect(router.currentRoute.value.name).toBe('file-edit')
+
+    await says('Action_Save_Resp', { success: true })
+    expect(router.currentRoute.value.name).toBe('files')
+  })
+
+  it('downloads what is on the screen, not what was saved last', async () => {
+    await openChanged()
+    await click('btn-editor-download')
+    expect(downloadFile).not.toHaveBeenCalled()
+
+    await says('Action_Save_Resp', { success: true })
+    expect(downloadFile).toHaveBeenCalledWith(7, 'offer.docx')
+
+    await says('Doc_ModifiedStatus', { Modified: false })
+    await click('btn-editor-pdf')
+    expect(exportFile).toHaveBeenCalledWith(7, 'pdf', 'offer.pdf')
+  })
+
+  it('downloads nothing when the changes could not be saved', async () => {
+    await openChanged()
+    await click('btn-editor-download')
+    await says('Action_Save_Resp', { success: false })
+
+    expect(downloadFile).not.toHaveBeenCalled()
+    expect(showError).toHaveBeenCalledWith(files.files.editor.saveFailed)
+  })
+
+  it('says so when the editor ended the session', async () => {
+    await openChanged()
+    await says('Session_Closed', { Reason: 'idle' })
+    expect(problem()).toBe(files.files.editor.ended)
+  })
+})
