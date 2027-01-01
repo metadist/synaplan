@@ -312,7 +312,7 @@ final readonly class DocumentEditCoordinator
         // Before it is read: a save that comes in between counts as one that came after.
         $openedSha = $this->revisions->currentBinarySha($attached);
         $latest = $this->revisions->latestFor($attached);
-        if (null !== $latest && $this->revisions->binaryMatchesLatest($attached)) {
+        if (true === $latest?->describes($openedSha)) {
             try {
                 $session = new DocumentSession($this->serializer->decode($latest->getModel()), $attached->getId(), $attached->getFileName());
                 $session->openedSha = $openedSha;

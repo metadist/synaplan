@@ -37,6 +37,7 @@ use App\Service\Exception\StreamCancelledException;
 use App\Service\File\UserUploadPathBuilder;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 
@@ -627,6 +628,38 @@ final class DocumentEditCoordinatorTest extends TestCase
     }
 
     /** Somebody saved the file in the editor while the model worked on the version before. */
+    /** Two sessions change one file: the revision of the other one may be there before its bytes were looked at here, or after. */
+    #[TestWith(['opened', 'From the revision'])]
+    #[TestWith(['other', 'From the file'])]
+    #[TestWith([null, 'From the revision'], 'an old revision that does not say which bytes it is about')]
+    public function testARevisionIsUsedOnlyForTheBytesThatWereOpened(?string $sha, string $expected): void
+    {
+        $file = (new File())->setUserId(2)->setFileName('offer.docx')->setFileType('docx')->setFilePath('offer.docx');
+        (new \ReflectionProperty(File::class, 'id'))->setValue($file, 7);
+        $message = $this->wordRequest();
+        $message->addFile($file);
+        $model = static fn (string $text): WordModel => new WordModel([new WordBlock('p1', WordBlock::TYPE_PARAGRAPH, ['text' => $text])]);
+        $importer = $this->createStub(DocumentImporter::class);
+        $importer->method('import')->willReturn(['model' => $model('From the file'), 'report' => ImportFidelityReport::lossy([])]);
+        $serializer = $this->createStub(DocumentModelSerializer::class);
+        $serializer->method('decode')->willReturn($model('From the revision'));
+        $revisions = $this->createStub(DocumentRevisionService::class);
+        $revisions->method('currentBinarySha')->willReturn('opened');
+        $revisions->method('latestFor')->willReturn((new DocumentRevision())->setVersion(1)->setBinarySha($sha));
+        $opened = null;
+        $loop = $this->createStub(ChatToolLoop::class);
+        $loop->method('run')->willReturnCallback(static function (array $messages, DocumentSession $session) use (&$opened): ChatToolLoopResult {
+            unset($messages);
+            $opened = $session->word()?->blocks[0]->payload['text'];
+
+            return new ChatToolLoopResult('Nothing to change.', $session);
+        });
+
+        $this->storing($loop, $importer, revisions: $revisions, serializer: $serializer)->run([], $message, []);
+
+        self::assertSame($expected, $opened);
+    }
+
     public function testAChangeOfAFileThatWasSavedMeanwhileBecomesAFileOfItsOwn(): void
     {
         $file = (new File())->setUserId(2)->setFileName('offer.docx')->setFileType('docx')->setFilePath('offer.docx');
@@ -691,7 +724,7 @@ final class DocumentEditCoordinatorTest extends TestCase
         return $message;
     }
 
-    private function storing(ChatToolLoop $loop, ?DocumentImporter $importer = null, ?FileRepository $files = null, ?DocumentRevisionService $revisions = null): DocumentEditCoordinator
+    private function storing(ChatToolLoop $loop, ?DocumentImporter $importer = null, ?FileRepository $files = null, ?DocumentRevisionService $revisions = null, ?DocumentModelSerializer $serializer = null): DocumentEditCoordinator
     {
         $renderer = $this->createStub(DocumentRenderer::class);
         $renderer->method('render')->willReturnCallback(static function (SpreadsheetModel|WordModel|DeckModel $model, string $path): string {
@@ -714,7 +747,7 @@ final class DocumentEditCoordinatorTest extends TestCase
             $loop,
             $revisions,
             $importer ?? $this->createStub(DocumentImporter::class),
-            $this->createStub(DocumentModelSerializer::class),
+            $serializer ?? $this->createStub(DocumentModelSerializer::class),
             $renderer,
             new DocumentTextProjector(),
             $files ?? $this->createStub(FileRepository::class),

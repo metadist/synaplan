@@ -95,7 +95,7 @@ final readonly class EditedFileReader
         $isEmpty = '' === trim($text);
         self::require(!$isEmpty || !ReaderOutage::in($meta));
 
-        $mark = $this->locks->exclusive($fileId, fn (): ?EditedFileMark => $this->publish($file, $mark, $text, $isEmpty && ReaderOutage::refused($meta)));
+        $mark = $this->locks->exclusive($fileId, fn (): ?EditedFileMark => $this->publish($file, $mark, $text));
         if (null === $mark) {
             return false;
         }
@@ -117,11 +117,9 @@ final readonly class EditedFileReader
      * Not before the new text is there: until then the search finds the file
      * with the one before.
      *
-     * @param bool $isLocked the document can be opened by nobody here, for instance because it has a password now
-     *
      * @return EditedFileMark|null what is left to do, or null when the file was saved again meanwhile
      */
-    private function publish(File $file, EditedFileMark $mark, string $text, bool $isLocked): ?EditedFileMark
+    private function publish(File $file, EditedFileMark $mark, string $text): ?EditedFileMark
     {
         if (!$this->isStillAbout($file, $mark)) {
             return null;
@@ -131,7 +129,8 @@ final readonly class EditedFileReader
             $this->entries->deleteByFile($file->getUserId(), (int) $file->getId());
         }
         $file->setFileText($text)->setStatus('extracted')->setChunkCount(0);
-        if ($mark->isSearchable && $isLocked) {
+        if ($mark->isSearchable && '' === trim($text)) {
+            // Nothing is written in it, or it has a password now. The next version with a text is searchable again.
             $file->setVectorState(File::VECTOR_STATE_FAILED, FileFailure::NO_TEXT);
         } else {
             $file->setVectorState(File::VECTOR_STATE_NONE);

@@ -7,6 +7,7 @@ namespace App\Service\File;
 use App\Entity\File;
 use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\ORM\EntityNotFoundException;
 
 /**
  * A newer version of a cloud file can take the place of the one that is being
@@ -78,6 +79,33 @@ final class CloudFileVersion
             $entityManager->rollback();
 
             throw $error;
+        }
+    }
+
+    /** The next version from the cloud takes the place of the file. */
+    public static function isFollowing(File $file): bool
+    {
+        return $file->isKeepSynced() && null === $file->getSourceDeletedAt();
+    }
+
+    /**
+     * From now on the file is replaced by the next version from the cloud.
+     *
+     * @return bool false when it is no copy of that cloud file any more, because somebody changed or deleted it here
+     */
+    public static function follow(EntityManagerInterface $entityManager, File $file, string $sourceId): bool
+    {
+        try {
+            return self::locked($entityManager, $file, static function () use ($file, $sourceId): bool {
+                if ($file->getSourceId() !== $sourceId) {
+                    return false;
+                }
+                $file->setKeepSynced(true);
+
+                return true;
+            });
+        } catch (EntityNotFoundException) {
+            return false;
         }
     }
 

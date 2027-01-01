@@ -89,7 +89,7 @@ final readonly class WopiFileUpdate
 
     private static function withoutText(File $file): void
     {
-        $hasEntries = self::isSearchable($file) && !self::isBeingIndexed($file);
+        $hasEntries = self::hasEntries($file) && !self::isBeingIndexed($file);
         if (self::isBeingIndexed($file)) {
             $file->setChunkCount(0);
         }
@@ -136,7 +136,8 @@ final readonly class WopiFileUpdate
         $path = $file->getFilePath();
         try {
             // A newer version from a cloud takes only the lock of the row: it comes before this or after it, never in between.
-            $mark = CloudFileVersion::locked($this->em, $file, fn (): EditedFileMark|WopiHttpResult => $path === $file->getFilePath()
+            // A file that follows a cloud since the editor was opened would lose this with the next version from there.
+            $mark = CloudFileVersion::locked($this->em, $file, fn (): EditedFileMark|WopiHttpResult => $path === $file->getFilePath() && !CloudFileVersion::isFollowing($file)
                 ? $this->write($file, $bytes)
                 : new WopiHttpResult(Response::HTTP_CONFLICT, ['COOLStatusCode' => WopiDocumentService::CONFLICT_CODE]));
         } catch (EntityNotFoundException) {
@@ -203,10 +204,18 @@ final readonly class WopiFileUpdate
     /**
      * Whether the search finds the file, or is about to. `stale` alone does not
      * say it: a copy nobody made searchable is that, too, once its source changed.
+     * One that was read and is not in the index for a reason should be there: it
+     * had no text, or the index did not take it.
      */
     public static function isSearchable(File $file): bool
     {
-        return $file->getChunkCount() > 0 || File::VECTOR_STATE_VECTORIZED === $file->getVectorState() || self::isBeingIndexed($file);
+        return self::hasEntries($file) || self::isBeingIndexed($file)
+            || ('extracted' === $file->getStatus() && File::VECTOR_STATE_FAILED === $file->getVectorState());
+    }
+
+    private static function hasEntries(File $file): bool
+    {
+        return $file->getChunkCount() > 0 || File::VECTOR_STATE_VECTORIZED === $file->getVectorState();
     }
 
     /** The document is saved. Without a preview the lists show an icon, and the next save asks again. */

@@ -8,6 +8,7 @@ use App\AI\Service\AiFacade;
 use App\Entity\File;
 use App\Entity\Model;
 use App\Message\IndexFileChunks;
+use App\Model\EditedFileMark;
 use App\Model\FileIndexingRow;
 use App\Repository\FileIndexingQuery;
 use App\Repository\FileRepository;
@@ -21,6 +22,7 @@ use App\Service\File\Index\IndexOutcome;
 use App\Service\File\Index\IndexRequest;
 use App\Service\File\Index\IndexSpool;
 use App\Service\File\Index\IndexStep;
+use App\Service\File\Office\EditedFileMarks;
 use App\Service\File\TextChunker;
 use App\Service\File\VectorizationService;
 use App\Service\ModelConfigService;
@@ -194,6 +196,20 @@ final class BackgroundIndexingTest extends TestCase
 
         self::assertSame('vectorized', $this->file()->getStatus());
         self::assertSame(range(0, $this->file()->getChunkCount() - 1), array_keys($this->entries()));
+    }
+
+    /** Who uploads a file can have it deleted once it is searchable. */
+    public function testASourceNobodyKeepsGoesUnlessSomebodyChangedItMeanwhile(): void
+    {
+        $marks = new EditedFileMarks($this->dir);
+        $request = new IndexRequest('text', self::USER, 'plans', 0, retainSource: false);
+        $this->onRefresh = static fn () => $marks->set('a.txt', new EditedFileMark('r', true, false));
+        self::assertTrue($this->completion()->succeed($this->file(), 3, $request, 'a.txt', null));
+        self::assertFileExists($this->dir.'/a.txt');
+
+        $marks->clear('a.txt');
+        self::assertTrue($this->completion()->succeed($this->file(), 3, $request, 'a.txt', null));
+        self::assertFileDoesNotExist($this->dir.'/a.txt');
     }
 
     public function testAPlaceTheModelNeverTakesIsLeftOutAndTheRestIsSearchable(): void
@@ -688,6 +704,7 @@ final class BackgroundIndexingTest extends TestCase
     {
         $files = $this->createStub(FileStorageService::class);
         $files->method('getAbsolutePath')->willReturnCallback(fn (string $path): string => $this->dir.'/'.$path);
+        $files->method('deleteFile')->willReturnCallback(fn (string $path): bool => unlink($this->dir.'/'.$path));
 
         return $files;
     }
@@ -699,7 +716,7 @@ final class BackgroundIndexingTest extends TestCase
 
     private function completion(): IndexCompletion
     {
-        return new IndexCompletion($this->files(), $this->storage(), $this->spool(), $this->createStub(RateLimitService::class), $this->createStub(UserRepository::class), $this->locks, $this->database(), new NullLogger());
+        return new IndexCompletion($this->files(), $this->storage(), $this->spool(), new EditedFileMarks($this->dir), $this->createStub(RateLimitService::class), $this->createStub(UserRepository::class), $this->locks, $this->database(), new NullLogger());
     }
 
     private function database(): EntityManagerInterface

@@ -386,16 +386,20 @@ final readonly class FileListService
     {
         // Entries are there from the first window on; the file is searchable as
         // a whole once its run says so.
-        if (in_array($file->getStatus(), ['extracting', FileIndexingRow::STATUS], true)) {
+        if (FileIndexingRow::STATUS === $file->getStatus()) {
             return File::VECTOR_STATE_PENDING;
         }
 
         // Staleness is an explicit, persisted marker (CORE-4), or a file was
         // changed in the office editor. Both keep the old, still-searchable
         // vectors, so it must win over the plain "has chunks => vectorized"
-        // derivation instead of being reset.
+        // derivation instead of being reset, also while a chat reads the file.
         if (($file->isStale() || File::VECTOR_STATE_STALE === $file->getVectorState()) && $chunkCount > 0) {
             return File::VECTOR_STATE_STALE;
+        }
+
+        if ('extracting' === $file->getStatus()) {
+            return File::VECTOR_STATE_PENDING;
         }
 
         if ($chunkCount > 0) {

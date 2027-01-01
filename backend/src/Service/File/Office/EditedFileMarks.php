@@ -19,6 +19,9 @@ use App\Service\File\FileStorageService;
  */
 final readonly class EditedFileMarks
 {
+    private const ENDING = '.edited.json';
+    private const MAX_NAME_BYTES = 240;
+
     public function __construct(private string $uploadDir)
     {
     }
@@ -45,7 +48,10 @@ final readonly class EditedFileMarks
 
     public static function relativePath(string $filePath): string
     {
-        return $filePath.'.edited.json';
+        $name = basename($filePath);
+
+        // A name can fill what the storage takes.
+        return (\strlen($name) > self::MAX_NAME_BYTES ? \dirname($filePath).'/'.sha1($name) : $filePath).self::ENDING;
     }
 
     private function path(string $filePath): string

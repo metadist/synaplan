@@ -10,6 +10,7 @@ use App\MessageHandler\ReadEditedFileMessageHandler;
 use App\Model\EditedFileMark;
 use App\Repository\FileRepository;
 use App\Service\File\FileFailure;
+use App\Service\File\FileHelper;
 use App\Service\File\FileProcessor;
 use App\Service\File\Index\FileIndexer;
 use App\Service\File\Index\IndexOutcome;
@@ -343,8 +344,33 @@ final class EditedFileReaderTest extends TestCase
         $this->read();
 
         $this->assertSame(['read', 'drop entries'], $this->done);
-        $this->assertSame([File::VECTOR_STATE_NONE, 0], [$this->file->getVectorState(), $this->file->getChunkCount()]);
+        $this->assertSame([File::VECTOR_STATE_FAILED, FileFailure::NO_TEXT, 0], [$this->file->getVectorState(), $this->file->getFailure(), $this->file->getChunkCount()]);
         $this->assertNull($this->marks->of('notes.docx'));
+        $this->assertTrue(WopiFileUpdate::isSearchable($this->file), 'With the next version that has a text it is found again.');
+    }
+
+    public function testAnEmptyDocumentNobodySearchesIsNoFailure(): void
+    {
+        $this->saved(isSearchable: false);
+        $this->content = ['', []];
+        $this->read();
+
+        $this->assertSame([File::VECTOR_STATE_NONE, false], [$this->file->getVectorState(), WopiFileUpdate::isSearchable($this->file)]);
+    }
+
+    /** The stored name of an upload can be as long as the storage allows. */
+    public function testAFileWithALongNameIsMarkedAndWritten(): void
+    {
+        foreach ([200, 237, 241, 255] as $length) {
+            $name = str_repeat('a', $length - 5).'.docx';
+            $this->assertTrue($this->marks->set($name, new EditedFileMark('b', true, false)), (string) $length);
+            $this->assertSame('b', $this->marks->of($name)?->revision);
+            $this->assertTrue(FileHelper::replaceFile($this->dir.'/'.$name, 'new bytes'));
+            $this->assertSame('new bytes', file_get_contents($this->dir.'/'.$name));
+            $this->marks->clear($name);
+            $this->assertNull($this->marks->of($name));
+        }
+        $this->assertSame([], array_values(array_filter(scandir($this->dir) ?: [], static fn (string $name): bool => str_contains($name, '.new-'))));
     }
 
     private function saved(bool $isSearchable): void
@@ -405,10 +431,15 @@ final class EditedFileReaderTest extends TestCase
         (new ReadEditedFileMessageHandler(new EditedFileReader($files, $this->locks, $updates, $this->marks, $queue, $processor, $entries, $indexer)))(new ReadEditedFileMessage(9));
     }
 
-    /** The name of the mark is as long as the storage allows, and a new one is written beside it first. */
+    /** The path of the mark is as long as the system allows, and the name a new one has first is longer. */
     private function fileWhoseMarkStaysAsItIs(bool $isSearchable): void
     {
-        $this->file->setFilePath(str_repeat('a', 235).'.docx');
+        $rest = 4094 - \strlen($this->dir.'/'.EditedFileMarks::relativePath('n.docx'));
+        $folders = str_repeat(str_repeat('a', 199).'/', intdiv($rest, 200) - 1);
+        $folders .= str_repeat('b', intdiv($rest - \strlen($folders), 2) - 1).'/';
+        $folders .= str_repeat('c', $rest - \strlen($folders) - 1).'/';
+        mkdir($this->dir.'/'.$folders, recursive: true);
+        $this->file->setFilePath($folders.'n.docx');
         file_put_contents($this->dir.'/'.EditedFileMarks::relativePath($this->file->getFilePath()), (new EditedFileMark('before', $isSearchable, true))->toJson());
         $this->assertNotNull($this->marks->of($this->file->getFilePath()));
     }

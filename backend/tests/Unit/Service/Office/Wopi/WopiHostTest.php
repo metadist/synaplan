@@ -343,6 +343,20 @@ final class WopiHostTest extends TestCase
         $this->assertSame([], $this->asked);
     }
 
+    /** It was searchable until somebody saved it without a text, or the index did not take it. */
+    public function testAFileThatIsNotInTheIndexForAReasonComesBackToIt(): void
+    {
+        foreach (['extracted' => true, 'error' => false] as $status => $isSearchable) {
+            $service = $this->service(saves: 1);
+            $this->file->setStatus($status)->setVectorState(File::VECTOR_STATE_FAILED);
+            $access = $this->access();
+            $service->lock($access, 'LOCK', 'held', '');
+            $service->putFile($access, 'after', '', 'held');
+
+            $this->assertSame([$isSearchable, File::VECTOR_STATE_NONE], [$this->marks->of('notes.docx')?->isSearchable, $this->file->getVectorState()], $status);
+        }
+    }
+
     public function testASaveEndsTheIndexingOfTheVersionBefore(): void
     {
         $service = $this->service(saves: 1);
@@ -420,6 +434,21 @@ final class WopiHostTest extends TestCase
         $this->assertSame([Response::HTTP_CONFLICT, ['COOLStatusCode' => 1010]], [$result->status, $result->json], 'The editor asks.');
         $this->assertSame(['before', 'from the cloud'], [file_get_contents($dir.'/notes.docx'), file_get_contents($dir.'/newer.docx')]);
         $this->assertNull($this->marks->of('newer.docx'));
+    }
+
+    /** Somebody set up a watch on the cloud file after the editor was opened. The next version from there would replace this one. */
+    public function testACopyThatFollowsACloudByNowIsNotSaved(): void
+    {
+        $dir = $this->tempDir();
+        $this->stored($dir);
+        $service = $this->service($dir, flushes: 1);
+        $this->file->setSource('nextcloud')->setSourceId('77');
+        $this->whenLocked = fn () => $this->file->setKeepSynced(true);
+        $access = $this->access();
+        $service->lock($access, 'LOCK', 'held', '');
+
+        $this->assertSame(Response::HTTP_CONFLICT, $service->putFile($access, 'after', '', 'held')->status);
+        $this->assertSame(['before', '77', true], [file_get_contents($dir.'/notes.docx'), $this->file->getSourceId(), $this->file->isKeepSynced()]);
     }
 
     public function testAFileDeletedMeanwhileIsNotSaved(): void

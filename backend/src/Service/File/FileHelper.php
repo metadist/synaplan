@@ -103,7 +103,8 @@ final class FileHelper
         if (!is_dir(dirname($path))) {
             return false;
         }
-        $temporary = $path.'.new-'.bin2hex(random_bytes(4));
+        // A name of its own: the one of the file can fill what the storage takes.
+        $temporary = dirname($path).'/.new-'.bin2hex(random_bytes(8));
         if (strlen($content) !== self::writeFile($temporary, $content) || !rename($temporary, $path)) {
             @unlink($temporary);
 

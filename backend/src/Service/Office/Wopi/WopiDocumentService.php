@@ -8,6 +8,7 @@ use App\Entity\File;
 use App\Entity\User;
 use App\Repository\FileRepository;
 use App\Repository\UserRepository;
+use App\Service\File\CloudFileVersion;
 use App\Service\File\Office\DocumentThumbnailGenerator;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -50,7 +51,7 @@ final readonly class WopiDocumentService
         if ($file->getUserId() !== $userId) {
             return $this->error(Response::HTTP_FORBIDDEN, 'Only the owner can open this file in the editor.');
         }
-        if ($file->isKeepSynced() && null === $file->getSourceDeletedAt()) {
+        if (CloudFileVersion::isFollowing($file)) {
             return $this->error(Response::HTTP_CONFLICT, 'This is a copy that follows a file in a connected cloud. The next version from there would replace every change made here.');
         }
         $absolute = $this->absolutePath($file);

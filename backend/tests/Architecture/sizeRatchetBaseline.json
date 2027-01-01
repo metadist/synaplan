@@ -163,7 +163,6 @@
         "src/Service/Feedback/FeedbackExampleService.php::FeedbackExampleService::summarizeSourcesWithAi": 109,
         "src/Service/File/FileProcessor.php::FileProcessor::extractAfterOfficePrep": 105,
         "src/Service/File/FileStorageService.php::FileStorageService::storeUploadedFile": 149,
-        "src/Service/File/FileUploadService.php::FileUploadService::describeVectorizeAndSort": 134,
         "src/Service/File/FileUploadService.php::FileUploadService::processSingleUpload": 140,
         "src/Service/File/Office/StructuredTextExtractor.php::StructuredTextExtractor::profileLines": 109,
         "src/Service/File/Presentation/SlideMarkdownParser.php::SlideMarkdownParser::parseSlides": 103,

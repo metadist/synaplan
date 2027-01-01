@@ -126,17 +126,6 @@ final readonly class DocumentRevisionService
         return hash_file('sha256', $path) ?: null;
     }
 
-    public function binaryMatchesLatest(File $file): bool
-    {
-        $latest = $this->latestFor($file);
-        if (null === $latest || null === $latest->getBinarySha()) {
-            return true;
-        }
-        $current = $this->currentBinarySha($file);
-
-        return null !== $current && hash_equals($latest->getBinarySha(), $current);
-    }
-
     /**
      * Puts a new version in the place of the stored one and records it.
      * Nobody saves in the editor in between, so the record is about exactly

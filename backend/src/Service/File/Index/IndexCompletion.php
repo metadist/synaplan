@@ -9,6 +9,7 @@ use App\Entity\User;
 use App\Repository\UserRepository;
 use App\Service\File\CloudFileVersion;
 use App\Service\File\FileStorageService;
+use App\Service\File\Office\EditedFileMarks;
 use App\Service\RAG\VectorStorage\VectorStorageFacade;
 use App\Service\RateLimitService;
 use Doctrine\ORM\EntityManagerInterface;
@@ -28,6 +29,7 @@ final readonly class IndexCompletion
         private FileStorageService $files,
         private VectorStorageFacade $storage,
         private IndexSpool $spool,
+        private EditedFileMarks $marks,
         private RateLimitService $rates,
         private UserRepository $users,
         private LockFactory $locks,
@@ -49,8 +51,8 @@ final readonly class IndexCompletion
         }
         $this->spool->discard($file->getFilePath());
 
-        if (!$of->retainSource && '' !== $file->getFilePath()) {
-            $this->files->deleteFile($file->getFilePath());
+        if (!$of->retainSource && '' !== $path) {
+            $this->dropSource($file, $path);
         }
         $reader = null === $of->usageSource || null === $of->readerId ? null : $this->users->find($of->readerId);
         if ($reader instanceof User) {
@@ -77,6 +79,16 @@ final readonly class IndexCompletion
         $file->setVectorState(File::VECTOR_STATE_FAILED, $failure);
         $file->setChunkCount(0);
         $this->em->flush();
+    }
+
+    /** Not when somebody has changed the file in the office editor: the text in the index is then the one before. */
+    private function dropSource(File $file, string $path): void
+    {
+        CloudFileVersion::locked($this->em, $file, function () use ($file, $path): void {
+            if ($path === $file->getFilePath() && null === $this->marks->of($path)) {
+                $this->files->deleteFile($path);
+            }
+        });
     }
 
     public function lock(int $fileId): LockInterface

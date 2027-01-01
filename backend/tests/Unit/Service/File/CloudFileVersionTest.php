@@ -8,6 +8,7 @@ use App\Entity\File;
 use App\Service\File\CloudFileVersion;
 use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\ORM\EntityNotFoundException;
 use PHPUnit\Framework\TestCase;
 
 final class CloudFileVersionTest extends TestCase
@@ -59,8 +60,31 @@ final class CloudFileVersionTest extends TestCase
         }
     }
 
+    public function testAFileFollowsTheCloudUnlessSomebodyChangedItHere(): void
+    {
+        $this->file->setKeepSynced(false);
+        self::assertTrue(CloudFileVersion::follow($this->database(static fn () => null), $this->file, '77'));
+        self::assertTrue(CloudFileVersion::isFollowing($this->file));
+
+        self::assertFalse(CloudFileVersion::follow($this->database(fn () => CloudFileVersion::detach($this->file)), $this->file, '77'));
+        self::assertFalse(CloudFileVersion::isFollowing($this->file));
+        self::assertFalse(CloudFileVersion::follow($this->database(static fn () => throw new EntityNotFoundException()), $this->file, '77'));
+    }
+
     /** @param \Closure(): mixed $meanwhile what somebody else did before the row was locked */
     private function replace(\Closure $meanwhile): bool
+    {
+        return CloudFileVersion::replace($this->database($meanwhile), $this->file, function (): void {
+            $this->done[] = 'write';
+        }, function (): bool {
+            $this->done[] = 'undo';
+
+            return true;
+        });
+    }
+
+    /** @param \Closure(): mixed $meanwhile */
+    private function database(\Closure $meanwhile): EntityManagerInterface
     {
         $em = $this->createStub(EntityManagerInterface::class);
         foreach (['beginTransaction' => 'begin', 'flush' => 'flush', 'commit' => 'commit', 'rollback' => 'rollback'] as $method => $name) {
@@ -74,12 +98,6 @@ final class CloudFileVersionTest extends TestCase
             $this->done[] = 'lock';
         });
 
-        return CloudFileVersion::replace($em, $this->file, function (): void {
-            $this->done[] = 'write';
-        }, function (): bool {
-            $this->done[] = 'undo';
-
-            return true;
-        });
+        return $em;
     }
 }
