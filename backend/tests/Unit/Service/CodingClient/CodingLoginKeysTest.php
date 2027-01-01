@@ -14,6 +14,7 @@ use App\Security\ApiKeyScope;
 use App\Service\ApiKey\ManualApiKeyService;
 use App\Service\Billing\BillingService;
 use App\Service\Billing\PremiumFeatureGate;
+use App\Service\CodingClient\ClientNetwork;
 use App\Service\CodingClient\CodingLogin;
 use App\Service\CodingClient\CodingLoginKeys;
 use App\Service\CodingClient\CodingLoginStatus;
@@ -27,7 +28,6 @@ final class CodingLoginKeysTest extends TestCase
     use ClockedRedis;
 
     private const CODE = '7K3MPQ9XWR2T';
-    private const IP = '203.0.113.7';
     /** Ten minutes after the clock of the test. */
     private const EXPIRES_AT = 1798719000;
 
@@ -43,11 +43,11 @@ final class CodingLoginKeysTest extends TestCase
     public function testTheTerminalGetsOneKeyThatReachesTheModelsOnly(): void
     {
         $keys = $this->keys();
-        self::assertSame(['status' => CodingLoginStatus::Waiting, 'key' => null], $keys->collect(self::CODE, self::EXPIRES_AT, self::IP));
-        self::assertTrue($keys->approve(self::CODE, $this->user(), self::IP, true));
+        self::assertSame(['status' => CodingLoginStatus::Waiting, 'key' => null], $keys->collect(self::CODE, self::EXPIRES_AT, self::here()));
+        self::assertTrue($keys->approve(self::CODE, $this->user(), self::here(), true));
         self::assertSame([], $this->saved, 'no key before the terminal collects it');
 
-        ['status' => $status, 'key' => $key] = $keys->collect(self::CODE, self::EXPIRES_AT, self::IP);
+        ['status' => $status, 'key' => $key] = $keys->collect(self::CODE, self::EXPIRES_AT, self::here());
 
         self::assertSame(CodingLoginStatus::Connected, $status);
         self::assertStringStartsWith('sk_', (string) $key);
@@ -56,7 +56,7 @@ final class CodingLoginKeysTest extends TestCase
             array_map(static fn (ApiKey $saved): array => [$saved->getName(), $saved->getScopes()], $this->saved),
         );
 
-        self::assertSame(['status' => CodingLoginStatus::Expired, 'key' => null], $keys->collect(self::CODE, self::EXPIRES_AT, self::IP));
+        self::assertSame(['status' => CodingLoginStatus::Expired, 'key' => null], $keys->collect(self::CODE, self::EXPIRES_AT, self::here()));
         self::assertCount(1, $this->saved);
         self::assertSame(CodingLoginStatus::Connected, $this->login->status(self::CODE));
     }
@@ -65,10 +65,10 @@ final class CodingLoginKeysTest extends TestCase
     {
         $this->billing = true;
         $keys = $this->keys();
-        $keys->collect(self::CODE, self::EXPIRES_AT, self::IP);
+        $keys->collect(self::CODE, self::EXPIRES_AT, self::here());
 
         try {
-            $keys->approve(self::CODE, $this->user(), self::IP, true);
+            $keys->approve(self::CODE, $this->user(), self::here(), true);
             self::fail('The login was allowed.');
         } catch (ApiKeyPlanRequiredException) {
             self::assertSame(CodingLoginStatus::Waiting, $this->login->status(self::CODE), 'the person may pick a plan and come back');
@@ -79,17 +79,17 @@ final class CodingLoginKeysTest extends TestCase
     {
         $this->activeKeys = ManualApiKeyService::MAX_ACTIVE_KEYS;
         $keys = $this->keys();
-        $keys->collect(self::CODE, self::EXPIRES_AT, self::IP);
+        $keys->collect(self::CODE, self::EXPIRES_AT, self::here());
 
         $this->expectException(ApiKeyLimitReachedException::class);
-        $keys->approve(self::CODE, $this->user(), self::IP, true);
+        $keys->approve(self::CODE, $this->user(), self::here(), true);
     }
 
     public function testTheLastKeyMayBeTakenBeforeTheTerminalCollects(): void
     {
         $keys = $this->keys();
-        $keys->collect(self::CODE, self::EXPIRES_AT, self::IP);
-        $keys->approve(self::CODE, $this->user(), self::IP, true);
+        $keys->collect(self::CODE, self::EXPIRES_AT, self::here());
+        $keys->approve(self::CODE, $this->user(), self::here(), true);
         $this->activeKeys = ManualApiKeyService::MAX_ACTIVE_KEYS;
 
         $this->assertEndsWithoutAKey($keys);
@@ -98,8 +98,8 @@ final class CodingLoginKeysTest extends TestCase
     public function testAnAccountDeletedMeanwhileGetsNoKey(): void
     {
         $keys = $this->keys();
-        $keys->collect(self::CODE, self::EXPIRES_AT, self::IP);
-        $keys->approve(self::CODE, $this->user(), self::IP, true);
+        $keys->collect(self::CODE, self::EXPIRES_AT, self::here());
+        $keys->approve(self::CODE, $this->user(), self::here(), true);
         $this->accountExists = false;
 
         $this->assertEndsWithoutAKey($keys);
@@ -108,12 +108,12 @@ final class CodingLoginKeysTest extends TestCase
     public function testAKeyThatCannotBeStoredDoesNotCountAsConnected(): void
     {
         $keys = $this->keys();
-        $keys->collect(self::CODE, self::EXPIRES_AT, self::IP);
-        $keys->approve(self::CODE, $this->user(), self::IP, true);
+        $keys->collect(self::CODE, self::EXPIRES_AT, self::here());
+        $keys->approve(self::CODE, $this->user(), self::here(), true);
         $this->storageFails = true;
 
         try {
-            $keys->collect(self::CODE, self::EXPIRES_AT, self::IP);
+            $keys->collect(self::CODE, self::EXPIRES_AT, self::here());
             self::fail('The failure was swallowed.');
         } catch (\RuntimeException $e) {
             self::assertSame('no database', $e->getMessage());
@@ -126,7 +126,7 @@ final class CodingLoginKeysTest extends TestCase
     /** The terminal is told to start over, and so is the person. */
     private function assertEndsWithoutAKey(CodingLoginKeys $keys): void
     {
-        self::assertSame(['status' => CodingLoginStatus::Expired, 'key' => null], $keys->collect(self::CODE, self::EXPIRES_AT, self::IP));
+        self::assertSame(['status' => CodingLoginStatus::Expired, 'key' => null], $keys->collect(self::CODE, self::EXPIRES_AT, self::here()));
         self::assertSame(CodingLoginStatus::Expired, $this->login->status(self::CODE));
         self::assertSame([], $this->saved);
     }
@@ -152,6 +152,11 @@ final class CodingLoginKeysTest extends TestCase
         $billing->method('isEnabled')->willReturn($this->billing);
 
         return new CodingLoginKeys($this->login, $users, new ManualApiKeyService($apiKeys), new PremiumFeatureGate($billing), $clock, new NullLogger());
+    }
+
+    private static function here(): ClientNetwork
+    {
+        return ClientNetwork::of('203.0.113.7');
     }
 
     private function user(): User

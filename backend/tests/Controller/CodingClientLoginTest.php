@@ -32,7 +32,7 @@ final class CodingClientLoginTest extends WebTestCase
         self::ensureKernelShutdown();
         $this->client = static::createClient();
         // An address may start 60 logins an hour, and the count outlives a test run.
-        $this->client->setServerParameter('REMOTE_ADDR', sprintf('10.%d.%d.%d', random_int(0, 255), random_int(0, 255), random_int(1, 254)));
+        $this->client->setServerParameter('REMOTE_ADDR', sprintf('81.%d.%d.%d', random_int(0, 255), random_int(0, 255), random_int(1, 254)));
         $em = static::getContainer()->get('doctrine')->getManager();
         $this->person = (new User())
             ->setMail('coding-login-'.bin2hex(random_bytes(4)).'@synaplan.internal')
@@ -214,6 +214,30 @@ final class CodingClientLoginTest extends WebTestCase
 
         self::assertSame(['status' => 'waiting', 'sameNetwork' => false], $this->state($code));
         self::assertSame([200, ['status' => 'approved']], $this->decide($code, true, false));
+    }
+
+    /**
+     * Behind a reverse proxy the operator did not name, the terminal and the
+     * browser both have the address of the proxy, wherever they are.
+     *
+     * @param array<string, string> $server
+     */
+    #[DataProvider('unknownProxies')]
+    public function testAProxyNobodyNamedIsNotTakenForTheSameNetwork(array $server): void
+    {
+        $this->client->setServerParameters([...$server, 'HTTP_HOST' => 'localhost']);
+        ['code' => $code] = $this->waitingTerminal();
+
+        self::assertSame(['status' => 'waiting', 'sameNetwork' => null], $this->state($code));
+        self::assertSame([409, ['error' => 'network_changed']], $this->decide($code, true));
+        self::assertSame([200, ['status' => 'approved']], $this->decide($code, true, null));
+    }
+
+    /** @return iterable<string, array{array<string, string>}> */
+    public static function unknownProxies(): iterable
+    {
+        yield 'it says so in a header' => [['REMOTE_ADDR' => sprintf('81.9.%d.%d', random_int(0, 255), random_int(1, 254)), 'HTTP_X_FORWARDED_FOR' => '93.184.216.34']];
+        yield 'it runs on the same host and says nothing' => [['REMOTE_ADDR' => sprintf('172.18.%d.%d', random_int(0, 255), random_int(1, 254))]];
     }
 
     public function testATerminalThatMovedCanBeDeniedAtOnce(): void

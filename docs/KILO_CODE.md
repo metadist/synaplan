@@ -400,6 +400,8 @@ The value is a model id as `GET /v1/models` lists it. A model the person's plan 
 
 **Addresses.** `kilo auth login` takes the public address of the backend (`APP_URL`). The reverse proxy has to pass `/.well-known/opencode`, `/oauth/cli/*` and `/v1/*` to it; the proxy inside the Synaplan image does. The page the person opens is on `FRONTEND_URL`. Do not buffer `/v1/chat/completions` and give it a read timeout of at least 60 seconds.
 
+Name that proxy in `SYMFONY_TRUSTED_PROXIES` ([Behind a reverse proxy](CONFIGURATION_SELFHOST.md#behind-a-reverse-proxy)). Without it every visitor has the address of the proxy. Synaplan then says at each login that it cannot tell whether the terminal is in the same network as the browser, and all people share one limit of 60 logins an hour. The same note appears when people open Synaplan at a private address without a proxy, because Docker may hide the real one.
+
 **Provider limits are shared.** All people on your provider key share its limits. TensorX allows 60 requests and 2,000,000 tokens per minute for each key by default. A step is one request, so a handful of people coding at the same time reach that. Ask the provider for more before you roll it out to a larger team.
 
 ## The connection in detail

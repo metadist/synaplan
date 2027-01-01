@@ -7,6 +7,7 @@ namespace App\Controller;
 use App\Entity\User;
 use App\Exception\ApiKeyLimitReachedException;
 use App\Service\Auth\TokenService;
+use App\Service\CodingClient\ClientNetwork;
 use App\Service\CodingClient\CodingClientConfig;
 use App\Service\CodingClient\CodingClientSetup;
 use App\Service\CodingClient\CodingLogin;
@@ -120,7 +121,7 @@ final readonly class CodingClientController
                 required: ['status', 'sameNetwork'],
                 properties: [
                     new OA\Property(property: 'status', type: 'string', enum: CodingLoginStatus::class, example: 'waiting'),
-                    new OA\Property(property: 'sameNetwork', type: 'boolean', nullable: true, example: true, description: 'Whether the terminal and this browser reach Synaplan from the same address. Null when that cannot be told.'),
+                    new OA\Property(property: 'sameNetwork', type: 'boolean', nullable: true, example: true, description: 'Whether the terminal and this browser reach Synaplan from the same address. Null when that cannot be told, for example behind a reverse proxy that is not in SYMFONY_TRUSTED_PROXIES.'),
                 ],
             )),
             new OA\Response(response: 401, description: 'Not signed in'),
@@ -138,7 +139,7 @@ final readonly class CodingClientController
 
         return self::json([
             'status' => $this->login->status($code)->value,
-            'sameNetwork' => $this->login->isSameNetwork($code, $request->getClientIp() ?? ''),
+            'sameNetwork' => $this->login->isSameNetwork($code, ClientNetwork::ofRequest($request)),
         ]);
     }
 
@@ -193,13 +194,13 @@ final readonly class CodingClientController
             return self::json(['error' => 'unknown_code'], Response::HTTP_NOT_FOUND);
         }
 
-        return $this->decided($code, $user, $approve, $request->getClientIp() ?? '', $shown);
+        return $this->decided($code, $user, $approve, ClientNetwork::ofRequest($request), $shown);
     }
 
-    private function decided(string $code, User $user, bool $approve, string $ip, ?bool $shown): JsonResponse
+    private function decided(string $code, User $user, bool $approve, ClientNetwork $browser, ?bool $shown): JsonResponse
     {
         try {
-            $decided = $approve ? $this->keys->approve($code, $user, $ip, $shown) : $this->login->deny($code);
+            $decided = $approve ? $this->keys->approve($code, $user, $browser, $shown) : $this->login->deny($code);
         } catch (CodingLoginMovedException) {
             return self::json(['error' => 'network_changed'], Response::HTTP_CONFLICT);
         } catch (ApiKeyLimitReachedException $e) {

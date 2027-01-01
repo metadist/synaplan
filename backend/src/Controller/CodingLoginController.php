@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
+use App\Service\CodingClient\ClientNetwork;
 use App\Service\CodingClient\CodingClientConfig;
 use App\Service\CodingClient\CodingLogin;
 use App\Service\CodingClient\CodingLoginKeys;
@@ -126,7 +127,7 @@ final readonly class CodingLoginController
         if (null === $expiresAt || self::sentByABrowser($request)) {
             return $this->noStore(self::text("Only the login command can fetch this key.\n", Response::HTTP_FORBIDDEN));
         }
-        ['status' => $status, 'key' => $key] = $this->keys->collect($code, $expiresAt, $request->getClientIp() ?? 'unknown');
+        ['status' => $status, 'key' => $key] = $this->keys->collect($code, $expiresAt, ClientNetwork::ofRequest($request));
 
         return $this->noStore(match ($status) {
             CodingLoginStatus::Waiting => self::text("Waiting until you allow the sign-in in the browser.\n", Response::HTTP_TOO_MANY_REQUESTS, ['Retry-After' => (string) CodingLogin::POLL_SECONDS]),

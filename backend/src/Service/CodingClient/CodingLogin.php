@@ -28,7 +28,7 @@ use Symfony\Component\Clock\ClockInterface;
  *   coding_login:decision:{CODE} -> JSON {userId, at, networks}; a denied login names no account
  *   coding_login:taken:{CODE}    -> when a question of the terminal collected the account
  *   coding_login:outcome:{CODE}  -> `connected`, or `expired` when no key could be made
- *   coding_login:starts:{IP}     -> how many logins an address started within the hour
+ *   coding_login:starts:{PLACE}  -> how many logins an address started within the hour
  */
 final readonly class CodingLogin
 {
@@ -49,7 +49,6 @@ final readonly class CodingLogin
     /** Longer than any login can still be open, so that no code is used twice. */
     private const DECIDED_SECONDS = 900;
     private const MAX_STARTS_PER_HOUR = 60;
-    private const IPV4_IN_IPV6 = "\0\0\0\0\0\0\0\0\0\0\xff\xff";
 
     private const WAIT = 'coding_login:wait:';
     private const NETWORKS = 'coding_login:networks:';
@@ -93,7 +92,7 @@ final readonly class CodingLogin
      *
      * @return array{status: CodingLoginStatus, userId: ?int}
      */
-    public function poll(string $code, int $expiresAt, string $ip): array
+    public function poll(string $code, int $expiresAt, ClientNetwork $network): array
     {
         $now = $this->now();
         if ($now >= $expiresAt) {
@@ -101,12 +100,12 @@ final readonly class CodingLogin
         }
         $decision = $this->decision($code);
         if (null !== $decision) {
-            return $this->collect($code, $decision, $now, self::network($ip));
+            return $this->collect($code, $decision, $now, $network->id());
         }
-        if (null === $this->lastQuestion($code) && !$this->mayStart($ip)) {
+        if (null === $this->lastQuestion($code) && !$this->mayStart($network)) {
             return self::answer(CodingLoginStatus::Denied);
         }
-        $this->redis->sAdd(self::NETWORKS.$code, self::network($ip));
+        $this->redis->sAdd(self::NETWORKS.$code, $network->id());
         $this->redis->expire(self::NETWORKS.$code, $expiresAt - $now);
         $this->redis->set(self::WAIT.$code, (string) $now, $expiresAt - $now);
 
@@ -133,21 +132,25 @@ final readonly class CodingLogin
             return CodingLoginStatus::Denied;
         }
         $outcome = CodingLoginStatus::tryFrom((string) $this->redis->get(self::OUTCOME.$code));
-        $since = (int) ($this->redis->get(self::TAKEN.$code) ?? $decision['at']);
+        if (null !== $outcome) {
+            return $outcome;
+        }
+        $taken = $this->redis->get(self::TAKEN.$code);
+        // Past the time of the terminal nobody collects the account any more, however late it was allowed.
+        $isOver = null === $taken && null === $this->lastQuestion($code);
 
-        return $outcome ?? ($now - $since > self::GRANT_SECONDS ? CodingLoginStatus::Expired : CodingLoginStatus::Approved);
+        return $isOver || $now - (int) ($taken ?? $decision['at']) > self::GRANT_SECONDS ? CodingLoginStatus::Expired : CodingLoginStatus::Approved;
     }
 
     /**
      * Whether the terminal reaches Synaplan from the same address as the
      * browser. A login someone else started and sent as a link does not. Every
      * question of the terminal counts, not only the first. Null when it cannot
-     * be told for one of them: it used IPv6 and the browser IPv4, or the other
-     * way round.
+     * be told for one of them ({@see ClientNetwork::isAllOf()}).
      */
-    public function isSameNetwork(string $code, string $ip): ?bool
+    public function isSameNetwork(string $code, ClientNetwork $browser): ?bool
     {
-        return self::compare($this->redis->sMembers(self::NETWORKS.$code), self::network($ip));
+        return $browser->isAllOf($this->redis->sMembers(self::NETWORKS.$code));
     }
 
     /**
@@ -155,20 +158,19 @@ final readonly class CodingLogin
      * it is. What they saw then must have warned them at least as much as they
      * would be warned now.
      *
-     * @param string    $ip    the address of the person's browser
      * @param bool|null $shown what {@see isSameNetwork()} said when they decided
      *
      * @return bool false when no terminal waits, or the login was decided before
      *
      * @throws CodingLoginMovedException when the person has to look again
      */
-    public function approve(string $code, int $userId, string $ip, ?bool $shown): bool
+    public function approve(string $code, int $userId, ClientNetwork $browser, ?bool $shown): bool
     {
         if (CodingLoginStatus::Waiting !== $this->status($code)) {
             return false;
         }
         $networks = $this->redis->sMembers(self::NETWORKS.$code);
-        $now = self::compare($networks, self::network($ip));
+        $now = $browser->isAllOf($networks);
         if (true !== $now && false !== $shown && $now !== $shown) {
             throw new CodingLoginMovedException();
         }
@@ -245,47 +247,15 @@ final readonly class CodingLogin
         return $this->clock->now()->getTimestamp();
     }
 
-    private function mayStart(string $ip): bool
+    private function mayStart(ClientNetwork $network): bool
     {
-        $key = self::STARTS.sha1(self::network($ip));
+        $key = self::STARTS.sha1($network->place);
         $starts = $this->redis->increment($key);
         if (1 === $starts) {
             $this->redis->expire($key, 3600);
         }
 
         return null === $starts || $starts <= self::MAX_STARTS_PER_HOUR;
-    }
-
-    /**
-     * The network an address belongs to, led by its family: "4:" or "6:". An
-     * IPv6 connection holds a /64, and each program may use another address of
-     * it. An IPv4 address written as IPv6 is an IPv4 address.
-     */
-    private static function network(string $ip): string
-    {
-        $packed = @inet_pton($ip);
-        if (false === $packed || 16 !== \strlen($packed)) {
-            return '4:'.$ip;
-        }
-
-        return str_starts_with($packed, self::IPV4_IN_IPV6)
-            ? '4:'.inet_ntop(substr($packed, \strlen(self::IPV4_IN_IPV6)))
-            : '6:'.bin2hex(substr($packed, 0, 8));
-    }
-
-    /**
-     * @param list<string> $networks where the terminal asked from
-     *
-     * @return bool|null see {@see isSameNetwork()}
-     */
-    private static function compare(array $networks, string $browser): ?bool
-    {
-        $comparable = array_values(array_filter($networks, static fn (string $network): bool => $network[0] === $browser[0]));
-        if ([] !== $comparable && [$browser] !== $comparable) {
-            return false;
-        }
-
-        return [$browser] === $networks ? true : null;
     }
 
     /** @return array{status: CodingLoginStatus, userId: ?int} */

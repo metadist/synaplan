@@ -36,7 +36,6 @@ final readonly class CodingLoginKeys
     }
 
     /**
-     * @param string    $ip    the address of the person's browser
      * @param bool|null $shown what the person was told about the network of the terminal
      *
      * @return bool false when no terminal waits, or the login was decided before
@@ -45,12 +44,12 @@ final readonly class CodingLoginKeys
      * @throws ApiKeyLimitReachedException when the account cannot hold another key
      * @throws CodingLoginMovedException   when the person has to look again
      */
-    public function approve(string $code, User $user, string $ip, ?bool $shown): bool
+    public function approve(string $code, User $user, ClientNetwork $browser, ?bool $shown): bool
     {
         $this->premium->assertApiKeysAllowed($user);
         $this->apiKeys->assertBelowLimit((int) $user->getId());
 
-        return $this->login->approve($code, (int) $user->getId(), $ip, $shown);
+        return $this->login->approve($code, (int) $user->getId(), $browser, $shown);
     }
 
     /**
@@ -62,9 +61,9 @@ final readonly class CodingLoginKeys
      *
      * @return array{status: CodingLoginStatus, key: ?string}
      */
-    public function collect(string $code, int $expiresAt, string $ip): array
+    public function collect(string $code, int $expiresAt, ClientNetwork $network): array
     {
-        ['status' => $status, 'userId' => $userId] = $this->login->poll($code, $expiresAt, $ip);
+        ['status' => $status, 'userId' => $userId] = $this->login->poll($code, $expiresAt, $network);
         if (null === $userId) {
             return ['status' => $status, 'key' => null];
         }
