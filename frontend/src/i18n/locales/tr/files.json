@@ -366,6 +366,7 @@
     "vectorState": {
       "vectorized": "Yapay zekâ ile aranabilir",
       "vectorizedDetail": "Yapay zekâ ile aranabilir · {group} · {count} parça",
+      "stale": "Aranabilir, eski metin",
       "processing": "Okunuyor…",
       "none": "Aranamaz",
       "notApplicable": "Uygulanamaz",

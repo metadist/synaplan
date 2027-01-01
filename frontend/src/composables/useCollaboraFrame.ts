@@ -1,4 +1,6 @@
 import { onScopeDispose, ref, type Ref } from 'vue'
+import { useCollaboraAccess } from '@/composables/collabora/useCollaboraAccess'
+import { useCollaboraSave } from '@/composables/collabora/useCollaboraSave'
 
 /** `failed`: Collabora could not open the document. `closed`: it ended the session by itself. */
 export type CollaboraState = 'loading' | 'ready' | 'failed' | 'closed'
@@ -9,14 +11,12 @@ export interface CollaboraAccess {
   expiresAt: number
 }
 
+export type PostToCollabora = (id: string, values?: Record<string, unknown>) => void
+
 interface CollaboraMessage {
   MessageId: string
   Values: Record<string, unknown>
 }
-
-/** Collabora warns the person 15 minutes before the end, so the next access has to be there earlier. */
-const RENEW_BEFORE_MS = 20 * 60 * 1000
-const SAVE_TIMEOUT_MS = 30 * 1000
 
 function parse(data: unknown): CollaboraMessage | null {
   if (typeof data !== 'string') return null
@@ -30,12 +30,13 @@ function parse(data: unknown): CollaboraMessage | null {
 }
 
 /**
- * Talks with the Collabora editor in an iframe. This is the one place that
- * knows its message names. Checked against CODE 26.04.7.1.
+ * Talks with the Collabora editor in an iframe. Together with the two parts in
+ * `collabora/` this is the one place that knows its message names. Checked
+ * against CODE 26.04.7.1.
  *
  * @param origin the origin Collabora is loaded from; empty until it is known
  * @param renew  fetches the next access while the document stays open
- * @param onClose the person closed the editor with its own button
+ * @param onClose the person used the "Close" of the editor itself; it stays open until the page closes it
  */
 export function useCollaboraFrame(options: {
   frame: Ref<HTMLIFrameElement | null>
@@ -44,16 +45,8 @@ export function useCollaboraFrame(options: {
   onClose: () => void
 }) {
   const state = ref<CollaboraState>('loading')
-  const isModified = ref(false)
-  const isSaving = ref(false)
 
-  let running: Promise<boolean> | null = null
-  let saved: ((success: boolean) => void) | null = null
-  let saveTimer: ReturnType<typeof setTimeout> | undefined
-  let renewTimer: ReturnType<typeof setTimeout> | undefined
-  let isRenewing = false
-
-  function post(id: string, values: Record<string, unknown> = {}): void {
+  const post: PostToCollabora = (id, values = {}) => {
     if (!options.origin.value) return
     options.frame.value?.contentWindow?.postMessage(
       JSON.stringify({ MessageId: id, SendTime: Date.now(), Values: values }),
@@ -61,48 +54,18 @@ export function useCollaboraFrame(options: {
     )
   }
 
-  function finishSave(success: boolean): void {
-    clearTimeout(saveTimer)
-    isSaving.value = false
-    saved?.(success)
-    saved = null
-    running = null
-  }
+  const saving = useCollaboraSave(state, post)
+  const access = useCollaboraAccess(options.frame, options.renew, post)
 
-  /** Resolves with false when Collabora could not save, or does not answer. */
-  function save(): Promise<boolean> {
-    if (!isModified.value) return Promise.resolve(true)
-    if (state.value !== 'ready') return Promise.resolve(false)
-    running ??= new Promise((resolve) => {
-      saved = resolve
-      isSaving.value = true
-      saveTimer = setTimeout(() => finishSave(false), SAVE_TIMEOUT_MS)
-      post('Action_Save', { DontTerminateEdit: true, DontSaveIfUnmodified: true, Notify: true })
-    })
-    return running
-  }
-
-  /** Call it once the access of the page is known. Renews it for as long as the editor is open. */
-  function keepAccess(access: CollaboraAccess): void {
-    clearTimeout(renewTimer)
-    renewTimer = setTimeout(
-      () => void renewAccess(),
-      Math.max(access.expiresAt - Date.now() - RENEW_BEFORE_MS, 60 * 1000)
-    )
-  }
-
-  async function renewAccess(): Promise<void> {
-    if (isRenewing) return
-    isRenewing = true
-    try {
-      const access = await options.renew()
-      post('Reset_Access_Token', { token: access.token, ttl: String(access.expiresAt) })
-      keepAccess(access)
-    } catch {
-      // Collabora asks again every two minutes until the access ends.
-    } finally {
-      isRenewing = false
+  function onLoading(status: unknown): void {
+    if (status === 'Frame_Ready') {
+      // It answers nothing before it heard that the page listens.
+      post('Host_PostmessageReady')
+      // By default its own "Close" ends the document at once, with the last changes unsaved.
+      post('Disable_Default_UIAction', { action: 'UI_Close', disable: true })
     }
+    if (status === 'Document_Loaded') state.value = 'ready'
+    if (status === 'Failed') state.value = 'failed'
   }
 
   function onMessage(event: MessageEvent): void {
@@ -118,26 +81,27 @@ export function useCollaboraFrame(options: {
     const values = message.Values
     switch (message.MessageId) {
       case 'App_LoadingStatus':
-        // It answers nothing before it heard that the page listens.
-        if (values.Status === 'Frame_Ready') post('Host_PostmessageReady')
-        if (values.Status === 'Document_Loaded') state.value = 'ready'
-        if (values.Status === 'Failed') state.value = 'failed'
+        onLoading(values.Status)
         break
       case 'Action_Load_Resp':
         if (values.success === false) state.value = 'failed'
         break
       case 'Doc_ModifiedStatus':
-        isModified.value = values.Modified === true
+        saving.onModified(values.Modified === true)
         break
       case 'Action_Save_Resp':
-        finishSave(values.success === true)
+        saving.onAnswer(values)
+        break
+      case 'Doc_LastModifiedTime':
+        saving.onStored()
         break
       case 'App_TokenExpiring':
-        void renewAccess()
+      case 'App_TokenExpired':
+        void access.renew()
         break
       case 'Session_Closed':
         state.value = 'closed'
-        finishSave(false)
+        saving.giveUp()
         break
       case 'UI_Close':
         options.onClose()
@@ -145,18 +109,29 @@ export function useCollaboraFrame(options: {
     }
   }
 
+  function stop(): void {
+    access.stop()
+    saving.giveUp()
+  }
+
   function restart(): void {
+    stop()
     state.value = 'loading'
-    isModified.value = false
-    finishSave(false)
+    saving.onModified(false)
   }
 
   window.addEventListener('message', onMessage)
   onScopeDispose(() => {
     window.removeEventListener('message', onMessage)
-    clearTimeout(renewTimer)
-    finishSave(false)
+    stop()
   })
 
-  return { state, isModified, isSaving, post, save, keepAccess, restart }
+  return {
+    state,
+    isModified: saving.isModified,
+    isSaving: saving.isSaving,
+    save: saving.save,
+    keepAccess: access.keep,
+    restart,
+  }
 }

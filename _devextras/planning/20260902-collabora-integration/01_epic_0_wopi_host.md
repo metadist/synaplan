@@ -58,7 +58,15 @@ from the list below in these points:
 - Closing saves first, and asks when that did not work. Download and Download
   as PDF save first as well.
 - The access lasts an hour and is renewed from the page.
-- New: an edited file is read again once the last editor is closed.
+- New: an edited file is read again once the last editor is closed. A mark next
+  to the stored file (`EditedFileMarks`) says so until its last version was
+  read, also when the editor, the reader, or the queue breaks off.
+- `LastModifiedTime` and `Version` are the time the bytes were written, not
+  `BUPDATEDAT`: a chat that uses the file changes the row, not the document.
+- A document counts as saved on `Doc_LastModifiedTime`. `Action_Save_Resp`
+  comes before the server has the bytes.
+- The editor's own "Close" is stopped with `Disable_Default_UIAction`, so the
+  page can save first.
 - New: a copy that is kept up to date from a connected cloud is not opened.
 
 - Route `/files/:id/edit` → `views/DocumentEditView.vue`: Synaplan header

@@ -21,6 +21,7 @@ import { reconnectIfUnreachable, reconnectRoutes } from '@/router/sessionReconne
 import { aiLiteracyRoutes } from '@/router/aiLiteracyRoutes'
 import { codeSignupRoutes } from '@/router/codeSignupRoutes'
 import { emailChangeRoutes } from '@/router/emailChangeRoutes'
+import { fileRoutes } from '@/router/fileRoutes'
 import { loginLinkRoutes } from '@/router/loginLinkRoutes'
 import {
   ensureWizardRequired,
@@ -485,19 +486,7 @@ const router = createRouter({
       component: () => import('@/views/ProjectView.vue'),
       meta: { requiresAuth: true, titleKey: 'pageTitles.projects', i18n: ['chat', 'files'] },
     },
-    {
-      path: '/files',
-      name: 'files',
-      component: () => import('@/views/FilesView.vue'),
-      meta: { requiresAuth: true, titleKey: 'pageTitles.files', i18n: ['files'], tour: 'library' },
-    },
-    {
-      // A Word, Excel, or PowerPoint file in the Collabora editor.
-      path: '/files/:id(\\d+)/edit',
-      name: 'file-edit',
-      component: () => import('@/views/DocumentEditView.vue'),
-      meta: { requiresAuth: true, titleKey: 'pageTitles.files', i18n: ['files'] },
-    },
+    ...fileRoutes,
     {
       path: '/memories',
       name: 'memories',

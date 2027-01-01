@@ -73,6 +73,17 @@ final class InputFileTextTest extends TestCase
         self::assertSame('', $file->getFileText());
     }
 
+    /** @param array<string, mixed> $meta */
+    #[TestWith([[], ''])]
+    #[TestWith([['error' => 'Tika is down'], null])]
+    public function testAnEmptyFileIsNotTheSameAsOneNobodyCouldRead(array $meta, ?string $expected): void
+    {
+        $processor = $this->createStub(FileProcessor::class);
+        $processor->method('extractText')->willReturn(['', $meta]);
+
+        self::assertSame($expected, $this->service(processor: $processor)->read($this->file(7, 1, 'notes.docx')));
+    }
+
     #[TestWith([''])]
     #[TestWith(['Two pallets of tiles'])]
     public function testAWorkingCopyCountsAsReadAlsoWhenItGaveNoText(string $text): void

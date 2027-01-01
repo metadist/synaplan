@@ -17,7 +17,7 @@ use Symfony\Component\Lock\LockFactory;
  */
 final readonly class WopiLockStore
 {
-    private const TTL_SECONDS = 1800;
+    public const TTL_SECONDS = 1800;
 
     public function __construct(
         private CacheItemPoolInterface $cache,

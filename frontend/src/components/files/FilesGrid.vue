@@ -291,6 +291,7 @@ import FileShareDialog from '@/components/files/FileShareDialog.vue'
 import { useFileCopies } from '@/composables/useFileCopies'
 import { useCloudFolderTargets } from '@/composables/useCloudFolderTargets'
 import { isOfficeConvertEnabled } from '@/composables/useOfficeConvertFeature'
+import { canEditInOffice } from '@/composables/useOfficeEditorFeature'
 import { previewKindForFile } from '@/services/filePreview'
 import FileVectorPill from '@/components/files/FileVectorPill.vue'
 import filesService, { type FileItem, type FileOriginKind } from '@/services/filesService'
@@ -438,7 +439,10 @@ const previousPage = () => {
 const showOfficeActions = (file: FileItem): boolean => {
   const kind = previewKindForFile(file)
   if ('pdf' === kind) return true
-  return isOfficeConvertEnabled() && 'document' === kind
+  return (
+    (isOfficeConvertEnabled() && 'document' === kind) ||
+    canEditInOffice(file.display_name || file.filename)
+  )
 }
 
 const openPreview = (file: FileItem) => {

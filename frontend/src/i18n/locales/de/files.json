@@ -330,6 +330,7 @@
     "vectorState": {
       "vectorized": "KI-durchsuchbar",
       "vectorizedDetail": "KI-durchsuchbar · {group} · {count} Abschnitte",
+      "stale": "Durchsuchbar, älterer Stand",
       "processing": "Wird gelesen…",
       "none": "Nicht durchsuchbar",
       "notApplicable": "Nicht zutreffend",

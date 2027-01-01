@@ -165,11 +165,12 @@ const { state, isSaving, save, keepAccess, restart } = useCollaboraFrame({
   frame,
   origin,
   renew: async () => accessOf(await filesService.openEditSession(fileId)),
-  onClose: () => void goBack(),
+  onClose: () => void leave(),
 })
 
 let loadTimer: ReturnType<typeof setTimeout> | undefined
 let mayLeave = false
+let isLeaving = false
 
 function accessOf(from: filesService.EditSession): CollaboraAccess {
   return { token: from.accessToken, expiresAt: from.accessTokenTtl }
@@ -187,6 +188,8 @@ async function open(): Promise<void> {
     return
   }
   await nextTick()
+  // The person went back before the answer was there.
+  if (!frame.value) return
   form.value?.submit()
   keepAccess(accessOf(session.value))
   loadTimer = setTimeout(() => {
@@ -207,11 +210,14 @@ function goBack(): void {
 }
 
 async function leave(): Promise<void> {
+  if (isLeaving) return
+  isLeaving = true
   if (await isSavedOrGivenUp()) goBack()
+  isLeaving = false
 }
 
 async function isSavedOrGivenUp(): Promise<boolean> {
-  if (problem.value || (await save())) return true
+  if (await save()) return true
   return confirm({
     title: t('files.editor.leaveTitle'),
     message: t('files.editor.leaveMessage'),
