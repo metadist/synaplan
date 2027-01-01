@@ -27,7 +27,7 @@ The pin on `main` is `collabora/code:26.04.7.1.1`. CODE 26.04.7.1 shipped
 | Surface | What it is | Access to document | Status |
 | ------- | ---------- | ------------------ | ------ |
 | **Built-in AI Assistant** | Sidebar in Writer/Calc/Impress that talks to any **OpenAI-compatible** `/v1/chat/completions` endpoint (`/v1/models` for the model list) and lets the model call **editor-provided tools**. Image generation uses `/v1/images/generations`. Configured in `coolwsd.xml <ai>`, per document via WOPI `CheckFileInfo.UserPrivateInfo` (`AIProviderURL`, `AIProviderAPIKey`, `AIProviderModel`, and the matching image keys), or per user in File > Options. Off by default. Since 26.04.5 it has its own notebookbar tab and Calc/Impress tools. Since 26.04.7 users can save prompts and turn the assistant off. | Read, draft, insert, formulas, slides, images. The assistant does **not** rewrite existing body text in place or change page layout. The model must support function calling. Every read and every change needs the user's approval. | Shipped; usable. Watch upstream issue #15997 on tool loops. |
-| **MCP endpoint** | `/cool/mcp` on CODE 26.04.7.1. JSON-RPC, bearer key, POST only. Tools convert, extract structure, transform and build documents, without an open editor session. | Document processing, not a live editor session | Shipped in 26.04.7.1. Spike done 2027-01-01: Word and PowerPoint files, no spreadsheets (`STATUS.md`). |
+| **MCP endpoint** | `/cool/mcp` on CODE 26.04.7.1. JSON-RPC, bearer key, POST only. Tools convert, extract structure, transform and build documents, without an open editor session. | Document processing, not a live editor session | Shipped in 26.04.7.1. Spike done 2027-01-01: not used, it damages slides and knows no spreadsheets (`STATUS.md`). |
 | **iframe-hosted extensions** | A directory `browser/dist/extensions/<reverse-dns-id>/` with `manifest.json` (0.1), an HTML entry and an icon; appears as an "Extensions" notebookbar tab / menu and opens as a sidebar iframe. `cool.js` gives `cool.callRemote(fn, ...args)` — runs a JS function **inside the kit process** — and `cool.document.on*` hooks. Command extensions can run a script without a panel. | Full, via the scripting API | Still behind `experimental_features`; manifest 0.1; API may change in any 26.04 point release |
 | **postMessage API** (integrator page ↔ editor iframe) | `Insert_Button`/`Button_Clicked` (classic toolbar only, not the notebookbar), `Send_UNO_Command` (`.uno:InsertText`, `.uno:ExecuteSearch`, …), `Action_InsertGraphic` (host must be in `lok_allow`), `CallPythonScript` (needs pyuno packages on the server) | Partial: insert yes, **read selection no** without Python | Stable for years |
 | WOPI host | `CheckFileInfo` / `GetFile` / `PutFile` — the file storage side | File bytes only | Stable. Synaplan's host is on `main` (Epic 0.1). |
@@ -72,8 +72,6 @@ flowchart LR
     sidebar -->|"/v1/chat/completions + tools"| gateway[Synaplan OpenAI-compatible gateway]
     ext -->|"Synaplan API (chat, images, tasks)"| api[Synaplan API]
     wopi[Synaplan WOPI host] -->|CheckFileInfo UserPrivateInfo| editor
-    tasks[Synaplan tasks / agents] -->|MCP| mcp[Collabora MCP endpoint]
-    mcp --> kit
 ```
 
 ## Epics
@@ -83,7 +81,7 @@ flowchart LR
 | 0 | Synaplan WOPI host + "Open in editor" (bridge and test bed) | `01_epic_0_wopi_host.md` |
 | 1 | Synaplan as the provider of Collabora's built-in AI Assistant (tool-calling gateway, provisioning via WOPI / `coolwsd.xml`) | `02_epic_1_ai_assistant_provider.md` |
 | 2 | Synaplan extension for Collabora (iframe-hosted, `cool.callRemote`), postMessage fallback | `03_epic_2_synaplan_extension.md` |
-| 3 | Uploaded Word and PowerPoint files changed through Collabora's MCP endpoint, formatting kept | `04_epic_3_mcp_and_tasks.md` |
+| 3 | Uploaded office files changed without losing their formatting | `04_epic_3_mcp_and_tasks.md` |
 | 4 | Partner platforms: Nextcloud, OpenCloud, ownCloud provisioning | `05_epic_4_partner_platforms.md` |
 | — | openDesk delivery in `synaplan-charts` (editor URLs, previews unchanged) | `06_charts_opendesk.md` |
 
