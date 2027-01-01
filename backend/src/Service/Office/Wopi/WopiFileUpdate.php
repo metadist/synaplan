@@ -19,6 +19,7 @@ use App\Service\Usage\StorageQuotaService;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\EntityNotFoundException;
 use Psr\Log\LoggerInterface;
+use Psr\Log\LogLevel;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Messenger\Exception\ExceptionInterface as MessengerException;
 
@@ -156,12 +157,12 @@ final readonly class WopiFileUpdate
             return new WopiHttpResult(Response::HTTP_NOT_FOUND, ['error' => 'File not found']);
         } catch (\Throwable $e) {
             // The row says nothing of the new version, so it must not be there. The editor still has it, and is told.
-            $this->logger->error('WOPI PutFile could not record the new version', ['file_id' => $fileId, 'user_id' => $userId, 'is_restored' => $before?->restore(), 'error' => $e->getMessage()]);
+            $kept = null === $before || $before->restore() ? null : $before->kept;
+            $this->logger->log(null === $kept ? LogLevel::ERROR : LogLevel::CRITICAL, 'WOPI PutFile could not record the new version', ['file_id' => $fileId, 'user_id' => $userId, 'kept' => $kept, 'error' => $e->getMessage()]);
 
             return self::notSaved();
-        } finally {
-            $before?->drop();
         }
+        $before?->drop();
         if ($mark instanceof WopiHttpResult) {
             $this->logger->warning('WOPI PutFile did not write', ['file_id' => $fileId, 'user_id' => $userId, 'status' => $mark->status]);
 

@@ -13,7 +13,8 @@ final readonly class FileBefore
 {
     private function __construct(
         private string $path,
-        private string $kept,
+        /** where it is kept */
+        public string $kept,
     ) {
     }
 
@@ -39,9 +40,14 @@ final readonly class FileBefore
         return new self($path, $kept);
     }
 
+    /** @return bool false when the storage did not take it: it stays where it is kept, until the document is stored again or deleted */
     public function restore(): bool
     {
         $isRestored = @rename($this->kept, $this->path);
+        if ($isRestored) {
+            // Nothing had replaced the file: then both names are of the same one, and both are left.
+            $this->drop();
+        }
         clearstatcache(true, $this->path);
 
         return $isRestored;

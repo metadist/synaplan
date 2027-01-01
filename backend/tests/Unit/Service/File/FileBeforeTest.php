@@ -42,6 +42,12 @@ final class FileBeforeTest extends TestCase
         self::assertSame(['version 2', ['offer.docx']], [file_get_contents($this->path), $this->names()]);
     }
 
+    public function testAFileThatNothingHasReplacedKeepsNoSecondName(): void
+    {
+        self::assertTrue(FileBefore::keep($this->path)?->restore());
+        self::assertSame(['version 1', ['offer.docx']], [file_get_contents($this->path), $this->names()]);
+    }
+
     public function testAFileThatIsNotThereHasNoneBefore(): void
     {
         self::assertNull(FileBefore::keep($this->dir.'/other.docx'));

@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace App\Service\Office\Wopi;
 
 use App\Entity\File;
+use App\Service\File\CloudFileVersion;
+use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\ORM\EntityNotFoundException;
 
 /**
  * For whatever reads a stored file on its own account and keeps the text.
@@ -13,7 +16,8 @@ use App\Entity\File;
  * close it meanwhile. {@see EditedFileReader} may then have stored the text of
  * the new version already, and what was read here is about the one before. So
  * it is stored under the lock of a save, and only when the bytes are still
- * those that were read.
+ * those that were read. The row is locked and looked up for it: a newer
+ * version from a cloud takes only that lock, and is stored in another place.
  */
 final readonly class StoredDocumentReading
 {
@@ -23,6 +27,7 @@ final readonly class StoredDocumentReading
     public function __construct(
         private WopiLockStore $locks,
         private WopiFileUpdate $updates,
+        private EntityManagerInterface $em,
     ) {
     }
 
@@ -37,18 +42,22 @@ final readonly class StoredDocumentReading
     public function run(File $file, callable $read, callable $store): bool
     {
         for ($reads = 1; $reads <= self::READS; ++$reads) {
-            $version = $this->updates->stampOf($file);
+            [$path, $version] = [$file->getFilePath(), $this->updates->stampOf($file)];
             $found = $read();
-            $isStored = $this->locks->exclusive((int) $file->getId(), function () use ($file, $version, $found, $store): bool {
-                if ($this->updates->stampOf($file) !== $version) {
+            $publish = function () use ($file, $path, $version, $found, $store): bool {
+                if ($file->getFilePath() !== $path || $this->updates->stampOf($file) !== $version) {
                     return false;
                 }
                 $store($found);
 
                 return true;
-            });
-            if ($isStored) {
-                return true;
+            };
+            try {
+                if ($this->locks->exclusive((int) $file->getId(), fn (): bool => CloudFileVersion::locked($this->em, $file, $publish))) {
+                    return true;
+                }
+            } catch (EntityNotFoundException) {
+                return false;
             }
             if (!$this->updates->refresh($file) || '' !== trim($file->getFileText())) {
                 return false;
