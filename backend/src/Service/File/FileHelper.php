@@ -100,19 +100,64 @@ final class FileHelper
      */
     public static function replaceFile(string $path, string $content): bool
     {
+        return self::replaceBy($path, static fn (string $temporary): bool => strlen($content) === self::writeFile($temporary, $content));
+    }
+
+    /**
+     * As {@see replaceFile()}, for whatever writes a file itself.
+     *
+     * The time of the last change goes up with every version, also with two in
+     * one second: who reads the file tells by it whether it is still the same.
+     *
+     * @param string                 $path  Absolute path to a file in a folder that is there
+     * @param callable(string): bool $write writes the new one to the path it gets
+     */
+    public static function replaceBy(string $path, callable $write): bool
+    {
         if (!is_dir(dirname($path))) {
             return false;
         }
         // A name of its own: the one of the file can fill what the storage takes.
         $temporary = dirname($path).'/.new-'.bin2hex(random_bytes(8));
-        if (strlen($content) !== self::writeFile($temporary, $content) || !rename($temporary, $path)) {
+        try {
+            if (!$write($temporary)) {
+                return false;
+            }
+            $before = self::stat($path)['mtime'] ?? 0;
+            if ((self::stat($temporary)['mtime'] ?? 0) <= $before) {
+                touch($temporary, $before + 1);
+            }
+            $isReplaced = rename($temporary, $path);
+            clearstatcache(true, $path);
+
+            return $isReplaced;
+        } finally {
             @unlink($temporary);
-
-            return false;
         }
-        clearstatcache(true, $path);
+    }
 
-        return true;
+    /**
+     * Tells two versions of a stored file apart without reading them, or null
+     * when there is none. A new one is another file in the same place, so the
+     * number of the file changes with it.
+     */
+    public static function versionStamp(string $path): ?string
+    {
+        $stat = self::stat($path);
+
+        return null === $stat ? null : $stat['ino'].':'.$stat['mtime'].':'.$stat['size'];
+    }
+
+    /** @return array{ino: int, mtime: int, size: int}|null opened, not looked up: a node of a cluster may still know the version before */
+    private static function stat(string $path): ?array
+    {
+        $handle = is_file($path) ? @fopen($path, 'rb') : false;
+        $stat = false === $handle ? false : fstat($handle);
+        if (false !== $handle) {
+            fclose($handle);
+        }
+
+        return false === $stat ? null : ['ino' => $stat['ino'], 'mtime' => $stat['mtime'], 'size' => $stat['size']];
     }
 
     /**

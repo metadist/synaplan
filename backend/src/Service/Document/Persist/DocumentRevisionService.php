@@ -13,6 +13,7 @@ use App\Service\Document\Model\SpreadsheetModel;
 use App\Service\Document\Model\WordModel;
 use App\Service\Document\Render\DocumentRenderer;
 use App\Service\Document\Serializer\DocumentModelSerializer;
+use App\Service\File\FileBefore;
 use App\Service\File\FileHelper;
 use App\Service\File\Office\DocumentExportService;
 use App\Service\File\Office\DocumentThumbnailDispatcher;
@@ -137,27 +138,47 @@ final readonly class DocumentRevisionService
      */
     public function write(File $file, SpreadsheetModel|WordModel|DeckModel $model, string $summary, ?string $openedSha = null): ?DocumentRevision
     {
-        $revision = $this->writes->run(
-            $file,
-            fn (): bool => null === $openedSha || $openedSha === $this->currentBinarySha($file),
-            function () use ($file, $model, $summary): DocumentRevision {
-                $absolute = $this->absolutePath($file) ?? throw new \RuntimeException('File has no on-disk path');
-                $this->renderer->render($model, $absolute);
-                FileHelper::setFilePermissions($absolute);
-                $size = filesize($absolute);
-                if (false !== $size) {
-                    $file->setFileSize($size);
-                }
-                $this->advanceUpdatedAt($file);
+        $before = null;
+        try {
+            $revision = $this->writes->run(
+                $file,
+                fn (): bool => null === $openedSha || $openedSha === $this->currentBinarySha($file),
+                function () use ($file, $model, $summary, &$before): DocumentRevision {
+                    $absolute = $this->absolutePath($file) ?? throw new \RuntimeException('File has no on-disk path');
+                    $before = FileBefore::keep($absolute);
+                    $this->render($model, $absolute);
+                    $file->setFileSize((int) filesize($absolute));
+                    $this->advanceUpdatedAt($file);
 
-                return $this->record($file, $model, $summary, DocumentRevision::SOURCE_MODEL);
-            },
-        );
+                    return $this->record($file, $model, $summary, DocumentRevision::SOURCE_MODEL);
+                },
+            );
+        } catch (\Throwable $e) {
+            $before?->restore();
+
+            throw $e;
+        } finally {
+            $before?->drop();
+        }
         if (null !== $revision) {
             $this->thumbnails?->dispatchIfNeeded($file);
         }
 
         return $revision;
+    }
+
+    /** Beside the stored file first: somebody may read that one at this moment, and a version that could not be made is none. */
+    private function render(SpreadsheetModel|WordModel|DeckModel $model, string $absolute): void
+    {
+        $isReplaced = FileHelper::ensureParentDirectory($absolute) && FileHelper::replaceBy($absolute, function (string $temporary) use ($model): bool {
+            $this->renderer->render($model, $temporary);
+            FileHelper::setFilePermissions($temporary);
+
+            return is_file($temporary);
+        });
+        if (!$isReplaced) {
+            throw new \RuntimeException('The storage did not take the new version of a document');
+        }
     }
 
     private function advanceUpdatedAt(File $file): void

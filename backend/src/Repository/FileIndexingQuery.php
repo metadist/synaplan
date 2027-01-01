@@ -27,6 +27,15 @@ final readonly class FileIndexingQuery
         return false === $row ? null : new FileIndexingRow((int) $row['BUSERID'], (string) $row['BFILEPATH'], (string) $row['BSTATUS'], $row['BGROUPKEY']);
     }
 
+    /** Not when somebody changed the file in the office editor a moment ago: what was read of it is dropped then. */
+    public function hasText(int $fileId): bool
+    {
+        $statement = $this->connection->prepare("SELECT 1 FROM BFILES WHERE BID = :id AND BFILETEXT <> ''");
+        $statement->bindValue('id', $fileId, ParameterType::INTEGER);
+
+        return false !== $statement->executeQuery()->fetchOne();
+    }
+
     /** Whether the cloud the file came from has deleted it. The entity would come from memory, as it was before. */
     public function isDeletedAtSource(int $fileId): bool
     {

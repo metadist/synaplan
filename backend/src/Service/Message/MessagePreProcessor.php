@@ -11,8 +11,8 @@ use App\Model\FileTypes;
 use App\Repository\MessageRepository;
 use App\Repository\UserRepository;
 use App\Service\File\FileFailure;
-use App\Service\File\FileProcessor;
 use App\Service\File\Mail\MailFileIntake;
+use App\Service\File\StoredFileText;
 use App\Service\File\TikaClient;
 use App\Service\File\UploadOptions;
 use App\Service\RateLimitService;
@@ -40,7 +40,7 @@ final readonly class MessagePreProcessor
         private string $uploadsDir,
         private RateLimitService $rateLimitService,
         private UserRepository $userRepository,
-        private FileProcessor $fileProcessor,
+        private StoredFileText $texts,
         private ?MailFileIntake $mailFiles = null,
     ) {
     }
@@ -196,38 +196,7 @@ final readonly class MessagePreProcessor
         // video path — do NOT add a second video branch below.
         if (FileTypes::is($fileType, FileCategory::Document) || FileTypes::is($fileType, FileCategory::Video)) {
             $isVideo = FileTypes::is($fileType, FileCategory::Video);
-            $messageFile->setStatus('extracting');
-            $this->messageRepository->flush(); // After a save in the office editor, its reader waits for this one.
-            try {
-                [$text, $extractMeta] = $this->fileProcessor->extractText(
-                    $filePath,
-                    $fileType,
-                    $messageFile->getUserId(),
-                );
-                $this->persistTranscriptionUsage($message, $extractMeta);
-
-                if ('' !== trim((string) $text)) {
-                    $messageFile->setFileText($text);
-                    $messageFile->setStatus('processed');
-                    $this->logger->info($isVideo ? 'PreProcessor: Video transcribed' : 'PreProcessor: Document parsed', [
-                        'file_id' => $messageFile->getId(),
-                        'text_length' => strlen($text),
-                        'strategy' => $extractMeta['strategy'] ?? 'unknown',
-                    ]);
-                } else {
-                    $messageFile->markReadFailed(FileFailure::of($extractMeta['failure'] ?? null, $isVideo));
-                    $this->logger->warning($isVideo ? 'PreProcessor: Video transcription produced empty text' : 'PreProcessor: Document extraction produced empty text', [
-                        'file_id' => $messageFile->getId(),
-                        'strategy' => $extractMeta['strategy'] ?? 'unknown',
-                    ]);
-                }
-            } catch (\Throwable $e) {
-                $messageFile->markReadFailed(FileFailure::ofError($e));
-                $this->logger->error($isVideo ? 'PreProcessor: Video transcription failed' : 'PreProcessor: Document extraction failed', [
-                    'file_id' => $messageFile->getId(),
-                    'error' => $e->getMessage(),
-                ]);
-            }
+            $this->readDocument($messageFile, $message, $fileType, $isVideo);
 
             $this->billFileAnalysis($messageFile, $message, $isVideo ? 'video' : 'document');
         }
@@ -293,7 +262,7 @@ final readonly class MessagePreProcessor
         elseif (FileTypes::is($fileType, FileCategory::Image)) {
             try {
                 $userId = $messageFile->getUserId() ?? 0;
-                [$text, $extractMeta] = $this->fileProcessor->extractText(
+                [$text, $extractMeta] = $this->texts->extract(
                     $messageFile->getFilePath(),
                     $fileType,
                     $userId,
@@ -314,6 +283,32 @@ final readonly class MessagePreProcessor
                 ]);
                 $messageFile->markReadFailed(FileFailure::ofError($e));
             }
+        }
+    }
+
+    private function readDocument(File $file, Message $message, string $fileType, bool $isVideo): void
+    {
+        $what = $isVideo ? 'Video' : 'Document';
+        try {
+            $isKept = $this->texts->keep($file, fn (): array => $this->texts->extract($file->getFilePath(), $fileType, $file->getUserId()), function (array $read) use ($file, $message, $isVideo, $what): void {
+                [$text, $extractMeta] = $read;
+                $this->persistTranscriptionUsage($message, $extractMeta);
+                $about = ['file_id' => $file->getId(), 'text_length' => strlen($text), 'strategy' => $extractMeta['strategy'] ?? 'unknown'];
+                if ('' !== trim($text)) {
+                    $file->setFileText($text);
+                    $file->setStatus('processed');
+                    $this->logger->info('PreProcessor: '.$what.' read', $about);
+                } else {
+                    $file->markReadFailed(FileFailure::of($extractMeta['failure'] ?? null, $isVideo));
+                    $this->logger->warning('PreProcessor: '.$what.' produced empty text', $about);
+                }
+            });
+            if (!$isKept) {
+                $this->logger->info('PreProcessor: '.$what.' was changed while it was read', ['file_id' => $file->getId()]);
+            }
+        } catch (\Throwable $e) {
+            $file->markReadFailed(FileFailure::ofError($e));
+            $this->logger->error('PreProcessor: '.$what.' could not be read', ['file_id' => $file->getId(), 'error' => $e->getMessage()]);
         }
     }
 
@@ -510,7 +505,7 @@ final readonly class MessagePreProcessor
             ]);
 
             try {
-                [$text, $extractMeta] = $this->fileProcessor->extractText(
+                [$text, $extractMeta] = $this->texts->extract(
                     $filePath,
                     $fileType,
                     Message::personOf($message),
@@ -545,7 +540,7 @@ final readonly class MessagePreProcessor
             ]);
 
             try {
-                [$text] = $this->fileProcessor->extractText(
+                [$text] = $this->texts->extract(
                     $filePath,
                     $fileType,
                     Message::personOf($message),

@@ -163,9 +163,11 @@ interface QdrantClientInterface
     /**
      * Delete all document chunks for a specific file.
      *
+     * @param bool $orFail throws when that did not work, instead of saying it in the log only
+     *
      * @return int Number of deleted chunks
      */
-    public function deleteDocumentsByFile(int $userId, int $fileId): int;
+    public function deleteDocumentsByFile(int $userId, int $fileId, bool $orFail = false): int;
 
     /**
      * Delete all document chunks of several files in one call.

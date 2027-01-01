@@ -26,6 +26,7 @@ use App\Service\File\UserUploadPathBuilder;
 use App\Service\Message\MessagePreProcessor;
 use App\Service\RateLimitService;
 use App\Service\Stt\WhisperService;
+use App\Tests\Support\StoredDocumentReadings;
 use Doctrine\Common\Collections\ArrayCollection;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
@@ -37,6 +38,8 @@ use Symfony\Component\HttpClient\MockHttpClient;
  */
 final class MailChatAttachmentTest extends TestCase
 {
+    use StoredDocumentReadings;
+
     private const FIXTURE = __DIR__.'/../../../Fixtures/mail/01_plain_text.eml';
 
     private string $root;
@@ -104,7 +107,7 @@ final class MailChatAttachmentTest extends TestCase
             $this->root,
             $this->createStub(RateLimitService::class),
             $users,
-            $processor,
+            $this->storedFileText($processor),
             $intake,
         );
     }

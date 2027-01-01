@@ -150,10 +150,10 @@ class DocumentRevision
         return $this;
     }
 
-    /** Whether the model is about a file with these bytes. An old revision does not say which ones it is about. */
+    /** Whether the model is about a file with these bytes. One that does not say which ones it is about is no proof. */
     public function describes(?string $sha): bool
     {
-        return \in_array($this->binarySha, [null, $sha], true);
+        return null !== $sha && $sha === $this->binarySha;
     }
 
     public function getCreated(): int

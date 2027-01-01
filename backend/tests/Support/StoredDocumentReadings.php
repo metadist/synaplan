@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace App\Tests\Support;
 
+use App\Service\File\FileProcessor;
+use App\Service\File\Mail\MailFileIntake;
 use App\Service\File\Office\DocumentThumbnailDispatcher;
 use App\Service\File\Office\EditedFileMarks;
 use App\Service\File\Office\OfficeConverterClient;
+use App\Service\File\StoredFileText;
 use App\Service\Office\Wopi\EditedFileQueue;
 use App\Service\Office\Wopi\StoredDocumentReading;
 use App\Service\Office\Wopi\WopiFileUpdate;
@@ -23,6 +26,11 @@ use Symfony\Component\Messenger\MessageBusInterface;
 /** Reading a stored file while somebody may save it, over files in one folder. */
 trait StoredDocumentReadings
 {
+    private function storedFileText(FileProcessor $processor, ?EntityManagerInterface $em = null, ?MailFileIntake $mails = null): StoredFileText
+    {
+        return new StoredFileText($processor, $this->storedDocumentReading(em: $em), $em ?? $this->createStub(EntityManagerInterface::class), $mails);
+    }
+
     private function storedDocumentReading(string $uploadDir = '/nowhere', ?EntityManagerInterface $em = null): StoredDocumentReading
     {
         $bus = $this->createStub(MessageBusInterface::class);

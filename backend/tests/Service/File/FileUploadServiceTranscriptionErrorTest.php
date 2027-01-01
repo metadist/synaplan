@@ -19,6 +19,7 @@ use App\Service\File\UploadRefusal;
 use App\Service\RAG\VectorStorage\VectorStorageFacade;
 use App\Service\RateLimitService;
 use App\Service\Usage\StorageQuotaService;
+use App\Tests\Support\StoredDocumentReadings;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
@@ -35,6 +36,8 @@ use Symfony\Component\HttpFoundation\File\UploadedFile;
 #[\PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations]
 final class FileUploadServiceTranscriptionErrorTest extends TestCase
 {
+    use StoredDocumentReadings;
+
     private FileProcessor&MockObject $fileProcessor;
     private EntityManagerInterface&MockObject $em;
     private RateLimitService&MockObject $rateLimitService;
@@ -56,7 +59,7 @@ final class FileUploadServiceTranscriptionErrorTest extends TestCase
     {
         return new FileUploadService(
             $this->storageService,
-            $this->fileProcessor,
+            $this->storedFileText($this->fileProcessor, $this->em),
             $this->createStub(FileIndexer::class),
             $this->createStub(VectorStorageFacade::class),
             $quota ?? $this->createStub(StorageQuotaService::class),

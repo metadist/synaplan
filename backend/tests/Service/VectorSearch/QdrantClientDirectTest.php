@@ -555,6 +555,19 @@ final class QdrantClientDirectTest extends TestCase
         ], json_decode((string) $deletes[0]['body'], true)['filter']['must']);
     }
 
+    public function testADeletionThatFailsIsToldToWhoeverAsksForThat(): void
+    {
+        $calls = [];
+        $client = $this->buildClient([
+            '/points/count' => fn (): MockResponse => new MockResponse(json_encode(['result' => ['count' => 5]]) ?: ''),
+            '/points/delete' => fn (): MockResponse => new MockResponse('{}', ['http_code' => 500]),
+        ], $calls);
+
+        self::assertSame(0, $client->deleteDocumentsByFile(7, 42));
+        $this->expectException(\Throwable::class);
+        $client->deleteDocumentsByFile(7, 42, orFail: true);
+    }
+
     /** Without a file in the filter the call would reach every chunk of the account. */
     public function testDeletingNoFilesAsksNothing(): void
     {

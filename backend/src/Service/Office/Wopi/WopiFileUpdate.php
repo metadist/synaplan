@@ -9,6 +9,7 @@ use App\Entity\User;
 use App\Model\EditedFileMark;
 use App\Model\FileIndexingRow;
 use App\Service\File\CloudFileVersion;
+use App\Service\File\FileBefore;
 use App\Service\File\FileHelper;
 use App\Service\File\FileStorageService;
 use App\Service\File\Office\DocumentExportService;
@@ -66,6 +67,14 @@ final readonly class WopiFileUpdate
         fclose($handle);
 
         return false === $stat ? null : WopiTimestamp::format($stat['mtime'], hash_final($hash));
+    }
+
+    /** As {@see version()}, without reading the file: it can be a film. */
+    public function stampOf(File $file): ?string
+    {
+        $absolute = $this->absolutePath($file);
+
+        return null === $absolute ? null : FileHelper::versionStamp($absolute);
     }
 
     /** The last one has closed the document. */
@@ -134,14 +143,24 @@ final readonly class WopiFileUpdate
     public function store(File $file, string $bytes, int $fileId, int $userId): ?WopiHttpResult
     {
         $path = $file->getFilePath();
+        $before = null;
         try {
             // A newer version from a cloud takes only the lock of the row: it comes before this or after it, never in between.
             // A file that follows a cloud since the editor was opened would lose this with the next version from there.
-            $mark = CloudFileVersion::locked($this->em, $file, fn (): EditedFileMark|WopiHttpResult => $path === $file->getFilePath() && !CloudFileVersion::isFollowing($file)
-                ? $this->write($file, $bytes)
-                : new WopiHttpResult(Response::HTTP_CONFLICT, ['COOLStatusCode' => WopiDocumentService::CONFLICT_CODE]));
+            $mark = CloudFileVersion::locked($this->em, $file, function () use ($file, $path, $bytes, &$before): EditedFileMark|WopiHttpResult {
+                return $path === $file->getFilePath() && !CloudFileVersion::isFollowing($file)
+                    ? $this->write($file, $bytes, $before)
+                    : new WopiHttpResult(Response::HTTP_CONFLICT, ['COOLStatusCode' => WopiDocumentService::CONFLICT_CODE]);
+            });
         } catch (EntityNotFoundException) {
             return new WopiHttpResult(Response::HTTP_NOT_FOUND, ['error' => 'File not found']);
+        } catch (\Throwable $e) {
+            // The row says nothing of the new version, so it must not be there. The editor still has it, and is told.
+            $this->logger->error('WOPI PutFile could not record the new version', ['file_id' => $fileId, 'user_id' => $userId, 'is_restored' => $before?->restore(), 'error' => $e->getMessage()]);
+
+            return self::notSaved();
+        } finally {
+            $before?->drop();
         }
         if ($mark instanceof WopiHttpResult) {
             $this->logger->warning('WOPI PutFile did not write', ['file_id' => $fileId, 'user_id' => $userId, 'status' => $mark->status]);
@@ -163,7 +182,8 @@ final readonly class WopiFileUpdate
         return null;
     }
 
-    private function write(File $file, string $bytes): EditedFileMark|WopiHttpResult
+    /** @param-out FileBefore|null $previous */
+    private function write(File $file, string $bytes, ?FileBefore &$previous): EditedFileMark|WopiHttpResult
     {
         $absolute = $this->absolutePath($file);
         if (null === $absolute) {
@@ -175,24 +195,28 @@ final readonly class WopiFileUpdate
             true === $before?->isSearchable || self::isSearchable($file),
             true === $before?->isAwaited,
         );
+        $previous = FileBefore::keep($absolute);
         // The mark comes first: whatever breaks off after it, the file is read again.
         if (!$this->marks->set($file->getFilePath(), $mark) || !FileHelper::replaceFile($absolute, $bytes)) {
-            return new WopiHttpResult(Response::HTTP_INTERNAL_SERVER_ERROR, [
-                'error' => 'The file could not be saved.',
-            ]);
+            return self::notSaved();
         }
 
-        $isBeingRead = self::isBeingRead($file);
+        $readSince = self::isBeingRead($file) ? $file->getUpdatedAt() : null;
         $file->setFileSize(strlen($bytes));
         CloudFileVersion::detach($file);
         $this->dropThumbnail($file);
         self::withoutText($file);
-        if ($isBeingRead) {
-            // Whoever reads the version before stores its text yet. The new one is read after that.
-            $file->setStatus(self::BEING_READ);
+        if (null !== $readSince) {
+            // Whoever reads the version before stores its text yet. The new one is read after that, or when it has taken too long.
+            $file->setStatus(self::BEING_READ)->setUpdatedAt($readSince);
         }
 
         return $mark;
+    }
+
+    private static function notSaved(): WopiHttpResult
+    {
+        return new WopiHttpResult(Response::HTTP_INTERNAL_SERVER_ERROR, ['error' => 'The file could not be saved.']);
     }
 
     /** Somebody reads the file at this moment, for a chat or to make it searchable. A process that died says so no longer. */

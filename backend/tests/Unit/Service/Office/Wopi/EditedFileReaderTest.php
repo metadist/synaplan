@@ -52,6 +52,7 @@ final class EditedFileReaderTest extends TestCase
     /** @var array{string, array<string, mixed>}|\Throwable what the readers say */
     private array|\Throwable $content = ['What it says now', []];
     private bool $isIndexed = true;
+    private bool $areEntriesStuck = false;
     private bool $isPending = false;
     private bool $isQueueDown = false;
 
@@ -287,6 +288,18 @@ final class EditedFileReaderTest extends TestCase
         $this->assertNull($this->marks->of('notes.docx'));
     }
 
+    /** The entries of the version before would stay beside the new ones, with text that was deleted. */
+    public function testEntriesThatCannotBeDeletedAreNotMixedWithNewOnes(): void
+    {
+        $this->saved(isSearchable: true);
+        $this->file->setFileText('');
+        $this->areEntriesStuck = true;
+        $this->assertFailedReading();
+
+        $this->assertSame(['read', 'drop entries'], $this->done);
+        $this->assertSame('', $this->file->getFileText());
+    }
+
     public function testAnIndexThatIsDownIsAskedAgain(): void
     {
         $this->saved(isSearchable: true);
@@ -401,10 +414,10 @@ final class EditedFileReaderTest extends TestCase
             return \is_array($this->content) ? $this->content : throw $this->content;
         });
         $entries = $this->createStub(VectorStorageFacade::class);
-        $entries->method('deleteByFile')->willReturnCallback(function (): int {
+        $entries->method('deleteByFile')->willReturnCallback(function (int $userId, int $fileId, bool $orFail = false): int {
             $this->done[] = 'drop entries';
 
-            return 3;
+            return !$this->areEntriesStuck ? 3 : ($orFail ? throw new \RuntimeException('the index is away') : 0);
         });
         $indexer = $this->createStub(FileIndexer::class);
         $indexer->method('index')->willReturnCallback(function (File $file, IndexRequest $request): IndexOutcome {

@@ -52,6 +52,7 @@ final class WopiHostTest extends TestCase
 
     /** @var (\Closure(): mixed)|null what the row says once nobody else can change it */
     private ?\Closure $whenLocked = null;
+    private ?\Closure $whenFlushed = null;
 
     /** @var list<array{int, int}> the files that are to be read again, and after how many seconds */
     private array $asked = [];
@@ -273,6 +274,38 @@ final class WopiHostTest extends TestCase
         $this->assertSame('beta', $this->locks->current(9));
     }
 
+    /** The editor is told that it failed and still has the document. The database still says what the file was before. */
+    public function testASaveTheDatabaseDoesNotTakeLeavesTheFileAsItWas(): void
+    {
+        $dir = $this->tempDir();
+        $this->stored($dir);
+        $service = $this->service($dir, flushes: 1);
+        $this->whenFlushed = static fn () => throw new \RuntimeException('server has gone away');
+        $access = $this->access();
+        $service->lock($access, 'LOCK', 'held', '');
+
+        $this->assertSame(Response::HTTP_INTERNAL_SERVER_ERROR, $service->putFile($access, 'after', self::versionOf('before'), 'held')->status);
+        $this->assertSame('before', file_get_contents($dir.'/notes.docx'));
+        $this->assertNotNull($this->marks->of('notes.docx'));
+        $this->assertSame([], glob($dir.'/.{new,old}-*', \GLOB_BRACE));
+        $this->assertSame(self::versionOf('before'), $service->checkFileInfo($access)->json['LastModifiedTime'], 'The next save of the same editor is good.');
+    }
+
+    /** These two have the same digits behind the second. */
+    public function testTwoVersionsOfOneSecondWithTheSameDigitsAreToldApart(): void
+    {
+        $service = $this->service(saves: 2);
+        $access = $this->access();
+        $service->lock($access, 'LOCK', 'held', '');
+        $this->assertSame(self::versionOf('document revision 632'), self::versionOf('document revision 724'));
+
+        $first = $service->putFile($access, 'document revision 632', '', 'held')->json['LastModifiedTime'];
+        $second = $service->putFile($access, 'document revision 724', $first, 'held')->json['LastModifiedTime'];
+
+        $this->assertNotSame($first, $second);
+        $this->assertSame(Response::HTTP_CONFLICT, $service->putFile($access, 'three', $first, 'held')->status);
+    }
+
     public function testTwoSavesInTheSameSecondAreTwoVersions(): void
     {
         $service = $this->service(saves: 2);
@@ -467,14 +500,16 @@ final class WopiHostTest extends TestCase
     /** That one still stores the text of the version before. The new version is read after it. */
     public function testSomebodyWhoReadsTheFileIsStillSeenAfterASave(): void
     {
-        foreach ([[0, 'extracting'], [1000, 'uploaded']] as [$age, $status]) {
+        foreach ([[600, 'extracting'], [1000, 'uploaded']] as [$age, $status]) {
             $service = $this->service(saves: 1);
-            $this->file->setStatus('extracting')->setUpdatedAt(time() - $age);
+            $since = time() - $age;
+            $this->file->setStatus('extracting')->setUpdatedAt($since);
             $access = $this->access();
             $service->lock($access, 'LOCK', 'held', '');
             $service->putFile($access, 'after', '', 'held');
 
             $this->assertSame($status, $this->file->getStatus());
+            $this->assertSame('extracting' === $status, $since === $this->file->getUpdatedAt(), 'A reader that died is not waited for longer because somebody types.');
         }
     }
 
@@ -563,7 +598,9 @@ final class WopiHostTest extends TestCase
         $users = $this->createStub(UserRepository::class);
         $users->method('find')->willReturnCallback(fn (int $id): ?User => 4 === $id ? $this->user(4) : null);
         $em = $this->createMock(EntityManagerInterface::class);
-        $em->expects($this->exactly($flushes ?? $saves))->method('flush');
+        $em->expects($this->exactly($flushes ?? $saves))->method('flush')->willReturnCallback(function (): void {
+            ($this->whenFlushed ?? static fn () => null)();
+        });
         $em->method('refresh')->willReturnCallback(function (object $file, mixed $lock = null): void {
             if (LockMode::PESSIMISTIC_WRITE === $lock) {
                 ($this->whenLocked ?? static fn () => null)();

@@ -627,11 +627,10 @@ final class DocumentEditCoordinatorTest extends TestCase
         self::assertSame('Table cell updated', $result?->content);
     }
 
-    /** Somebody saved the file in the editor while the model worked on the version before. */
     /** Two sessions change one file: the revision of the other one may be there before its bytes were looked at here, or after. */
     #[TestWith(['opened', 'From the revision'])]
     #[TestWith(['other', 'From the file'])]
-    #[TestWith([null, 'From the revision'], 'an old revision that does not say which bytes it is about')]
+    #[TestWith([null, 'From the file'], 'a revision that does not say which bytes it is about')]
     public function testARevisionIsUsedOnlyForTheBytesThatWereOpened(?string $sha, string $expected): void
     {
         $file = (new File())->setUserId(2)->setFileName('offer.docx')->setFileType('docx')->setFilePath('offer.docx');

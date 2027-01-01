@@ -152,6 +152,25 @@ describe('useCollaboraFrame', () => {
     expect(saves()).toBe(0)
   })
 
+  it('does not take the answer about an older version for what was typed since', async () => {
+    openChanged()
+    says('Doc_ModifiedStatus', { Modified: false })
+    // The first version is on its way. Two more are written out before it is there.
+    for (let version = 0; version < 2; version++) {
+      says('Doc_ModifiedStatus', { Modified: true })
+      says('Doc_ModifiedStatus', { Modified: false })
+    }
+    const saving = collabora.save()
+    says('Action_Save_Resp', { success: true })
+    says('Doc_LastModifiedTime')
+    expect(await isDone(saving)).toBe(false)
+    expect(collabora.isUnstored.value).toBe(true)
+
+    savesIt()
+    await expect(saving).resolves.toBe(true)
+    expect(collabora.isUnstored.value).toBe(false)
+  })
+
   it('asks for a save the editor cannot skip until the server has everything', async () => {
     openChanged()
     const unanswered = collabora.save()

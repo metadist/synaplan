@@ -126,7 +126,7 @@ final readonly class EditedFileReader
         }
         $mark = $this->withSearch($file, $mark);
         if ($mark->isSearchable) {
-            $this->entries->deleteByFile($file->getUserId(), (int) $file->getId());
+            $this->entries->deleteByFile($file->getUserId(), (int) $file->getId(), orFail: true);
         }
         $file->setFileText($text)->setStatus('extracted')->setChunkCount(0);
         if ($mark->isSearchable && '' === trim($text)) {

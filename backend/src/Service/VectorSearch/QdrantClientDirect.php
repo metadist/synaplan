@@ -1052,11 +1052,11 @@ final class QdrantClientDirect implements QdrantClientInterface
         }
     }
 
-    public function deleteDocumentsByFile(int $userId, int $fileId): int
+    public function deleteDocumentsByFile(int $userId, int $fileId, bool $orFail = false): int
     {
         return $this->deleteDocumentsByFilter($userId, [
             ['key' => 'file_id', 'match' => ['value' => $fileId]],
-        ]);
+        ], $orFail);
     }
 
     public function deleteDocumentsByFiles(int $userId, array $fileIds): int
@@ -1650,7 +1650,7 @@ final class QdrantClientDirect implements QdrantClientInterface
         ]);
     }
 
-    private function deleteDocumentsByFilter(int $userId, array $extraConditions): int
+    private function deleteDocumentsByFilter(int $userId, array $extraConditions, bool $orFail = false): int
     {
         try {
             $must = [
@@ -1678,6 +1678,9 @@ final class QdrantClientDirect implements QdrantClientInterface
                 'user_id' => $userId,
                 'error' => $e->getMessage(),
             ]);
+            if ($orFail) {
+                throw $e;
+            }
 
             return 0;
         }

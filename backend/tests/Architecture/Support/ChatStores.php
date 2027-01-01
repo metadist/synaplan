@@ -64,6 +64,7 @@ final class ChatStores
             'Service/Compute/ComputeArtefactStore',
             'Service/Document/DocumentEditCoordinator',
             'Service/Document/DocumentOfficeMergeService',
+            'Service/Document/Persist/DocumentRevisionService',
             'Service/Document/Render/DocxRenderer',
             'Service/Document/Render/PptxRendererAdapter',
             'Service/Document/Render/XlsxRenderer',
@@ -165,6 +166,7 @@ final class ChatStores
             'plugins/synaform/backend/Controller/SynaformController',
         ],
         'stores what it is given; who gives it stands on these lists, on the lists of the tables, or names a collection below' => [
+            'Service/File/FileBefore',
             'Service/File/FileHelper',
             'Service/Infrastructure/RedisService',
             'Service/VectorSearch/LegacyPointIdMigrator',

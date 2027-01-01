@@ -124,28 +124,21 @@ final class CloudFileVersion
     }
 
     /**
-     * Marks a file that was read as searchable, unless it is stored elsewhere
-     * or belongs to another knowledge folder by now: its vectors were made for
-     * the one before. The row is locked, so an upload comes before this or
-     * after it, never in between.
+     * Marks a file that was read as searchable, unless it is stored elsewhere,
+     * belongs to another knowledge folder or has other contents by now: its
+     * vectors were made for the one before. The row is locked, so an upload or
+     * a save comes before this or after it, never in between.
      *
-     * @param int    $chunks how many entries the file has in the index
-     * @param string $path   where the file was stored when it was read
+     * @param int              $chunks      how many entries the file has in the index
+     * @param string           $path        where the file was stored when it was read
+     * @param callable(): bool $isUnchanged whether its contents are still those that were read
      */
-    public static function publish(EntityManagerInterface $entityManager, File $file, int $chunks, string $path): bool
+    public static function publish(EntityManagerInterface $entityManager, File $file, int $chunks, string $path, callable $isUnchanged): bool
     {
-        if (null === $file->getSourceId()) {
-            $file->markVectorized();
-            $file->setChunkCount($chunks);
-            $entityManager->flush();
+        $read = null === $file->getSourceId() ? null : [$file->getGroupKey(), $path];
 
-            return true;
-        }
-
-        return $entityManager->wrapInTransaction(static function () use ($entityManager, $file, $chunks, $path): bool {
-            $read = [$file->getGroupKey(), $path];
-            $entityManager->refresh($file, LockMode::PESSIMISTIC_WRITE);
-            if ([$file->getGroupKey(), $file->getFilePath()] !== $read) {
+        return self::locked($entityManager, $file, static function () use ($file, $chunks, $read, $isUnchanged): bool {
+            if ((null !== $read && [$file->getGroupKey(), $file->getFilePath()] !== $read) || !$isUnchanged()) {
                 return false;
             }
             $file->markVectorized();

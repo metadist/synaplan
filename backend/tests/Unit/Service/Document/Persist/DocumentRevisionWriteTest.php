@@ -18,6 +18,7 @@ use App\Service\Office\Wopi\EditedFileQueue;
 use App\Service\Office\Wopi\StoredDocumentWrite;
 use App\Service\Office\Wopi\WopiLockStore;
 use Doctrine\ORM\EntityManagerInterface;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
@@ -34,6 +35,9 @@ final class DocumentRevisionWriteTest extends TestCase
 
     /** @var list<DocumentRevision> */
     private array $recorded = [];
+
+    private ?\Closure $whileRendered = null;
+    private ?\Closure $whenRecorded = null;
 
     protected function setUp(): void
     {
@@ -76,18 +80,57 @@ final class DocumentRevisionWriteTest extends TestCase
         self::assertSame([hash('sha256', 'written'), 'Restored version 1'], [$this->recorded[0]->getBinarySha(), $this->recorded[0]->getSummary()]);
     }
 
+    /** Somebody may open the file or read its text at this moment. */
+    public function testTheStoredFileIsWholeWhileTheNewVersionIsMade(): void
+    {
+        file_put_contents($this->dir.'/offer.docx', 'opened');
+        $this->whileRendered = function (string $path): void {
+            file_put_contents($path, 'half');
+            self::assertSame('opened', file_get_contents($this->dir.'/offer.docx'));
+        };
+
+        self::assertNotNull($this->service()->write($this->file, new WordModel(), 'Changed the price'));
+        self::assertSame(['offer.docx'], $this->names());
+    }
+
+    #[TestWith([true])]
+    #[TestWith([false])]
+    public function testAVersionThatCouldNotBeMadeOrRecordedLeavesTheOneBefore(bool $isMade): void
+    {
+        file_put_contents($this->dir.'/offer.docx', 'opened');
+        $fails = static fn () => throw new \RuntimeException('no');
+        $this->whileRendered = $isMade ? null : $fails;
+        $this->whenRecorded = $isMade ? $fails : null;
+
+        try {
+            $this->service()->write($this->file, new WordModel(), 'Changed the price');
+            self::fail('The caller has to know.');
+        } catch (\RuntimeException) {
+            self::assertSame('opened', file_get_contents($this->dir.'/offer.docx'));
+            self::assertSame(['offer.docx'], $this->names());
+        }
+    }
+
+    /** @return list<string> */
+    private function names(): array
+    {
+        return array_values(array_diff((array) scandir($this->dir), ['.', '..']));
+    }
+
     private function service(): DocumentRevisionService
     {
         $em = $this->createStub(EntityManagerInterface::class);
         $em->method('persist')->willReturnCallback(function (object $revision): void {
             self::assertInstanceOf(DocumentRevision::class, $revision);
             self::assertFalse($this->locks->createLock('wopi-file:9')->acquire(), 'A save has to wait until this is recorded.');
+            ($this->whenRecorded ?? static fn () => null)();
             $this->recorded[] = $revision;
         });
         $revisions = $this->createStub(DocumentRevisionRepository::class);
         $revisions->method('findVersion')->willReturn((new DocumentRevision())->setFileId(9)->setUserId(4)->setVersion(1));
         $renderer = $this->createStub(DocumentRenderer::class);
-        $renderer->method('render')->willReturnCallback(static function (object $model, string $path): string {
+        $renderer->method('render')->willReturnCallback(function (object $model, string $path): string {
+            ($this->whileRendered ?? static fn () => null)($path);
             file_put_contents($path, 'written');
 
             return 'written';

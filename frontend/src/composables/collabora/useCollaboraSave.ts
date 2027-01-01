@@ -18,6 +18,15 @@ export function useCollaboraSave(state: Ref<CollaboraState>, post: PostToCollabo
 
   let isModified = false
   let isWrittenOut = false
+  /**
+   * Counts how often somebody began to type after the document was written
+   * out. The editor uploads one version at a time, and takes the last one it
+   * has written when the one before is through. An answer of the server is
+   * about the version on its way, not about what was typed or written since.
+   */
+  let typed = 0
+  let written = 0
+  let uploading: number | null = null
   let running: Promise<boolean> | null = null
   let settle: ((success: boolean) => void) | null = null
 
@@ -58,8 +67,14 @@ export function useCollaboraSave(state: Ref<CollaboraState>, post: PostToCollabo
 
   /** `Doc_ModifiedStatus` */
   function onModified(modified: boolean): void {
+    if (modified) {
+      if (!isModified) typed++
+      isUnstored.value = true
+    } else {
+      written = typed
+      uploading ??= written
+    }
     isModified = modified
-    if (modified) isUnstored.value = true
   }
 
   /** `Action_Save_Resp` comes when the document is written out. Only after that it goes to the server. */
@@ -70,7 +85,9 @@ export function useCollaboraSave(state: Ref<CollaboraState>, post: PostToCollabo
 
   /** `Doc_LastModifiedTime` comes when the server has taken the document, whoever asked for that. */
   function onStored(): void {
-    if (!isModified) isUnstored.value = false
+    const stored = uploading ?? written
+    uploading = written > stored ? written : null
+    isUnstored.value = isModified || stored < typed
     if (isWrittenOut) settle?.(true)
   }
 
@@ -83,6 +100,8 @@ export function useCollaboraSave(state: Ref<CollaboraState>, post: PostToCollabo
   function reset(): void {
     giveUp()
     isModified = false
+    typed = written = 0
+    uploading = null
     isUnstored.value = false
   }
 

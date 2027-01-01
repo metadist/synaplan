@@ -11,7 +11,6 @@ use App\Model\FileIndexingRow;
 use App\Repository\FileRepository;
 use App\Service\File\Index\FileIndexer;
 use App\Service\File\Index\IndexRequest;
-use App\Service\File\Mail\MailFileIntake;
 use App\Service\File\Mail\MailFilesConfig;
 use App\Service\File\Office\DocumentThumbnailDispatcher;
 use App\Service\RAG\VectorStorage\VectorStorageFacade;
@@ -28,7 +27,7 @@ final readonly class FileUploadService
 
     public function __construct(
         private FileStorageService $storageService,
-        private FileProcessor $fileProcessor,
+        private StoredFileText $texts,
         private FileIndexer $indexer,
         private VectorStorageFacade $vectorStorageFacade,
         private StorageQuotaService $storageQuotaService,
@@ -37,7 +36,6 @@ final readonly class FileUploadService
         private FileRepository $fileRepository,
         private EntityManagerInterface $em,
         private LoggerInterface $logger,
-        private ?MailFileIntake $mailFiles = null,
         private ?DocumentThumbnailDispatcher $documentThumbnailDispatcher = null,
     ) {
     }
@@ -493,11 +491,11 @@ final readonly class FileUploadService
         UploadOptions $options,
     ): array {
         try {
-            // Said before the work: a process that dies in it leaves a file the reaper ends.
-            $file->setStatus('extracting');
-            $this->em->flush();
-            [$extractedText, $extractMeta] = $this->read($file, $user, $fileExtension, $processLevel, $options);
-            $file->setFileText($extractedText);
+            $read = $this->texts->store($file, $user, $fileExtension, $processLevel, $options);
+            if (null === $read) {
+                return [...$result, 'status' => $file->getStatus()];
+            }
+            [$extractedText, $extractMeta] = $read;
 
             // Empty extract is never "ready". Audio/video: STT produced nothing.
             // Documents (including scanned PDFs): Tika + vision produced nothing.
@@ -513,9 +511,6 @@ final readonly class FileUploadService
                     'extracted_text_length' => 0,
                 ]);
             }
-
-            $file->setStatus('extracted');
-            $this->em->flush();
 
             $result['extracted_text_length'] = strlen($extractedText);
             $result['extraction_strategy'] = $extractMeta['strategy'] ?? 'unknown';
@@ -538,14 +533,6 @@ final readonly class FileUploadService
         }
 
         return $result;
-    }
-
-    /** @return array{0: string, 1: array<string, mixed>} a mail through the mail intake (it stores the attachments), the rest through the file processor */
-    private function read(File $file, User $user, string $extension, string $processLevel, ?UploadOptions $options = null, bool $describe = false): array
-    {
-        return true === $this->mailFiles?->handles($extension)
-            ? $this->mailFiles->extract($file, $user, $processLevel, $options ?? new UploadOptions())
-            : $this->fileProcessor->extractText($file->getFilePath(), $extension, $user->getId(), $describe);
     }
 
     private function failRead(File $file, \Throwable $e): void
@@ -623,15 +610,12 @@ final readonly class FileUploadService
             || ('' === trim($file->getFileText()) && in_array($file->getStatus(), ['extracted', 'error'], true));
 
         if ($needsExtract) {
-            $file->setStatus('extracting');
-            $this->em->flush();
-
             try {
-                [$extractedText, $extractMeta] = $this->read($file, $user, $fileExtension, 'vectorize');
-
-                $file->setFileText($extractedText);
-                $file->setStatus('extracted');
-                $this->em->flush();
+                $read = $this->texts->store($file, $user, $fileExtension, 'vectorize');
+                if (null === $read) {
+                    return ['success' => true, 'status' => $file->getStatus(), 'message' => 'File is already being processed'];
+                }
+                $extractMeta = $read[1];
             } catch (\Throwable $e) {
                 $this->failRead($file, $e);
                 $this->logger->error('FileUploadService: Async extraction failed', [
@@ -705,13 +689,11 @@ final readonly class FileUploadService
             }
 
             try {
-                // Whoever reads a file after it was changed in the editor waits for this.
-                $file->setStatus('extracting');
-                $this->em->flush();
-                [$extractedText, $extractMeta] = $this->read($file, $user, $fileExtension, 'vectorize');
-                $file->setFileText($extractedText);
-                $file->setStatus('extracted');
-                $this->em->flush();
+                $read = $this->texts->store($file, $user, $fileExtension, 'vectorize');
+                if (null === $read) {
+                    return self::ALREADY_READING;
+                }
+                [$extractedText, $extractMeta] = $read;
             } catch (\Throwable $e) {
                 return $this->readBroke($file, $e);
             }
@@ -795,9 +777,6 @@ final readonly class FileUploadService
 
         $category = FileTypeResolver::resolveCategory($file->getFileType(), $file->getFileName(), $file->getFilePath());
 
-        $file->setStatus('extracting');
-        $this->em->flush();
-
         // Prefer pre-stored text for generated audio (TTS stores the script;
         // Whisper/Tika would overwrite it with duration metadata) and for a mail
         // (reading it again would store its attachments twice).
@@ -808,7 +787,11 @@ final readonly class FileUploadService
             $extractedText = $file->getFileText();
         } else {
             try {
-                [$extractedText, $extractMeta] = $this->read($file, $user, $fileExtension, 'vectorize', null, $file->isMedia());
+                $read = $this->texts->store($file, $user, $fileExtension, 'vectorize', null, $file->isMedia());
+                if (null === $read) {
+                    return self::ALREADY_READING;
+                }
+                [$extractedText, $extractMeta] = $read;
                 $markdown = $this->markdownFromMeta($extractMeta);
                 $failure = $extractMeta['failure'] ?? null;
             } catch (\Throwable $e) {

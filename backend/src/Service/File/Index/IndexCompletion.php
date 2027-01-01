@@ -8,6 +8,7 @@ use App\Entity\File;
 use App\Entity\User;
 use App\Repository\UserRepository;
 use App\Service\File\CloudFileVersion;
+use App\Service\File\FileHelper;
 use App\Service\File\FileStorageService;
 use App\Service\File\Office\EditedFileMarks;
 use App\Service\RAG\VectorStorage\VectorStorageFacade;
@@ -41,12 +42,14 @@ final readonly class IndexCompletion
     /**
      * @param string      $path    where the file was stored when its text was read
      * @param string|null $version the version of a cloud file that was read, when each one is counted
+     * @param string|null $stamp   {@see stampOf()} the file whose text it is
      *
      * @return bool false when the file holds another version or was moved by now; it is left as it is
      */
-    public function succeed(File $file, int $chunks, IndexRequest|IndexRun $of, string $path, ?string $version): bool
+    public function succeed(File $file, int $chunks, IndexRequest|IndexRun $of, string $path, ?string $version, ?string $stamp): bool
     {
-        if (!CloudFileVersion::publish($this->em, $file, $chunks, $path)) {
+        // A run put aside before there was a stamp has none, and neither has a file without a stored source.
+        if (!CloudFileVersion::publish($this->em, $file, $chunks, $path, fn (): bool => null === $stamp || $stamp === $this->stampOf($path))) {
             return false;
         }
         $this->spool->discard($file->getFilePath());
@@ -94,5 +97,17 @@ final readonly class IndexCompletion
     public function lock(int $fileId): LockInterface
     {
         return $this->locks->createLock('file-index-'.$fileId, self::LOCK_SECONDS);
+    }
+
+    /** Changes with every save in the office editor and every version a chat makes of the file. */
+    public function stampOf(string $path): ?string
+    {
+        return '' === $path ? null : FileHelper::versionStamp($this->files->getAbsolutePath($path));
+    }
+
+    /** It was changed in the office editor, and is not read again yet. */
+    public function isEdited(string $path): bool
+    {
+        return null !== $this->marks->of($path);
     }
 }

@@ -14,6 +14,7 @@ use App\Repository\FileIndexingQuery;
 use App\Repository\FileRepository;
 use App\Repository\UserRepository;
 use App\Service\File\FileFailure;
+use App\Service\File\FileHelper;
 use App\Service\File\FileStorageService;
 use App\Service\File\Index\FileIndexed;
 use App\Service\File\Index\FileIndexer;
@@ -31,6 +32,7 @@ use App\Service\RAG\VectorStorage\VectorStorageFacade;
 use App\Service\RateLimitService;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\EntityRepository;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use Symfony\Component\EventDispatcher\EventDispatcher;
@@ -67,6 +69,8 @@ final class BackgroundIndexingTest extends TestCase
     /** What somebody else did to the row before the end of a cloud file is written. */
     private ?\Closure $onRefresh = null;
     private bool $modelAnswers = true;
+    /** Whether the row still has the text that is to be indexed. */
+    private bool $hasText = true;
     private int $batches = 0;
     /** @var list<string> texts the model never takes, although it answers */
     private array $refusedTexts = [];
@@ -204,11 +208,11 @@ final class BackgroundIndexingTest extends TestCase
         $marks = new EditedFileMarks($this->dir);
         $request = new IndexRequest('text', self::USER, 'plans', 0, retainSource: false);
         $this->onRefresh = static fn () => $marks->set('a.txt', new EditedFileMark('r', true, false));
-        self::assertTrue($this->completion()->succeed($this->file(), 3, $request, 'a.txt', null));
+        self::assertTrue($this->completion()->succeed($this->file(), 3, $request, 'a.txt', null, null));
         self::assertFileExists($this->dir.'/a.txt');
 
         $marks->clear('a.txt');
-        self::assertTrue($this->completion()->succeed($this->file(), 3, $request, 'a.txt', null));
+        self::assertTrue($this->completion()->succeed($this->file(), 3, $request, 'a.txt', null, null));
         self::assertFileDoesNotExist($this->dir.'/a.txt');
     }
 
@@ -637,6 +641,69 @@ final class BackgroundIndexingTest extends TestCase
         self::assertSame('text', $this->file()->getFileText());
     }
 
+    /**
+     * Somebody changed the file in the office editor while a request puts the
+     * version before into the index, and the new one is read before that
+     * request is through.
+     */
+    public function testAVersionSavedDuringTheRequestTakesThePlaceOfTheOneBefore(): void
+    {
+        $second = null;
+        $this->onStore = function () use (&$second): void {
+            $this->onStore = null;
+            $this->saveInTheEditor();
+            $this->hasText = true;
+            $second = $this->start(microtime(true) + 60, 'The new text.');
+        };
+
+        self::assertFalse($this->start(microtime(true) + 60)->success);
+        self::assertTrue($second?->pending, 'It waits until the other one has let go of the file.');
+        $this->work();
+
+        self::assertSame(['The new text.'], array_column($this->entries(), 0));
+        self::assertSame(['vectorized', 1], [$this->file()->getStatus(), $this->file()->getChunkCount()]);
+    }
+
+    /** What the version before has stored after its entries were deleted. */
+    public function testAnEditedFileBeginsWithNothingInTheIndex(): void
+    {
+        (new EditedFileMarks($this->dir))->set('a.txt', new EditedFileMark('r', true, false));
+        $this->index = [900 => new VectorChunk(self::USER, self::FILE, 'plans', 0, 900, 1, 1, 'What the file said before.', [0.1])];
+
+        self::assertTrue($this->start(microtime(true) + 60, 'The new text.')->success);
+
+        self::assertSame(['The new text.'], array_column($this->entries(), 0));
+    }
+
+    public function testATextThatASaveHasTakenOutOfTheRowIsNotIndexed(): void
+    {
+        $this->hasText = false;
+        $this->file()->setStatus('uploaded');
+
+        self::assertFalse($this->start(microtime(true) + 60)->success);
+        self::assertSame(['uploaded', [], []], [$this->file()->getStatus(), $this->index, $this->queue]);
+    }
+
+    #[TestWith([60.0])]
+    #[TestWith([-1.0])]
+    public function testAVersionSavedAtTheVeryEndIsNotCalledSearchable(float $seconds): void
+    {
+        $this->onRefresh = $this->saveInTheEditor(...);
+
+        $this->start(microtime(true) + $seconds);
+        $this->work();
+
+        self::assertSame('uploaded', $this->file()->getStatus());
+        self::assertSame([], $this->indexed);
+    }
+
+    private function saveInTheEditor(): void
+    {
+        self::assertTrue(FileHelper::replaceFile($this->dir.'/a.txt', (string) file_get_contents($this->dir.'/a.txt')));
+        $this->file()->setStatus('uploaded')->setVectorState(File::VECTOR_STATE_NONE);
+        $this->hasText = false;
+    }
+
     private static function assertFailed(File $file, string $code): void
     {
         self::assertSame('extracted', $file->getStatus());
@@ -735,6 +802,7 @@ final class BackgroundIndexingTest extends TestCase
     {
         $rows = $this->createStub(FileIndexingQuery::class);
         $rows->method('find')->willReturnCallback(fn (): ?FileIndexingRow => null === $this->file ? null : new FileIndexingRow(self::USER, $this->path, $this->file->getStatus(), $this->folder));
+        $rows->method('hasText')->willReturnCallback(fn (): bool => $this->hasText);
 
         return $rows;
     }
