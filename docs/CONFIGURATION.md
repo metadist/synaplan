@@ -1075,7 +1075,16 @@ How it behaves:
   never one opened with an API key.
 - **Permission.** The sidebar asks before it reads the document and before it
   changes something. What it reads goes to the provider of the model.
-- **Usage.** Questions count as messages and cost what the model costs. Where a
+- **Files and memories.** Off. With `FEATURE_DOCUMENT_TOOLS_EDITOR_KNOWLEDGE_ENABLED=true`
+  the model can also search the person's own library, and their memories where
+  they have those switched on: "add our delivery terms" then finds the file
+  they are in. Project folders are not searched. Two things to know before you
+  switch it on: what it finds goes to the provider of the model, and a request
+  with the key "Collabora editor" can then read from the library through the
+  model. Synaplan answers these searches itself, so Collabora does not ask for
+  permission.
+- **Usage.** Questions count as messages and cost what the model costs. The
+  statistics show them as "Document editor". Where a
   cost budget is enforced, a question with several steps counts once. Nothing
   of it is written into the person's chats.
 

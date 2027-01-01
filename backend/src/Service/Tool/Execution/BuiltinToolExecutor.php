@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace App\Service\Tool\Execution;
 
 use App\AI\Messages\Tools\AnalyzeImageTool;
+use App\AI\Messages\Tools\KnowledgeSearchTool;
 use App\AI\Messages\Tools\NativeToolRegistry;
 use App\AI\Messages\Tools\WebFetchBudget;
 use App\AI\Messages\Tools\WebSearchTool;
 use App\Entity\User;
+use App\Service\Office\Assistant\EditorKnowledge;
 use App\Service\Tool\ToolDescriptor;
 use App\Service\Tool\ToolSource;
 
@@ -30,6 +32,7 @@ final readonly class BuiltinToolExecutor implements ToolExecutorInterface
         private ?NativeToolRegistry $native = null,
         private ?AnalyzeImageTool $image = null,
         private ?WebSearchTool $webSearch = null,
+        private ?EditorKnowledge $editorKnowledge = null,
     ) {
     }
 
@@ -45,9 +48,11 @@ final readonly class BuiltinToolExecutor implements ToolExecutorInterface
             return $this->unknown($tool->name);
         }
         if (ToolChannel::OPENAI === $invocation->caller->channel) {
-            return WebSearchTool::NAME === $tool->name
-                ? $this->webSearch($invocation, $user)
-                : $this->unknown($tool->name);
+            return match ($tool->name) {
+                WebSearchTool::NAME => $this->webSearch($invocation, $user),
+                KnowledgeSearchTool::NAME => $this->editorKnowledge($invocation, $user),
+                default => $this->unknown($tool->name),
+            };
         }
 
         $native = $this->native?->tryExecute(
@@ -70,6 +75,15 @@ final readonly class BuiltinToolExecutor implements ToolExecutorInterface
         }
 
         return $this->unknown($tool->name);
+    }
+
+    private function editorKnowledge(ToolInvocation $invocation, User $user): ToolExecution
+    {
+        if (null === $this->editorKnowledge) {
+            return $this->unknown(KnowledgeSearchTool::NAME);
+        }
+
+        return $this->fromNative($this->editorKnowledge->search($invocation->arguments, $user) + ['source' => 'KNOWLEDGE_SEARCH'], $invocation);
     }
 
     private function webSearch(ToolInvocation $invocation, User $user): ToolExecution

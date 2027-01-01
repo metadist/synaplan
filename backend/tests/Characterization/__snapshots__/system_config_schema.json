@@ -1006,6 +1006,17 @@
                 "tab": "features",
                 "type": "boolean"
             },
+            "FEATURE_DOCUMENT_TOOLS_EDITOR_KNOWLEDGE_ENABLED": {
+                "dbGroup": "DOCUMENT_TOOLS",
+                "dbKey": "EDITOR_KNOWLEDGE_ENABLED",
+                "default": "false",
+                "description": "Files and memories for the AI in the office editor: the sidebar can also search the library of the person who opened the document, and their memories where they have those switched on, for example to put the terms from another file into an offer. It needs the switch above. What it finds goes to the provider of the model, and through the sidebar the key \"Collabora editor\" then reads from the library too.",
+                "section": "documents",
+                "sensitive": false,
+                "source": "database",
+                "tab": "features",
+                "type": "boolean"
+            },
             "FEATURE_DOCUMENT_TOOLS_ENABLED": {
                 "dbGroup": "DOCUMENT_TOOLS",
                 "dbKey": "ENABLED",
@@ -2784,7 +2795,8 @@
                     {
                         "fields": [
                             "FEATURE_DOCUMENT_TOOLS_ENABLED",
-                            "FEATURE_DOCUMENT_TOOLS_EDITOR_ASSISTANT_ENABLED"
+                            "FEATURE_DOCUMENT_TOOLS_EDITOR_ASSISTANT_ENABLED",
+                            "FEATURE_DOCUMENT_TOOLS_EDITOR_KNOWLEDGE_ENABLED"
                         ],
                         "id": "documents",
                         "label": "Office documents"
@@ -3520,6 +3532,12 @@
                 "value": "true"
             },
             "FEATURE_DOCUMENT_TOOLS_EDITOR_ASSISTANT_ENABLED": {
+                "isMasked": false,
+                "isSet": false,
+                "locked": false,
+                "value": "false"
+            },
+            "FEATURE_DOCUMENT_TOOLS_EDITOR_KNOWLEDGE_ENABLED": {
                 "isMasked": false,
                 "isSet": false,
                 "locked": false,
@@ -4820,6 +4838,12 @@
                 "value": "true"
             },
             "FEATURE_DOCUMENT_TOOLS_EDITOR_ASSISTANT_ENABLED": {
+                "isMasked": false,
+                "isSet": false,
+                "locked": false,
+                "value": "false"
+            },
+            "FEATURE_DOCUMENT_TOOLS_EDITOR_KNOWLEDGE_ENABLED": {
                 "isMasked": false,
                 "isSet": false,
                 "locked": false,
@@ -6664,6 +6688,17 @@
                 "dbKey": "EDITOR_ASSISTANT_ENABLED",
                 "default": "false",
                 "description": "AI in the office editor: the AI sidebar of Collabora answers with the default chat model of the person who opened the document, and nobody has to set anything up. Each person gets an API key named \"Collabora editor\" that reaches the models and nothing else; pausing it turns the sidebar off for them. Collabora has to allow AI as well (ai.enabled in its configuration). Questions count as messages, and what the sidebar reads of the document goes to the provider of that model.",
+                "section": "documents",
+                "sensitive": false,
+                "source": "database",
+                "tab": "features",
+                "type": "boolean"
+            },
+            "FEATURE_DOCUMENT_TOOLS_EDITOR_KNOWLEDGE_ENABLED": {
+                "dbGroup": "DOCUMENT_TOOLS",
+                "dbKey": "EDITOR_KNOWLEDGE_ENABLED",
+                "default": "false",
+                "description": "Files and memories for the AI in the office editor: the sidebar can also search the library of the person who opened the document, and their memories where they have those switched on, for example to put the terms from another file into an offer. It needs the switch above. What it finds goes to the provider of the model, and through the sidebar the key \"Collabora editor\" then reads from the library too.",
                 "section": "documents",
                 "sensitive": false,
                 "source": "database",
@@ -8602,7 +8637,8 @@
                     {
                         "fields": [
                             "FEATURE_DOCUMENT_TOOLS_ENABLED",
-                            "FEATURE_DOCUMENT_TOOLS_EDITOR_ASSISTANT_ENABLED"
+                            "FEATURE_DOCUMENT_TOOLS_EDITOR_ASSISTANT_ENABLED",
+                            "FEATURE_DOCUMENT_TOOLS_EDITOR_KNOWLEDGE_ENABLED"
                         ],
                         "id": "documents",
                         "label": "Office documents"
@@ -9358,6 +9394,12 @@
                 "value": "true"
             },
             "FEATURE_DOCUMENT_TOOLS_EDITOR_ASSISTANT_ENABLED": {
+                "isMasked": false,
+                "isSet": false,
+                "locked": false,
+                "value": "false"
+            },
+            "FEATURE_DOCUMENT_TOOLS_EDITOR_KNOWLEDGE_ENABLED": {
                 "isMasked": false,
                 "isSet": false,
                 "locked": false,
@@ -10741,6 +10783,12 @@
                 "locked": false,
                 "value": "false"
             },
+            "FEATURE_DOCUMENT_TOOLS_EDITOR_KNOWLEDGE_ENABLED": {
+                "isMasked": false,
+                "isSet": false,
+                "locked": false,
+                "value": "false"
+            },
             "FEATURE_DOCUMENT_TOOLS_ENABLED": {
                 "isMasked": false,
                 "isSet": false,
@@ -12053,6 +12101,12 @@
                 "locked": false,
                 "value": "false"
             },
+            "FEATURE_DOCUMENT_TOOLS_EDITOR_KNOWLEDGE_ENABLED": {
+                "isMasked": false,
+                "isSet": false,
+                "locked": false,
+                "value": "false"
+            },
             "FEATURE_DOCUMENT_TOOLS_ENABLED": {
                 "isMasked": false,
                 "isSet": false,
@@ -13342,6 +13396,12 @@
                 "value": "true"
             },
             "FEATURE_DOCUMENT_TOOLS_EDITOR_ASSISTANT_ENABLED": {
+                "isMasked": false,
+                "isSet": false,
+                "locked": false,
+                "value": "false"
+            },
+            "FEATURE_DOCUMENT_TOOLS_EDITOR_KNOWLEDGE_ENABLED": {
                 "isMasked": false,
                 "isSet": false,
                 "locked": false,
@@ -14720,6 +14780,12 @@
                 "value": "true"
             },
             "FEATURE_DOCUMENT_TOOLS_EDITOR_ASSISTANT_ENABLED": {
+                "isMasked": false,
+                "isSet": false,
+                "locked": false,
+                "value": "false"
+            },
+            "FEATURE_DOCUMENT_TOOLS_EDITOR_KNOWLEDGE_ENABLED": {
                 "isMasked": false,
                 "isSet": false,
                 "locked": false,

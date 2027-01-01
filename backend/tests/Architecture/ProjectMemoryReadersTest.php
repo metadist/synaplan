@@ -94,6 +94,7 @@ final class ProjectMemoryReadersTest extends TestCase
      */
     private const NEVER_SEES_A_PROJECT_CHAT = [
         'src/AI/Messages/MessagesContextInjector.php' => 'API gateway (/v1/messages): the caller sends the conversation, there is no chat row',
+        'src/Service/Office/Assistant/EditorKnowledge.php' => 'API gateway (/v1/chat/completions) for the sidebar of the office editor: the person asks beside their own file, there is no chat row, and each change of the document needs their approval',
         'src/Mcp/McpServerFactory.php' => 'Synaplan MCP server: an outside client acts on the account, there is no chat',
         'src/Service/Tool/Execution/MemoryAddExecutor.php' => 'memory_add is offered on the MCP server only; a chat run offers builtin, custom and MCP-client tools',
         'src/Controller/UserMemoryController.php' => 'the person manages their own memories on the memory page',

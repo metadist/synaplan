@@ -310,17 +310,17 @@ class OpenAICompatibleController extends AbstractController
             );
         }
 
-        $serverTools = $gateAllows && 'none' !== $parsed->toolChoice && [] !== $parsed->flags->serverTools;
+        $serverTools = $this->providerOptions->serverTools($user, $parsed, $caller, $resolvedModel['entity']);
         try {
-            $options = $this->providerOptions->build($parsed, $resolvedModel, $messages, (int) $user->getId(), $serverTools, $caller->client);
+            $options = $this->providerOptions->build($parsed, $resolvedModel, $messages, (int) $user->getId(), [] !== $serverTools, $caller->client);
         } catch (OpenAiChatCompletionRequestException $e) {
             return $this->openAiError($e->getMessage(), 'invalid_request_error', $e->errorCode, 400, $e->param);
         }
         if (null !== $optionsProfile) {
             $options['runtime_profile'] = $optionsProfile;
         }
-        if ($serverTools) {
-            $options = array_merge($options, ['server_tool_loop' => true, OpenAiGatewayToolLoop::DEMO_HOURLY_CAP_WAIVED => $caller->gated, OpenAiGatewayToolLoop::SERVER_TOOLS => $parsed->flags->serverTools]);
+        if ([] !== $serverTools) {
+            $options = array_merge($options, ['server_tool_loop' => true, OpenAiGatewayToolLoop::DEMO_HOURLY_CAP_WAIVED => $caller->gated, OpenAiGatewayToolLoop::SERVER_TOOLS => $serverTools]);
         }
 
         $this->logger->info('OpenAI-compatible chat request', [

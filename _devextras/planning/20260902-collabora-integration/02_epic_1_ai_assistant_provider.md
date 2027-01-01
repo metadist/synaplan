@@ -1,7 +1,7 @@
 # Epic 1 — Synaplan as the provider of Collabora's built-in AI Assistant
 
 Status: 1.1 done (#1685). 1.2 built on `feat/collabora-ai-provisioning`
-(2027-01-01), off by default. 1.3 planned.
+(2027-01-01), 1.3 built (2027-01-01), all off by default.
 Depends on: Epic 0.2 (for the WOPI-provisioned path and as test bed); the
 `coolwsd.xml` path can be tested without Epic 0.2 against any document.
 Shared work: tool calling in the chat providers landed as office-docs Phase T.
@@ -110,15 +110,28 @@ model, and a test button that performs one gateway call with a dummy tool.
 
 ## Step 1.3 — Make Synaplan's strengths reach the sidebar
 
-The sidebar's system prompt is Collabora's; what we control is the gateway.
-Small, flag-gated improvements, each its own PR:
+Branch: `feat/collabora-ai-knowledge`
 
-- **Knowledge**: when the API key carries a Synaplan "knowledge" scope,
-  inject RAG context for the user's message the same way the Anthropic
-  gateway does (`MessagesContextInjector`). Default off.
-- **Memories**: same, for user memories.
-- **Metering and limits** (done with 1.2): usage of the sidebar has the
-  channel `COLLABORA` in the statistics, "Document editor" on the page.
+**Built.** The sidebar's system prompt is Collabora's; what we control is the
+gateway.
+
+- **Knowledge and memories** are one search the model can call,
+  `knowledge_search`, over the person's own library and, where they have
+  memories switched on, over those. The gateway adds it to the requests of the
+  editor and answers it itself; Collabora never sees the call.
+- **Not injected into every request**, as first planned. A question like "make
+  this bold" needs no passages, and every step of a question would have
+  searched and paid again.
+- **One switch**, `DOCUMENT_TOOLS.EDITOR_KNOWLEDGE_ENABLED`
+  (`FEATURE_DOCUMENT_TOOLS_EDITOR_KNOWLEDGE_ENABLED`), default off. Memories
+  have a switch of the person already.
+- **Only the editor's own key gets it.** With the switch on, that key can read
+  from the library through the model; the docs and the admin text say so.
+- **Metering** (came with 1.2): usage of the sidebar has the channel
+  `COLLABORA` in the statistics, "Document editor" on the page.
+- Walked on 2027-01-01: "What do my files say about late delivery? Then add
+  that rule as a sentence" found the rule in another file and wrote it into
+  the offer after the person approved.
 
 ## Acceptance
 

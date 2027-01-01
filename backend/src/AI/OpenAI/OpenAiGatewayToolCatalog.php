@@ -7,12 +7,14 @@ namespace App\AI\OpenAI;
 use App\AI\Messages\Mcp\McpToolCatalogAdapter;
 use App\AI\Messages\Tools\CodeExecutionTool;
 use App\AI\Messages\Tools\GatewayToolCatalog;
+use App\AI\Messages\Tools\KnowledgeSearchTool;
 use App\AI\Messages\Tools\WebSearchTool;
 use App\AI\Tool\OpenAiToolShapes;
 use App\Entity\User;
 use App\Service\Compute\ComputeRunGrant;
 use App\Service\Mcp\McpClientConfig;
 use App\Service\MessagesGateway\MessagesGatewayConfig;
+use App\Service\Office\Assistant\EditorKnowledge;
 use App\Service\Runtime\RuntimeProfile;
 
 /**
@@ -41,6 +43,9 @@ final readonly class OpenAiGatewayToolCatalog
     public const MCP = 'mcp';
     public const CODE_EXECUTION = 'code_execution';
 
+    /** Added by the gateway to the requests of the office editor, never asked for by a client ({@see EditorKnowledge}). */
+    public const EDITOR_KNOWLEDGE = 'editor_knowledge';
+
     /** The names a client may list in `synaplan_tools`. */
     public const SERVER_TOOLS = [self::WEB_SEARCH, self::MCP, self::CODE_EXECUTION];
 
@@ -51,12 +56,13 @@ final readonly class OpenAiGatewayToolCatalog
         private MessagesGatewayConfig $messagesGatewayConfig,
         private ?CodeExecutionTool $codeExecutionTool = null,
         private ?ComputeRunGrant $computeRunGrant = null,
+        private ?EditorKnowledge $editorKnowledge = null,
     ) {
     }
 
     /**
      * @param list<array<string, mixed>> $clientTools OpenAI function declarations
-     * @param list<string>               $requested   names from {@see self::SERVER_TOOLS} the client opted into
+     * @param list<string>               $requested   names from {@see self::SERVER_TOOLS} the client opted into, and {@see self::EDITOR_KNOWLEDGE}
      *
      * @return CatalogSnapshot
      */
@@ -88,6 +94,12 @@ final readonly class OpenAiGatewayToolCatalog
         if (null !== $code) {
             $tools[] = $code['openai'];
             $dispatch[CodeExecutionTool::NAME] = $code['dispatch'];
+        }
+
+        $knowledge = isset($wants[self::EDITOR_KNOWLEDGE]) ? $this->editorKnowledgeDeclaration($user, $taken) : null;
+        if (null !== $knowledge) {
+            $tools[] = $knowledge['openai'];
+            $dispatch[KnowledgeSearchTool::NAME] = $knowledge['dispatch'];
         }
 
         return ['tools' => $tools, 'dispatch' => $dispatch];
@@ -182,6 +194,28 @@ final readonly class OpenAiGatewayToolCatalog
                 'serverId' => 0,
                 'tool' => CodeExecutionTool::NAME,
                 'annotations' => ['readOnlyHint' => false],
+            ],
+        ];
+    }
+
+    /**
+     * @param array<string, true> $taken
+     *
+     * @return array{openai: array<string, mixed>, dispatch: DispatchEntry}|null
+     */
+    private function editorKnowledgeDeclaration(User $user, array $taken): ?array
+    {
+        if (isset($taken[KnowledgeSearchTool::NAME]) || null === $this->editorKnowledge || !$this->editorKnowledge->isOffered($user)) {
+            return null;
+        }
+
+        return [
+            'openai' => OpenAiToolShapes::toChatCompletionsTools([$this->editorKnowledge->declaration($user)])[0],
+            'dispatch' => [
+                'kind' => GatewayToolCatalog::KIND_NATIVE,
+                'serverId' => 0,
+                'tool' => KnowledgeSearchTool::NAME,
+                'annotations' => ['readOnlyHint' => true],
             ],
         ];
     }

@@ -23,7 +23,7 @@ Collabora is the same: it cannot call a WOPI host on a developer machine.
 | 0.2 — Editor view + "Edit document" | `feat/office-editor-view` (#4447) | done | `/files/:id/edit`. `useCollaboraFrame.ts` and `composables/collabora/` are the single postMessage seam. An access lasts an hour and is renewed while the editor is open. A file is read again once the editor is closed (`EditedFileReader`), and stays marked until that worked. Walked against a real CODE 26.04.7.1. |
 | 1.1 — Tool-calling-transparent `/v1/chat/completions` | office-docs Phase T (T1–T7) | done (#1685) | `ToolCallingChatProviderInterface` + `OpenAiGatewayToolLoop` are on `main`. `/v1/images/generations` is also on the gateway. Do not re-add them here. |
 | 1.2 — Sidebar provisioning (WOPI `UserPrivateInfo`) | `feat/collabora-ai-provisioning` | done | Off by default (`FEATURE_DOCUMENT_TOOLS_EDITOR_ASSISTANT_ENABLED`), and Collabora needs `ai.enabled` and `ai.api_url`. One key per person with the scope `office:assistant`. Walked with Writer, Calc, Impress and a picture. Fixtures in `backend/tests/Fixtures/collabora/`. |
-| 1.3 — Knowledge / memories / metering tag through the gateway | — | planned | Next code step. Each flag-gated, default off |
+| 1.3 — Files, memories and a usage channel for the sidebar | `feat/collabora-ai-knowledge` | done | `knowledge_search` over the person's library and memories, answered by the gateway. Off by default (`FEATURE_DOCUMENT_TOOLS_EDITOR_KNOWLEDGE_ENABLED`). Usage channel `COLLABORA` came with 1.2. |
 | 2.1 — `synaplan-collabora` repo + build + auth | new repo | planned | Extension framework is still experimental (manifest 0.1) as of 26.04.7 |
 | 2.2 — Writer / Calc / Impress adapters (`cool.callRemote`) | new repo | planned | Nightly integration test against a real CODE container |
 | 2.3 — Synaplan panel UI | new repo | planned | Same component hosted in Epic 0's editor view (2.4 fallback) |
@@ -52,6 +52,7 @@ Collabora is the same: it cannot call a WOPI host on a developer machine.
 | 2027-01-01 | The entry is called "Edit document" and sits in the chat file menu and the Library row, not on shared files: only the owner can edit. |
 | 2027-01-01 | The AI in the editor is off by default: what the sidebar reads goes to the provider of the model. The key is only given out for a document opened in a signed-in browser session. The planned admin card is dropped, there is nothing to paste or to test from our side. |
 | 2027-01-01 | The sidebar's requests are not written into session chats, unlike those of coding clients: they hold the text of the document. |
+| 2027-01-01 | The sidebar gets one search over files and memories that the model calls when it needs it, instead of passages in every request. One switch, off by default, because the editor's key can then read from the library through the model. |
 | 2027-01-01 | Epic 3 is a narrower go. Collabora's MCP endpoint changes uploaded Word and PowerPoint files for the chat and for tasks. Spreadsheets stay with our own document tools. A file that is open in the editor is not changed from outside. |
 
 ## Versions and contracts we depend on

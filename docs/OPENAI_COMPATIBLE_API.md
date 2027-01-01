@@ -601,7 +601,7 @@ the same:
 | ----- | ------- |
 | `api` | `POST /v1/chat/completions`, `GET /v1/models`, `POST /v1/embeddings`, `POST /v1/images/generations`, `POST /v1/messages`, `POST /v1/messages/count_tokens` |
 | `models` | `POST /v1/chat/completions` and `GET /v1/models`, for chat models only: a request that names an assistant or asks for `synaplan_tools` gets `403 insufficient_scope`. A Claude model runs with it only where an administrator allows coding clients on the installation's own Claude key (`ALLOW_OPERATOR_KEY`, [settings](./CONFIGURATION.md#messages-gateway-messages_gateway)), else the answer is `403 model_not_allowed`. The list of models also names those of other kinds, which this key cannot run. The key of a [Kilo Code](./KILO_CODE.md) login has this scope |
-| `office:assistant` | `POST /v1/chat/completions`, `POST /v1/images/generations` and `GET /v1/models`, without assistants and `synaplan_tools` as above. Synaplan makes such a key for the [AI sidebar of the office editor](./CONFIGURATION.md#ai-in-the-editor) |
+| `office:assistant` | `POST /v1/chat/completions`, `POST /v1/images/generations` and `GET /v1/models`, without assistants and `synaplan_tools` as above. Synaplan makes such a key for the [AI sidebar of the office editor](./CONFIGURATION.md#ai-in-the-editor). Where the administrator allows it, a request with tools also gets `knowledge_search` over the library of the account, which Synaplan runs itself |
 | `webhooks:*` | every `/api/v1/webhooks/*` route (`webhooks:email` and `webhooks:whatsapp` reach only their own) |
 | `*` | the whole account, except key management (below) |
 | `legacy` | a key from before scopes: the whole account, except key management, the hub and `code_execution` (below) |

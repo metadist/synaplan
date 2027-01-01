@@ -199,6 +199,12 @@ final readonly class FeaturesTab implements SystemConfigTab
                 default: 'false',
                 row: new DatabaseRow(DocumentToolsConfig::CONFIG_GROUP, DocumentToolsConfig::KEY_EDITOR_ASSISTANT_ENABLED),
             ),
+            'FEATURE_DOCUMENT_TOOLS_EDITOR_KNOWLEDGE_ENABLED' => new FieldDefinition(
+                type: 'boolean',
+                description: 'Files and memories for the AI in the office editor: the sidebar can also search the library of the person who opened the document, and their memories where they have those switched on, for example to put the terms from another file into an offer. It needs the switch above. What it finds goes to the provider of the model, and through the sidebar the key "Collabora editor" then reads from the library too.',
+                default: 'false',
+                row: new DatabaseRow(DocumentToolsConfig::CONFIG_GROUP, DocumentToolsConfig::KEY_EDITOR_KNOWLEDGE_ENABLED),
+            ),
         ]);
     }
 

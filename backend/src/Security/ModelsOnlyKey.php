@@ -17,7 +17,9 @@ use Symfony\Component\HttpFoundation\Request;
  * The path alone does not hold that line. A chat completion may also name an
  * assistant, which carries a person's instructions, or ask for Synaplan's own
  * tools, which reach their connected services. So the gateway asks here
- * before it takes either.
+ * before it takes either. The one exception is the search the gateway adds for
+ * the office editor where an administrator allows it
+ * ({@see \App\Service\Office\Assistant\EditorKnowledge}).
  */
 final class ModelsOnlyKey
 {

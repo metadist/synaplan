@@ -22,6 +22,7 @@ final readonly class DocumentToolsConfig
     public const KEY_KEEP_REVISIONS = 'KEEP_REVISIONS';
     public const KEY_ALLOW_UPLOAD_EDIT = 'ALLOW_UPLOAD_EDIT';
     public const KEY_EDITOR_ASSISTANT_ENABLED = 'EDITOR_ASSISTANT_ENABLED';
+    public const KEY_EDITOR_KNOWLEDGE_ENABLED = 'EDITOR_KNOWLEDGE_ENABLED';
 
     public function __construct(
         private ConfigRepository $configRepository,
@@ -47,6 +48,12 @@ final readonly class DocumentToolsConfig
     public function isEditorAssistantEnabled(?int $userId = null): bool
     {
         return $this->flag(self::KEY_EDITOR_ASSISTANT_ENABLED, $userId, false);
+    }
+
+    /** Whether that AI may also search the files and memories of the person. */
+    public function isEditorKnowledgeEnabled(?int $userId = null): bool
+    {
+        return $this->isEditorAssistantEnabled($userId) && $this->flag(self::KEY_EDITOR_KNOWLEDGE_ENABLED, $userId, false);
     }
 
     public function maxIterations(): int

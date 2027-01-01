@@ -35,6 +35,7 @@ final readonly class OpenAiChatCaller
      * @param string       $conversation  the session, and the instructions and the words of the person in it, as a hash
      * @param bool         $gated         the Synaplan Demo gate already applied its own limits
      * @param bool         $modelsOnly    a coding client that signed in ({@see ModelsOnlyKey})
+     * @param bool         $isEditor      the office editor, with the key Synaplan made for it; one that only names itself is not
      */
     private function __construct(
         public string $client,
@@ -44,6 +45,7 @@ final readonly class OpenAiChatCaller
         public string $conversation,
         public bool $gated,
         public bool $modelsOnly,
+        public bool $isEditor,
     ) {
     }
 
@@ -62,6 +64,7 @@ final readonly class OpenAiChatCaller
             self::conversation($client, $sessionId, $messages),
             FreeApiGatewayGuard::isGated($request),
             ModelsOnlyKey::sentByCodingClient($request),
+            ModelsOnlyKey::sentByEditor($request),
         );
     }
 

@@ -431,7 +431,7 @@ final readonly class OpenAiGatewayToolLoop
             return [];
         }
 
-        return array_values(array_intersect(OpenAiGatewayToolCatalog::SERVER_TOOLS, $raw));
+        return array_values(array_intersect([...OpenAiGatewayToolCatalog::SERVER_TOOLS, OpenAiGatewayToolCatalog::EDITOR_KNOWLEDGE], $raw));
     }
 
     /**

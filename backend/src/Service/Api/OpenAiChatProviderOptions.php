@@ -6,11 +6,14 @@ namespace App\Service\Api;
 
 use App\AI\Catalog\ProviderCatalog;
 use App\AI\Messages\ApiSessionClient;
+use App\AI\OpenAI\OpenAiGatewayToolCatalog;
 use App\AI\Provider\ChatSamplingFields;
 use App\AI\StructuredOutput\StructuredOutputCapability;
 use App\AI\StructuredOutput\StructuredOutputSchema;
 use App\AI\ToolCalling\ToolCallingCapability;
 use App\Entity\Model;
+use App\Entity\User;
+use App\Service\Office\Assistant\EditorKnowledge;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
 /**
@@ -38,12 +41,29 @@ final readonly class OpenAiChatProviderOptions
         private ?ProviderCatalog $catalog = null,
         private StructuredOutputCapability $structuredOutput = new StructuredOutputCapability(),
         private ToolCallingCapability $toolCalling = new ToolCallingCapability(),
+        private ?EditorKnowledge $editorKnowledge = null,
     ) {
     }
 
     public function toolsAllowed(Model $model): bool
     {
         return $this->toolCallingGate->allows($model);
+    }
+
+    /**
+     * The tools of Synaplan for this call: those the client asked for, and the
+     * one the office editor gets without asking.
+     *
+     * @return list<string> names from {@see OpenAiGatewayToolCatalog}
+     */
+    public function serverTools(User $user, OpenAiChatCompletionRequest $parsed, OpenAiChatCaller $caller, Model $model): array
+    {
+        if ('none' === $parsed->toolChoice || !$this->toolsAllowed($model)) {
+            return [];
+        }
+        $forEditor = $caller->isEditor && $parsed->requestsTools() && true === $this->editorKnowledge?->isOffered($user);
+
+        return $forEditor ? [...$parsed->flags->serverTools, OpenAiGatewayToolCatalog::EDITOR_KNOWLEDGE] : $parsed->flags->serverTools;
     }
 
     /**
