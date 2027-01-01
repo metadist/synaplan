@@ -172,8 +172,7 @@ final class OfficePackage
     {
         $targets = [];
         foreach (self::read($zip, 'ppt/_rels/presentation.xml.rels')?->getElementsByTagName('*') ?? [] as $relation) {
-            $target = $relation->getAttribute('Target');
-            $targets[$relation->getAttribute('Id')] = str_starts_with($target, '/') ? ltrim($target, '/') : 'ppt/'.$target;
+            $targets[$relation->getAttribute('Id')] = self::partAt('ppt/presentation.xml', $relation->getAttribute('Target'));
         }
         $ordered = [];
         foreach (self::read($zip, 'ppt/presentation.xml')?->getElementsByTagName('*') ?? [] as $element) {
@@ -189,6 +188,21 @@ final class OfficePackage
         natsort($slides);
 
         return array_values(array_unique([...array_intersect($ordered, $slides), ...$slides]));
+    }
+
+    /** The name of the part that another one calls by that address, as it stands in the archive. */
+    public static function partAt(string $from, string $address): string
+    {
+        $path = [];
+        foreach (explode('/', str_starts_with($address, '/') ? $address : \dirname($from).'/'.$address) as $step) {
+            match ($step) {
+                '', '.' => null,
+                '..' => array_pop($path),
+                default => $path[] = $step,
+            };
+        }
+
+        return implode('/', $path);
     }
 
     private static function read(\ZipArchive $zip, string $name): ?\DOMDocument

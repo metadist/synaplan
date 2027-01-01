@@ -37,9 +37,10 @@ final class OfficeFileFixture
     /**
      * Two slides; the one in slide2.xml is shown first.
      *
-     * @param string|null $last shapes of the last slide instead of the usual one
+     * @param string|null $last   shapes of the last slide instead of the usual one
+     * @param string      $folder how the list of the slides calls their folder
      */
-    public static function slides(string $dir, ?string $last = null): string
+    public static function slides(string $dir, ?string $last = null, string $folder = 'slides/'): string
     {
         $shape = static fn (string $type, string $paragraphs): string => '<p:sp><p:nvSpPr><p:cNvPr id="2" name="x"/><p:cNvSpPr/><p:nvPr><p:ph type="'.$type.'"/></p:nvPr></p:nvSpPr><p:txBody><a:bodyPr/><a:lstStyle/>'.$paragraphs.'</p:txBody></p:sp>';
         $slide = static fn (string $shapes): string => self::HEAD.'<p:sld '.self::P.'><p:cSld><p:spTree>'.$shapes.'</p:spTree></p:cSld></p:sld>';
@@ -49,7 +50,7 @@ final class OfficeFileFixture
             '[Content_Types].xml' => self::HEAD.'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
                 .$type('ppt/presentation.xml', 'presentation.main').$type('ppt/slides/slide1.xml', 'slide').$type('ppt/slides/slide2.xml', 'slide').$type('ppt/slideMasters/slideMaster1.xml', 'slideMaster').'</Types>',
             'ppt/presentation.xml' => self::HEAD.'<p:presentation '.self::P.'><p:sldMasterIdLst><p:sldMasterId id="2147483648" r:id="rId9"/></p:sldMasterIdLst><p:sldIdLst><p:sldId id="257" r:id="rId3"/><p:sldId id="256" r:id="rId2"/></p:sldIdLst></p:presentation>',
-            'ppt/_rels/presentation.xml.rels' => self::HEAD.'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId2" Target="slides/slide1.xml"/><Relationship Id="rId3" Target="slides/slide2.xml"/><Relationship Id="rId9" Target="slideMasters/slideMaster1.xml"/></Relationships>',
+            'ppt/_rels/presentation.xml.rels' => self::HEAD.'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId2" Target="'.$folder.'slide1.xml"/><Relationship Id="rId3" Target="'.$folder.'slide2.xml"/><Relationship Id="rId9" Target="slideMasters/slideMaster1.xml"/></Relationships>',
             'ppt/slides/slide1.xml' => $slide($last ?? $shape('title', '<a:p><a:r><a:rPr lang="en-US" sz="3200"/><a:t>Prices</a:t></a:r></a:p>')),
             'ppt/slides/slide2.xml' => $slide($shape('title', '<a:p><a:r><a:rPr lang="en-US" sz="3200" b="1"/><a:t>Spring boats</a:t></a:r></a:p>').$shape('body', '<a:p><a:pPr lvl="1"/><a:r><a:rPr lang="en-US" sz="1800"/><a:t>Three new models</a:t></a:r></a:p>')),
             'ppt/slideMasters/slideMaster1.xml' => self::HEAD.'<p:sldMaster '.self::P.'/>',
