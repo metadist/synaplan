@@ -28,9 +28,9 @@ Collabora is the same: it cannot call a WOPI host on a developer machine.
 | 2.2 — Writer / Calc / Impress adapters (`cool.callRemote`) | new repo | planned | Nightly integration test against a real CODE container |
 | 2.3 — Synaplan panel UI | new repo | planned | Same component hosted in Epic 0's editor view (2.4 fallback) |
 | 2.4 — postMessage fallback | `synaplan` | planned | `Send_UNO_Command`, `Action_InsertGraphic`; no selection read |
-| 3.1 — MCP verification spike | `feat/collabora-ai-provisioning` (notes only) | done | Narrower go, see "Spike 3.1" below: Word and PowerPoint files, bytes in and bytes out. No spreadsheets, no open editor session. |
-| 3.2 — Chat edit that keeps the formatting of an uploaded file | — | planned | Word and PowerPoint through `/cool/mcp`, where our own import loses formatting. Needs `ai.mcp` switched on in Collabora |
-| 3.3 — The same edit in a saved task | — | planned | After 3.2 |
+| 3.1 — MCP verification spike | `feat/collabora-ai-provisioning` (notes only) | done | No-go for changing files, see "Spike 3.1" below. |
+| 3.2 — Chat edit that keeps the formatting of an uploaded Word or PowerPoint file | — | planned, next | Changes the text inside the file itself, in our own code. Needs no Collabora and no setup |
+| 3.3 — The same for spreadsheets, and in a saved task | — | planned | After 3.2 |
 | 4.1 — Provider provisioning per platform | integration repos | planned | Nextcloud first (`richdocuments` `UserPrivateInfo` hook). Follows Epic 1. |
 | 4.2 — Extension distribution | `synaplan-collabora` | planned | |
 | 4.3 — Platform-native AI hooks | integration repos | planned | Nextcloud Task Processing provider |
@@ -53,7 +53,7 @@ Collabora is the same: it cannot call a WOPI host on a developer machine.
 | 2027-01-01 | The AI in the editor is off by default: what the sidebar reads goes to the provider of the model. The key is only given out for a document opened in a signed-in browser session. The planned admin card is dropped, there is nothing to paste or to test from our side. |
 | 2027-01-01 | The sidebar's requests are not written into session chats, unlike those of coding clients: they hold the text of the document. |
 | 2027-01-01 | The sidebar gets one search over files and memories that the model calls when it needs it, instead of passages in every request. One switch, off by default, because the editor's key can then read from the library through the model. |
-| 2027-01-01 | Epic 3 is a narrower go. Collabora's MCP endpoint changes uploaded Word and PowerPoint files for the chat and for tasks. Spreadsheets stay with our own document tools. A file that is open in the editor is not changed from outside. |
+| 2027-01-01 | Epic 3 does not use Collabora's MCP endpoint. It resets the text size on slides, refuses Word files until they are converted, and needs a shared key. Changing the text inside the file with our own code keeps everything else as it was, on every installation. |
 
 ## Versions and contracts we depend on
 
@@ -66,7 +66,7 @@ Re-verify on every Collabora bump.
 | WOPI `CheckFileInfo` keys used | `BaseFileName`, `Size`, `OwnerId`, `UserId`, `UserFriendlyName`, `UserCanWrite`, `ReadOnly`, `LastModifiedTime`, `Version`, `PostMessageOrigin`, `EnableInsertRemoteImage`, `SupportsLocks`, `SupportsGetLock`, `SupportsUpdate`, `UserCanNotWriteRelative`, `UserPrivateInfo` (`AIProviderURL`, `AIProviderAPIKey`, `AIProviderModel`, `AIImageProviderURL`, `AIImageProviderAPIKey`, `AIImageModel`, `AIImageSize`). |
 | `coolwsd.xml` keys used | `aliasgroup1=http://backend:80`, `ssl.enable=false`, `ssl.termination=false`, `net.frame_ancestors` for the dev frontend origin (deprecated upstream: `frame-ancestors` in `net.content_security_policy`). For the AI: `ai.enabled=true`, `ai.api_url=<OFFICE_WOPI_URL>` |
 | `cool.js` surface used | `cool.callRemote`, `cool.document.on*` (Epic 2, not called yet) |
-| MCP endpoint | `/cool/mcp` on CODE 26.04.7.1, protocol `2025-06-18`; off unless `ai.mcp.enable` and `ai.mcp.api_key`. Facts in "Spike 3.1". |
+| MCP endpoint | Not used. Facts about `/cool/mcp` on CODE 26.04.7.1 are in "Spike 3.1". |
 
 ## Spike 3.1 — what `/cool/mcp` can do (2027-01-01)
 
@@ -88,9 +88,10 @@ the person is. So our side checks the access and passes bytes.
 | Question | Answer |
 | -------- | ------ |
 | Replace text in a Word file | Works in body, table, header and footnote, 0.1–0.2 s. Bold, colours, styles, shading, comment, footnote and margins are kept. |
-| Replace as tracked change | Works: `.uno:TrackChanges` first, then the replacement. Word shows it as one deletion and one insertion. |
+| Replace as tracked change | Works: `.uno:TrackChanges` first, then the replacement. Word shows it as one deletion and one insertion, by "LocalUser#52". |
 | Fill a content control | Works by tag, alias or index. |
-| Change a slide | Works: `JumpToSlide`, then `SetText.<shape>`. 0.2–0.4 s. |
+| Replace text on a slide | `ReplaceText` does nothing there and says nothing. |
+| Set the text of a shape | `JumpToSlide`, then `SetText.<shape>`, 0.2–0.4 s. The text loses its own size: a title of 32 pt came back with 18 pt. |
 | Change a spreadsheet | Not offered. |
 | A text that is not in the document | No error: the file comes back unchanged. The caller has to compare. |
 | A session somebody has open | Not reachable. The endpoint works on the bytes it got. |
@@ -101,6 +102,13 @@ transform was not applied." for every `.docx` that LibreOffice did not write
 itself, so for every file from Word. `convert_document` from docx to docx
 first makes it work, and kept everything in the list above. Presentations do
 not need the detour.
+
+**Result: no-go for changing files.** Word text works well, slides do not,
+spreadsheets not at all. An operator would have to switch the endpoint on and
+hand out one key that opens it for everybody. A Word or PowerPoint file is a
+ZIP of XML, and the text of a paragraph can be changed in place: nothing else
+in the file is touched, not even by a save through LibreOffice. Worth another
+look when the endpoint can take a WOPI source, or for tracked changes.
 
 ## Investigation baseline (2026-12-31)
 

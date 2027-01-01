@@ -16,7 +16,7 @@ session `.plan.md` files are not authoritative.
 | [`01_epic_0_wopi_host.md`](./01_epic_0_wopi_host.md) | Synaplan WOPI host + editor view |
 | [`02_epic_1_ai_assistant_provider.md`](./02_epic_1_ai_assistant_provider.md) | Collabora 26.04 AI Assistant → Synaplan `/v1/chat/completions` (built as office-docs Phase T) |
 | [`03_epic_2_synaplan_extension.md`](./03_epic_2_synaplan_extension.md) | iframe-hosted Synaplan extension |
-| [`04_epic_3_mcp_and_tasks.md`](./04_epic_3_mcp_and_tasks.md) | Uploaded Word and PowerPoint files keep their formatting when the chat changes them |
+| [`04_epic_3_mcp_and_tasks.md`](./04_epic_3_mcp_and_tasks.md) | Uploaded office files keep their formatting when the chat changes them |
 | [`05_epic_4_partner_platforms.md`](./05_epic_4_partner_platforms.md) | Nextcloud / OpenCloud / ownCloud |
 | [`06_charts_opendesk.md`](./06_charts_opendesk.md) | openDesk delivery in `synaplan-charts` |
 | [`STATUS.md`](./STATUS.md) | Step table and decision log |
