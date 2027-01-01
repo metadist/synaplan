@@ -11,9 +11,40 @@ namespace App\AI\Provider\Google;
  * to be echoed back on the `Part` (not nested inside `functionCall`) on the next
  * `generateContent` / `streamGenerateContent` round, or Google rejects the turn
  * with HTTP 400.
+ *
+ * A client that only knows the standard fields does not send it back. Neither
+ * has a call one that another model made. Google takes {@see NOT_KEPT} then.
  */
 final class GoogleThoughtSignature
 {
+    private const NOT_KEPT = 'skip_thought_signature_validator';
+
+    /**
+     * Of several calls in one turn only the first has a signature.
+     *
+     * @param list<array<string, mixed>> $parts of one turn
+     *
+     * @return list<array<string, mixed>>
+     */
+    public static function completed(array $parts): array
+    {
+        $first = null;
+        foreach ($parts as $i => $part) {
+            if (!isset($part['functionCall'])) {
+                continue;
+            }
+            if (isset($part['thoughtSignature'])) {
+                return $parts;
+            }
+            $first ??= $i;
+        }
+        if (null !== $first) {
+            $parts[$first]['thoughtSignature'] = self::NOT_KEPT;
+        }
+
+        return $parts;
+    }
+
     /**
      * @param array<string, mixed> $part         Gemini part or candidate container
      * @param array<string, mixed> $functionCall Inner `functionCall` map when present

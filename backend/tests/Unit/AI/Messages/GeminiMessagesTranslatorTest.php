@@ -217,7 +217,7 @@ final class GeminiMessagesTranslatorTest extends TestCase
     }
 
     /** A tool used without input goes back as `"args": {}`; a list there is a 400 at Gemini. */
-    public function testAToolUseWithoutInputIsSentBackWithAnObject(): void
+    public function testAToolUseWithoutInputAndSignatureIsSentBackAsGeminiTakesIt(): void
     {
         $t = new GeminiMessagesTranslator(new MockHttpClient());
 
@@ -231,6 +231,8 @@ final class GeminiMessagesTranslatorTest extends TestCase
         ]);
 
         $this->assertSame('{"name":"read_outline","args":{}}', json_encode($payload['contents'][1]['parts'][0]['functionCall']));
+        // Nor does a client keep a signature it does not know. Gemini 3 refuses a call without any.
+        $this->assertSame('skip_thought_signature_validator', $payload['contents'][1]['parts'][0]['thoughtSignature'] ?? null);
     }
 
     public function testThoughtSignatureOnASiblingPartIsAttachedToTheToolUse(): void
