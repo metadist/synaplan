@@ -15,6 +15,7 @@ use App\Service\Api\OpenAiGatewayModels;
 use App\Service\Api\OpenAiModelList;
 use App\Service\Api\OpenAiToolCallingGate;
 use App\Service\Api\OpenAiTurnMeter;
+use App\Service\Billing\PremiumFeatureGate;
 use App\Service\Http\ConnectionHeartbeat;
 use App\Service\Iam\Policy\GroupPolicyService;
 use App\Service\Iam\Policy\ModelAllowListGuard;
@@ -59,12 +60,14 @@ trait OpenAiGatewayDoubles
     }
 
     /** @param ModelPriceHistory|null $price a price entered later than the one on the row of the model */
-    private function turnMeter(RateLimitService $limits, ?ModelPriceHistory $price = null): OpenAiTurnMeter
+    private function turnMeter(RateLimitService $limits, ?ModelPriceHistory $price = null, bool $budgetIsEnforced = true): OpenAiTurnMeter
     {
+        $gate = $this->createStub(PremiumFeatureGate::class);
+        $gate->method('isCostBudgetEnforced')->willReturn($budgetIsEnforced);
         $history = $this->createStub(ModelPriceHistoryRepository::class);
         $history->method('findPriceAtTimestamp')->willReturn($price);
 
-        return new OpenAiTurnMeter($limits, $this->issuedToolCalls(), new PriceSnapshots($history), new NullLogger());
+        return new OpenAiTurnMeter($limits, $this->issuedToolCalls(), new PriceSnapshots($history), $gate, new NullLogger());
     }
 
     /**

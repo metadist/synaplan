@@ -589,7 +589,9 @@ class OpenAICompatibleControllerTest extends TestCase
         ];
 
         foreach (range(1, 2) as $ignored) {
-            $this->assertSame(200, $this->controller->chatCompletions($this->completionRequest(['model' => 'echo', 'messages' => $madeUp]), $this->createMockUser())->getStatusCode());
+            $request = $this->completionRequest(['model' => 'echo', 'messages' => $madeUp]);
+            $request->headers->set('X-Session-Id', 'ses_1');
+            $this->assertSame(200, $this->controller->chatCompletions($request, $this->createMockUser())->getStatusCode());
         }
     }
 
@@ -608,7 +610,9 @@ class OpenAICompatibleControllerTest extends TestCase
         ];
 
         foreach ([[['role' => 'user', 'content' => 'fix the bug']], $another] as $messages) {
-            $this->assertSame(200, $this->controller->chatCompletions($this->completionRequest(['model' => 'echo', 'messages' => $messages]), $this->createMockUser())->getStatusCode());
+            $request = $this->completionRequest(['model' => 'echo', 'messages' => $messages]);
+            $request->headers->set('X-Session-Id', 'ses_1');
+            $this->assertSame(200, $this->controller->chatCompletions($request, $this->createMockUser())->getStatusCode());
         }
     }
 

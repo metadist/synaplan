@@ -27,22 +27,23 @@ final class OpenAiTurnMeterTest extends TestCase
      * @param string|null                           $callId      the tool call the last message answers; the account was given `call_1`
      */
     #[DataProvider('turns')]
-    public function testAToolStepIsHeldByTheBudgetAlone(string $lastRole, array $budget, bool $gated, bool $countsAsMessage, bool $isStep, array $serverTools = [], ?string $callId = 'call_1'): void
+    public function testAToolStepIsHeldByTheBudgetAlone(string $lastRole, array $budget, bool $gated, bool $countsAsMessage, bool $isStep, array $serverTools = [], ?string $callId = 'call_1', bool $budgetIsEnforced = true): void
     {
         $limits = $this->createMock(RateLimitService::class);
         $limits->expects($countsAsMessage ? self::once() : self::never())->method('checkLimit')->willReturn(['allowed' => true]);
         $limits->expects(self::once())->method('checkCostBudget')->willReturn($budget);
         $this->issuedToolCalls(['call_1'], $this->caller('tool', 'call_1')->conversation);
 
-        self::assertSame($isStep, $this->turnMeter($limits)->admit($this->account(), $this->caller($lastRole, $callId, $gated), $serverTools));
+        self::assertSame($isStep, $this->turnMeter($limits, budgetIsEnforced: $budgetIsEnforced)->admit($this->account(), $this->caller($lastRole, $callId, $gated), $serverTools));
     }
 
-    /** @return iterable<string, array{0: string, 1: array{allowed: bool, budget?: string}, 2: bool, 3: bool, 4: bool, 5?: list<string>, 6?: ?string}> */
+    /** @return iterable<string, array{0: string, 1: array{allowed: bool, budget?: string}, 2: bool, 3: bool, 4: bool, 5?: list<string>, 6?: ?string, 7?: bool}> */
     public static function turns(): iterable
     {
         yield 'a message of the person' => ['user', ['allowed' => true, 'budget' => '20.00'], false, true, false];
         yield 'a tool result, with a budget' => ['tool', ['allowed' => true, 'budget' => '20.00'], false, false, true];
         yield 'a tool result, without a budget' => ['tool', ['allowed' => true, 'budget' => '0.00'], false, true, false];
+        yield 'a tool result, with a budget nobody enforces' => ['tool', ['allowed' => true, 'budget' => '20.00'], false, true, false, [], 'call_1', false];
         yield 'a tool result with Synaplan tools' => ['tool', ['allowed' => true, 'budget' => '20.00'], false, true, false, ['web_search']];
         yield 'a tool result the caller made up' => ['tool', ['allowed' => true, 'budget' => '20.00'], false, true, false, [], 'call_2'];
         yield 'a tool result that answers no call' => ['tool', ['allowed' => true, 'budget' => '20.00'], false, true, false, [], null];
@@ -158,6 +159,7 @@ final class OpenAiTurnMeterTest extends TestCase
     private function caller(string $lastRole, ?string $callId, bool $gated = false, string $said = 'fix it'): OpenAiChatCaller
     {
         $request = Request::create('/v1/chat/completions', 'POST');
+        $request->headers->set('X-Session-Id', 'ses_1');
         if ($gated) {
             $request->attributes->set('api_key', (new ApiKey())->setOwnerId(7)->setKey('sk_test')->setStatus('active')->setName('demo')->setScopes(['freeapi']));
             $request->attributes->set(FreeApiGatewayGuard::GATED_ATTRIBUTE, true);

@@ -1837,7 +1837,7 @@ final class AiPathHarness
             new OpenAiChatRunner($facade, $this->createStub(OpenAiGatewayToolLoop::class), new ConnectionHeartbeat(new MockClock(), new NullLogger()), $issued),
             new OpenAiGatewayModels($modelRepo, $modelConfig, $this->openAllowList()),
             new OpenAiModelList($modelRepo, new ModelAllowListGuard($policy, $modelConfig), $gate),
-            new OpenAiTurnMeter($limits, $issued, new PriceSnapshots($this->createStub(ModelPriceHistoryRepository::class)), new NullLogger()),
+            new OpenAiTurnMeter($limits, $issued, new PriceSnapshots($this->createStub(ModelPriceHistoryRepository::class)), $this->createStub(PremiumFeatureGate::class), new NullLogger()),
             $gwConfig,
             $bus,
             new NullLogger(),

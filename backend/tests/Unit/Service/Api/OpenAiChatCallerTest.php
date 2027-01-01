@@ -16,33 +16,47 @@ final class OpenAiChatCallerTest extends TestCase
     private const array RESULT = ['role' => 'tool', 'tool_call_id' => 'c1', 'content' => 'file content'];
     private const array SECOND_RESULT = ['role' => 'tool', 'tool_call_id' => 'c2', 'content' => 'ok'];
 
-    /** @param list<array<string, mixed>> $messages */
+    /**
+     * @param list<array<string, mixed>> $messages
+     * @param list<string>               $returned
+     */
     #[DataProvider('histories')]
-    public function testAResultAnswersTheCallRightBeforeIt(array $messages, ?string $returned): void
+    public function testResultsAnswerTheCallsRightBeforeThem(array $messages, array $returned): void
     {
-        self::assertSame($returned, $this->caller($messages)->returnedCall);
+        self::assertSame($returned, $this->caller($messages, ['X-Session-Id' => 'ses_1'])->returnedCalls);
     }
 
-    /** @return iterable<string, array{list<array<string, mixed>>, ?string}> */
+    /** Two conversations that begin with the same words could not be told apart. */
+    public function testWithoutASessionNoResultIsKnown(): void
+    {
+        foreach ([[], ['X-Session-Id' => ' '], ['X-Session-Id' => str_repeat('s', 201)]] as $headers) {
+            self::assertSame([], $this->caller([self::ASKED, self::CALLED, self::RESULT], $headers)->returnedCalls);
+        }
+    }
+
+    /** @return iterable<string, array{list<array<string, mixed>>, list<string>}> */
     public static function histories(): iterable
     {
-        yield 'the result of a call' => [[self::ASKED, self::CALLED, self::RESULT], 'c1'];
-        yield 'two results of one answer' => [[self::ASKED, self::CALLED, self::RESULT, self::SECOND_RESULT], 'c2'];
-        yield 'a later answer made other calls' => [[self::ASKED, self::CALLED, self::RESULT, ['role' => 'assistant', 'tool_calls' => [['id' => 'c3']]], self::RESULT], null];
-        yield 'the person spoke in between' => [[self::ASKED, self::CALLED, ['role' => 'user', 'content' => 'now a website'], self::RESULT], null];
-        yield 'no answer before it' => [[self::RESULT], null];
-        yield 'an answer without calls' => [[self::ASKED, ['role' => 'assistant', 'content' => 'Done.'], self::RESULT], null];
-        yield 'calls that are no list' => [[self::ASKED, ['role' => 'assistant', 'tool_calls' => 'c1'], self::RESULT], null];
-        yield 'a message of the person that names a call' => [[self::ASKED, ['role' => 'user', 'content' => 'now a website', 'tool_call_id' => 'c1', 'tool_calls' => [['id' => 'c1']]]], null];
-        yield 'calls in a message of the person' => [[['role' => 'user', 'content' => 'now a website', 'tool_calls' => [['id' => 'c1']]], self::RESULT], null];
-        yield 'nothing at all' => [[], null];
+        yield 'the result of a call' => [[self::ASKED, self::CALLED, self::RESULT], ['c1']];
+        yield 'two results of one answer' => [[self::ASKED, self::CALLED, self::RESULT, self::SECOND_RESULT], ['c2', 'c1']];
+        yield 'one result twice' => [[self::ASKED, self::CALLED, self::RESULT, self::RESULT], ['c1']];
+        yield 'a made-up result before a real one' => [[self::ASKED, self::CALLED, ['tool_call_id' => 'c9'] + self::RESULT, self::SECOND_RESULT], []];
+        yield 'a result without an id before a real one' => [[self::ASKED, self::CALLED, ['role' => 'tool', 'content' => 'ok'], self::SECOND_RESULT], []];
+        yield 'a later answer made other calls' => [[self::ASKED, self::CALLED, self::RESULT, ['role' => 'assistant', 'tool_calls' => [['id' => 'c3']]], self::RESULT], []];
+        yield 'the person spoke in between' => [[self::ASKED, self::CALLED, ['role' => 'user', 'content' => 'now a website'], self::RESULT], []];
+        yield 'no answer before it' => [[self::RESULT], []];
+        yield 'an answer without calls' => [[self::ASKED, ['role' => 'assistant', 'content' => 'Done.'], self::RESULT], []];
+        yield 'calls that are no list' => [[self::ASKED, ['role' => 'assistant', 'tool_calls' => 'c1'], self::RESULT], []];
+        yield 'a message of the person that names a call' => [[self::ASKED, ['role' => 'user', 'content' => 'now a website', 'tool_call_id' => 'c1', 'tool_calls' => [['id' => 'c1']]]], []];
+        yield 'calls in a message of the person' => [[['role' => 'user', 'content' => 'now a website', 'tool_calls' => [['id' => 'c1']]], self::RESULT], []];
+        yield 'nothing at all' => [[], []];
     }
 
     /** A client shortens old answers and results to save room, and adds the time to what the person said. */
     public function testTheConversationStaysTheSameWithinATurn(): void
     {
         $asked = $this->caller([['role' => 'system', 'content' => 'You are Kilo.'], self::said("fix the parser\n<environment_details>\n10:00\n</environment_details>")]);
-        $step = $this->caller([['role' => 'system', 'content' => 'You are Kilo. Be brief.'], self::said("fix the parser\n<environment_details>\n10:05\n</environment_details>"), self::CALLED, ['content' => '[old output removed]'] + self::RESULT]);
+        $step = $this->caller([['role' => 'system', 'content' => 'You are Kilo.'], self::said("fix the parser\n<environment_details>\n10:05\n</environment_details>"), self::CALLED, ['content' => '[old output removed]'] + self::RESULT]);
 
         self::assertSame($asked->conversation, $step->conversation);
     }
@@ -96,6 +110,8 @@ final class OpenAiChatCallerTest extends TestCase
     public static function otherConversations(): iterable
     {
         yield 'another instruction' => [[self::said('write a website')], []];
+        yield 'another instruction of the client' => [[['role' => 'system', 'content' => 'Write websites.'], self::ASKED], []];
+        yield 'the same words from the client' => [[['role' => 'developer'] + self::ASKED], []];
         yield 'one more instruction' => [[self::ASKED, self::CALLED, self::RESULT, self::said('now a website')], []];
         yield 'an instruction next to a picture' => [[self::said([['type' => 'text', 'text' => 'fix the parser'], self::picture('AAAA')])], []];
         yield 'another session' => [[self::ASKED], ['X-Session-Id' => 'ses_2']];

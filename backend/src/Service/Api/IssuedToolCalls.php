@@ -58,20 +58,34 @@ final readonly class IssuedToolCalls
         }
     }
 
-    /** Takes one return of a call. False for a call this account was not given in this conversation, and for one that came back too often. */
-    public function takeReturn(int $userId, string $conversation, string $id): bool
+    /**
+     * Takes one return of each call. False, and nothing is taken, when this
+     * account was not given one of them in this conversation. False as well
+     * when one came back too often.
+     *
+     * @param list<string> $ids
+     */
+    public function takeReturns(int $userId, string $conversation, array $ids): bool
     {
-        $call = self::hash($conversation, $id);
-        $key = self::PREFIX.$userId.':'.$call;
-        if (null === $this->redis->get($key)) {
-            $call = $this->redis->get(self::SHORT_PREFIX.$userId.':'.$call);
-            if (null === $call) {
-                return false;
-            }
-            $key = self::PREFIX.$userId.':'.$call;
+        $keys = array_unique(array_map(fn (string $id): ?string => $this->keyOf($userId, self::hash($conversation, $id)), $ids));
+        if ([] === $keys || \in_array(null, $keys, true)) {
+            return false;
         }
+        $left = array_map(fn (string $key): int => $this->redis->increment($key, -1) ?? -1, $keys);
 
-        return ($this->redis->increment($key, -1) ?? -1) >= 0;
+        return min($left) >= 0;
+    }
+
+    /** Where the count of a call is kept, by its id or by the short form of it. */
+    private function keyOf(int $userId, string $call): ?string
+    {
+        $key = self::PREFIX.$userId.':'.$call;
+        if (null !== $this->redis->get($key)) {
+            return $key;
+        }
+        $call = $this->redis->get(self::SHORT_PREFIX.$userId.':'.$call);
+
+        return null === $call ? null : self::PREFIX.$userId.':'.$call;
     }
 
     private static function shortened(string $id): string

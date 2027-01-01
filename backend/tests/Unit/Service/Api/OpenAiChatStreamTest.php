@@ -141,7 +141,7 @@ final class OpenAiChatStreamTest extends TestCase
         self::assertCount(2, $ids, 'a call without an id gets one');
         self::assertSame('call_1', $ids[0]);
         foreach ($ids as $id) {
-            self::assertTrue($this->issuedToolCalls()->takeReturn(7, $caller->conversation, $id), $id);
+            self::assertTrue($this->issuedToolCalls()->takeReturns(7, $caller->conversation, [$id]), $id);
         }
     }
 
@@ -157,8 +157,8 @@ final class OpenAiChatStreamTest extends TestCase
 
         $runner->complete(new OpenAiChatTurn($user, [], [], 'glm', 1, $caller));
 
-        self::assertTrue($this->issuedToolCalls()->takeReturn(7, $caller->conversation, 'call_1'));
-        self::assertFalse($this->issuedToolCalls()->takeReturn(7, $caller->conversation, ''));
+        self::assertTrue($this->issuedToolCalls()->takeReturns(7, $caller->conversation, ['call_1']));
+        self::assertFalse($this->issuedToolCalls()->takeReturns(7, $caller->conversation, ['']));
     }
 
     /** Admission let the step pass without the message limit; the usage hook must not refuse it after all. */

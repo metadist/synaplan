@@ -6,6 +6,7 @@ namespace App\Service\Api;
 
 use App\Entity\Model;
 use App\Entity\User;
+use App\Service\Billing\PremiumFeatureGate;
 use App\Service\RateLimitService;
 use App\Service\Usage\FacadeMeteredChat;
 use App\Service\Usage\LegacyUsageWriter;
@@ -18,11 +19,11 @@ use Psr\Log\LoggerInterface;
  *
  * One coding task takes tens of requests, one for each round of tool calls.
  * Counted as messages they would use up an hour's allowance within a few
- * tasks. So a request that only returns the result of a tool call this account
+ * tasks. So a request that only returns the results of tool calls this account
  * was given ({@see IssuedToolCalls}) is held by the cost budget alone. Where
  * the budget does not hold it, every request counts as a message:
  *
- * - the account has no budget,
+ * - the account has no budget, or the installation does not enforce it,
  * - Synaplan's own tools run, whose web searches the budget does not see,
  * - the model costs nothing, which shows once the model is known.
  */
@@ -32,6 +33,7 @@ final readonly class OpenAiTurnMeter
         private RateLimitService $limits,
         private IssuedToolCalls $issued,
         private PriceSnapshots $prices,
+        private PremiumFeatureGate $gate,
         private LoggerInterface $logger,
     ) {
     }
@@ -47,7 +49,7 @@ final readonly class OpenAiTurnMeter
      */
     public function admit(User $user, OpenAiChatCaller $caller, array $serverTools = []): bool
     {
-        if (null === $caller->returnedCall || $caller->gated || [] !== $serverTools) {
+        if ([] === $caller->returnedCalls || $caller->gated || [] !== $serverTools || !$this->gate->isCostBudgetEnforced()) {
             OpenAiGatewayAdmission::check($this->limits, $user, 'MESSAGES', $caller->gated);
 
             return false;
@@ -55,7 +57,7 @@ final readonly class OpenAiTurnMeter
 
         // Working out the budget takes several queries, and a task has tens of requests: once is enough.
         $budget = $this->limits->checkCostBudget($user);
-        $isStep = (float) $budget['budget'] > 0 && $this->issued->takeReturn((int) $user->getId(), $caller->conversation, $caller->returnedCall);
+        $isStep = (float) $budget['budget'] > 0 && $this->issued->takeReturns((int) $user->getId(), $caller->conversation, $caller->returnedCalls);
         if (!$isStep) {
             OpenAiGatewayAdmission::checkLimit($this->limits, $user, 'MESSAGES');
         }
