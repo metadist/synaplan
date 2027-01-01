@@ -11,7 +11,7 @@ Auth column uses only the three schemes in the master plan §0 row 5.
 | 1 | **Nextcloud** | Files | native `/api/v1` | key today; handshake S2 | **Shipped** (summarize, translate, RAG, chat, model picker) | `synaplan-nextcloud` |
 | 2 | **OpenCloud** | Files | native + Go sidecar | OIDC RFC 8693 | Early (summarize / translate) | `synaplan-opencloud` |
 | 3 | **ownCloud Online** | Files | native `/api/v1` | key / provision | Shipped in partner repo | `synaplan-owncloud-online` |
-| 4 | **Collabora Online** | Weboffice | OpenAI chat + tools | per-user gateway key | Planned | [`20260902-collabora-integration/`](../20260902-collabora-integration/STATUS.md) |
+| 4 | **Collabora Online** | Weboffice | OpenAI chat + tools | per-user gateway key | Planned | [`20260902-collabora-integration/`](../2026-archive/20260902-collabora-integration/STATUS.md) |
 | 5 | **OnlyOffice** | Weboffice | OpenAI chat (AI plugin) | key | Catalog / later | — |
 | 6 | **Outlook** | Mail | native `/api/v1` | platform-links + Office dialog | **Shipped** | `Synamail` |
 | 7 | **Thunderbird** | Mail | same Vue app | MailExtension | Planned | `Synamail/docs/THUNDERBIRD_INTEGRATION.md` |

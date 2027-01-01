@@ -21,7 +21,7 @@ Sprint files: [`01_sprint_1_core_handshake.md`](./01_sprint_1_core_handshake.md)
   — the Outlook add-in connects an *existing* account (pattern reused)
 - `backend/src/Controller/DesktopController.php` — pairing codes (fallback
   pattern)
-- [`../../20260902-collabora-integration/05_epic_4_partner_platforms.md`](../../20260902-collabora-integration/05_epic_4_partner_platforms.md)
+- [`../20260902-collabora-integration/05_epic_4_partner_platforms.md`](../20260902-collabora-integration/05_epic_4_partner_platforms.md)
   — assumes the platform app already holds a Synaplan key; this track
   produces that key per user
 - [`docs/UX_CONTRACT.md`](../../../../docs/UX_CONTRACT.md) — binding

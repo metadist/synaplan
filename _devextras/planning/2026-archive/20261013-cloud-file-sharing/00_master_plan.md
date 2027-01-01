@@ -467,5 +467,5 @@ name "OpenID Connect" and "background jobs" under **Advanced**.
 | [`20261001-single-scheduler/`](../20261001-single-scheduler/00_master_plan.md) | Reconciliation sweeps, copy timeouts and the WebDAV feeder run in its lanes (`tasks` / `hourly`). |
 | [`2026-archive/20261009-ux-overhaul/`](../20261009-ux-overhaul/00_master_plan.md) (on `main`, #2431) | Surfaces used: Library tabs, Apps directory and cards, Assistants → Tasks. Glossary used: Task, App. |
 | [`20260917-backend-integrations/`](../../20260917-backend-integrations/00_master_plan.md) | §0 #1 (apps call Synaplan over HTTP) and #5 (no fourth auth scheme) bind this plan. |
-| [`20260902-collabora-integration/05_epic_4_partner_platforms.md`](../../20260902-collabora-integration/05_epic_4_partner_platforms.md) | Its assumption "the platform app holds a Synaplan key per user" is met for all three clouds after CF2. |
+| [`20260902-collabora-integration/05_epic_4_partner_platforms.md`](../20260902-collabora-integration/05_epic_4_partner_platforms.md) | Its assumption "the platform app holds a Synaplan key per user" is met for all three clouds after CF2. |
 | [metadist/synaScriber](https://github.com/metadist/synaScriber) OD-A3 | "Nextcloud folder as storage space via the platform link" is a CF3 copy. |
