@@ -537,6 +537,19 @@ final class PdfPageReaderTest extends TestCase
         self::assertTrue(ReaderOutage::in($meta));
     }
 
+    /** Nothing tells how many pages there are, and as many as the cap allows were empty. */
+    public function testAnUnknownNumberOfPagesIsNoProofOfAnEmptyDocument(): void
+    {
+        $rasterizer = $this->createStub(PdfRasterizer::class);
+        $rasterizer->method('pageCap')->willReturn(2);
+        $rasterizer->method('pdfToPng')->willReturn([$this->page('p1'), $this->page('p2')]);
+
+        [$text, $meta] = $this->reader($rasterizer, null, $this->createStub(AiFacade::class))->read($this->dir.'/doc.pdf', 1, []);
+
+        self::assertSame('', $text);
+        self::assertTrue(ReaderOutage::in($meta));
+    }
+
     /** @param array{int, int}|null $dot where something is on the page, hardly darker than the page */
     private function page(string $name, ?array $dot = null): string
     {

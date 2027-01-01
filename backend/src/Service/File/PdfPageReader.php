@@ -136,7 +136,7 @@ final readonly class PdfPageReader
         if (null === $total && $this->stoppedEarly($images, $seen)) {
             $meta['pages_incomplete'] = true;
         }
-        if ('' === trim(implode('', $readable + $seen)) && ($providerDown || \count($seen) < \count($images) || $read < (int) $total)) {
+        if ('' === trim(implode('', $readable + $seen)) && ($providerDown || \count($seen) < \count($images) || $read < (int) $total || isset($meta['pages_incomplete']))) {
             // Nobody has seen every page, so nothing says that the file has no text.
             $meta[ReaderOutage::KEY] = true;
         }
@@ -214,7 +214,7 @@ final readonly class PdfPageReader
             $rendered = $this->rasterizer->pagesToPng($absolutePath, $pages);
             $images += $rendered;
             // The cap is for the model. Empty pages need none, so what comes after them is not left out.
-            if ([] === $rendered || $this->now() > $deadline || !array_all($images, BlankPage::is(...))) {
+            if ([] === $rendered || $this->now() > $deadline || !array_all($rendered, BlankPage::is(...))) {
                 break;
             }
         }
