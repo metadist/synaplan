@@ -6,7 +6,6 @@ namespace App\AI\Messages;
 
 use App\Entity\ApiKey;
 use App\Entity\User;
-use App\Message\SummarizeApiSessionCommand;
 use App\Security\ApiKeyScope;
 use Symfony\Component\HttpFoundation\Request;
 
@@ -60,25 +59,6 @@ final class ApiSessionClient
     public static function isCodingClient(string $client): bool
     {
         return \in_array($client, [self::KILO_CODE, self::OPENCODE], true);
-    }
-
-    /**
-     * Who writes the summary of a `/v1/messages` session. The model a person
-     * picked in a coding client also says which provider reads their code, so
-     * it is that model. It would run on the installation's key, so where the
-     * person brought their own no model reads the session.
-     *
-     * @param 'user'|'operator' $keySource
-     *
-     * @return int|null as {@see SummarizeApiSessionCommand} takes it
-     */
-    public static function summaryModel(string $client, string $keySource, int $modelId): ?int
-    {
-        return match (true) {
-            !self::isCodingClient($client) => null,
-            'user' === $keySource => SummarizeApiSessionCommand::NO_MODEL,
-            default => $modelId,
-        };
     }
 
     /**

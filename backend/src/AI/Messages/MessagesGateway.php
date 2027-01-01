@@ -895,7 +895,7 @@ final class MessagesGateway
                 requestExcerpt: mb_substr($requestText, 0, $cap),
                 responseExcerpt: mb_substr($responseText, 0, $cap),
                 interrupted: $interrupted,
-                summaryModelId: ApiSessionClient::summaryModel($prepared['session_client'], $prepared['key_source'], $prepared['resolved']['model_id']),
+                summaryModelId: SessionSummaryModel::of($prepared),
             ));
         } catch (\Throwable $e) {
             $this->logger->warning('MessagesGateway: session summary dispatch failed', [

@@ -7,7 +7,6 @@ namespace App\Tests\Unit\AI\Messages;
 use App\AI\Messages\ApiSessionClient;
 use App\Entity\ApiKey;
 use App\Entity\User;
-use App\Message\SummarizeApiSessionCommand;
 use App\Security\ApiKeyScope;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -74,23 +73,6 @@ final class ApiSessionClientTest extends TestCase
         yield 'OpenCode' => [['User-Agent' => 'opencode/1.2.3'], 'OpenCode', 'OpenCode'];
         yield 'any other client' => [['User-Agent' => 'curl/8.5.0'], 'Claude Code', 'API client (OpenAI-compatible)'];
         yield 'no user agent' => [[], 'Claude Code', 'API client (OpenAI-compatible)'];
-    }
-
-    /** @param 'user'|'operator' $keySource */
-    #[DataProvider('summaries')]
-    public function testTheSummaryOfACodingSessionStaysWithItsModel(string $client, string $keySource, ?int $expected): void
-    {
-        self::assertSame($expected, ApiSessionClient::summaryModel($client, $keySource, 77));
-    }
-
-    /** @return iterable<string, array{string, 'user'|'operator', ?int}> */
-    public static function summaries(): iterable
-    {
-        yield 'Kilo Code' => [ApiSessionClient::KILO_CODE, 'operator', 77];
-        yield 'OpenCode' => [ApiSessionClient::OPENCODE, 'operator', 77];
-        yield 'Kilo Code on a key of their own' => [ApiSessionClient::KILO_CODE, 'user', SummarizeApiSessionCommand::NO_MODEL];
-        yield 'Claude Code' => [ApiSessionClient::CLAUDE_CODE, 'operator', null];
-        yield 'Claude Code on a key of their own' => [ApiSessionClient::CLAUDE_CODE, 'user', null];
     }
 
     public function testAPairedDesktopKeyKeepsItsNameWhateverTheHeadersSay(): void
