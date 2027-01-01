@@ -23,7 +23,8 @@ export function useUnstoredChanges() {
     if (modified) {
       if (!isModified) typed++
       isUnstored.value = true
-    } else {
+    } else if (isModified) {
+      // The editor can say it twice. The second time nothing is on its way.
       written = typed
       uploading ??= written
     }

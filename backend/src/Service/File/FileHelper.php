@@ -109,6 +109,9 @@ final class FileHelper
      * The time of the last change goes up with every version, also with two in
      * one second: who reads the file tells by it whether it is still the same.
      *
+     * Only for who holds the lock of the file: two at a time would write into
+     * the same copy.
+     *
      * @param string                 $path  Absolute path to a file in a folder that is there
      * @param callable(string): bool $write writes the new one to the path it gets
      */
@@ -117,8 +120,8 @@ final class FileHelper
         if (!is_dir(dirname($path))) {
             return false;
         }
-        // A name of its own: the one of the file can fill what the storage takes.
-        $temporary = dirname($path).'/.new-'.bin2hex(random_bytes(8));
+        $temporary = self::besidePath($path, 'new');
+        @unlink($temporary);
         try {
             if (!$write($temporary)) {
                 return false;
@@ -134,6 +137,25 @@ final class FileHelper
         } finally {
             @unlink($temporary);
         }
+    }
+
+    /**
+     * Where a copy of the file is while it is replaced. One process replaces
+     * a file at a time. What one that was killed left there, the next one
+     * overwrites, and it goes with the file ({@see dropBeside()}).
+     *
+     * @param 'new'|'old' $kind
+     */
+    public static function besidePath(string $path, string $kind): string
+    {
+        // The name of the file itself can fill what the storage takes.
+        return sprintf('%s/.%s-%s', dirname($path), $kind, sha1(basename($path)));
+    }
+
+    public static function dropBeside(string $path): void
+    {
+        @unlink(self::besidePath($path, 'new'));
+        @unlink(self::besidePath($path, 'old'));
     }
 
     /**

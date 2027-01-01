@@ -6,6 +6,7 @@ namespace App\Service\Office\Wopi;
 
 use App\Entity\File;
 use App\Service\File\CloudFileVersion;
+use App\Service\File\FileBefore;
 use App\Service\File\Office\EditedFileMarks;
 use Doctrine\ORM\EntityManagerInterface;
 
@@ -28,23 +29,29 @@ final readonly class StoredDocumentWrite
     }
 
     /**
+     * When the new version cannot be recorded, the file is the one before
+     * again. Nobody else saves until then.
+     *
      * @template T of object
      *
+     * @param string           $path       where the file is stored
      * @param callable(): bool $isExpected whether the stored file is still the one the new version was made from
      * @param callable(): T    $write      the bytes, and everything that is recorded about them
      *
      * @return T|null null when it is another one by now: nothing was written
      */
-    public function run(File $file, callable $isExpected, callable $write): ?object
+    public function run(File $file, string $path, callable $isExpected, callable $write): ?object
     {
         $fileId = (int) $file->getId();
         $isAwaited = false;
-        $replace = function () use ($file, $isExpected, $write, &$isAwaited): ?object {
+        $before = null;
+        $replace = function () use ($file, $path, $isExpected, $write, &$isAwaited, &$before): ?object {
             if (!$isExpected()) {
                 return null;
             }
             $mark = $this->marks->of($file->getFilePath());
             $isAwaited = null !== $mark;
+            $before = FileBefore::keep($path);
             // The mark comes first: whatever was read of the version before is dropped.
             if (null !== $mark && !$this->marks->set($file->getFilePath(), $mark->renewed())) {
                 throw new \RuntimeException('The storage did not take the mark of a changed document');
@@ -52,7 +59,17 @@ final readonly class StoredDocumentWrite
 
             return $write();
         };
-        $written = $this->locks->exclusive($fileId, fn (): ?object => CloudFileVersion::locked($this->em, $file, $replace));
+        $written = $this->locks->exclusive($fileId, function () use ($file, $replace, &$before): ?object {
+            try {
+                return CloudFileVersion::locked($this->em, $file, $replace);
+            } catch (\Throwable $e) {
+                $before?->restore();
+
+                throw $e;
+            } finally {
+                $before?->drop();
+            }
+        });
         if ($isAwaited) {
             $this->queue->now($fileId);
         }

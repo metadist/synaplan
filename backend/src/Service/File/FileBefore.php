@@ -17,16 +17,26 @@ final readonly class FileBefore
     ) {
     }
 
-    /** @return self|null null when nothing is stored there, or the storage has no room for it */
+    /**
+     * @return self|null null when nothing is stored there
+     *
+     * @throws \RuntimeException when the storage does not keep it: then it must not be replaced either
+     */
     public static function keep(string $path): ?self
     {
         if (!is_file($path)) {
             return null;
         }
-        $kept = dirname($path).'/.old-'.bin2hex(random_bytes(8));
-
+        $kept = FileHelper::besidePath($path, 'old');
+        @unlink($kept);
         // A second name costs nothing. Not every storage has that.
-        return @link($path, $kept) || @copy($path, $kept) ? new self($path, $kept) : null;
+        if (!@link($path, $kept) && !@copy($path, $kept)) {
+            @unlink($kept);
+
+            throw new \RuntimeException('The storage did not keep the version before');
+        }
+
+        return new self($path, $kept);
     }
 
     public function restore(): bool

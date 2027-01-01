@@ -71,6 +71,8 @@ final class BackgroundIndexingTest extends TestCase
     private bool $modelAnswers = true;
     /** Whether the row still has the text that is to be indexed. */
     private bool $hasText = true;
+    /** What the row says since somebody else has read the file. */
+    private ?string $newText = null;
     private int $batches = 0;
     /** @var list<string> texts the model never takes, although it answers */
     private array $refusedTexts = [];
@@ -664,6 +666,41 @@ final class BackgroundIndexingTest extends TestCase
         self::assertSame(['vectorized', 1], [$this->file()->getStatus(), $this->file()->getChunkCount()]);
     }
 
+    /**
+     * Two read the same file, and the one that began later has the newer text.
+     * It is put aside while the other one still works, and stays there.
+     */
+    #[TestWith([60.0])]
+    #[TestWith([-1.0])]
+    public function testWhatIsLeftOfANewerTextKeepsItsPlace(float $seconds): void
+    {
+        $newer = null;
+        $this->onStore = function () use (&$newer): void {
+            $this->onStore = null;
+            $this->newText = 'The new text.';
+            $newer = $this->start(microtime(true) + 60, $this->newText);
+        };
+
+        self::assertFalse($this->start(microtime(true) + $seconds)->success);
+        self::assertTrue($newer?->pending);
+        self::assertSame('vectorizing', $this->file()->getStatus());
+        $this->work();
+
+        self::assertSame(['The new text.'], array_column($this->entries(), 0));
+        self::assertSame('vectorized', $this->file()->getStatus());
+    }
+
+    /** It was read before the last save, and comes to the index after the new text. */
+    public function testATextThatIsOlderThanTheOneOfTheRowIsNotIndexed(): void
+    {
+        $this->newText = 'The new text.';
+        $this->start(microtime(true) + 60, $this->newText);
+
+        self::assertFalse($this->start(microtime(true) + 60)->success);
+        self::assertSame(['The new text.'], array_column($this->entries(), 0));
+        self::assertSame('vectorized', $this->file()->getStatus());
+    }
+
     /** What the version before has stored after its entries were deleted. */
     public function testAnEditedFileBeginsWithNothingInTheIndex(): void
     {
@@ -802,7 +839,7 @@ final class BackgroundIndexingTest extends TestCase
     {
         $rows = $this->createStub(FileIndexingQuery::class);
         $rows->method('find')->willReturnCallback(fn (): ?FileIndexingRow => null === $this->file ? null : new FileIndexingRow(self::USER, $this->path, $this->file->getStatus(), $this->folder));
-        $rows->method('hasText')->willReturnCallback(fn (): bool => $this->hasText);
+        $rows->method('holds')->willReturnCallback(fn (int $id, string $text): bool => $this->hasText && $text === ($this->newText ?? $text));
 
         return $rows;
     }

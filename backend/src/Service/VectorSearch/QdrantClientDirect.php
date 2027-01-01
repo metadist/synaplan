@@ -1674,6 +1674,10 @@ final class QdrantClientDirect implements QdrantClientInterface
 
             return $count;
         } catch (\Throwable $e) {
+            if ($this->isMissingCollectionError($e)) {
+                // Nobody has put anything into the index yet.
+                return 0;
+            }
             $this->logger->error('Failed to delete documents by filter', [
                 'user_id' => $userId,
                 'error' => $e->getMessage(),

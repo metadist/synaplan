@@ -1086,6 +1086,26 @@ final class QdrantClientDirectTest extends TestCase
 
         return null;
     }
+
+    /** Before the first document there is no collection, so there is nothing of a file to delete. */
+    public function testNothingIsDeletedWhereNobodyHasIndexedADocument(): void
+    {
+        $client = $this->buildClient(['/points/count' => static fn () => new MockResponse(
+            (string) json_encode(['status' => ['error' => "Not found: Collection `user_documents` doesn't exist!"]]),
+            ['http_code' => 404],
+        )]);
+
+        self::assertSame(0, $client->deleteDocumentsByFile(7, 9, orFail: true));
+    }
+
+    public function testEntriesThatCouldNotBeDeletedAreAnErrorForWhoAsksForIt(): void
+    {
+        $client = $this->buildClient(['/points/count' => static fn () => new MockResponse('{}', ['http_code' => 503])]);
+        self::assertSame(0, $client->deleteDocumentsByFile(7, 9));
+
+        $this->expectException(\RuntimeException::class);
+        $client->deleteDocumentsByFile(7, 9, orFail: true);
+    }
 }
 
 final class RecordingLogger extends AbstractLogger

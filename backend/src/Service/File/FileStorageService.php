@@ -353,6 +353,7 @@ final readonly class FileStorageService
         foreach ([...IndexSpool::relativePaths($relativePath), EditedFileMarks::relativePath($relativePath)] as $rest) {
             @unlink($this->getAbsolutePath($rest));
         }
+        FileHelper::dropBeside($absolutePath);
         if (!is_file($absolutePath)) {
             return false;
         }

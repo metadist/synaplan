@@ -58,7 +58,8 @@ final readonly class FileListService
         $files = $result['files'];
 
         $found = $this->getUserVectorChunks($userId);
-        $allChunks = $found ?? [];
+        // Without the store the rows say what they held when it answered last.
+        $allChunks = $found ?? self::storedChunks($files);
         $vectorChunkMap = $this->resolveVectorGroupKeys($files, $allChunks);
 
         // Resolve each file's owning chat (via its originating message) in one
@@ -275,6 +276,21 @@ final readonly class FileListService
 
             return null;
         }
+    }
+
+    /**
+     * @param File[] $files
+     *
+     * @return array<int, array{chunks: int, groupKey: string|null}>
+     */
+    private static function storedChunks(array $files): array
+    {
+        $chunks = [];
+        foreach ($files as $file) {
+            $chunks[(int) $file->getId()] = ['chunks' => $file->getChunkCount(), 'groupKey' => null];
+        }
+
+        return $chunks;
     }
 
     /**

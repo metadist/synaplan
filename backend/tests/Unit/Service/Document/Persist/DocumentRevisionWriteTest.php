@@ -22,6 +22,7 @@ use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
+use Symfony\Component\Lock\Key;
 use Symfony\Component\Lock\LockFactory;
 use Symfony\Component\Lock\Store\InMemoryStore;
 use Symfony\Component\Messenger\MessageBusInterface;
@@ -108,6 +109,33 @@ final class DocumentRevisionWriteTest extends TestCase
         } catch (\RuntimeException) {
             self::assertSame('opened', file_get_contents($this->dir.'/offer.docx'));
             self::assertSame(['offer.docx'], $this->names());
+        }
+    }
+
+    /** Else a version saved right after it is taken back along with the one that failed. */
+    public function testTheFileIsTheOneBeforeWhenTheNextSaveMayCome(): void
+    {
+        $store = new class extends InMemoryStore {
+            public ?\Closure $onRelease = null;
+
+            public function delete(Key $key): void
+            {
+                parent::delete($key);
+                null === $this->onRelease || ($this->onRelease)();
+            }
+        };
+        $this->locks = new LockFactory($store);
+        $atRelease = [];
+        $store->onRelease = function () use (&$atRelease): void {
+            $atRelease[] = file_get_contents($this->dir.'/offer.docx');
+        };
+        $this->whenRecorded = static fn () => throw new \RuntimeException('no');
+
+        try {
+            $this->service()->write($this->file, new WordModel(), 'Changed the price');
+            self::fail('The caller has to know.');
+        } catch (\RuntimeException) {
+            self::assertSame(['opened'], $atRelease);
         }
     }
 

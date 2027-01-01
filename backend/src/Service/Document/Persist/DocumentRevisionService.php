@@ -13,7 +13,6 @@ use App\Service\Document\Model\SpreadsheetModel;
 use App\Service\Document\Model\WordModel;
 use App\Service\Document\Render\DocumentRenderer;
 use App\Service\Document\Serializer\DocumentModelSerializer;
-use App\Service\File\FileBefore;
 use App\Service\File\FileHelper;
 use App\Service\File\Office\DocumentExportService;
 use App\Service\File\Office\DocumentThumbnailDispatcher;
@@ -138,28 +137,19 @@ final readonly class DocumentRevisionService
      */
     public function write(File $file, SpreadsheetModel|WordModel|DeckModel $model, string $summary, ?string $openedSha = null): ?DocumentRevision
     {
-        $before = null;
-        try {
-            $revision = $this->writes->run(
-                $file,
-                fn (): bool => null === $openedSha || $openedSha === $this->currentBinarySha($file),
-                function () use ($file, $model, $summary, &$before): DocumentRevision {
-                    $absolute = $this->absolutePath($file) ?? throw new \RuntimeException('File has no on-disk path');
-                    $before = FileBefore::keep($absolute);
-                    $this->render($model, $absolute);
-                    $file->setFileSize((int) filesize($absolute));
-                    $this->advanceUpdatedAt($file);
+        $absolute = $this->absolutePath($file) ?? throw new \RuntimeException('File has no on-disk path');
+        $revision = $this->writes->run(
+            $file,
+            $absolute,
+            fn (): bool => null === $openedSha || $openedSha === $this->currentBinarySha($file),
+            function () use ($file, $model, $summary, $absolute): DocumentRevision {
+                $this->render($model, $absolute);
+                $file->setFileSize((int) filesize($absolute));
+                $this->advanceUpdatedAt($file);
 
-                    return $this->record($file, $model, $summary, DocumentRevision::SOURCE_MODEL);
-                },
-            );
-        } catch (\Throwable $e) {
-            $before?->restore();
-
-            throw $e;
-        } finally {
-            $before?->drop();
-        }
+                return $this->record($file, $model, $summary, DocumentRevision::SOURCE_MODEL);
+            },
+        );
         if (null !== $revision) {
             $this->thumbnails?->dispatchIfNeeded($file);
         }

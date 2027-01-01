@@ -127,7 +127,7 @@ final class EditedFileReaderTest extends TestCase
     {
         $this->saved(isSearchable: true);
         $this->whileRead = function (): void {
-            $this->write()->run($this->file, static fn (): bool => true, function (): File {
+            $this->write()->run($this->file, $this->dir.'/notes.docx', static fn (): bool => true, function (): File {
                 $this->done[] = 'written';
 
                 return $this->file->setFileText('What the chat wrote');
@@ -142,7 +142,7 @@ final class EditedFileReaderTest extends TestCase
 
     public function testAFileThatWaitsForNoReaderIsJustWritten(): void
     {
-        $written = $this->write()->run($this->file, static fn (): bool => true, $this->written(...));
+        $written = $this->write()->run($this->file, $this->dir.'/notes.docx', static fn (): bool => true, $this->written(...));
 
         $this->assertSame($this->file, $written);
         $this->assertSame(['written'], $this->done);
@@ -154,7 +154,7 @@ final class EditedFileReaderTest extends TestCase
         $this->saved(isSearchable: true);
         $before = $this->marks->of('notes.docx');
 
-        $this->assertNull($this->write()->run($this->file, static fn (): bool => false, $this->written(...)));
+        $this->assertNull($this->write()->run($this->file, $this->dir.'/notes.docx', static fn (): bool => false, $this->written(...)));
         $this->assertSame([], $this->done);
         $this->assertEquals($before, $this->marks->of('notes.docx'), 'Whoever reads the file goes on.');
     }
@@ -165,7 +165,7 @@ final class EditedFileReaderTest extends TestCase
         $this->fileWhoseMarkStaysAsItIs(isSearchable: true);
 
         try {
-            $this->write()->run($this->file, static fn (): bool => true, $this->written(...));
+            $this->write()->run($this->file, $this->dir.'/notes.docx', static fn (): bool => true, $this->written(...));
             $this->fail('The storage did not take the mark.');
         } catch (\RuntimeException) {
             $this->assertSame([], $this->done);
@@ -383,7 +383,7 @@ final class EditedFileReaderTest extends TestCase
             $this->marks->clear($name);
             $this->assertNull($this->marks->of($name));
         }
-        $this->assertSame([], array_values(array_filter(scandir($this->dir) ?: [], static fn (string $name): bool => str_contains($name, '.new-'))));
+        $this->assertSame([], glob($this->dir.'/.{new,old}-*', \GLOB_BRACE));
     }
 
     private function saved(bool $isSearchable): void

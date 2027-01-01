@@ -152,6 +152,20 @@ describe('useCollaboraFrame', () => {
     expect(saves()).toBe(0)
   })
 
+  it('takes a document that is called unmodified twice for one version', async () => {
+    openChanged()
+    says('Doc_ModifiedStatus', { Modified: false })
+    says('Doc_LastModifiedTime')
+    says('Doc_ModifiedStatus', { Modified: false })
+    expect(collabora.isUnstored.value).toBe(false)
+
+    says('Doc_ModifiedStatus', { Modified: true })
+    says('Doc_ModifiedStatus', { Modified: false })
+    expect(collabora.isUnstored.value).toBe(true)
+    says('Doc_LastModifiedTime')
+    expect(collabora.isUnstored.value).toBe(false)
+  })
+
   it('does not take the answer about an older version for what was typed since', async () => {
     openChanged()
     says('Doc_ModifiedStatus', { Modified: false })

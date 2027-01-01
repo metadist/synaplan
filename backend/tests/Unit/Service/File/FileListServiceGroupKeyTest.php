@@ -123,6 +123,7 @@ final class FileListServiceGroupKeyTest extends TestCase
         $row = $this->service($files, $vectors)->buildListing(9, null, 0, 20, [])['files'][0];
 
         self::assertSame([File::VECTOR_STATE_STALE, File::VECTOR_STATE_STALE, 3], [$row['vector_state'], $file->getVectorState(), $file->getChunkCount()]);
+        self::assertSame([3, true], [$row['chunk_count'], $row['is_vectorized']]);
     }
 
     private function service(FileRepository $files, VectorStorageFacade $vectors): FileListService

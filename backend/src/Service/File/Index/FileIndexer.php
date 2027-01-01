@@ -70,13 +70,20 @@ final readonly class FileIndexer
         $lock = null;
 
         try {
-            if ($this->isReplaced($file, $path, $stamp) || !$this->rows->hasText($fileId)) {
+            $isBegun = $this->completion->alone($fileId, function () use ($file, $request, $path, $stamp, &$lock): bool {
+                if (!$this->isCurrent($file, $request, $path, $stamp)) {
+                    return false;
+                }
+                $lock = $this->dropEarlierRun($file);
+                $file->setStatus(FileIndexingRow::STATUS);
+                $file->setVectorState(File::VECTOR_STATE_PENDING);
+                $this->em->flush();
+
+                return true;
+            });
+            if (!$isBegun) {
                 return IndexOutcome::failed($request->groupKey);
             }
-            $lock = $this->dropEarlierRun($file);
-            $file->setStatus(FileIndexingRow::STATUS);
-            $file->setVectorState(File::VECTOR_STATE_PENDING);
-            $this->em->flush();
             if (null === $lock) {
                 return $this->leaveToWorker($file, $request, $version, $rowGroup, $this->storage->getProviderName(), $stamp);
             }
@@ -105,7 +112,7 @@ final readonly class FileIndexer
                 // Without a stored file there is no place for the rest.
                 '' === $path ? null : $pause,
             );
-            if ($this->isReplaced($file, $path, $stamp)) {
+            if (!$this->isCurrent($file, $request, $path, $stamp)) {
                 return IndexOutcome::failed($request->groupKey);
             }
             $part = $result['part'];
@@ -128,9 +135,10 @@ final readonly class FileIndexer
                 $run->stored = $part->stored;
                 $run->failed = $part->failed;
                 $lock->release();
-                $this->handOver($path, $run, $result['rest']);
 
-                return IndexOutcome::pending($run->stored, $groupKey, $result['provider']);
+                return $this->handOver($file, $request, $path, $run, $result['rest'])
+                    ? IndexOutcome::pending($run->stored, $groupKey, $result['provider'])
+                    : IndexOutcome::failed($groupKey);
             }
 
             return $this->completion->succeed($file, $result['chunks_created'], $request, $path, $version, $stamp)
@@ -138,7 +146,7 @@ final readonly class FileIndexer
                 : IndexOutcome::failed($groupKey);
         } catch (\Throwable $e) {
             $this->logger->error('FileIndexer: the file could not be indexed', ['file_id' => $fileId, 'error' => $e->getMessage()]);
-            if (!$this->isReplaced($file, $path, $stamp)) {
+            if ($this->isCurrent($file, $request, $path, $stamp)) {
                 $this->completion->fail($file, $request->userId, FileFailure::NOT_SAVED);
             }
 
@@ -148,6 +156,12 @@ final readonly class FileIndexer
                 $lock->release();
             }
         }
+    }
+
+    /** Whether the text that was asked for is still the one of the file. A newer one may be in the index already, or put aside for it. */
+    private function isCurrent(File $file, IndexRequest $request, string $path, ?string $stamp): bool
+    {
+        return !$this->isReplaced($file, $path, $stamp) && $this->rows->holds((int) $file->getId(), $request->text);
     }
 
     /**
@@ -241,9 +255,11 @@ final readonly class FileIndexer
             throw new \RuntimeException('There is no text or no model to index it with');
         }
         $groupKey = $this->folderNow($file, $request, $rowGroup);
-        $this->handOver($file->getFilePath(), $this->newRun($file, $request, $version, $modelId, $groupKey, $store, $stamp), $chunks);
+        $path = $file->getFilePath();
 
-        return IndexOutcome::pending(0, $groupKey, $store);
+        return $this->handOver($file, $request, $path, $this->newRun($file, $request, $version, $modelId, $groupKey, $store, $stamp), $chunks)
+            ? IndexOutcome::pending(0, $groupKey, $store)
+            : IndexOutcome::failed($groupKey);
     }
 
     private function newRun(File $file, IndexRequest $request, ?string $version, int $modelId, string $groupKey, string $store, ?string $stamp): IndexRun
@@ -267,11 +283,26 @@ final readonly class FileIndexer
         return $run;
     }
 
-    /** @param \Iterator<int, array{content: string, start_line: int, end_line: int}> $chunks */
-    private function handOver(string $path, IndexRun $run, \Iterator $chunks): void
+    /**
+     * @param \Iterator<int, array{content: string, start_line: int, end_line: int}> $chunks
+     *
+     * @return bool false when the file has another text by now: the place is for what is left of that one
+     */
+    private function handOver(File $file, IndexRequest $request, string $path, IndexRun $run, \Iterator $chunks): bool
     {
-        $this->spool->create($path, $run, $chunks);
-        $this->bus->dispatch(new IndexFileChunks($run->userId, $run->fileId, $run->token, $run->step));
+        $isPutAside = $this->completion->alone($run->fileId, function () use ($file, $request, $path, $run, $chunks): bool {
+            if (!$this->isCurrent($file, $request, $path, $run->stamp)) {
+                return false;
+            }
+            $this->spool->create($path, $run, $chunks);
+
+            return true;
+        });
+        if ($isPutAside) {
+            $this->bus->dispatch(new IndexFileChunks($run->userId, $run->fileId, $run->token, $run->step));
+        }
+
+        return $isPutAside;
     }
 
     /**

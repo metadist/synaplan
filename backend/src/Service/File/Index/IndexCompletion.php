@@ -52,7 +52,10 @@ final readonly class IndexCompletion
         if (!CloudFileVersion::publish($this->em, $file, $chunks, $path, fn (): bool => null === $stamp || $stamp === $this->stampOf($path))) {
             return false;
         }
-        $this->spool->discard($file->getFilePath());
+        // A request has put nothing aside when it ends here: what is there is of a newer one.
+        if ($of instanceof IndexRun && $of->token === $this->spool->load($file->getFilePath(), $of->fileId)?->token) {
+            $this->spool->discard($file->getFilePath());
+        }
 
         if (!$of->retainSource && '' !== $path) {
             $this->dropSource($file, $path);
@@ -92,6 +95,27 @@ final readonly class IndexCompletion
                 $this->files->deleteFile($path);
             }
         });
+    }
+
+    /**
+     * One at a time begins with a file, or puts aside what is left of it. Two
+     * that read different versions would else take each other's place.
+     *
+     * @template T
+     *
+     * @param callable(): T $work
+     *
+     * @return T
+     */
+    public function alone(int $fileId, callable $work): mixed
+    {
+        $lock = $this->locks->createLock('file-index-begin-'.$fileId, self::LOCK_SECONDS);
+        $lock->acquire(true);
+        try {
+            return $work();
+        } finally {
+            $lock->release();
+        }
     }
 
     public function lock(int $fileId): LockInterface
