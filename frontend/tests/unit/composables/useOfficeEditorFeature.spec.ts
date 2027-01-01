@@ -20,9 +20,8 @@ describe('canEditInOffice', () => {
     (name) => expect(canEditInOffice(name)).toBe(true)
   )
 
-  it.each(['scan.pdf', 'notes.txt', 'photo.jpg', ''])(
-    'does not offer it for "%s"',
-    (name) => expect(canEditInOffice(name)).toBe(false)
+  it.each(['scan.pdf', 'notes.txt', 'photo.jpg', ''])('does not offer it for "%s"', (name) =>
+    expect(canEditInOffice(name)).toBe(false)
   )
 
   it('needs the editor to be set up, and a browser', () => {
