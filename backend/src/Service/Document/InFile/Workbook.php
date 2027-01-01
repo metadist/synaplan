@@ -91,12 +91,15 @@ final class Workbook
                 // An old result would look like the new one.
                 $own = array_fill_keys(array_map(static fn (\DOMElement $formula): string => (string) $formula->parentElement?->getAttribute('r'), $this->package->elements($part, 'f')), null);
             }
-            $cells = [] === $own ? null : $this->cells[$name] ??= new SheetCells($this->package->part($part));
+            if ([] === $own) {
+                continue;
+            }
+            $cells = $this->cells[$name] ??= new SheetCells($this->package->part($part));
             foreach ($own as $address => $result) {
                 [$column, $row] = Coordinate::indexesFromString($address);
-                $cells?->result($column, $row, $result);
-                $this->package->touch($part);
+                $cells->result($column, $row, $result);
             }
+            $this->package->touch($part);
         }
     }
 

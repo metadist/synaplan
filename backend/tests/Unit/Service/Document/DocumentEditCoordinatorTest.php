@@ -34,6 +34,8 @@ use App\Service\Document\Tool\ReadOutlineTool;
 use App\Service\Document\Tool\SetCellsTool;
 use App\Service\Document\Tool\SetTableCellTool;
 use App\Service\Exception\StreamCancelledException;
+use App\Service\File\Office\FormulaProcess;
+use App\Service\File\Office\StructuredTextExtractor;
 use App\Service\File\UserUploadPathBuilder;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -707,7 +709,9 @@ final class DocumentEditCoordinatorTest extends TestCase
 
     private function copies(?DocumentRenderer $renderer = null): DocumentCopyStore
     {
-        return new DocumentCopyStore(new UserUploadPathBuilder(), $renderer ?? $this->createStub(DocumentRenderer::class), new DocumentTextProjector(), $this->createStub(EntityManagerInterface::class), sys_get_temp_dir());
+        $formulas = new FormulaProcess(new NullLogger());
+
+        return new DocumentCopyStore(new UserUploadPathBuilder(), $renderer ?? $this->createStub(DocumentRenderer::class), new DocumentTextProjector(), $formulas, new StructuredTextExtractor(new NullLogger(), $formulas), $this->createStub(EntityManagerInterface::class), sys_get_temp_dir());
     }
 
     private function coordinator(DocumentToolsConfig $config): DocumentEditCoordinator

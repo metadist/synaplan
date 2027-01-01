@@ -62,7 +62,7 @@ final class SetCellsTool extends AbstractDocumentTool
             }
             $existing = $sheet->getCell($address);
             $type = null === $formula ? self::typeOf($value, $row['type'] ?? null) : 'number';
-            $format = $existing?->numberFormat ?? ('date' === $type ? 'yyyy-mm-dd' : null);
+            $format = $existing->numberFormat ?? ('date' === $type ? 'yyyy-mm-dd' : null);
             $new[$address] = new CellModel(null === $formula ? $value : null, 'date' === $type ? 'string' : $type, $formula, $format, $existing?->style);
         }
         foreach ($new as $address => $cell) {

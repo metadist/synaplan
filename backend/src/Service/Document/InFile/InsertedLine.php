@@ -41,9 +41,10 @@ final readonly class InsertedLine
         $named = SheetTables::of($this->package, $own)->insert($this->at);
         foreach ($this->package->sheets() as $name => $sheet) {
             new SheetCells($this->package->part($sheet))->releaseAll();
-            $this->formulas($sheet, $name);
+            // PHP makes a number of a name like 2027.
+            $this->formulas($sheet, (string) $name);
             foreach ($this->package->related($sheet, 'table') as $table) {
-                $this->formulas($table, $name);
+                $this->formulas($table, (string) $name);
             }
             foreach ($this->package->related($sheet, 'drawing') as $drawing) {
                 foreach ([...$this->package->related($drawing, 'chart'), ...$this->package->related($drawing, 'chartEx')] as $chart) {
@@ -53,6 +54,7 @@ final readonly class InsertedLine
             }
         }
         $this->formulas($this->package->workbook(), '');
+        $this->leaveTheSheet($own);
         foreach ([$own, ...$this->package->related($own, 'table'), ...$this->package->related($own, 'comments'), ...$this->package->related($own, 'threadedComment')] as $part) {
             $this->ranges($part);
         }
@@ -81,11 +83,30 @@ final readonly class InsertedLine
         }
     }
 
+    /** An empty line at the edge of the sheet. Where something stands in it, the tools have refused before. */
+    private function leaveTheSheet(string $part): void
+    {
+        foreach ($this->package->elements($part, $this->at->isRow ? 'row' : 'c') as $element) {
+            $at = $element->getAttribute('r');
+            if ($this->at->isRow ? $this->at->dropsRow((int) $at) : str_starts_with($at, 'XFD')) {
+                $element->parentNode?->removeChild($element);
+            }
+        }
+    }
+
+    /** A filter counts the columns from the left side of its range. */
+    private function filters(string $part): void
+    {
+        foreach ($this->at->isRow ? [] : $this->package->elements($part, 'filterColumn') as $filter) {
+            [[$left]] = Coordinate::rangeBoundaries((string) $filter->parentElement?->getAttribute('ref'));
+            $column = (int) $left + (int) $filter->getAttribute('colId');
+            $filter->setAttribute('colId', (string) ($this->at->movedColumn($column) - $this->at->movedColumn((int) $left)));
+        }
+    }
+
     private function ranges(string $part): void
     {
-        if (!$this->at->isRow && [] !== $this->package->elements($part, 'filterColumn')) {
-            throw new NotInFileException('A filter goes by the number of its column');
-        }
+        $this->filters($part);
         foreach ($this->all($part) as $element) {
             foreach (self::RANGES as $name) {
                 $range = $element->getAttribute($name);
@@ -179,9 +200,13 @@ final readonly class InsertedLine
     {
         foreach ($this->package->elements($part, 'col') as $entry) {
             [$min, $max] = [(int) $entry->getAttribute('min'), (int) $entry->getAttribute('max')];
+            if ($this->at->dropsColumn($min)) {
+                $entry->parentNode?->removeChild($entry);
+                continue;
+            }
             // The new column is as wide as the one on its left.
             $entry->setAttribute('min', (string) $this->at->movedColumn($min));
-            $entry->setAttribute('max', (string) min(16_384, $max + ($max >= $this->at->column - 1 ? 1 : 0)));
+            $entry->setAttribute('max', (string) ($max === $this->at->column - 1 ? $max + 1 : $this->at->movedColumn($max)));
         }
         new SheetCells($this->package->part($part))->addColumn($this->at->column);
     }
@@ -194,6 +219,6 @@ final readonly class InsertedLine
     /** @return list<\DOMElement> */
     private function all(string $part): array
     {
-        return array_values(iterator_to_array($this->package->part($part)->getElementsByTagName('*'), false));
+        return iterator_to_array($this->package->part($part)->getElementsByTagName('*'), false);
     }
 }

@@ -28,6 +28,8 @@ use App\Service\Document\Tool\DocumentSession;
 use App\Service\Document\Tool\InsertBlockTool;
 use App\Service\Document\Tool\RebuildDocumentTool;
 use App\Service\Document\Tool\ReplaceTextTool;
+use App\Service\File\Office\FormulaProcess;
+use App\Service\File\Office\StructuredTextExtractor;
 use App\Service\File\UserUploadPathBuilder;
 use App\Tests\Support\OfficeFileFixture;
 use Doctrine\ORM\EntityManagerInterface;
@@ -240,6 +242,8 @@ final class UploadedFileEditTest extends TestCase
             return 'docx';
         });
 
+        $formulas = new FormulaProcess(new NullLogger());
+
         return new DocumentEditCoordinator(
             $this->createStub(DocumentToolsConfig::class),
             $loop,
@@ -248,7 +252,7 @@ final class UploadedFileEditTest extends TestCase
             $serializer,
             new DocumentTextProjector(),
             $this->createStub(FileRepository::class),
-            new DocumentCopyStore(new UserUploadPathBuilder(), $renderer, new DocumentTextProjector(), $this->createStub(EntityManagerInterface::class), $this->dir),
+            new DocumentCopyStore(new UserUploadPathBuilder(), $renderer, new DocumentTextProjector(), $formulas, new StructuredTextExtractor(new NullLogger(), $formulas), $this->createStub(EntityManagerInterface::class), $this->dir),
             new NullLogger(),
             $this->dir,
         );

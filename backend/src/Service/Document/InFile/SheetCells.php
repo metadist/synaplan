@@ -25,11 +25,15 @@ final class SheetCells
     public function __construct(private readonly \DOMDocument $sheet)
     {
         $this->data = $this->first('sheetData') ?? throw new NotInFileException('The sheet has no cells');
+        $number = 0;
         foreach ($this->data->childNodes as $row) {
             if ($row instanceof \DOMElement) {
-                $this->rows[self::number($row->getAttribute('r'))] = $row;
+                $number = '' === $row->getAttribute('r') ? $number + 1 : self::number($row->getAttribute('r'));
+                $row->setAttribute('r', (string) $number);
+                $this->rows[$number] = $row;
             }
         }
+        $this->addressAll();
     }
 
     public function has(int $column, int $row): bool
@@ -94,7 +98,7 @@ final class SheetCells
     /** Gives every cell a formula of its own. */
     public function releaseAll(): void
     {
-        $this->release(array_map(static fn (\DOMAttr $address): string => $address->value, iterator_to_array(new \DOMXPath($this->sheet)->query('//*[local-name()="f"][@t="shared"][@ref]/../@r') ?: [], false)));
+        $this->release(array_map(static fn (\DOMNameSpaceNode|\DOMNode $address): string => (string) $address->nodeValue, iterator_to_array(new \DOMXPath($this->sheet)->query('//*[local-name()="f"][@t="shared"][@ref]/../@r') ?: [], false)));
     }
 
     /**
@@ -215,6 +219,21 @@ final class SheetCells
         ksort($this->cells[$row]);
 
         return $cell;
+    }
+
+    /** Some programs leave out the addresses: then a cell stands right behind the one before it. */
+    private function addressAll(): void
+    {
+        foreach (new \DOMXPath($this->sheet)->query('//*[local-name()="c"][not(@r)]/..') ?: [] as $row) {
+            $column = 0;
+            foreach ($row->childNodes as $cell) {
+                if ($row instanceof \DOMElement && $cell instanceof \DOMElement && 'c' === $cell->localName) {
+                    $at = A1Helper::split($cell->getAttribute('r'));
+                    $column = null === $at ? $column + 1 : A1Helper::columnIndex($at[0]);
+                    $cell->setAttribute('r', A1Helper::columnLetter($column).$row->getAttribute('r'));
+                }
+            }
+        }
     }
 
     /** @return array<int, \DOMElement> by column, in order */

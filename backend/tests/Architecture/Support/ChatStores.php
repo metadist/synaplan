@@ -66,6 +66,8 @@ final class ChatStores
             'Service/Document/DocumentOfficeMergeService',
             'Service/Document/InFile/OfficePackage',
             'Service/Document/InFile/OfficeText',
+            'Service/Document/InFile/Workbook',
+            'Service/Document/InFile/WorkbookPackage',
             'Service/Document/Render/DocxRenderer',
             'Service/Document/Render/PptxRendererAdapter',
             'Service/Document/Render/XlsxRenderer',

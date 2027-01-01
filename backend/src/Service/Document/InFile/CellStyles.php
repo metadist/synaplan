@@ -27,8 +27,12 @@ final class CellStyles
                 $this->lists[(string) $list->localName] = $list;
             }
         }
-        if (!isset($this->lists['cellXfs'], $this->lists['fonts'], $this->lists['fills'])) {
-            throw new NotInFileException('The styles of the file are not complete');
+        foreach (['cellXfs' => 'xf', 'fonts' => 'font', 'fills' => 'fill'] as $list => $entry) {
+            $entries = $this->lists[$list]->childNodes ?? throw new NotInFileException('The styles of the file are not complete');
+            // Two versions of one entry, for two programs: then the numbers are not the places in the list.
+            if (array_any(iterator_to_array($entries, false), static fn (\DOMNode $child): bool => $child instanceof \DOMElement && $entry !== $child->localName)) {
+                throw new NotInFileException('The styles of the file have more than one version');
+            }
         }
     }
 

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Service\Document\Model;
 
 use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
+use PhpOffice\PhpSpreadsheet\Exception as SpreadsheetException;
 use PhpOffice\PhpSpreadsheet\ReferenceHelper;
 
 /**
@@ -13,6 +14,9 @@ use PhpOffice\PhpSpreadsheet\ReferenceHelper;
  */
 final readonly class CellInsertion
 {
+    private const LAST_COLUMN = 16_384;
+    private const LAST_ROW = 1_048_576;
+    private const LAST_LINE = '/"(?:[^"]|"")*"|\'(?:[^\']|\'\')*\'|(?<=[A-Z$:])1048576(?!\d)|(?<![\w.$])\$?XFD(?![A-Z_.(])/i';
     private const TEXT_OR_OTHER_SHEET = '/"(?:[^"]|"")*"|(?:\'(?:[^\']|\'\')+\'|[^\s"\'!(),;:+\-*\/^&=<>{}]+)!(?:\$?[A-Z]{1,3}\$?\d+(?::\$?[A-Z]{1,3}\$?\d+)?|\$?\d+:\$?\d+|\$?[A-Z]{1,3}:\$?[A-Z]{1,3})/i';
 
     private function __construct(
@@ -33,15 +37,26 @@ final readonly class CellInsertion
         return new self($sheet, $column, 1, false);
     }
 
-    /** A column and a row as they are called afterwards. */
+    /** A column and a row as they are called afterwards. What reaches to the edge of the sheet still does. */
     public function movedColumn(int $column): int
     {
-        return !$this->isRow && $column >= $this->column ? $column + 1 : $column;
+        return !$this->isRow && $column >= $this->column ? min(self::LAST_COLUMN, $column + 1) : $column;
     }
 
     public function movedRow(int $row): int
     {
-        return $this->isRow && $row >= $this->row ? $row + 1 : $row;
+        return $this->isRow && $row >= $this->row ? min(self::LAST_ROW, $row + 1) : $row;
+    }
+
+    /** Whether the line is the one that the new one pushes out of the sheet. */
+    public function dropsColumn(int $column): bool
+    {
+        return !$this->isRow && self::LAST_COLUMN === $column;
+    }
+
+    public function dropsRow(int $row): bool
+    {
+        return $this->isRow && self::LAST_ROW === $row;
     }
 
     /** One address or several ranges with a space between them, as the XML lists them. */
@@ -61,7 +76,7 @@ final readonly class CellInsertion
         return (string) preg_replace_callback(self::TEXT_OR_OTHER_SHEET, fn (array $part): string => '"' === $part[0][0] ? $part[0] : $this->references($part[0]), $formula);
     }
 
-    /** @throws \PhpOffice\PhpSpreadsheet\Exception when a cell would be pushed over the edge of the sheet; nothing is changed then */
+    /** @throws SpreadsheetException when a cell would be pushed over the edge of the sheet; nothing is changed then */
     public function applyTo(SpreadsheetModel $model): void
     {
         $moved = [];
@@ -69,6 +84,13 @@ final readonly class CellInsertion
             $isHere = 0 === strcasecmp($sheet->name, $this->sheet);
             $cells = [];
             foreach ($sheet->cells as $address => $cell) {
+                [$column, $row] = Coordinate::indexesFromString($address);
+                if ($isHere && ($this->dropsColumn($column) || $this->dropsRow($row))) {
+                    if (null !== $cell->formula || !\in_array($cell->value, [null, ''], true)) {
+                        throw new SpreadsheetException('The sheet is used up to its edge');
+                    }
+                    continue;
+                }
                 $formula = null === $cell->formula ? null : $this->formula($cell->formula, $sheet->name);
                 $cells[$isHere ? $this->moved($address) : $address] = $formula === $cell->formula ? $cell : new CellModel($cell->value, $cell->type, $formula, $cell->numberFormat, $cell->style);
             }
@@ -83,6 +105,13 @@ final readonly class CellInsertion
 
     private function references(string $formula): string
     {
+        // The last line has no next one, so the one before it is moved there.
+        $formula = (string) preg_replace_callback(self::LAST_LINE, fn (array $part): string => match (true) {
+            '1048576' === $part[0] => $this->isRow ? '1048575' : $part[0],
+            'XFD' === strtoupper(ltrim($part[0], '$')) => $this->isRow ? $part[0] : substr($part[0], 0, -1).'C',
+            default => $part[0],
+        }, $formula);
+
         return ReferenceHelper::getInstance()->updateFormulaReferences($formula, Coordinate::stringFromColumnIndex($this->column).$this->row, $this->isRow ? 0 : 1, $this->isRow ? 1 : 0, $this->sheet, true);
     }
 }

@@ -123,7 +123,7 @@ final class WorkbookPackage
     /** @return list<string> the parts of that type the part points to */
     public function related(string $part, string $type): array
     {
-        return array_values(array_column(array_filter($this->relations($part), static fn (array $relation): bool => $type === $relation['type']), 'part'));
+        return array_column(array_filter($this->relations($part), static fn (array $relation): bool => $type === $relation['type']), 'part');
     }
 
     public function part(string $name): \DOMDocument
