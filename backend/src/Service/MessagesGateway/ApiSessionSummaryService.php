@@ -58,6 +58,8 @@ final readonly class ApiSessionSummaryService
     private const PENDING_MAX_ITEMS = 20;
     private const PENDING_MAX_CHARS = 8000;
     private const SUMMARY_MAX_CHARS = 600;
+    /** How much of the start of a session stays where no model sums it up. */
+    private const SESSION_START_MAX_CHARS = 200;
     private const REFRESH_MIN_INTERVAL_SECONDS = 120;
     private const REFRESH_EVERY_N_REQUESTS = 5;
     private const REPLICATED_AFTER_SECONDS = 10;
@@ -196,7 +198,7 @@ final readonly class ApiSessionSummaryService
     private function summarize(User $user, string $previousSummary, array $pending, string $client, string $model, string $language, ?int $summaryModelId): ?string
     {
         if (SummarizeApiSessionCommand::NO_MODEL === $summaryModelId) {
-            return $this->plainExcerptSummary($pending);
+            return $this->plainExcerptSummary($previousSummary, $pending);
         }
         $userId = (int) $user->getId();
         $modelConfig = null === $summaryModelId ? $this->modelConfigService->getSummaryModelConfig($userId) : [
@@ -209,7 +211,7 @@ final readonly class ApiSessionSummaryService
         // The dev stub answers with a canned "demo mode" paragraph and a
         // placeholder image. That must not become the session log.
         if ('test' === $provider || !\is_string($modelName) || '' === trim($modelName)) {
-            return $this->plainExcerptSummary($pending);
+            return $this->plainExcerptSummary($previousSummary, $pending);
         }
 
         $sections = [];
@@ -568,10 +570,12 @@ final readonly class ApiSessionSummaryService
     /**
      * Factual stand-in when no real summarizer model is configured, or none may read the session.
      * Uses the person's own request text, never the dev stub's canned reply.
+     * The start of the session stays in front of what they asked last, so the
+     * task it began with is not lost.
      *
      * @param list<string> $pending
      */
-    private function plainExcerptSummary(array $pending): string
+    private function plainExcerptSummary(string $previous, array $pending): string
     {
         $bits = [];
         foreach ($pending as $entry) {
@@ -583,10 +587,14 @@ final readonly class ApiSessionSummaryService
         }
 
         if ([] === $bits) {
-            return '';
+            return $previous;
+        }
+        if ('' === $previous) {
+            return $this->clip(implode(' ', $bits), self::SUMMARY_MAX_CHARS);
         }
 
-        return $this->clip(implode(' ', $bits), self::SUMMARY_MAX_CHARS);
+        return $this->clip($previous, self::SESSION_START_MAX_CHARS).' '
+            .$this->clip(implode(' ', $bits), self::SUMMARY_MAX_CHARS - self::SESSION_START_MAX_CHARS - 3);
     }
 
     private function clip(string $value, int $maxChars): string

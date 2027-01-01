@@ -168,6 +168,24 @@ final class ApiSessionSummaryServiceTest extends TestCase
         $this->assertSame('Fix the parser', $this->readState()['summary']);
     }
 
+    /** No model folds the new requests in, so the task the session began with has to stay by itself. */
+    public function testALaterRefreshWithoutAModelKeepsTheStartOfTheSession(): void
+    {
+        $this->messageRepository->method('findOneBy')->willReturn(null);
+        $this->em->method('persist')->willReturnCallback(fn (object $entity) => self::assignId($entity));
+        $this->aiFacade->expects($this->never())->method('chat');
+        $start = 'Fix the CSV parser. '.str_repeat('It fails on quoted fields. ', 30);
+
+        foreach ([$start, 'Now add a test for quotes. '.str_repeat('Cover each case. ', 60), 'And update the changelog'] as $request) {
+            $this->service->record(self::USER_ID, self::SESSION_KEY, 'kilo-code', 'claude-opus-5-6', $request, 'Done.', summaryModelId: SummarizeApiSessionCommand::NO_MODEL);
+            $summary = $this->readState()['summary'];
+            self::assertStringStartsWith('Fix the CSV parser.', $summary);
+            self::assertStringContainsString(substr($request, 0, 24), $summary);
+            self::assertLessThanOrEqual(601, mb_strlen($summary));
+            $this->seedState(['lastRefreshAt' => 0] + $this->readState());
+        }
+    }
+
     public function testRequestInsideDebounceWindowOnlyBuffersExcerpt(): void
     {
         $this->seedState([
