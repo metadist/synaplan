@@ -52,7 +52,7 @@ final class CodingClientConfigTest extends TestCase
 
         self::assertSame([
             'model' => 'synaplan/z-ai/glm-5.3',
-            'small_model' => 'synaplan/z-ai/glm-5.3-flash',
+            'small_model' => 'synaplan/model-of-the-session',
             'provider' => ['synaplan' => [
                 'npm' => '@ai-sdk/openai-compatible',
                 'name' => 'Synaplan',
@@ -148,10 +148,9 @@ final class CodingClientConfigTest extends TestCase
         $json = $dear->getJson();
         unset($json['cache_read_price_per_1M']);
         $dear->setJson($json);
-        $this->catalog = [$dear, $this->model(2, 'Other', 'cheap', ['tool_use'], 200_000, 16_000, [0.2, 0.5, 0.05])];
+        $this->catalog = [$dear];
 
         self::assertSame(['input' => 2.2, 'output' => 8.8, 'cache_read' => 1.1], $this->offered('dear')['cost']);
-        self::assertSame('synaplan/cheap', $this->config()->forUser(self::USER)['small_model'], '0.008 a thousand is more than 0.5 a million');
     }
 
     public function testTheFeeOfTheProviderIsPartOfThePrice(): void
@@ -161,45 +160,32 @@ final class CodingClientConfigTest extends TestCase
         self::assertSame(['input' => 1.155, 'output' => 2.31, 'cache_read' => 0.1155], $this->offered('z-ai/glm-5.3')['cost'], 'the fee of 5 percent, and the markup of 10 on both');
     }
 
-    /** Grok charges more once a prompt passes 200,000 tokens, which the clients can show. */
-    public function testAPriceStepTheClientsKnowIsNamedAndNotWorkedInto(): void
-    {
-        $tier = ModelCatalog::contextPricing('grok-4.7');
-        self::assertNotNull($tier);
-        self::assertSame(200_000, $tier['threshold_tokens']);
-        $this->catalog = [$this->model(1, 'xAI', 'grok-4.7', ['tool_use'], 1_000_000, 64_000, [2.0, 6.0, 0.5])];
-
-        $offered = $this->offered('grok-4.7');
-
-        self::assertSame(200_000, $offered['limit']['input']);
-        self::assertSame([
-            'input' => 2.2,
-            'output' => 6.6,
-            'cache_read' => 0.55,
-            'context_over_200k' => [
-                'input' => round($tier['price_in_above'] * 1.1, 6),
-                'output' => round($tier['price_out_above'] * 1.1, 6),
-                'cache_read' => round(($tier['cache_price_in_above'] ?? 0.0) * 1.1, 6),
-            ],
-        ], $offered['cost']);
-    }
-
-    /** No client can be told about a price step at another size, so the work stays below it. */
-    public function testAPriceStepTheClientsDoNotKnowIsNotReached(): void
+    /**
+     * Some providers charge the whole request more from a size on, and the
+     * clients drop that price from a configuration. So the work stays below
+     * it, with room for the results of one step: the clients condense 20,000
+     * tokens before the limit, and only after a step.
+     */
+    #[DataProvider('dearerAboveASize')]
+    public function testTheWorkStaysBelowASizeFromWhichARequestCostsMore(string $service, string $providerId, int $window): void
     {
         $this->claudeAllowed = true;
-        $this->catalog = [
-            $this->model(1, 'Anthropic', 'claude-haiku-5-5', ['tool_use'], 200_000, 64_000),
-            $this->model(2, 'OpenAI', 'gpt-6.1-sol', ['tool_use'], 1_050_000, 128_000),
-        ];
-        foreach ($this->catalog as $model) {
-            $threshold = ModelCatalog::contextPricing($model->getProviderId())['threshold_tokens'] ?? null;
-            self::assertNotNull($threshold, $model->getProviderId());
-            $offered = $this->offered($model->getProviderId());
+        $this->catalog = [$this->model(1, $service, $providerId, ['tool_use'], $window, 64_000)];
+        $threshold = ModelCatalog::contextPricing($providerId)['threshold_tokens'] ?? null;
+        self::assertNotNull($threshold);
 
-            self::assertLessThanOrEqual($threshold, $offered['limit']['input']);
-            self::assertArrayNotHasKey('context_over_200k', $offered['cost']);
-        }
+        $offered = $this->offered($providerId);
+
+        self::assertLessThanOrEqual($threshold - 40_000, $offered['limit']['input'] - 20_000);
+        self::assertSame(['input', 'output', 'cache_read'], array_keys($offered['cost']));
+    }
+
+    /** @return iterable<string, array{string, string, int}> */
+    public static function dearerAboveASize(): iterable
+    {
+        yield 'from 100,000 tokens' => ['Anthropic', 'claude-haiku-5-5', 200_000];
+        yield 'from 200,000 tokens' => ['xAI', 'grok-4.7', 500_000];
+        yield 'from 272,000 tokens' => ['OpenAI', 'gpt-6.1-sol', 1_050_000];
     }
 
     /**
@@ -292,15 +278,15 @@ final class CodingClientConfigTest extends TestCase
         self::assertSame('synaplan/general', $this->config()->forUser(self::USER)['model']);
     }
 
-    public function testSideJobsStayWithTheServiceOfTheMainModel(): void
+    /** A name no model has: then both clients name a session with the model it runs on. */
+    public function testSideJobsGoToTheModelOfTheSession(): void
     {
-        $this->catalog = [
-            $this->model(1, 'TensorX', 'z-ai/glm-5.3', ['tool_use'], 200_000, 16_000, [1.75, 4.5, 0.4]),
-            $this->model(2, 'Other', 'cheaper elsewhere', ['tool_use'], 200_000, 16_000, [0.01, 0.01, 0.01]),
-            $this->model(3, 'TensorX', 'no price', ['tool_use'], 200_000, 16_000, [0.0, 0.0, 0.0]),
-        ];
+        $this->catalog = [$this->model(1, 'TensorX', 'z-ai/glm-5.3', ['tool_use'], 200_000, 16_000)];
 
-        self::assertSame('synaplan/z-ai/glm-5.3', $this->config()->forUser(self::USER)['small_model']);
+        $config = $this->config()->forUser(self::USER);
+
+        self::assertStringStartsWith('synaplan/', $config['small_model']);
+        self::assertArrayNotHasKey(substr($config['small_model'], \strlen('synaplan/')), $config['provider']['synaplan']['models']);
     }
 
     public function testWithoutAFitModelThereIsNothingToConfigure(): void
@@ -310,7 +296,6 @@ final class CodingClientConfigTest extends TestCase
             'command' => 'kilo auth login https://synaplan.example',
             'apiBaseUrl' => 'https://synaplan.example/v1',
             'model' => null,
-            'sideJobModel' => null,
             'models' => [],
         ], (new CodingClientSetup($this->config(), $this->models()))->forUser(self::USER));
     }
@@ -325,7 +310,6 @@ final class CodingClientConfigTest extends TestCase
         $setup = (new CodingClientSetup($this->config(), $this->models()))->forUser(self::USER);
 
         self::assertSame('z-ai/glm-5.3', $setup['model']);
-        self::assertSame('z-ai/glm-5.3-flash', $setup['sideJobModel']);
         self::assertCount(2, $setup['models']);
         self::assertSame([
             'id' => 'z-ai/glm-5.3',
@@ -375,7 +359,7 @@ final class CodingClientConfigTest extends TestCase
         $config->method('getDefaultModel')->willReturn($this->defaultModel);
         $config->method('getConfiguredDefaultModel')->willReturn($this->defaultModel);
 
-        return new CodingModels($this->modelList($repository, $gate), $this->gatewayModels($repository, $config), $readiness, $gateway, $config, $this->prices());
+        return new CodingModels($this->modelList($repository, $gate), $this->gatewayModels($repository, $config), $readiness, $gateway, $config);
     }
 
     /**

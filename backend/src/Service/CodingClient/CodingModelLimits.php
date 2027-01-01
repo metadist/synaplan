@@ -18,8 +18,9 @@ use App\Model\ModelCatalog;
  * knows the true window, and condenses at the limit.
  *
  * Some providers charge every token of a request more once its prompt passes
- * a size. There the working limit ends at that size, so a conversation does
- * not become dearer by growing on.
+ * a size. There the working limit ends before that size, so a conversation
+ * does not become dearer by growing on, and the clients do not show too low a
+ * price: they cannot be told the higher one ({@see CodingModelPrices}).
  *
  * With a working limit the clients keep 20,000 tokens free below it, however
  * long the answer may get. So the limit itself leaves room for the longest
@@ -33,6 +34,14 @@ final readonly class CodingModelLimits
 
     /** The longest answer the clients ask for in one step, whatever the model can write. */
     private const CLIENT_MAX_ANSWER = 32_000;
+
+    /**
+     * Kept free below a size from which a request costs more. The clients
+     * condense after a step, and the step before may have added several tool
+     * results of up to 50 KB each. With the 20,000 tokens the clients keep
+     * free themselves, three of those still fit.
+     */
+    private const ROOM_FOR_A_STEP = 20_000;
 
     /** For a catalog row that names no output ceiling. */
     private const DEFAULT_MAX_OUTPUT = 8_192;
@@ -50,7 +59,8 @@ final readonly class CodingModelLimits
         // Some rows name an output ceiling as large as the window itself.
         $output = min($model->getMaxOutputTokens() ?? self::DEFAULT_MAX_OUTPUT, intdiv($context, 2));
 
-        $working = min(self::WORKING_WINDOW, ModelCatalog::contextPricing($model->getProviderId())['threshold_tokens'] ?? self::WORKING_WINDOW);
+        $dearerFrom = ModelCatalog::contextPricing($model->getProviderId())['threshold_tokens'] ?? null;
+        $working = null === $dearerFrom ? self::WORKING_WINDOW : min(self::WORKING_WINDOW, $dearerFrom - self::ROOM_FOR_A_STEP);
 
         return new self($context, $output, $context > $working ? min($working, $context - min($output, self::CLIENT_MAX_ANSWER)) : null);
     }

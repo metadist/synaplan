@@ -3,18 +3,18 @@
 
 # Kilo Code with Synaplan
 
-> **In this guide:** How to write code with [Kilo Code](https://kilo.ai) on the AI models of a Synaplan account: the three commands to start, how the agent works through a task, how it uses the context window and what a step costs, the limits that apply, and what an operator sets up.
+> **In this guide:** How to write code with [Kilo Code](https://kilo.ai) on the AI models of a Synaplan account: the three commands to start, the VS Code extension, how to choose a model, how the agent works through a task, how it uses the context window and what a step costs, the limits that apply, and what an operator sets up.
 
 Kilo Code is an open-source coding agent for the terminal, VS Code and JetBrains. It reads and changes the files of a project on your computer. Synaplan supplies the AI model, keeps the account and its budget, and records the usage. The first choice for coding is **GLM 5.3**, served by TensorX.
 
 ## Start coding
 
-You need a Synaplan account that may use API keys (a paid plan on an installation that sells plans) and [Node.js](https://nodejs.org).
+You need a Synaplan account that may use API keys (a paid plan on an installation that sells plans) and [Node.js](https://nodejs.org). These three steps are for the terminal. For the editor, go to [Kilo Code in VS Code](#kilo-code-in-vs-code).
 
 ```bash
-npm install -g @kilocode/cli                    # 1. install Kilo Code
-kilo auth login https://your-synaplan-host      # 2. connect it to your account
-cd your-project && kilo                         # 3. start coding
+npm install -g @kilocode/cli                  # 1. install
+kilo auth login https://your-synaplan-host    # 2. connect
+cd your-project && kilo                       # 3. start coding
 ```
 
 Step 2 prints an address. Open it, check that the code on the page is the code at the end of the address, and press **Allow**. The terminal goes on by itself. There is no key to copy and no file to edit: Kilo Code now has every coding model of your account, with its context window, output limit and price, and starts with GLM 5.3.
@@ -23,13 +23,23 @@ Then type what you want, for example:
 
 > The test suite fails. Find the reason, fix the code, then add a function `discount(items, percent)` with tests, and run the tests.
 
-The page **Apps → Kilo Code** in Synaplan shows the same three commands with the address of your installation filled in, and the list of models.
+The page **Apps → Kilo Code** in Synaplan shows the same commands with the address of your installation filled in, and the list of models.
 
-### VS Code and JetBrains
+### Commands to know
 
-Install the Kilo Code extension and run step 2 in a terminal once. The extension reads the same connection as the command line. Restart the editor if it was open.
+| In the terminal | What it does |
+| --------------- | ------------ |
+| `/models` | Choose another [model](#choose-a-model) |
+| Tab | Change the agent: `code`, `plan`, `ask`, `debug` |
+| `@` and a file name | Point the agent at a file, so it does not have to search |
+| `!` at the start of a line | Run a command yourself. The agent sees the output |
+| Escape, twice | Stop the agent |
+| `/undo` | Take back your last instruction and the changes to files that followed it (in a Git project) |
+| `/compact` | [Condense](#condensing) the conversation now |
+| `/new`, `/sessions` | Start a new session, go back to an earlier one |
+| `/init` | Write an `AGENTS.md` file with the rules of the project |
 
-Without a terminal, enter the connection by hand: **Settings → Providers → Custom provider** in Kilo Code. The page **Apps → Kilo Code** lists the values to copy, and the key comes from **Apps → API & developers**. Enter the context window yourself: the form does not read it from Synaplan, and [without it a long session is never condensed](#condensing).
+`kilo --continue` opens the last session again. `kilo run "…"` works off one instruction without the interface, for scripts.
 
 ### OpenCode
 
@@ -38,6 +48,135 @@ Kilo Code is built on [OpenCode](https://opencode.ai), which connects the same w
 ```bash
 opencode auth login https://your-synaplan-host
 ```
+
+## Kilo Code in VS Code
+
+The extension is the same agent in a side panel, and it uses the same login. Three steps, with nothing else to install but Node.js:
+
+1. Open **Extensions** and install **Kilo Code** (publisher Kilo Code, `kilocode.kilo-code`).
+2. Open a terminal in VS Code (**Terminal → New Terminal**), run this command, open the address it prints and press **Allow**:
+
+   ```bash
+   npx -y @kilocode/cli auth login https://your-synaplan-host
+   ```
+
+3. Click the Kilo Code icon in the side bar and type `/reload` once. The line under the input now says **GLM 5.3 (TensorX)**, and you can start.
+
+If you already connected Kilo Code in a terminal on this computer, leave out step 2. Under **Settings → Providers** in Kilo Code, Synaplan is then listed as a connected provider. You do not have to change anything there: Synaplan sends models, limits and prices at every start.
+
+**Permissions.** At the first start the extension asks how you want to work. **Review first** shows every change as a diff and asks before it edits a file or runs a command. **High autonomy** edits and runs commands in the project without asking. The choice is written to `~/.config/kilo/kilo.jsonc`, so it also holds for Kilo Code in the terminal.
+
+**Model.** Click the name under the input, or type `/models`. Each entry names the service it belongs to, and yours say **Synaplan**. The choice holds for the open session. For new sessions, set the **Default Model** under **Settings → Models**, where you can also give each agent its own model.
+
+**Context window.** The top of the panel shows the cost of the session and the share of the window in use. The icon next to them condenses the conversation. **Settings → Context** has the switch and the limit for [automatic condensing](#condensing).
+
+**Remote work.** With Remote SSH, WSL or a dev container, run step 2 in the terminal of that VS Code window. Kilo Code then works on that computer, and the login has to be there. The page with **Allow** may warn that the terminal is in another network, which is normal in this case.
+
+### Without Node.js
+
+The extension brings its own copy of Kilo Code, which can log in too. On Linux and macOS, run this in the terminal of VS Code:
+
+```bash
+"$(ls -d ~/.vscode/extensions/kilocode.kilo-code-*/bin/kilo | tail -1)" auth login https://your-synaplan-host
+```
+
+On a remote computer the folder is `~/.vscode-server/extensions`. On Windows the file is `bin\kilo.exe` in the folder of the extension.
+
+### With an API key
+
+Without a terminal, enter the connection in a form:
+
+1. Create a key in Synaplan under **Apps → API & developers**.
+2. In Kilo Code, open **Settings → Providers → Custom provider** and press **Connect**. Enter `synaplan` as provider ID, `https://your-synaplan-host/v1` as base URL, and the key.
+3. Kilo Code fetches the list of models and ticks all of them, those for images and speech too. Press **Deselect all**, choose the ones you want to code with, and save.
+4. The form does not ask for the context window, and [without it a long session is never condensed](#condensing). Open **Global Config** at the top of the settings and add the limits to each model. **Apps → Kilo Code** in Synaplan has the line for the default model ready to copy.
+
+```jsonc
+"z-ai/glm-5.3": {
+  "name": "GLM 5.3",
+  "limit": { "context": 1048576, "input": 256000, "output": 64000 }
+}
+```
+
+The login saves you steps 3 and 4, and it keeps models and limits up to date.
+
+### JetBrains
+
+The plugin for JetBrains IDEs uses the same login: run step 2 in the terminal of the IDE and restart it.
+
+## Choose a model
+
+A session starts with the coding model of your Synaplan. That is GLM 5.3, unless your administrator named another one or you chose one yourself. `/models` opens the list.
+
+> [!IMPORTANT]
+> In the terminal, type `synaplan` and a part of the name, for example `synaplan flash`. The list begins with the models of Kilo's own service, and many have the same names. If you choose one of those, Kilo Code asks you to sign in with Kilo. Your models stand under the heading **Synaplan**.
+
+To see only the models of Synaplan, add this to `~/.config/kilo/kilo.jsonc`:
+
+```jsonc
+{ "enabled_providers": ["synaplan"] }
+```
+
+| Key or command | What it does |
+| -------------- | ------------ |
+| `/models`, or Ctrl+X and then M | Opens the list |
+| Ctrl+F in the list | Marks a favorite |
+| F2, Shift+F2 | Next or previous model you used lately |
+| `kilo -m synaplan/z-ai/glm-5.3-flash` | Starts with this model |
+| `kilo models synaplan` | Prints the ids of all your models. `--verbose` adds limits and prices |
+
+### Which model for what
+
+| | GLM 5.3 (TensorX) | GLM 5.3 Flash (TensorX) |
+| --- | --- | --- |
+| Id | `z-ai/glm-5.3` | `z-ai/glm-5.3-flash` |
+| Use it for | Everything that needs thought: a new feature, a bug nobody understands, a change across many files | Clear, small work: a rename, a test after a pattern, a text, a question about the code |
+| Reads images | No | Yes, for example a screenshot of a faulty page |
+| Context window / working window | 1,048,576 / 256,000 | 1,048,576 / 256,000 |
+| Price of a million tokens: input / cached input / output | US$1.75 / 0.4375 / 4.50 | US$0.20 / 0.05 / 0.50 |
+
+These are TensorX's list prices on 1 January 2027. Your Synaplan may add a fee and a markup, and Kilo Code shows the price with both.
+
+- **Compare the cached price first.** In a coding session most of the input comes from [the provider's cache](#the-cache). A model with cheap input and no discount for the cache can cost more than GLM 5.3.
+- **The same model from several providers** is listed once for each, with the provider in brackets: GLM 5.3 (TensorX), GLM 5.3 (Scaleway). Price and context window differ, and so does the place where your code is processed. An id always stands for one provider.
+- **Thinking levels.** Kilo Code offers none for the models of Synaplan. Each thinks as much as its provider has set.
+- **A model is missing** when your plan or group does not allow it, when it cannot call tools, or when its context window is unknown or too small. **Apps → Kilo Code** lists those you have, and [the rules](#for-operators) are below.
+
+### Which model a session uses
+
+The first of these that exists wins:
+
+1. The model you chose in this run, with `/models` or `-m`.
+2. The model your `kilo.jsonc` names for the agent.
+3. The model you last chose for this agent. Kilo Code in the terminal remembers it for each agent, also after a restart.
+4. The `model` in your `kilo.jsonc`, or else the one Synaplan names.
+
+So when a session in the terminal no longer starts with GLM 5.3, an earlier choice of yours is the reason: choose GLM 5.3 once more. `kilo run` does not use point 3.
+
+To settle it for good, for yourself in `~/.config/kilo/kilo.jsonc` or for everybody in a project in its `kilo.jsonc`:
+
+```jsonc
+{
+  "model": "synaplan/z-ai/glm-5.3",
+  "agent": {
+    "ask": { "model": "synaplan/z-ai/glm-5.3-flash" },
+    "explore": { "model": "synaplan/z-ai/glm-5.3-flash" }
+  }
+}
+```
+
+Here questions and searches through the code go to the cheaper model, and the work stays with GLM 5.3. A model id in `kilo.jsonc` is always `synaplan/` and the id from the list. The file of the project wins over your own, and your own over what Synaplan sends.
+
+**Side jobs**, such as the title of a new session, go to the model of the session. So nothing you type reaches a provider you did not choose. To give them to a cheaper model, set `"small_model": "synaplan/z-ai/glm-5.3-flash"`.
+
+### Change the model in the middle of a session
+
+You can, and the conversation stays. Two things happen:
+
+- The new model has nothing in its cache, so the next step pays the full input price for the whole conversation. With 100,000 tokens on GLM 5.3 that is US$0.18 instead of US$0.04.
+- If the conversation is longer than the working window of the new model, Kilo Code condenses it first.
+
+Change the model between two tasks. In the middle of one, run `/compact` before you change, while the model that can read the whole conversation is still at work.
 
 ## How the coding is done
 
@@ -92,12 +231,11 @@ The instruction above, on a small Python project, took ten steps and 20 seconds 
 
 What keeps the loop in hand:
 
-- **Permissions.** Kilo Code reads and edits files inside the project, and asks before it runs a command that is not on its list of safe ones, leaves the project folder, or reads a `.env` file. In JetBrains it also asks before an edit. `kilo --auto` approves everything that is not forbidden: use it in a container or on a machine that can be thrown away, because the agent then also installs packages on its own, as in steps 5 to 8 above.
+- **Permissions.** Kilo Code reads and edits files inside the project, and asks before it runs a command that is not on its list of safe ones, leaves the project folder, or reads a `.env` file. In VS Code with **Review first**, and in JetBrains, it also asks before an edit. `kilo --auto` approves everything that is not forbidden: use it in a container or on a machine that can be thrown away, because the agent then also installs packages on its own, as in steps 5 to 8 above.
 - **The loop guard.** When the model makes the same tool call with the same input three times in a row, Kilo Code stops and asks you.
 - **Agents.** `code` does the work. `plan` designs without changing code, `ask` answers questions, `debug` looks for the cause of a fault. Switch with the Tab key. For a larger change, start with `plan` and hand the plan to `code`.
 - **Long tool output** is cut at 2,000 lines or 50 KB, so one noisy command does not fill the conversation.
 - **Project rules.** Write down how the project is built and tested in an `AGENTS.md` file in its root. Kilo Code sends it with every step, which saves the steps the agent would need to find out. Keep it short for the same reason.
-- **Side jobs.** Kilo Code gives small jobs, such as the title of a new session, to a second, cheaper model. Synaplan names the cheapest one at the provider of the default model: with GLM 5.3 that is GLM 5.3 Flash, also on TensorX. Kilo Code keeps it when you choose another model with `/models`, so your first instruction still reaches that provider. To change it, set `"small_model": "synaplan/<model id>"` in `~/.config/kilo/kilo.jsonc`.
 
 A model has to be able to call tools to drive this loop. Synaplan offers Kilo Code only models that can.
 
@@ -113,15 +251,65 @@ The model has no memory between two steps. Kilo Code sends the whole conversatio
 | Longest answer of the model | 64,000 |
 | Longest answer Kilo Code asks for in one step | 32,000 |
 
-A new session starts at about 15,000 tokens: that is Kilo Code's own instructions and tool list. The rest of the window is for your project. As an orientation, 1,000 lines of code are 10,000 to 12,000 tokens.
+You do not have to set any of this. Synaplan sends the numbers for every model at each start.
+
+### What fills it
+
+| Part | Size |
+| ---- | ---- |
+| Kilo Code's own instructions and its list of tools | About 15,000 tokens, from the first step on |
+| `AGENTS.md` of the project | Its length, in every step |
+| MCP servers you connected | The description of each tool, in every step. Switch off those you do not need |
+| Files the agent reads | 10,000 to 12,000 tokens for 1,000 lines of code |
+| Output of commands | At most 2,000 lines or 50 KB each, about 12,000 tokens |
+| Your messages, the answers, the changes | Usually the smallest part |
+
+### Read the display
+
+Kilo Code shows a line such as `17.2K (2%) · $0.05`: 17,200 tokens are in the conversation, 2% of the window is used, and the session has cost 5 cents.
+
+The percentage counts from the **full** window, not from the working window. GLM 5.3 is therefore condensed at about **23%**, and that is as intended.
 
 ### Why 256,000 and not a million
 
-Because every step sends the whole conversation again, its size decides what a step costs and how long it takes. With GLM 5.3 a step at 236,000 tokens costs about US$0.10 when the provider has the conversation in its cache, and at a full million about US$0.46. A task has tens of steps. So Synaplan tells Kilo Code the true window of the model and, for every model above 256,000 tokens, a smaller limit to work with. A model with a smaller window keeps its own.
+Because every step sends the whole conversation again, its size decides what a step costs and how long it takes. With GLM 5.3 a step at 236,000 tokens costs about US$0.10 when the provider has the conversation in its cache, and at a full million about US$0.46. A task has tens of steps. So Synaplan tells Kilo Code the true window of the model and, for every model above 256,000 tokens, a smaller limit to work with.
 
-Some providers charge more for the whole request once it passes a size: Grok above 200,000 tokens, for example. The working window of such a model ends at that size, so a long session does not slide into the higher price.
+Some providers charge more for the whole request once it passes a size: Grok above 200,000 tokens, for example. The working window of such a model ends 20,000 tokens before that size, so that a long session does not slide into the higher price.
 
-You can raise or lower it for yourself in `~/.config/kilo/kilo.jsonc`. Your own file wins over what Synaplan sends:
+### The numbers of other models
+
+Synaplan sends up to three numbers for a model: `context` (the full window), `input` (the working window, where it is smaller) and `output` (the longest answer). Kilo Code condenses
+
+- **with a working window:** 20,000 tokens before its end, so that the summary still fits,
+- **without one:** when only the length of an answer is left free, 32,000 tokens at most.
+
+| Model | Full window | Working window | Condensed at |
+| ----- | ----------- | -------------- | ------------ |
+| GLM 5.3, GLM 5.3 Flash (TensorX) | 1,048,576 | 256,000 | 236,000 |
+| Claude Opus 5.6, Gemini 4 Carbon | 1,000,000 and more | 256,000 | 236,000 |
+| GPT-6.2 Sol | 1,050,000 | 252,000 | 232,000 |
+| GLM 5.3 (Scaleway) | 262,144 | 245,760 | 229,376 |
+| GLM 5.3 (TrustedTokens) | 230,000 | the full window | 198,000 |
+| Grok 4.7 | 500,000 | 180,000 | 160,000 |
+| gpt-oss-120b (Groq) | 131,072 | the full window | 114,688 |
+
+GLM 5.3 (Scaleway) writes answers of 16,384 tokens at most, so Kilo Code keeps only that much free. The table shows Synaplan's model catalog on 1 January 2027. The numbers that hold for you are on the page **Apps → Kilo Code** and in `kilo models synaplan --verbose`.
+
+### Condensing
+
+When the conversation reaches the limit, Kilo Code **condenses** it: the model of the session writes a summary with the goal, your constraints, the decisions, the state of the work and the files that matter. The summary replaces the older part. The last two turns stay word for word, up to 15,000 tokens. The session then goes on by itself, also in the middle of a task, and the next summary updates the first one.
+
+To watch it, we set the working window of GLM 5.3 Flash to 45,000 tokens, so that it is condensed at 25,000. The conversation grew from 16,634 to 22,650 and 28,697 tokens. Kilo Code condensed it, went on with 23,329 tokens without a question, condensed once more, and finished the task.
+
+- `/compact` condenses now. Do it when one part of the work is done and the next one begins.
+- Details that are not in the summary are gone for the model, though not from your files. The agent reads a file again when it needs it.
+- What must not get lost belongs in `AGENTS.md` or in a file with the plan. Kilo Code sends `AGENTS.md` with every step, also after condensing.
+- A new task is better off in a **new session** (`/new`) than at the end of a long one: it starts at 15,000 tokens instead of 200,000.
+- A model whose window Kilo Code does not know is never condensed. The session then ends with an error of the provider. Synaplan therefore offers Kilo Code only models whose window it knows, of at least 32,000 tokens.
+
+### Change the limits
+
+All of this goes into `~/.config/kilo/kilo.jsonc`, or into `kilo.jsonc` in a project. Your own file wins over what Synaplan sends. This one gives GLM 5.3 twice the working window:
 
 ```jsonc
 {
@@ -135,31 +323,36 @@ You can raise or lower it for yourself in `~/.config/kilo/kilo.jsonc`. Your own 
 }
 ```
 
-### Condensing
-
-When the conversation reaches the limit, Kilo Code **condenses** it: the model writes a summary with the goal, your constraints, the decisions, the state of the work and the files that matter. The summary replaces the older part. The last turns stay word for word, up to 15,000 tokens. The session then goes on, and the next summary updates the first one.
-
-- It condenses 20,000 tokens before the limit, so that the summary itself still fits. For a model with one window for input and output, it keeps the length of an answer free instead (up to 32,000 tokens).
-- `/compact` condenses now. Do it when one part of the work is done and the next one begins.
-- Details that are not in the summary are gone for the model, though not from your files. The agent reads a file again when it needs it.
-- A new task is better off in a **new session** (`/new`) than at the end of a long one: it starts at 15,000 tokens instead of 200,000.
-- A model whose window Kilo Code does not know is never condensed. The session then ends with an error of the provider. Synaplan therefore offers Kilo Code only models whose window it knows, of at least 32,000 tokens.
+| Setting | What it does | Without it |
+| ------- | ------------ | ---------- |
+| `limit.input` of a model | The working window | What Synaplan sends |
+| `compaction.threshold_percent` | Condenses earlier, at this percentage of the **full** window. Kilo Code checks it when you send an instruction, not between the steps | Off |
+| `compaction.reserved` | Tokens kept free at the end of the working window | 20,000 |
+| `compaction.tail_turns` | How many of the last turns stay word for word | 2 |
+| `compaction.preserve_recent_tokens` | How many tokens those turns may have | A quarter of the usable window, 15,000 at most |
+| `compaction.prune` | `true` also removes the output of older tool calls between two summaries and keeps the latest 40,000 tokens of it. This saves room, but the cache is lost from that point on | Only after condensing and for very large requests |
+| `compaction.auto` | `false` switches condensing off. A long session then ends with an error | On |
+| `agent.compaction.model` | Another model writes the summary. Its window has to hold the whole conversation | The model of the session |
 
 ### The cache
 
-The provider keeps the beginning of the conversation in a cache, and reading it from there costs a fraction of the normal price, a quarter with GLM 5.3. Each step adds to the end and leaves the beginning as it was, so almost the whole request comes from the cache. In the example above, 97% of all input did.
+The provider keeps the beginning of the conversation in a cache, and reading it from there costs a fraction of the normal price, a quarter with GLM 5.3. Each step adds to the end and leaves the beginning as it was, so almost the whole request comes from the cache. In the example with ten steps, 97% of all input did.
 
-Synaplan passes the conversation on unchanged, so it finds its cache, reports the cached tokens to Kilo Code, and charges them at the cached price. Two things make a step expensive again: another model in the middle of a session, and a long break, after which the provider has dropped the cache.
+Synaplan passes the conversation on unchanged, so it finds its cache, reports the cached tokens to Kilo Code, and charges them at the cached price. Three things make a step expensive again: another model in the middle of a session, condensing, and a long break, after which the provider has dropped the cache.
 
 ## What it costs
 
 A step costs its new input, plus its cached input, plus its answer. Kilo Code shows tokens and cost in the session, at the prices your Synaplan charged when it started, and `kilo stats` adds them up. What counts against your budget is Synaplan's own record: **Account → Usage** breaks it down by channel.
 
-For GLM 5.3 on TensorX both show the same. They can differ in two cases. Some models, such as GPT-6, charge extra for writing to their cache, and Kilo Code is not told how many tokens that were. OpenRouter names the amount of each request itself, and Synaplan records that amount.
+For GLM 5.3 on TensorX both show the same. They can differ in three cases:
 
-The example above, with ten steps between 15,000 and 17,000 tokens, came to US$0.08 (measured on 31 December 2026 at the list prices of GLM 5.3 on TensorX: US$1.75 for a million input tokens, US$0.4375 cached, US$4.50 for output).
+- Some models, such as GPT-6, charge extra for writing to their cache, and Kilo Code is not told how many tokens that were.
+- OpenRouter names the amount of each request itself, and Synaplan records that amount.
+- Where a provider charges more above a size, Kilo Code knows only the normal price. The working window ends before that size, so this takes a single step that adds more than 40,000 tokens at once, or a limit you raised yourself.
 
-To spend less: one session for one task, `/compact` between parts, names of files in your instruction so the agent does not have to search, and a smaller model for simple work (`/models`).
+The example with ten steps, between 15,000 and 17,000 tokens each, came to US$0.08 (measured on 31 December 2026 at the list prices of GLM 5.3 on TensorX: US$1.75 for a million input tokens, US$0.4375 cached, US$4.50 for output).
+
+To spend less: one session for one task, `/compact` between parts, names of files in your instruction so the agent does not have to search, and [a smaller model](#which-model-for-what) for simple work.
 
 ## Limits
 
@@ -264,11 +457,15 @@ SYNAPLAN_API_KEY=sk_… kilo run "Update the changelog for the last release"
 | The page says the sign-in is no longer open | The terminal stopped, the code was used, or 10 minutes passed. Run the login again and open the new address. |
 | The page asks for a plan | The plan of the account has no API access. |
 | No Synaplan models in `/models` | Start Kilo Code again. If they are still missing, open **Apps → Kilo Code**: it says when no model qualifies. |
+| `You need to sign in to use this model` | You chose a model of Kilo's own service with the same name. Open `/models`, type `synaplan` and choose the one under the heading **Synaplan**. |
+| A session starts with another model than expected | Kilo Code remembers your last choice for each agent. [Which model a session uses](#which-model-a-session-uses) has the order. |
+| VS Code still shows **Auto Free** or **No providers** | The extension has not read the login yet. Wait for its start, about 10 seconds, or type `/reload`. In a remote window, log in from the terminal of that window. |
+| The context display stops at about 23% and falls back | This is [condensing](#read-the-display), at 236,000 of 1,048,576 tokens. |
 | `401` | The key was deleted. Run the login again. |
 | `403` with "not included in your plan" | Choose another model with `/models`, or change the plan. |
 | `429` | The hourly messages, the budget, or the limit of the provider. The message says which. |
-| The session ends with a message about the context length | The model was entered by hand without its context window. Add `limit` as above. |
-| The agent goes in circles | Stop it with Escape and say what is wrong, or start a new session with what you learned. A long conversation makes a model less precise. |
+| The session ends with a message about the context length | The model was entered by hand without its context window. Add `limit` as shown under [With an API key](#with-an-api-key). |
+| The agent goes in circles | Stop it (in the terminal with Escape, twice) and say what is wrong, or start a new session with what you learned. A long conversation makes a model less precise. |
 
 ## See also
 

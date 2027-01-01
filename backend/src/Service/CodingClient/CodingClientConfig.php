@@ -27,6 +27,18 @@ final readonly class CodingClientConfig
 
     private const SDK = '@ai-sdk/openai-compatible';
 
+    /**
+     * No model has this name, and that is the point. For side jobs such as
+     * the title of a session both clients ask for `small_model`, and take the
+     * model of the session when the one named does not exist (Kilo Code
+     * 7.11.3 and OpenCode 1.19.6, `Provider.getSmallModel()`). So what a
+     * person writes reaches the provider they chose and no other. A real
+     * model here would get the side jobs of every session, and with nothing
+     * here Kilo Code gives them to its own gateway when the person has an
+     * account there.
+     */
+    private const MODEL_OF_THE_SESSION = 'model-of-the-session';
+
     public function __construct(
         private CodingModels $models,
         private CodingModelPrices $prices,
@@ -71,7 +83,7 @@ final readonly class CodingClientConfig
 
         return [
             'model' => self::PROVIDER_ID.'/'.$main['id'],
-            'small_model' => self::PROVIDER_ID.'/'.$this->models->small($models, $main)['id'],
+            'small_model' => self::PROVIDER_ID.'/'.self::MODEL_OF_THE_SESSION,
             'provider' => [
                 self::PROVIDER_ID => [
                     'npm' => self::SDK,

@@ -38,7 +38,6 @@ final readonly class CodingModels
         private ChatReadinessService $readiness,
         private MessagesGatewayConfig $gatewayConfig,
         private ModelConfigService $modelConfig,
-        private CodingModelPrices $prices,
     ) {
     }
 
@@ -102,35 +101,6 @@ final readonly class CodingModels
             ?? self::first($models, static fn (array $entry): bool => $entry['model']->getId() === $defaultId)
             ?? self::first($models, static fn (array $entry): bool => $entry['model']->hasFeature(self::CODE_FEATURE))
             ?? $models[0] ?? null;
-    }
-
-    /**
-     * The model for side jobs such as naming a session: the cheapest one of
-     * the service the main model runs on. The clients keep it when the person
-     * chooses another model, so the app and the guide name it.
-     *
-     * @param list<array{id: string, model: Model}> $models from {@see forUser()}
-     * @param array{id: string, model: Model}       $main
-     *
-     * @return array{id: string, model: Model}
-     */
-    public function small(array $models, array $main): array
-    {
-        $small = $main;
-        $lowest = $this->prices->perMillion($main['model'])['output'] ?? 0.0;
-        foreach ($models as $entry) {
-            if ($entry['model']->getService() !== $main['model']->getService()) {
-                continue;
-            }
-            $price = $this->prices->perMillion($entry['model'])['output'] ?? 0.0;
-            // A price of 0 on a service that charges means nobody entered one.
-            if ($price > 0 && $price < $lowest) {
-                $small = $entry;
-                $lowest = $price;
-            }
-        }
-
-        return $small;
     }
 
     /**

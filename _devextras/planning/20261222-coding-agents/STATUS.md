@@ -99,7 +99,8 @@ Rules set here, for the owner to confirm or change:
 | A session starts with `z-ai/glm-5.3` (`CONFIG_MESSAGES_GATEWAY_CODING_MODEL`) | The owner's first use case |
 | Kilo works with at most 256,000 tokens of a larger window | A cached step costs US$0.10 there and US$0.46 at a million |
 | Claude models only with Allow the server key | D11, the same rule as on `/v1/messages` |
-| Side jobs (session titles) go to the cheapest model of the default model's provider | The client keeps one fixed model for them; the app page names it |
+| Side jobs (session titles) go to the model of the session | A fixed model would send a part of every session to one provider, whatever the person chose |
+| The working window ends 20,000 tokens before a size from which a provider charges more | The clients drop that higher price from a configuration, so they could not show it |
 
 Left out, each its own pull request: the same treatment of tool steps on
 `/v1/messages` (Claude Code still counts every step), and Synaplan in the
@@ -136,6 +137,13 @@ These were not confirmed word for word and are marked for CA2:
   dev stack. Findings §11. Connect, work, identify and models were
   walked on both routes. MCP, pin, telemetry, image, cancel, Desktop
   GUI, the VS Code extension and Linux were not.
+- 2027-01-01, Kilo Code 7.11.3, Linux, dev stack: the VS Code extension
+  in code-server. Login with `npx` and `/reload`, login with the copy of
+  Kilo inside the extension, the form with an API key, the model list,
+  and a task with permission questions. The form stores a context window
+  of 0, so the app page hands out the `limit` line for it. A working
+  window set to 45,000 tokens was condensed twice in the middle of a
+  task. JetBrains, Windows and macOS were not walked with this version.
 
 ### CA2 table so far
 

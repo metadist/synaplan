@@ -38,7 +38,6 @@ const SETUP = {
   command: 'kilo auth login https://web.example',
   apiBaseUrl: 'https://web.example/v1',
   model: 'z-ai/glm-5.3',
-  sideJobModel: 'z-ai/glm-5.3-flash',
   models: [
     model('moonshotai/kimi-k2.6', 'Kimi K2.6'),
     model('z-ai/glm-5.3', 'GLM 5.3'),
@@ -79,14 +78,6 @@ describe('KiloCodeAppPanel', () => {
     expect(wrapper.get('[data-testid="text-kilo-start"]').text()).toBe('kilo')
     expect(wrapper.get('[data-testid="section-kilo-steps"]').text()).toContain('GLM 5.3')
     expect(wrapper.find('[data-testid="notice-kilo-plan"]').exists()).toBe(false)
-  })
-
-  it('names the model and the provider that get the side jobs', async () => {
-    const wrapper = await mountPanel()
-
-    const sentence = wrapper.get('[data-testid="text-kilo-side-jobs"]').text()
-    expect(sentence).toContain('GLM 5.3 Flash')
-    expect(sentence).toContain('TensorX')
   })
 
   it('copies the command of this Synaplan', async () => {
@@ -131,12 +122,37 @@ describe('KiloCodeAppPanel', () => {
     expect(wrapper.find('[data-testid="btn-all-coding-models"]').exists()).toBe(false)
   })
 
-  it('names the values the form of the editor asks for', async () => {
+  it('connects an editor with one command and no installed Kilo Code', async () => {
+    const wrapper = await mountPanel()
+
+    expect(wrapper.get('[data-testid="text-kilo-editor"]').text()).toBe(
+      'npx -y @kilocode/cli auth login https://web.example'
+    )
+    expect(wrapper.get('[data-testid="section-kilo-editor"]').text()).toContain('GLM 5.3')
+  })
+
+  it('names the values of the form, and the window the form does not ask for', async () => {
     const wrapper = await mountPanel()
 
     expect(wrapper.get('[data-testid="text-kilo-fieldBaseUrl"]').text()).toBe(SETUP.apiBaseUrl)
     expect(wrapper.get('[data-testid="text-kilo-fieldModel"]').text()).toBe('z-ai/glm-5.3')
-    expect(wrapper.get('[data-testid="text-kilo-fieldContext"]').text()).toBe('256000')
+    expect(wrapper.get('[data-testid="text-kilo-limit"]').text()).toBe(
+      '"limit": {"context":1048576,"input":256000,"output":64000}'
+    )
+  })
+
+  it('leaves out the working window where it is the whole window', async () => {
+    const whole = {
+      ...model('z-ai/glm-5.3', 'GLM 5.3'),
+      contextWindow: 131072,
+      workingWindow: 131072,
+    }
+    setup.mockResolvedValue({ ...SETUP, models: [whole] })
+    const wrapper = await mountPanel()
+
+    expect(wrapper.get('[data-testid="text-kilo-limit"]').text()).toBe(
+      '"limit": {"context":131072,"output":64000}'
+    )
   })
 
   it('says it when no model can drive a coding agent, and shows an admin where to add one', async () => {

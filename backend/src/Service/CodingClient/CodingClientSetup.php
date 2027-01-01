@@ -17,7 +17,7 @@ final readonly class CodingClientSetup
     }
 
     /**
-     * @return array{command: string, apiBaseUrl: string, model: ?string, sideJobModel: ?string, models: list<array{id: string, name: string, provider: string, contextWindow: int, workingWindow: int, maxOutput: int, vision: bool}>}
+     * @return array{command: string, apiBaseUrl: string, model: ?string, models: list<array{id: string, name: string, provider: string, contextWindow: int, workingWindow: int, maxOutput: int, vision: bool}>}
      */
     public function forUser(int $userId): array
     {
@@ -28,7 +28,6 @@ final readonly class CodingClientSetup
             'command' => $this->config->loginCommand(),
             'apiBaseUrl' => $this->config->apiBaseUrl(),
             'model' => $main['id'] ?? null,
-            'sideJobModel' => null === $main ? null : $this->models->small($models, $main)['id'],
             'models' => array_map(static function (array $entry): array {
                 $limits = CodingModelLimits::of($entry['model']);
 

@@ -69,7 +69,11 @@
         <h3 class="text-lg font-semibold txt-primary mb-2">
           {{ $t('apps.kiloCode.editorTitle') }}
         </h3>
-        <p class="text-sm txt-secondary">{{ $t('apps.kiloCode.editorHint') }}</p>
+        <p class="text-sm txt-secondary mb-4">{{ $t('apps.kiloCode.editorHint') }}</p>
+        <CommandLine id="kilo-editor" :text="editorCommand" />
+        <p class="text-sm txt-secondary mt-4">
+          {{ $t('apps.kiloCode.editorReload', { model: main.name }) }}
+        </p>
         <details class="mt-4" data-testid="section-kilo-manual">
           <summary class="cursor-pointer text-sm font-medium txt-primary">
             {{ $t('apps.kiloCode.manualTitle') }}
@@ -95,6 +99,8 @@
               :text="field.value"
             />
           </div>
+          <p class="text-sm txt-secondary mt-4 mb-4">{{ $t('apps.kiloCode.manualLimit') }}</p>
+          <CommandLine id="kilo-limit" :label="$t('apps.kiloCode.fieldLimit')" :text="limitLine" />
         </details>
       </section>
 
@@ -104,9 +110,6 @@
         </h3>
         <p class="text-sm txt-secondary mb-4">{{ $t('apps.kiloCode.modelsHint') }}</p>
         <KiloModelTable :models="setup.models" :main="setup.model" />
-        <p v-if="sideJobs" class="text-sm txt-secondary mt-4" data-testid="text-kilo-side-jobs">
-          {{ $t('apps.kiloCode.sideJobs', { model: sideJobs.name, provider: sideJobs.provider }) }}
-        </p>
         <a
           :href="GUIDE_URL"
           target="_blank"
@@ -142,17 +145,21 @@ const setup = ref<CodingClientSetup | null>(null)
 const main = computed(
   () => setup.value?.models.find((model) => model.id === setup.value?.model) ?? null
 )
-/** The client keeps this one for side jobs when the person chooses another model. */
-const sideJobs = computed(
-  () => setup.value?.models.find((model) => model.id === setup.value?.sideJobModel) ?? null
+/** Signs in without an installed Kilo Code: the editor brings its own copy. */
+const editorCommand = computed(
+  () => setup.value?.command.replace(/^kilo /, 'npx -y @kilocode/cli ') ?? ''
 )
-/** What the "Custom provider" form of the editor extension asks for. */
 const manual = computed(() => [
   { id: 'fieldBaseUrl', value: setup.value?.apiBaseUrl ?? '' },
   { id: 'fieldModel', value: main.value?.id ?? '' },
-  { id: 'fieldContext', value: String(main.value?.workingWindow ?? '') },
-  { id: 'fieldOutput', value: String(main.value?.maxOutput ?? '') },
 ])
+/** The form of the editor stores a model with a window of 0, which is never condensed. */
+const limitLine = computed(() => {
+  if (!main.value) return ''
+  const { contextWindow: context, workingWindow: input, maxOutput: output } = main.value
+  const limit = input < context ? { context, input, output } : { context, output }
+  return `"limit": ${JSON.stringify(limit)}`
+})
 
 async function load(): Promise<void> {
   loading.value = true
