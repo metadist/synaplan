@@ -6,10 +6,10 @@ namespace App\Service\CodingClient;
 
 use App\Entity\Model;
 use App\Model\ModelCatalog;
-use App\Model\ScheduledPriceSteps;
 use App\Service\Billing\ProviderFee;
 use App\Service\RateLimitService;
 use App\Service\Usage\CachePriceResolver;
+use App\Service\Usage\CostCalculationService;
 use App\Service\Usage\TokenRates;
 use Symfony\Component\Clock\ClockInterface;
 
@@ -31,6 +31,7 @@ final readonly class CodingModelPrices
     private const MILLION = 1_000_000;
 
     public function __construct(
+        private CostCalculationService $costs,
         private RateLimitService $rateLimits,
         private ProviderFee $fees,
         private CachePriceResolver $cachePrices,
@@ -40,35 +41,33 @@ final readonly class CodingModelPrices
 
     /**
      * The `cost` of a model in a Kilo Code or OpenCode configuration, for a
-     * million tokens. As in billing, a price announced for a date counts from
-     * that date on, whatever the stored row says, and a row may be priced per
-     * thousand tokens.
+     * million tokens. The prices are the ones billing takes right now: one an
+     * administrator or a price sync entered later wins over the row of the
+     * model, one announced for a date counts from that date on, and a model
+     * may be priced per thousand tokens.
      *
      * @return array{input: float, output: float, cache_read: float}|null null when the model is not priced by tokens, or nobody knows its price
      */
     public function of(Model $model): ?array
     {
-        $authored = $model->getJson()['cache_read_price_per_1M'] ?? null;
-        $stored = [
-            'priceIn' => $model->getPriceIn(),
-            'priceOut' => $model->getPriceOut(),
-            'cacheRead' => is_numeric($authored) ? (float) $authored : null,
-            'inUnit' => $model->getInUnit(),
-            'outUnit' => $model->getOutUnit(),
-        ];
-        $price = ScheduledPriceSteps::priceAt($model->getService(), $model->getProviderId(), $stored, $this->clock->now()) ?? $stored;
-        $input = TokenRates::perToken($price['priceIn'], $model->getInUnit());
-        $output = TokenRates::perToken($price['priceOut'], $model->getOutUnit());
-        if (null === $input || null === $output || !$model->isPriceKnown()) {
+        $price = $this->costs->getPriceSnapshot($model, $this->clock->now()->getTimestamp());
+        $priceIn = (float) $price['price_in'];
+        $priceOut = (float) $price['price_out'];
+        $input = TokenRates::perToken($priceIn, $price['in_unit']);
+        $output = TokenRates::perToken($priceOut, $price['out_unit']);
+        $isKnown = $model->isPriceKnown() || $priceIn > 0.0 || $priceOut > 0.0;
+        if (null === $input || null === $output || !$isKnown) {
             return null;
         }
-        $input *= self::MILLION;
-        $cached = $price['cacheRead'] ?? $input * $this->cachePrices->cacheReadDiscount(ModelCatalog::normalizeProvider($model->getService()));
+        $cached = null !== $price['cache_price_in']
+            ? TokenRates::cacheReadPerToken((float) $price['cache_price_in'])
+            : $input * $this->cachePrices->cacheReadDiscount(ModelCatalog::normalizeProvider($model->getService()));
         $factor = (1.0 + $this->fees->percent($model->getService()) / 100.0) * (1.0 + $this->rateLimits->getMarkupPercent() / 100.0);
+        $factor *= self::MILLION;
 
         return [
             'input' => round($input * $factor, 6),
-            'output' => round($output * self::MILLION * $factor, 6),
+            'output' => round($output * $factor, 6),
             'cache_read' => round($cached * $factor, 6),
         ];
     }

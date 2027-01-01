@@ -6,7 +6,9 @@ namespace App\Tests\Unit\Service\CodingClient;
 
 use App\AI\Credential\ChatReadinessService;
 use App\Entity\Model;
+use App\Entity\ModelPriceHistory;
 use App\Model\ModelCatalog;
+use App\Repository\ModelPriceHistoryRepository;
 use App\Repository\ModelRepository;
 use App\Service\Api\OpenAiToolCallingGate;
 use App\Service\Billing\BillingSetting;
@@ -19,6 +21,7 @@ use App\Service\MessagesGateway\MessagesGatewayConfig;
 use App\Service\ModelConfigService;
 use App\Service\RateLimitService;
 use App\Service\Usage\CachePriceResolver;
+use App\Service\Usage\CostCalculationService;
 use App\Tests\Support\BillingSettingsDoubles;
 use App\Tests\Support\OpenAiGatewayDoubles;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -42,6 +45,8 @@ final class CodingClientConfigTest extends TestCase
     private string $now = '2026-12-31 12:00:00';
     /** @var list<string> services without a key on this installation */
     private array $unavailable = [];
+    /** @var array<int, ModelPriceHistory> prices entered later, by model */
+    private array $history = [];
 
     public function testTheClientGetsAProviderItCanUseAsItIs(): void
     {
@@ -136,6 +141,19 @@ final class CodingClientConfigTest extends TestCase
         self::assertSame(['input' => 0.825, 'output' => 4.125, 'cache_read' => 0.0825], $this->offered('gemini-3.8-flash')['cost']);
         $this->now = '2027-01-01 00:00:00';
         self::assertSame(['input' => 1.65, 'output' => 8.25, 'cache_read' => 0.165], $this->offered('gemini-3.8-flash')['cost']);
+    }
+
+    /** An administrator entered another price. It wins over the row in billing, and it brings no price for cached tokens. */
+    public function testThePriceBillingTakesIsTheOneTheClientIsTold(): void
+    {
+        $this->catalog = [
+            $this->model(1, 'TensorX', 'z-ai/glm-5.3', ['tool_use'], 1_048_576, 64_000, [1.75, 4.5, 0.4375]),
+            $this->model(2, 'TensorX', 'z-ai/glm-5.3-flash', ['tool_use'], 1_048_576, 64_000, [0.2, 0.5, 0.05]),
+        ];
+        $this->history[1] = (new ModelPriceHistory())->setPriceIn('2.00000000')->setPriceOut('5.00000000')->setInUnit('per1M')->setOutUnit('per1M');
+
+        self::assertSame(['input' => 2.2, 'output' => 5.5, 'cache_read' => 1.1], $this->offered('z-ai/glm-5.3')['cost']);
+        self::assertSame(['input' => 0.22, 'output' => 0.55, 'cache_read' => 0.055], $this->offered('z-ai/glm-5.3-flash')['cost']);
     }
 
     public function testAPricePerThousandTokensIsConverted(): void
@@ -339,7 +357,11 @@ final class CodingClientConfigTest extends TestCase
         $limits->method('getMarkupPercent')->willReturn(10.0);
         $fees = new ProviderFee($this->billingSettings(env: [BillingSetting::PROVIDER_FEE_PERCENT->envVar() => '{"openrouter":5}']), new NullLogger());
 
-        return new CodingModelPrices($limits, $fees, new CachePriceResolver(), new MockClock($this->now));
+        $history = $this->createStub(ModelPriceHistoryRepository::class);
+        $history->method('findPriceAtTimestamp')->willReturnCallback(fn (Model $model): ?ModelPriceHistory => $this->history[(int) $model->getId()] ?? null);
+        $costs = new CostCalculationService($this->createStub(ModelRepository::class), $history, new NullLogger());
+
+        return new CodingModelPrices($costs, $limits, $fees, new CachePriceResolver(), new MockClock($this->now));
     }
 
     private function models(): CodingModels

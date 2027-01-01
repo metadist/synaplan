@@ -141,9 +141,11 @@ final readonly class CostCalculationService
     }
 
     /**
+     * The prices a call at that time is billed at, before the long-context rates and the fee.
+     *
      * @return array{price_in: string, price_out: string, in_unit: string, out_unit: string, cache_price_in: string|null, source: string, scheduled_step?: string}
      */
-    private function getPriceSnapshot(Model $model, ?int $timestamp): array
+    public function getPriceSnapshot(Model $model, ?int $timestamp): array
     {
         $dateTime = $timestamp ? (new \DateTime())->setTimestamp($timestamp) : new \DateTime();
 
