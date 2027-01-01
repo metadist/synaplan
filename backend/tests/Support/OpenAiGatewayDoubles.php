@@ -70,12 +70,12 @@ trait OpenAiGatewayDoubles
     /**
      * The same for the runner that gives calls out and the meter that takes their results.
      *
-     * @param list<string> $ids tool calls user 7 was given before
+     * @param list<string> $ids tool calls user 7 was given before, in this conversation
      */
-    private function issuedToolCalls(array $ids = []): IssuedToolCalls
+    private function issuedToolCalls(array $ids = [], string $conversation = ''): IssuedToolCalls
     {
         $this->issuedToolCalls ??= new IssuedToolCalls($this->clockedRedis(new MockClock()));
-        $this->issuedToolCalls->issued(7, $ids);
+        $this->issuedToolCalls->issued(7, $conversation, $ids);
 
         return $this->issuedToolCalls;
     }

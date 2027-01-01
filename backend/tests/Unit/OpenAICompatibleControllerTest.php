@@ -593,6 +593,25 @@ class OpenAICompatibleControllerTest extends TestCase
         }
     }
 
+    /** A call given for one instruction does not carry the next one past the message limit. */
+    public function testARealToolCallUnderAnotherInstructionCountsAsAMessage(): void
+    {
+        $call = ['id' => 'c1', 'type' => 'function', 'function' => ['name' => 'read', 'arguments' => '{}']];
+        $this->allowChat(budget: '20.00', metered: true, toolCalls: [$call]);
+        $this->rateLimitService->expects($this->exactly(2))->method('recordUsage')
+            ->with($this->anything(), 'MESSAGES')
+            ->willReturn(new RecordedUsage('0', '0', 0, 0, 0));
+        $another = [
+            ['role' => 'user', 'content' => 'write a website'],
+            ['role' => 'assistant', 'content' => null, 'tool_calls' => [$call]],
+            ['role' => 'tool', 'tool_call_id' => 'c1', 'content' => 'ok'],
+        ];
+
+        foreach ([[['role' => 'user', 'content' => 'fix the bug']], $another] as $messages) {
+            $this->assertSame(200, $this->controller->chatCompletions($this->completionRequest(['model' => 'echo', 'messages' => $messages]), $this->createMockUser())->getStatusCode());
+        }
+    }
+
     /**
      * Who chose a model in a coding client chose where their code goes. Any
      * other program keeps the model the account sums up with.

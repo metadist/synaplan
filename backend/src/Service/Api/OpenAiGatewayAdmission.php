@@ -63,4 +63,18 @@ final class OpenAiGatewayAdmission
             throw OpenAiGatewayException::budgetExhausted();
         }
     }
+
+    /**
+     * The message limit alone, for a request whose budget is known already.
+     *
+     * @throws OpenAiGatewayException when the request must not reach a provider
+     */
+    public static function checkLimit(RateLimitService $rateLimitService, User $user, string $action): void
+    {
+        try {
+            SpendAdmission::limit($rateLimitService, $user, $action);
+        } catch (RateLimitExceededException $e) {
+            throw OpenAiGatewayException::rateLimited($e);
+        }
+    }
 }

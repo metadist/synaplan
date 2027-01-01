@@ -47,22 +47,27 @@ final readonly class OpenAiTurnMeter
      */
     public function admit(User $user, OpenAiChatCaller $caller, array $serverTools = []): bool
     {
-        if (null !== $caller->returnedCall && !$caller->gated && [] === $serverTools) {
-            $budget = $this->limits->checkCostBudget($user);
-            if ((float) $budget['budget'] > 0 && $this->issued->takeReturn((int) $user->getId(), $caller->returnedCall)) {
-                return $budget['allowed'] ? true : throw OpenAiGatewayException::budgetExhausted();
-            }
-        }
-        OpenAiGatewayAdmission::check($this->limits, $user, 'MESSAGES', $caller->gated);
+        if (null === $caller->returnedCall || $caller->gated || [] !== $serverTools) {
+            OpenAiGatewayAdmission::check($this->limits, $user, 'MESSAGES', $caller->gated);
 
-        return false;
+            return false;
+        }
+
+        // Working out the budget takes several queries, and a task has tens of requests: once is enough.
+        $budget = $this->limits->checkCostBudget($user);
+        $isStep = (float) $budget['budget'] > 0 && $this->issued->takeReturn((int) $user->getId(), $caller->conversation, $caller->returnedCall);
+        if (!$isStep) {
+            OpenAiGatewayAdmission::checkLimit($this->limits, $user, 'MESSAGES');
+        }
+
+        return $budget['allowed'] ? $isStep : throw OpenAiGatewayException::budgetExhausted();
     }
 
     /**
      * Whether a step {@see admit()} let pass stays one on this model. Tokens
      * that cost nothing never use up a budget, so there it counts as a message
      * after all. The price is the one billing takes now, which can differ from
-     * the one on the row of the model.
+     * the one on the row of the model. The budget was checked before.
      *
      * @throws OpenAiGatewayException when the request must not reach a provider
      */
@@ -71,7 +76,7 @@ final readonly class OpenAiTurnMeter
         if ($this->prices->isCharged($model)) {
             return true;
         }
-        OpenAiGatewayAdmission::check($this->limits, $user, 'MESSAGES', false);
+        OpenAiGatewayAdmission::checkLimit($this->limits, $user, 'MESSAGES');
 
         return false;
     }

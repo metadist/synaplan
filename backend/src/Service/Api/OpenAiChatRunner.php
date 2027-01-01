@@ -38,7 +38,7 @@ final readonly class OpenAiChatRunner
         $result = !empty($turn->options['server_tool_loop'])
             ? $this->toolLoop->complete($turn->user, $turn->messages, $turn->options)
             : $this->facade->chat($turn->messages, $turn->user->getId(), $turn->options);
-        $this->issuedToolCalls->issued((int) $turn->user->getId(), self::toolCallIds($result['tool_calls'] ?? null));
+        $this->issuedToolCalls->issued((int) $turn->user->getId(), $turn->caller->conversation, self::toolCallIds($result['tool_calls'] ?? null));
 
         return $result;
     }
@@ -61,7 +61,7 @@ final readonly class OpenAiChatRunner
                 ? $this->toolLoop->stream($turn->user, $turn->messages, $stream->chunk(...), $turn->options)
                 : $this->facade->chatStream($turn->messages, $stream->chunk(...), $turn->user->getId(), $turn->options),
         );
-        $this->issuedToolCalls->issued((int) $turn->user->getId(), $stream->toolCallIds());
+        $this->issuedToolCalls->issued((int) $turn->user->getId(), $turn->caller->conversation, $stream->toolCallIds());
 
         return $result;
     }

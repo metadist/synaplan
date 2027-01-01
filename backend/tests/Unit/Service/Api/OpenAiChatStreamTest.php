@@ -132,14 +132,16 @@ final class OpenAiChatStreamTest extends TestCase
         $user = $this->createStub(User::class);
         $user->method('getId')->willReturn(7);
 
-        $sent = $this->sent(fn () => $runner->stream(new OpenAiChatTurn($user, [], [], 'glm', 1, OpenAiChatCaller::of(new Request(), [])), $this->stream));
+        $caller = OpenAiChatCaller::of(new Request(), [['role' => 'user', 'content' => 'fix it']]);
+
+        $sent = $this->sent(fn () => $runner->stream(new OpenAiChatTurn($user, [], [], 'glm', 1, $caller), $this->stream));
 
         self::assertStringNotContainsString('[DONE]', $sent);
         $ids = array_values(array_filter(array_map(static fn (array $event): ?string => $event['choices'][0]['delta']['tool_calls'][0]['id'] ?? null, self::events($sent))));
         self::assertCount(2, $ids, 'a call without an id gets one');
         self::assertSame('call_1', $ids[0]);
         foreach ($ids as $id) {
-            self::assertTrue($this->issuedToolCalls()->takeReturn(7, $id), $id);
+            self::assertTrue($this->issuedToolCalls()->takeReturn(7, $caller->conversation, $id), $id);
         }
     }
 
@@ -151,10 +153,12 @@ final class OpenAiChatStreamTest extends TestCase
         $user = $this->createStub(User::class);
         $user->method('getId')->willReturn(7);
 
-        $runner->complete(new OpenAiChatTurn($user, [], [], 'glm', 1, OpenAiChatCaller::of(new Request(), [])));
+        $caller = OpenAiChatCaller::of(new Request(), [['role' => 'user', 'content' => 'fix it']]);
 
-        self::assertTrue($this->issuedToolCalls()->takeReturn(7, 'call_1'));
-        self::assertFalse($this->issuedToolCalls()->takeReturn(7, ''));
+        $runner->complete(new OpenAiChatTurn($user, [], [], 'glm', 1, $caller));
+
+        self::assertTrue($this->issuedToolCalls()->takeReturn(7, $caller->conversation, 'call_1'));
+        self::assertFalse($this->issuedToolCalls()->takeReturn(7, $caller->conversation, ''));
     }
 
     /** Admission let the step pass without the message limit; the usage hook must not refuse it after all. */

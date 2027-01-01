@@ -24,6 +24,7 @@ use App\Service\Api\OpenAiChatTurn;
 use App\Service\Api\OpenAiGatewayAdmission;
 use App\Service\Api\OpenAiGatewayException;
 use App\Service\Api\OpenAiGatewayModels;
+use App\Service\Api\OpenAiMessageText;
 use App\Service\Api\OpenAiModelList;
 use App\Service\Api\OpenAiTurnMeter;
 use App\Service\CodingClient\CodingModels;
@@ -413,7 +414,7 @@ class OpenAICompatibleController extends AbstractController
             $answer = trim($answer."\n".implode("\n", $loopNotes));
         }
 
-        $this->meter->record($turn, FacadeMeteredChat::messages($result, 'OPENAI_API', $this->lastUserText($turn->messages), $answer, [
+        $this->meter->record($turn, FacadeMeteredChat::messages($result, 'OPENAI_API', array_last(OpenAiMessageText::ofUser($turn->messages)) ?? '', $answer, [
             'model_id' => $turn->modelId,
         ]));
         $this->dispatchSessionSummary($turn, $text, $interrupted);
@@ -435,12 +436,8 @@ class OpenAICompatibleController extends AbstractController
             return;
         }
 
-        $firstUserMessage = '';
-        foreach ($turn->messages as $message) {
-            if ('' === $firstUserMessage && 'user' === ($message['role'] ?? '')) {
-                $firstUserMessage = $this->contentToText($message['content'] ?? '');
-            }
-        }
+        $said = OpenAiMessageText::ofUser($turn->messages);
+        $firstUserMessage = array_find($said, static fn (string $text): bool => '' !== $text) ?? '';
 
         // Without any user content the session key would degenerate to a
         // constant per-user hash and merge unrelated sessions — skip instead.
@@ -449,7 +446,7 @@ class OpenAICompatibleController extends AbstractController
             return;
         }
 
-        $visibleRequest = ClaudeCodeTurnText::visibleRequest($this->lastUserText($turn->messages));
+        $visibleRequest = ClaudeCodeTurnText::visibleRequest(array_last($said) ?? '');
         if ('' === $visibleRequest) {
             return;
         }
@@ -477,67 +474,6 @@ class OpenAICompatibleController extends AbstractController
                 'user_id' => $userId,
             ]);
         }
-    }
-
-    /**
-     * Text of the last user turn, for metering and the session summary.
-     *
-     * @param list<array<string, mixed>> $messages
-     */
-    private function lastUserText(array $messages): string
-    {
-        foreach (array_reverse($messages) as $msg) {
-            if ('user' !== ($msg['role'] ?? '')) {
-                continue;
-            }
-
-            return $this->contentToText($msg['content'] ?? '');
-        }
-
-        return '';
-    }
-
-    /**
-     * Readable text of an OpenAI-shaped `content` field.
-     *
-     * Content is a plain string for text-only turns and a list of content parts
-     * as soon as the turn carries an image or audio. Metering, the session
-     * summary and the activity trail all want the text a human would read, not
-     * the base64 payload of the attachment.
-     */
-    private function contentToText(mixed $content): string
-    {
-        if (is_string($content)) {
-            return $content;
-        }
-
-        if (!is_array($content)) {
-            return '';
-        }
-
-        $parts = [];
-        foreach ($content as $part) {
-            if (is_string($part)) {
-                $parts[] = $part;
-                continue;
-            }
-            if (!is_array($part)) {
-                continue;
-            }
-
-            $text = match ((string) ($part['type'] ?? '')) {
-                'text' => is_string($part['text'] ?? null) ? $part['text'] : '',
-                'image_url' => '[image]',
-                'input_audio' => '[audio]',
-                'file' => '[file]',
-                default => '',
-            };
-            if ('' !== $text) {
-                $parts[] = $text;
-            }
-        }
-
-        return implode("\n", $parts);
     }
 
     /**

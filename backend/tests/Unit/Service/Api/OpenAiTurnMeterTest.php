@@ -31,8 +31,8 @@ final class OpenAiTurnMeterTest extends TestCase
     {
         $limits = $this->createMock(RateLimitService::class);
         $limits->expects($countsAsMessage ? self::once() : self::never())->method('checkLimit')->willReturn(['allowed' => true]);
-        $limits->method('checkCostBudget')->willReturn($budget);
-        $this->issuedToolCalls(['call_1']);
+        $limits->expects(self::once())->method('checkCostBudget')->willReturn($budget);
+        $this->issuedToolCalls(['call_1'], $this->caller('tool', 'call_1')->conversation);
 
         self::assertSame($isStep, $this->turnMeter($limits)->admit($this->account(), $this->caller($lastRole, $callId, $gated), $serverTools));
     }
@@ -55,7 +55,7 @@ final class OpenAiTurnMeterTest extends TestCase
         $limits = $this->createMock(RateLimitService::class);
         $limits->method('checkCostBudget')->willReturn(['allowed' => true, 'budget' => '20.00']);
         $limits->expects(self::exactly(2))->method('checkLimit')->willReturn(['allowed' => true]);
-        $this->issuedToolCalls(['call_1']);
+        $this->issuedToolCalls(['call_1'], $this->caller('tool', 'call_1')->conversation);
         $meter = $this->turnMeter($limits);
 
         $steps = array_map(fn (): bool => $meter->admit($this->account(), $this->caller('tool', 'call_1')), range(1, 8));
@@ -63,11 +63,39 @@ final class OpenAiTurnMeterTest extends TestCase
         self::assertSame([true, true, true, true, true, true, false, false], $steps);
     }
 
+    /** Each step says what it answers. A new instruction after an old call is a message of the person. */
+    public function testACallCarriesNoOtherInstruction(): void
+    {
+        $limits = $this->createMock(RateLimitService::class);
+        $limits->method('checkCostBudget')->willReturn(['allowed' => true, 'budget' => '20.00']);
+        $limits->expects(self::once())->method('checkLimit')->willReturn(['allowed' => true]);
+        $this->issuedToolCalls(['call_1'], $this->caller('tool', 'call_1')->conversation);
+        $meter = $this->turnMeter($limits);
+
+        self::assertFalse($meter->admit($this->account(), $this->caller('tool', 'call_1', said: 'write a website')));
+        self::assertTrue($meter->admit($this->account(), $this->caller('tool', 'call_1')), 'the call itself is still open');
+    }
+
+    /** The message limit answers first, as it does for every other request. */
+    public function testAResultThatCountsIsRefusedOnceTheHourIsUsedUp(): void
+    {
+        $limits = $this->createStub(RateLimitService::class);
+        $limits->method('checkCostBudget')->willReturn(['allowed' => false, 'budget' => '20.00']);
+        $limits->method('checkLimit')->willReturn(['allowed' => false, 'used' => 10, 'limit' => 10]);
+
+        try {
+            $this->turnMeter($limits)->admit($this->account(), $this->caller('tool', 'call_1'));
+            self::fail('The request was admitted.');
+        } catch (OpenAiGatewayException $e) {
+            self::assertSame('rate_limit_exceeded', $e->errorCode);
+        }
+    }
+
     public function testAStepIsRefusedOnceTheBudgetIsUsedUp(): void
     {
         $limits = $this->createStub(RateLimitService::class);
         $limits->method('checkCostBudget')->willReturn(['allowed' => false, 'budget' => '20.00']);
-        $this->issuedToolCalls(['call_1']);
+        $this->issuedToolCalls(['call_1'], $this->caller('tool', 'call_1')->conversation);
 
         try {
             $this->turnMeter($limits)->admit($this->account(), $this->caller('tool', 'call_1'));
@@ -86,7 +114,7 @@ final class OpenAiTurnMeterTest extends TestCase
     {
         $limits = $this->createMock(RateLimitService::class);
         $limits->expects($isStep ? self::never() : self::once())->method('checkLimit')->with(self::isInstanceOf(User::class), 'MESSAGES')->willReturn(['allowed' => true]);
-        $limits->method('checkCostBudget')->willReturn(['allowed' => true]);
+        $limits->expects(self::never())->method('checkCostBudget');
 
         self::assertSame($isStep, $this->turnMeter($limits, $entered)->isStepOn($this->account(), $model));
     }
@@ -127,7 +155,7 @@ final class OpenAiTurnMeterTest extends TestCase
         return $user;
     }
 
-    private function caller(string $lastRole, ?string $callId, bool $gated = false): OpenAiChatCaller
+    private function caller(string $lastRole, ?string $callId, bool $gated = false, string $said = 'fix it'): OpenAiChatCaller
     {
         $request = Request::create('/v1/chat/completions', 'POST');
         if ($gated) {
@@ -135,6 +163,10 @@ final class OpenAiTurnMeterTest extends TestCase
             $request->attributes->set(FreeApiGatewayGuard::GATED_ATTRIBUTE, true);
         }
 
-        return OpenAiChatCaller::of($request, [['role' => 'user', 'content' => 'fix it'], ['role' => $lastRole, 'content' => 'x', 'tool_call_id' => $callId]]);
+        return OpenAiChatCaller::of($request, [
+            ['role' => 'user', 'content' => $said],
+            ['role' => 'assistant', 'tool_calls' => [['id' => $callId, 'type' => 'function', 'function' => ['name' => 'read', 'arguments' => '{}']]]],
+            ['role' => $lastRole, 'content' => 'x', 'tool_call_id' => $callId],
+        ]);
     }
 }

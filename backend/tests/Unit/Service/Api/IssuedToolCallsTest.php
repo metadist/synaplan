@@ -25,39 +25,49 @@ final class IssuedToolCallsTest extends TestCase
 
     public function testOnlyTheAccountThatWasGivenACallReturnsIt(): void
     {
-        $this->calls->issued(7, ['call_1', 'call_2']);
+        $this->calls->issued(7, 'parser', ['call_1', 'call_2']);
 
-        self::assertTrue($this->calls->takeReturn(7, 'call_1'));
-        self::assertTrue($this->calls->takeReturn(7, 'call_2'));
-        self::assertFalse($this->calls->takeReturn(8, 'call_1'));
-        self::assertFalse($this->calls->takeReturn(7, 'call_3'));
+        self::assertTrue($this->calls->takeReturn(7, 'parser', 'call_1'));
+        self::assertTrue($this->calls->takeReturn(7, 'parser', 'call_2'));
+        self::assertFalse($this->calls->takeReturn(8, 'parser', 'call_1'));
+        self::assertFalse($this->calls->takeReturn(7, 'parser', 'call_3'));
+    }
+
+    public function testACallIsKnownInItsConversationAlone(): void
+    {
+        $this->calls->issued(7, 'parser', ['chatcmpl-tool-4f0c9d']);
+
+        self::assertFalse($this->calls->takeReturn(7, 'website', 'chatcmpl-tool-4f0c9d'));
+        self::assertFalse($this->calls->takeReturn(7, 'website', 'chatcmplt'));
+        self::assertTrue($this->calls->takeReturn(7, 'parser', 'chatcmpl-tool-4f0c9d'));
+        self::assertTrue($this->calls->takeReturn(7, 'parser', 'chatcmplt'));
     }
 
     /** Some models number the calls of each answer anew, such as `functions.bash:0`. */
     public function testAnIdThatIsGivenAgainStartsAfresh(): void
     {
         foreach (range(1, 20) as $answer) {
-            $this->calls->issued(7, ['functions.bash:0']);
-            self::assertTrue($this->calls->takeReturn(7, 'functions.bash:0'), 'answer '.$answer);
+            $this->calls->issued(7, 'parser', ['functions.bash:0']);
+            self::assertTrue($this->calls->takeReturn(7, 'parser', 'functions.bash:0'), 'answer '.$answer);
         }
     }
 
     /** Kilo Code and OpenCode do this to every model with Mistral in its name, whoever runs it. */
     public function testAnIdTheClientShortenedForMistralIsKnown(): void
     {
-        $this->calls->issued(7, ['chatcmpl-tool-4f0c9d', 'a-1']);
+        $this->calls->issued(7, 'parser', ['chatcmpl-tool-4f0c9d', 'a-1']);
 
-        self::assertTrue($this->calls->takeReturn(7, 'chatcmplt'));
-        self::assertTrue($this->calls->takeReturn(7, 'a10000000'));
-        self::assertFalse($this->calls->takeReturn(7, 'chatcmpl-'));
+        self::assertTrue($this->calls->takeReturn(7, 'parser', 'chatcmplt'));
+        self::assertTrue($this->calls->takeReturn(7, 'parser', 'a10000000'));
+        self::assertFalse($this->calls->takeReturn(7, 'parser', 'chatcmpl-'));
     }
 
     /** The client sends one spelling; a caller who sends both must not get twice as many steps. */
     public function testBothSpellingsOfAnIdShareOneCount(): void
     {
-        $this->calls->issued(7, ['chatcmpl-tool-4f0c9d']);
+        $this->calls->issued(7, 'parser', ['chatcmpl-tool-4f0c9d']);
 
-        $taken = array_map(fn (int $n): bool => $this->calls->takeReturn(7, 0 === $n % 2 ? 'chatcmpl-tool-4f0c9d' : 'chatcmplt'), range(1, 8));
+        $taken = array_map(fn (int $n): bool => $this->calls->takeReturn(7, 'parser', 0 === $n % 2 ? 'chatcmpl-tool-4f0c9d' : 'chatcmplt'), range(1, 8));
 
         self::assertSame([true, true, true, true, true, true, false, false], $taken);
     }
@@ -65,28 +75,28 @@ final class IssuedToolCallsTest extends TestCase
     /** An id that is its own short form leads to itself. */
     public function testAnIdOfNineLettersIsKnown(): void
     {
-        $this->calls->issued(7, ['a1b2c3d4e']);
+        $this->calls->issued(7, 'parser', ['a1b2c3d4e']);
 
-        $taken = array_map(fn (): bool => $this->calls->takeReturn(7, 'a1b2c3d4e'), range(1, 7));
+        $taken = array_map(fn (): bool => $this->calls->takeReturn(7, 'parser', 'a1b2c3d4e'), range(1, 7));
 
         self::assertSame([true, true, true, true, true, true, false], $taken);
     }
 
     public function testACallIsKeptForADay(): void
     {
-        $this->calls->issued(7, ['call_1']);
+        $this->calls->issued(7, 'parser', ['call_1']);
         $this->clock->sleep(86_399);
-        self::assertTrue($this->calls->takeReturn(7, 'call_1'));
+        self::assertTrue($this->calls->takeReturn(7, 'parser', 'call_1'));
         $this->clock->sleep(1);
 
-        self::assertFalse($this->calls->takeReturn(7, 'call_1'));
+        self::assertFalse($this->calls->takeReturn(7, 'parser', 'call_1'));
     }
 
     public function testWithoutRedisNoCallIsKnown(): void
     {
         $calls = new IssuedToolCalls($this->createStub(RedisService::class));
-        $calls->issued(7, ['call_1']);
+        $calls->issued(7, 'parser', ['call_1']);
 
-        self::assertFalse($calls->takeReturn(7, 'call_1'));
+        self::assertFalse($calls->takeReturn(7, 'parser', 'call_1'));
     }
 }

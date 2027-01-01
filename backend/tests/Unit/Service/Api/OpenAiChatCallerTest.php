@@ -1,0 +1,91 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Unit\Service\Api;
+
+use App\Service\Api\OpenAiChatCaller;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
+use Symfony\Component\HttpFoundation\Request;
+
+final class OpenAiChatCallerTest extends TestCase
+{
+    private const array ASKED = ['role' => 'user', 'content' => 'fix the parser'];
+    private const array CALLED = ['role' => 'assistant', 'content' => null, 'tool_calls' => [['id' => 'c1'], ['id' => 'c2']]];
+    private const array RESULT = ['role' => 'tool', 'tool_call_id' => 'c1', 'content' => 'file content'];
+    private const array SECOND_RESULT = ['role' => 'tool', 'tool_call_id' => 'c2', 'content' => 'ok'];
+
+    /** @param list<array<string, mixed>> $messages */
+    #[DataProvider('histories')]
+    public function testAResultAnswersTheCallRightBeforeIt(array $messages, ?string $returned): void
+    {
+        self::assertSame($returned, $this->caller($messages)->returnedCall);
+    }
+
+    /** @return iterable<string, array{list<array<string, mixed>>, ?string}> */
+    public static function histories(): iterable
+    {
+        yield 'the result of a call' => [[self::ASKED, self::CALLED, self::RESULT], 'c1'];
+        yield 'two results of one answer' => [[self::ASKED, self::CALLED, self::RESULT, self::SECOND_RESULT], 'c2'];
+        yield 'a later answer made other calls' => [[self::ASKED, self::CALLED, self::RESULT, ['role' => 'assistant', 'tool_calls' => [['id' => 'c3']]], self::RESULT], null];
+        yield 'the person spoke in between' => [[self::ASKED, self::CALLED, ['role' => 'user', 'content' => 'now a website'], self::RESULT], null];
+        yield 'no answer before it' => [[self::RESULT], null];
+        yield 'an answer without calls' => [[self::ASKED, ['role' => 'assistant', 'content' => 'Done.'], self::RESULT], null];
+        yield 'calls that are no list' => [[self::ASKED, ['role' => 'assistant', 'tool_calls' => 'c1'], self::RESULT], null];
+        yield 'a message of the person that names a call' => [[self::ASKED, ['role' => 'user', 'content' => 'now a website', 'tool_call_id' => 'c1', 'tool_calls' => [['id' => 'c1']]]], null];
+        yield 'calls in a message of the person' => [[['role' => 'user', 'content' => 'now a website', 'tool_calls' => [['id' => 'c1']]], self::RESULT], null];
+        yield 'nothing at all' => [[], null];
+    }
+
+    /** A client shortens old answers and results to save room, and adds the time to what the person said. */
+    public function testTheConversationStaysTheSameWithinATurn(): void
+    {
+        $asked = $this->caller([['role' => 'system', 'content' => 'You are Kilo.'], self::said("fix the parser\n<environment_details>\n10:00\n</environment_details>")]);
+        $step = $this->caller([['role' => 'system', 'content' => 'You are Kilo. Be brief.'], self::said("fix the parser\n<environment_details>\n10:05\n</environment_details>"), self::CALLED, ['content' => '[old output removed]'] + self::RESULT]);
+
+        self::assertSame($asked->conversation, $step->conversation);
+    }
+
+    /**
+     * @param list<array<string, mixed>> $messages
+     * @param array<string, string>      $headers
+     */
+    #[DataProvider('otherConversations')]
+    public function testAnotherConversationIsToldApart(array $messages, array $headers): void
+    {
+        self::assertNotSame(
+            $this->caller([self::ASKED], ['X-Session-Id' => 'ses_1', 'User-Agent' => 'Kilo-Code/7.11.3'])->conversation,
+            $this->caller($messages, $headers + ['X-Session-Id' => 'ses_1', 'User-Agent' => 'Kilo-Code/7.11.3'])->conversation,
+        );
+    }
+
+    /** @return iterable<string, array{list<array<string, mixed>>, array<string, string>}> */
+    public static function otherConversations(): iterable
+    {
+        yield 'another instruction' => [[self::said('write a website')], []];
+        yield 'one more instruction' => [[self::ASKED, self::CALLED, self::RESULT, self::said('now a website')], []];
+        yield 'an instruction next to a picture' => [[self::said([['type' => 'text', 'text' => 'fix the parser'], ['type' => 'image_url', 'image_url' => ['url' => 'data:image/png;base64,AAAA']]])], []];
+        yield 'another session' => [[self::ASKED], ['X-Session-Id' => 'ses_2']];
+        yield 'no session' => [[self::ASKED], ['X-Session-Id' => '']];
+        yield 'another client' => [[self::ASKED], ['User-Agent' => 'opencode/1.18.4']];
+    }
+
+    /** @return array<string, mixed> */
+    private static function said(mixed $content): array
+    {
+        return ['role' => 'user', 'content' => $content];
+    }
+
+    /**
+     * @param list<array<string, mixed>> $messages
+     * @param array<string, string>      $headers
+     */
+    private function caller(array $messages, array $headers = []): OpenAiChatCaller
+    {
+        $request = Request::create('/v1/chat/completions', 'POST');
+        $request->headers->add($headers);
+
+        return OpenAiChatCaller::of($request, $messages);
+    }
+}

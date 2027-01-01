@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Service\Api;
 
 use App\AI\Messages\ApiSessionClient;
+use App\AI\Messages\ClaudeCodeTurnText;
 use App\Security\FreeApiGatewayGuard;
 use App\Security\ModelsOnlyKey;
 use Symfony\Component\HttpFoundation\Request;
@@ -25,8 +26,9 @@ final readonly class OpenAiChatCaller
      * @param string      $client        a client id of {@see ApiSessionClient}
      * @param string|null $sessionId     the client's own id of the conversation
      * @param bool        $continuesTurn the last message is a tool result
-     * @param string|null $returnedCall  the id of the tool call that result answers; the results of one answer come
-     *                                   together, so the last stands for all
+     * @param string|null $returnedCall  the id of the tool call that result answers, one the assistant made right before;
+     *                                   the results of one answer come together, so the last stands for all
+     * @param string      $conversation  the session and everything the person said in it, as a hash
      * @param bool        $gated         the Synaplan Demo gate already applied its own limits
      * @param bool        $modelsOnly    a coding client that signed in ({@see ModelsOnlyKey})
      */
@@ -35,6 +37,7 @@ final readonly class OpenAiChatCaller
         public ?string $sessionId,
         public bool $continuesTurn,
         public ?string $returnedCall,
+        public string $conversation,
         public bool $gated,
         public bool $modelsOnly,
     ) {
@@ -43,19 +46,60 @@ final readonly class OpenAiChatCaller
     /** @param list<array<string, mixed>> $messages */
     public static function of(Request $request, array $messages): self
     {
+        $client = ApiSessionClient::ofChatCompletion($request);
         $sessionId = trim((string) $request->headers->get('X-Session-Id', ''));
-        $last = [] === $messages ? [] : $messages[array_key_last($messages)];
-        $continuesTurn = 'tool' === ($last['role'] ?? null);
-        $call = $last['tool_call_id'] ?? null;
+        $sessionId = '' === $sessionId || \strlen($sessionId) > self::MAX_SESSION_ID_LENGTH ? null : $sessionId;
 
         return new self(
-            ApiSessionClient::ofChatCompletion($request),
-            '' === $sessionId || \strlen($sessionId) > self::MAX_SESSION_ID_LENGTH ? null : $sessionId,
-            $continuesTurn,
-            $continuesTurn && \is_string($call) && '' !== $call ? $call : null,
+            $client,
+            $sessionId,
+            self::isToolResult(array_last($messages) ?? []),
+            self::returnedCall($messages),
+            self::conversation($client, $sessionId, $messages),
             FreeApiGatewayGuard::isGated($request),
             ModelsOnlyKey::sent($request),
         );
+    }
+
+    /**
+     * The tool call the request returns a result of. It has to be one of the
+     * answer the results follow, as it is when a client goes on with a turn.
+     *
+     * @param list<array<string, mixed>> $messages
+     */
+    private static function returnedCall(array $messages): ?string
+    {
+        $last = array_last($messages) ?? [];
+        $call = $last['tool_call_id'] ?? null;
+        if (!self::isToolResult($last) || !\is_string($call) || '' === $call) {
+            return null;
+        }
+
+        $answer = array_find(array_reverse($messages), static fn (array $message): bool => !self::isToolResult($message)) ?? [];
+        $calls = 'assistant' === ($answer['role'] ?? null) ? $answer['tool_calls'] ?? null : null;
+
+        return \is_array($calls) && \in_array($call, array_column($calls, 'id'), true) ? $call : null;
+    }
+
+    /** @param array<string, mixed> $message */
+    private static function isToolResult(array $message): bool
+    {
+        return 'tool' === ($message['role'] ?? null);
+    }
+
+    /**
+     * Stays the same from a tool call to its result, and changes with the next
+     * thing the person says. The answers and the tool results in between are
+     * left out: clients shorten old ones to save room. So are the reminders a
+     * client adds to a message.
+     *
+     * @param list<array<string, mixed>> $messages
+     */
+    private static function conversation(string $client, ?string $sessionId, array $messages): string
+    {
+        $said = array_map(ClaudeCodeTurnText::stripReminders(...), OpenAiMessageText::ofUser($messages));
+
+        return hash('sha256', (string) json_encode([$client, $sessionId, $said], \JSON_INVALID_UTF8_SUBSTITUTE));
     }
 
     /**
