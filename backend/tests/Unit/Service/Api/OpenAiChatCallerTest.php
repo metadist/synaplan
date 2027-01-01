@@ -47,6 +47,38 @@ final class OpenAiChatCallerTest extends TestCase
         self::assertSame($asked->conversation, $step->conversation);
     }
 
+    /** The mark for the prompt cache stands on the newest messages and moves on with them. */
+    public function testACacheMarkMakesNoOtherConversation(): void
+    {
+        $mark = ['cache_control' => ['type' => 'ephemeral']];
+        $marked = self::said([['type' => 'text', 'text' => 'fix the parser'] + $mark, self::picture('AAAA') + $mark]);
+
+        self::assertSame($this->caller([self::said([['type' => 'text', 'text' => 'fix the parser'], self::picture('AAAA')])])->conversation, $this->caller([$marked])->conversation);
+        self::assertSame($this->caller([self::ASKED])->conversation, $this->caller([self::said([['type' => 'text', 'text' => 'fix the parser'] + $mark])])->conversation);
+    }
+
+    /**
+     * @param array<string, mixed> $before
+     * @param array<string, mixed> $after
+     */
+    #[DataProvider('attachments')]
+    public function testAnotherAttachmentIsAnotherConversation(array $before, array $after): void
+    {
+        $with = fn (array $attachment): string => $this->caller([self::said([['type' => 'text', 'text' => 'what is this?'], $attachment])])->conversation;
+
+        self::assertSame($with($before), $with($before));
+        self::assertNotSame($with($before), $with($after));
+    }
+
+    /** @return iterable<string, array{array<string, mixed>, array<string, mixed>}> */
+    public static function attachments(): iterable
+    {
+        yield 'a picture' => [self::picture('AAAA'), self::picture('BBBB')];
+        yield 'a recording' => [['type' => 'input_audio', 'input_audio' => ['data' => 'AAAA', 'format' => 'wav']], ['type' => 'input_audio', 'input_audio' => ['data' => 'BBBB', 'format' => 'wav']]];
+        yield 'a file' => [['type' => 'file', 'file' => ['filename' => 'a.pdf', 'file_data' => 'AAAA']], ['type' => 'file', 'file' => ['filename' => 'a.pdf', 'file_data' => 'BBBB']]];
+        yield 'a kind nobody knows yet' => [['type' => 'hologram', 'data' => 'AAAA'], ['type' => 'hologram', 'data' => 'BBBB']];
+    }
+
     /**
      * @param list<array<string, mixed>> $messages
      * @param array<string, string>      $headers
@@ -65,10 +97,16 @@ final class OpenAiChatCallerTest extends TestCase
     {
         yield 'another instruction' => [[self::said('write a website')], []];
         yield 'one more instruction' => [[self::ASKED, self::CALLED, self::RESULT, self::said('now a website')], []];
-        yield 'an instruction next to a picture' => [[self::said([['type' => 'text', 'text' => 'fix the parser'], ['type' => 'image_url', 'image_url' => ['url' => 'data:image/png;base64,AAAA']]])], []];
+        yield 'an instruction next to a picture' => [[self::said([['type' => 'text', 'text' => 'fix the parser'], self::picture('AAAA')])], []];
         yield 'another session' => [[self::ASKED], ['X-Session-Id' => 'ses_2']];
         yield 'no session' => [[self::ASKED], ['X-Session-Id' => '']];
         yield 'another client' => [[self::ASKED], ['User-Agent' => 'opencode/1.18.4']];
+    }
+
+    /** @return array<string, mixed> */
+    private static function picture(string $data): array
+    {
+        return ['type' => 'image_url', 'image_url' => ['url' => 'data:image/png;base64,'.$data]];
     }
 
     /** @return array<string, mixed> */

@@ -97,9 +97,36 @@ final readonly class OpenAiChatCaller
      */
     private static function conversation(string $client, ?string $sessionId, array $messages): string
     {
-        $said = array_map(ClaudeCodeTurnText::stripReminders(...), OpenAiMessageText::ofUser($messages));
+        $fromPerson = array_filter($messages, static fn (array $message): bool => 'user' === ($message['role'] ?? null));
+        $said = array_map(static fn (array $message): array => self::said($message['content'] ?? ''), array_values($fromPerson));
 
-        return hash('sha256', (string) json_encode([$client, $sessionId, $said], \JSON_INVALID_UTF8_SUBSTITUTE));
+        return self::fingerprint([$client, $sessionId, $said]);
+    }
+
+    /**
+     * What one message of the person holds: its texts, and a fingerprint of
+     * each picture, recording or file. Marks for the prompt cache stand next
+     * to those and move from message to message, so they are not part of it.
+     *
+     * @return list<string>
+     */
+    private static function said(mixed $content): array
+    {
+        $said = [];
+        foreach (\is_array($content) ? $content : [$content] as $part) {
+            $type = \is_array($part) ? $part['type'] ?? null : null;
+            $said[] = \is_array($part) && \is_string($type) && 'text' !== $type
+                ? self::fingerprint([$type, $part[$type] ?? $part])
+                : ClaudeCodeTurnText::stripReminders(OpenAiMessageText::of([$part]));
+        }
+
+        return array_values(array_filter($said, static fn (string $part): bool => '' !== $part));
+    }
+
+    /** @param list<mixed> $of */
+    private static function fingerprint(array $of): string
+    {
+        return hash('sha256', (string) json_encode($of, \JSON_INVALID_UTF8_SUBSTITUTE));
     }
 
     /**
