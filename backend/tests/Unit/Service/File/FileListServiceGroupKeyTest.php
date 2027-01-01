@@ -107,6 +107,21 @@ final class FileListServiceGroupKeyTest extends TestCase
         self::assertSame($expected, $row['vector_state']);
     }
 
+    /** A search store that does not answer says nothing about the files. */
+    public function testAFileKeepsItsStateWhileTheSearchStoreIsDown(): void
+    {
+        $file = (new File())->setStatus('uploaded')->setVectorState(File::VECTOR_STATE_STALE)->setChunkCount(3);
+        (new \ReflectionProperty(File::class, 'id'))->setValue($file, 4);
+        $files = $this->createStub(FileRepository::class);
+        $files->method('findByUserPaginated')->willReturn(['files' => [$file], 'total' => 1]);
+        $vectors = $this->createStub(VectorStorageFacade::class);
+        $vectors->method('getFilesWithChunks')->willThrowException(new \RuntimeException('no connection'));
+
+        $row = $this->service($files, $vectors)->buildListing(9, null, 0, 20, [])['files'][0];
+
+        self::assertSame([File::VECTOR_STATE_STALE, File::VECTOR_STATE_STALE, 3], [$row['vector_state'], $file->getVectorState(), $file->getChunkCount()]);
+    }
+
     private function service(FileRepository $files, VectorStorageFacade $vectors): FileListService
     {
         return new FileListService(

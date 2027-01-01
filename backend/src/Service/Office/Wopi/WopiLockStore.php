@@ -6,6 +6,7 @@ namespace App\Service\Office\Wopi;
 
 use Psr\Cache\CacheItemPoolInterface;
 use Symfony\Component\Lock\LockFactory;
+use Symfony\Component\Lock\LockInterface;
 
 /**
  * The WOPI lock Collabora holds while a document is open.
@@ -18,6 +19,9 @@ use Symfony\Component\Lock\LockFactory;
 final readonly class WopiLockStore
 {
     public const TTL_SECONDS = 1800;
+
+    /** A process that reads a file for longer than this has died. */
+    public const READING_SECONDS = 900;
 
     public function __construct(
         private CacheItemPoolInterface $cache,
@@ -41,6 +45,15 @@ final readonly class WopiLockStore
         } finally {
             $lock->release();
         }
+    }
+
+    /**
+     * For the one process that reads the file after it was changed. Reading
+     * takes long, so it does not hold up a save, which only needs {@see exclusive()}.
+     */
+    public function reading(int $fileId): LockInterface
+    {
+        return $this->locks->createLock('edited-file:'.$fileId, self::READING_SECONDS);
     }
 
     public function current(int $fileId): string

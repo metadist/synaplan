@@ -114,6 +114,7 @@ describe('DocumentEditView', () => {
 
   const savesIt = async (): Promise<void> => {
     await says('Action_Save_Resp', { success: true })
+    await says('Doc_ModifiedStatus', { Modified: false })
     await says('Doc_LastModifiedTime')
   }
 
@@ -139,12 +140,16 @@ describe('DocumentEditView', () => {
     expect(page.text()).toContain('offer.docx')
   })
 
-  it('covers the frame until the document is there', async () => {
+  it('covers the frame until the editor answers, and then leaves it all the time it needs', async () => {
     await openPage()
     expect(page.find('[data-testid="section-editor-loading"]').exists()).toBe(true)
 
-    await says('App_LoadingStatus', { Status: 'Document_Loaded' })
+    // It may ask for the password of the document now.
+    await says('App_LoadingStatus', { Status: 'Frame_Ready' })
     expect(page.find('[data-testid="section-editor-loading"]').exists()).toBe(false)
+    vi.advanceTimersByTime(600_000)
+    await flushPromises()
+    expect(page.find('[data-testid="section-editor-problem"]').exists()).toBe(false)
   })
 
   it.each([
@@ -220,6 +225,23 @@ describe('DocumentEditView', () => {
     expect(router.currentRoute.value.name).toBe('file-edit')
   })
 
+  it('asks as well before it opens the document again without the changes', async () => {
+    confirm.mockResolvedValue(false)
+    await openChanged()
+    await says('Session_Closed', { Reason: 'idle' })
+    await click('btn-editor-retry')
+    expect(confirm).toHaveBeenCalledOnce()
+    expect(openEditSession).toHaveBeenCalledOnce()
+
+    confirm.mockResolvedValue(true)
+    await click('btn-editor-retry')
+    expect(openEditSession).toHaveBeenCalledTimes(2)
+    await says('App_LoadingStatus', { Status: 'Document_Loaded' })
+    await click('btn-editor-close')
+    expect(confirm).toHaveBeenCalledTimes(2)
+    expect(router.currentRoute.value.name).toBe('files')
+  })
+
   it('opens nothing when the person went back before the answer came', async () => {
     let answer: (session: unknown) => void = () => undefined
     openEditSession.mockReturnValue(new Promise((resolve) => (answer = resolve)))
@@ -250,6 +272,63 @@ describe('DocumentEditView', () => {
     expect(router.currentRoute.value.name).toBe('files')
   })
 
+  it('opens the other file when the address changes to it, after the changes of this one are saved', async () => {
+    await openChanged()
+    void router.push('/files/8/edit')
+    await flushPromises()
+    expect(router.currentRoute.value.params.id).toBe('7')
+    expect(openEditSession).toHaveBeenCalledOnce()
+
+    openEditSession.mockResolvedValue({
+      editorUrl: `${ORIGIN}/browser/abc/cool.html?WOPISrc=https%3A%2F%2Fapi.test%2Ffiles%2F8`,
+      accessToken: 'for-file-8',
+      accessTokenTtl: Date.now() + 3_600_000,
+      fileName: 'prices.xlsx',
+    })
+    await savesIt()
+
+    expect(router.currentRoute.value.params.id).toBe('8')
+    expect(openEditSession).toHaveBeenLastCalledWith(8)
+    expect(submitted).toHaveBeenCalledTimes(2)
+    expect((page.get('[name=access_token]').element as HTMLInputElement).value).toBe('for-file-8')
+    await click('btn-editor-download')
+    expect(downloadFile).toHaveBeenCalledWith(8, 'prices.xlsx')
+  })
+
+  it('stays with the file when its changes could not be saved and the person wants to keep them', async () => {
+    confirm.mockResolvedValue(false)
+    await openChanged()
+    void router.push('/files/8/edit')
+    await flushPromises()
+    await says('Action_Save_Resp', { success: false })
+
+    expect(confirm).toHaveBeenCalledOnce()
+    expect(router.currentRoute.value.params.id).toBe('7')
+    expect(openEditSession).toHaveBeenCalledOnce()
+  })
+
+  it('has the browser ask before the tab closes on changes that are not saved', async () => {
+    const closesTab = (): boolean => {
+      const event = new Event('beforeunload', { cancelable: true })
+      window.dispatchEvent(event)
+      return !event.defaultPrevented
+    }
+    await openChanged()
+    expect(closesTab()).toBe(false)
+
+    await says('Doc_ModifiedStatus', { Modified: false })
+    expect(closesTab()).toBe(false)
+    await savesIt()
+    expect(closesTab()).toBe(true)
+
+    await says('Doc_ModifiedStatus', { Modified: true })
+    confirm.mockResolvedValue(true)
+    await click('btn-editor-close')
+    await says('Action_Save_Resp', { success: false })
+    expect(router.currentRoute.value.name).toBe('files')
+    expect(closesTab()).toBe(true)
+  })
+
   it('downloads what is on the screen, not what was saved last', async () => {
     await openChanged()
     await click('btn-editor-download')
@@ -258,7 +337,6 @@ describe('DocumentEditView', () => {
     await savesIt()
     expect(downloadFile).toHaveBeenCalledWith(7, 'offer.docx')
 
-    await says('Doc_ModifiedStatus', { Modified: false })
     await click('btn-editor-pdf')
     expect(exportFile).toHaveBeenCalledWith(7, 'pdf', 'offer.pdf')
   })

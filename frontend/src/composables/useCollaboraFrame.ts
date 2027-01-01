@@ -2,8 +2,12 @@ import { onScopeDispose, ref, type Ref } from 'vue'
 import { useCollaboraAccess } from '@/composables/collabora/useCollaboraAccess'
 import { useCollaboraSave } from '@/composables/collabora/useCollaboraSave'
 
-/** `failed`: Collabora could not open the document. `closed`: it ended the session by itself. */
-export type CollaboraState = 'loading' | 'ready' | 'failed' | 'closed'
+/**
+ * `opening`: Collabora answers, and may ask for something first, such as the
+ * password of the document. `failed`: it could not open the document.
+ * `closed`: it ended the session by itself.
+ */
+export type CollaboraState = 'loading' | 'opening' | 'ready' | 'failed' | 'closed'
 
 export interface CollaboraAccess {
   token: string
@@ -59,6 +63,7 @@ export function useCollaboraFrame(options: {
 
   function onLoading(status: unknown): void {
     if (status === 'Frame_Ready') {
+      if (state.value === 'loading') state.value = 'opening'
       // It answers nothing before it heard that the page listens.
       post('Host_PostmessageReady')
       // By default its own "Close" ends the document at once, with the last changes unsaved.
@@ -109,26 +114,22 @@ export function useCollaboraFrame(options: {
     }
   }
 
-  function stop(): void {
-    access.stop()
-    saving.giveUp()
-  }
-
   function restart(): void {
-    stop()
+    access.stop()
+    saving.reset()
     state.value = 'loading'
-    saving.onModified(false)
   }
 
   window.addEventListener('message', onMessage)
   onScopeDispose(() => {
     window.removeEventListener('message', onMessage)
-    stop()
+    access.stop()
+    saving.giveUp()
   })
 
   return {
     state,
-    isModified: saving.isModified,
+    isUnstored: saving.isUnstored,
     isSaving: saving.isSaving,
     save: saving.save,
     keepAccess: access.keep,

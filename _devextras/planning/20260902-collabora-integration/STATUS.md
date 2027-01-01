@@ -48,7 +48,7 @@ Collabora is the same: it cannot call a WOPI host on a developer machine.
 | 2026-12-31 | Plan text refreshed against `main` and CODE 26.04.7.1. Next code is Epic 0.2, then Epic 1.2. Epic 2 stays behind the experimental flag. Epic 3 is spiked against the released `/cool/mcp` tools, not against a live editor session. |
 | 2027-01-01 | The WOPI access lasts one hour, not minutes: Collabora warns the person 15 minutes before the end. The page renews it 20 minutes before. |
 | 2027-01-01 | A save no longer empties the search index. A searchable file is marked `stale` and keeps its old entries; text and entries are built again when the last editor closes, not on every save, because Collabora saves while people type. |
-| 2027-01-01 | A copy that follows a file in a connected cloud (`keepSynced`) is not opened for editing (409): the next version from there would replace every change. |
+| 2027-01-01 | A copy that follows a file in a connected cloud (`keepSynced`) is not opened for editing (409): the next version from there would replace every change. Any other copy from a cloud becomes a file of its own with the first save: its link to the cloud is removed. |
 | 2027-01-01 | The entry is called "Edit document" and sits in the chat file menu and the Library row, not on shared files: only the owner can edit. |
 | 2027-01-01 | The AI in the editor is off by default: what the sidebar reads goes to the provider of the model. The key is only given out for a document opened in a signed-in browser session. The planned admin card is dropped, there is nothing to paste or to test from our side. |
 | 2027-01-01 | The sidebar's requests are not written into session chats, unlike those of coding clients: they hold the text of the document. |

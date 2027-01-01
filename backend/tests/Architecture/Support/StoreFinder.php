@@ -39,7 +39,7 @@ final class StoreFinder
         '/\bnew\s+\\\\?SplFileObject\s*\([^;]*,\s*[\'"](?:[waxc]|r\+)/',
         '/->writeImage\s*\(/',
         // The helper of this application.
-        '/\bFileHelper::writeFile\s*\(/',
+        '/\bFileHelper::(?:writeFile|replaceFile)\s*\(/',
         // Whoever makes the folder for a file or names one in the temporary folder
         // has something written there, if only by another program (ffmpeg, pdftoppm).
         '/(?<!function )\b(?:mkdir|ensureParentDirectory|sys_get_temp_dir)\s*\(/',

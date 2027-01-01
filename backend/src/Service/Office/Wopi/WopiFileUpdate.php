@@ -18,6 +18,7 @@ use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\EntityNotFoundException;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Messenger\Exception\ExceptionInterface as MessengerException;
 
 /**
  * The bytes and the records a WOPI save has to leave behind.
@@ -44,21 +45,25 @@ final readonly class WopiFileUpdate
     }
 
     /**
-     * When the stored bytes were written, so the editor can tell whether
-     * somebody else changed them. The row of the file does not say it: a chat
-     * that uses the file, or reading its text, changes that as well.
+     * Which version the stored bytes are, so the editor can tell whether
+     * somebody else changed them ({@see WopiTimestamp}). The row of the file
+     * does not say it: a chat that uses the file, or reading its text, changes
+     * that as well.
      */
-    public function version(File $file): ?int
+    public function version(File $file): ?string
     {
         $absolute = $this->absolutePath($file);
         // Opened, not looked up: a node of a cluster may still know the time of the save before.
         $handle = null === $absolute || !is_file($absolute) ? false : @fopen($absolute, 'rb');
-        $stat = false === $handle ? false : fstat($handle);
-        if (false !== $handle) {
-            fclose($handle);
+        if (false === $handle) {
+            return null;
         }
+        $stat = fstat($handle);
+        $hash = hash_init('xxh64');
+        hash_update_stream($hash, $handle);
+        fclose($handle);
 
-        return false === $stat ? null : $stat['mtime'];
+        return false === $stat ? null : WopiTimestamp::format($stat['mtime'], hash_final($hash));
     }
 
     /** The last one has closed the document. */
@@ -76,7 +81,7 @@ final readonly class WopiFileUpdate
      */
     public function forgetText(File $file): void
     {
-        $hasEntries = self::hasEntries($file);
+        $hasEntries = self::isSearchable($file) && !self::isBeingIndexed($file);
         if (self::isBeingIndexed($file)) {
             $file->setChunkCount(0);
         }
@@ -127,14 +132,12 @@ final readonly class WopiFileUpdate
         }
         $before = $this->marks->of($file->getFilePath());
         $mark = new EditedFileMark(
-            bin2hex(random_bytes(8)),
-            true === $before?->isSearchable || self::hasEntries($file) || self::isBeingIndexed($file),
+            EditedFileMark::newRevision(),
+            true === $before?->isSearchable || self::isSearchable($file),
             true === $before?->isAwaited,
         );
-        // Two saves in the same second are two versions.
-        $version = max(time(), ($this->version($file) ?? 0) + 1);
         // The mark comes first: whatever breaks off after it, the file is read again.
-        if (!$this->marks->set($file->getFilePath(), $mark) || !$this->writeAtomically($absolute, $bytes, $version)) {
+        if (!$this->marks->set($file->getFilePath(), $mark) || !FileHelper::replaceFile($absolute, $bytes)) {
             $this->logger->error('WOPI PutFile failed to write', ['file_id' => $fileId, 'user_id' => $userId]);
 
             return new WopiHttpResult(Response::HTTP_INTERNAL_SERVER_ERROR, [
@@ -143,10 +146,11 @@ final readonly class WopiFileUpdate
         }
 
         $file->setFileSize(strlen($bytes));
+        self::cutFromSource($file);
         $this->dropThumbnail($file);
         $this->forgetText($file);
         $this->invalidateExportCache($file);
-        $this->thumbnails->dispatchIfNeeded($file);
+        $this->askForThumbnail($file);
         if (!$mark->isAwaited && $this->queue->whenAbandoned($fileId)) {
             $this->marks->set($file->getFilePath(), new EditedFileMark($mark->revision, $mark->isSearchable, true));
         }
@@ -159,11 +163,36 @@ final readonly class WopiFileUpdate
         return null;
     }
 
-    /** That its source changed says nothing about it: a file nobody made searchable can be outdated, too. */
-    private static function hasEntries(File $file): bool
+    /**
+     * Whether the search finds the file, or is about to. `stale` alone does not
+     * say it: a copy nobody made searchable is that, too, once its source changed.
+     */
+    public static function isSearchable(File $file): bool
     {
-        return !self::isBeingIndexed($file)
-            && ($file->getChunkCount() > 0 || in_array($file->getVectorState(), [File::VECTOR_STATE_VECTORIZED, File::VECTOR_STATE_STALE], true));
+        return $file->getChunkCount() > 0 || File::VECTOR_STATE_VECTORIZED === $file->getVectorState() || self::isBeingIndexed($file);
+    }
+
+    /**
+     * A copy from a connected cloud is a file of its own once it was changed
+     * here: no version of the cloud counts as read with it, and none may come
+     * and replace the changes.
+     */
+    private static function cutFromSource(File $file): void
+    {
+        if (null === $file->getSourceInstance() && null === $file->getSourceEtag()) {
+            return;
+        }
+        $file->setSourceId(null)->setSourceInstance(null)->setSourceEtag(null)->setSourceDeletedAt(null)->setKeepSynced(false)->setStale(false);
+    }
+
+    /** The document is saved. Without a preview the lists show an icon, and the next save asks again. */
+    private function askForThumbnail(File $file): void
+    {
+        try {
+            $this->thumbnails->dispatchIfNeeded($file);
+        } catch (MessengerException $e) {
+            $this->logger->warning('The queue did not take the preview of a file changed in the office editor', ['file_id' => $file->getId(), 'error' => $e->getMessage()]);
+        }
     }
 
     private static function isBeingIndexed(File $file): bool
@@ -191,26 +220,6 @@ final readonly class WopiFileUpdate
         }
 
         return $this->uploadDir.'/'.ltrim($relative, '/');
-    }
-
-    private function writeAtomically(string $absolute, string $bytes, int $version): bool
-    {
-        $directory = dirname($absolute);
-        if (!is_dir($directory)) {
-            return false;
-        }
-        $temporary = $absolute.'.wopi-'.bin2hex(random_bytes(4));
-        $isWritten = strlen($bytes) === FileHelper::writeFile($temporary, $bytes);
-        // A storage that does not take the time still has one that changes with the next second.
-        @touch($temporary, $version);
-        if (!$isWritten || !rename($temporary, $absolute)) {
-            @unlink($temporary);
-
-            return false;
-        }
-        FileHelper::setFilePermissions($absolute);
-
-        return true;
     }
 
     private function invalidateExportCache(File $file): void

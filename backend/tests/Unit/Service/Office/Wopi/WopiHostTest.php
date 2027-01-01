@@ -94,13 +94,16 @@ final class WopiHostTest extends TestCase
         $this->assertSame('http://collabora:9980', $config->discoverySource());
     }
 
-    public function testTimestampMatchesTheSecondCollaboraSendsBack(): void
+    public function testTheVersionIsATimeThatAlsoKnowsTheBytes(): void
     {
-        $unix = 1_700_000_000;
-        $this->assertTrue(WopiTimestamp::matches(WopiTimestamp::format($unix), $unix));
-        $this->assertTrue(WopiTimestamp::matches('2023-11-14T22:13:20Z', $unix));
-        $this->assertFalse(WopiTimestamp::matches(WopiTimestamp::format($unix + 5), $unix));
-        $this->assertFalse(WopiTimestamp::matches('', $unix));
+        $version = self::versionOf('before');
+        $this->assertMatchesRegularExpression('/^2023-11-14T22:13:20\.\d{6}0Z$/', $version);
+        $this->assertTrue(WopiTimestamp::matches($version, $version));
+        $this->assertTrue(WopiTimestamp::matches(substr($version, 0, -2).'Z', $version));
+        $this->assertFalse(WopiTimestamp::matches(self::versionOf('after'), $version), 'Somebody else wrote in the same second.');
+        $this->assertFalse(WopiTimestamp::matches(self::versionOf('before', 1_700_000_005), $version));
+        $this->assertFalse(WopiTimestamp::matches('', $version));
+        $this->assertTrue(WopiTimestamp::matches('2023-11-14T22:13:20Z', WopiTimestamp::format(1_700_000_000, '000000000000')));
     }
 
     public function testLockConflictReturnsTheCurrentLock(): void
@@ -141,7 +144,7 @@ final class WopiHostTest extends TestCase
         $this->assertTrue($result->json['UserCanNotWriteRelative']);
         $this->assertTrue($result->json['EnableInsertRemoteImage']);
         $this->assertSame('http://localhost:5173', $result->json['PostMessageOrigin']);
-        $this->assertSame(WopiTimestamp::format(1_700_000_000), $result->json['LastModifiedTime'], 'The bytes count, not the last change of the row.');
+        $this->assertSame(self::versionOf('before'), $result->json['LastModifiedTime'], 'The bytes count, not the last change of the row.');
 
         unlink($dir.'/notes.docx');
         $this->assertSame(Response::HTTP_NOT_FOUND, $service->checkFileInfo($access)->status);
@@ -156,7 +159,7 @@ final class WopiHostTest extends TestCase
         $this->assertNotNull($access);
         $this->assertTrue($this->locks->lock(9, 'held')['ok']);
 
-        $result = $service->putFile($access, 'after', WopiTimestamp::format(1_700_000_050), 'held');
+        $result = $service->putFile($access, 'after', self::versionOf('before', 1_700_000_050), 'held');
 
         $this->assertSame(Response::HTTP_CONFLICT, $result->status);
         $this->assertSame(WopiDocumentService::CONFLICT_CODE, $result->json['COOLStatusCode']);
@@ -180,11 +183,11 @@ final class WopiHostTest extends TestCase
         file_put_contents($dir.'/posters/notes.jpg', 'poster');
         $this->assertTrue($this->locks->lock(9, 'held')['ok']);
 
-        $result = $service->putFile($access, 'after', WopiTimestamp::format(1_700_000_000), 'held');
+        $result = $service->putFile($access, 'after', self::versionOf('before'), 'held');
 
         $this->assertSame(Response::HTTP_OK, $result->status);
         $this->assertSame('after', (string) file_get_contents($dir.'/notes.docx'));
-        $this->assertNotSame(WopiTimestamp::format(1_700_000_000), $result->json['LastModifiedTime']);
+        $this->assertNotSame(self::versionOf('before'), $result->json['LastModifiedTime']);
         $this->assertSame('', $this->file->getFileText());
         $this->assertSame('uploaded', $this->file->getStatus());
         $this->assertSame([File::VECTOR_STATE_STALE, 3], [$this->file->getVectorState(), $this->file->getChunkCount()], 'It stays searchable, with the text before.');
@@ -192,6 +195,22 @@ final class WopiHostTest extends TestCase
         $this->assertTrue($this->marks->of('notes.docx')?->isSearchable);
         $this->assertNull($this->file->getThumbPath());
         $this->assertFileDoesNotExist($dir.'/posters/notes.jpg');
+    }
+
+    /** A chat edit or a restored version does not know this lock, and a storage keeps whole seconds only. */
+    public function testPutFileSeesAnEditFromElsewhereInTheSameSecond(): void
+    {
+        $dir = $this->tempDir();
+        $path = $this->stored($dir);
+        $service = $this->service($dir);
+        $access = $this->access();
+        $service->lock($access, 'LOCK', 'held', '');
+        $known = (string) $service->checkFileInfo($access)->json['LastModifiedTime'];
+        file_put_contents($path, 'edited by the chat');
+        touch($path, 1_700_000_000);
+
+        $this->assertSame(Response::HTTP_CONFLICT, $service->putFile($access, 'after', $known, 'held')->status);
+        $this->assertSame('edited by the chat', (string) file_get_contents($path));
     }
 
     public function testPutFileRejectsAnUnlockedFileThatAlreadyHasBytes(): void
@@ -337,13 +356,48 @@ final class WopiHostTest extends TestCase
     public function testACopyThatIsOnlyOutdatedDoesNotBecomeSearchable(): void
     {
         $service = $this->service(saves: 1);
-        $this->file->setSourceId('77')->setStale(true);
+        $this->file->setSourceId('77')->setSourceEtag('"v1"')->setStale(true)->setVectorState(File::VECTOR_STATE_STALE);
         $access = $this->access();
         $service->lock($access, 'LOCK', 'held', '');
         $service->putFile($access, 'after', '', 'held');
 
         $this->assertFalse($this->marks->of('notes.docx')?->isSearchable);
-        $this->assertTrue($this->file->isStale(), 'The source still has something newer.');
+        $this->assertSame(File::VECTOR_STATE_NONE, $this->file->getVectorState());
+    }
+
+    /** Else the next version from the cloud replaces the changes, or this one passes for it. */
+    public function testACopyOfACloudFileIsAFileOfItsOwnOnceItWasChanged(): void
+    {
+        $service = $this->service(saves: 1);
+        $this->file->setSource('nextcloud')->setSourceInstance('cloud-1')->setSourceId('77')->setSourceEtag('"v1"')->setKeepSynced(true)->setSourceDeletedAt(1_767_000_000);
+        $access = $this->access();
+        $service->lock($access, 'LOCK', 'held', '');
+        $this->assertSame('77', $this->file->getSourceId(), 'Opening it changes nothing.');
+        $service->putFile($access, 'after', '', 'held');
+
+        $this->assertSame([null, null, null, null, false], [$this->file->getSourceId(), $this->file->getSourceInstance(), $this->file->getSourceEtag(), $this->file->getSourceDeletedAt(), $this->file->isKeepSynced()]);
+        $this->assertSame('nextcloud', $this->file->getSource());
+    }
+
+    public function testAnAttachmentOfAMailStillBelongsToIt(): void
+    {
+        $service = $this->service(saves: 1);
+        $this->file->setSource('mail')->setSourceId('77');
+        $access = $this->access();
+        $service->lock($access, 'LOCK', 'held', '');
+        $service->putFile($access, 'after', '', 'held');
+
+        $this->assertSame('77', $this->file->getSourceId());
+    }
+
+    public function testASaveIsGoodWithoutAPreview(): void
+    {
+        $service = $this->service(saves: 1, isPreviewQueueDown: true);
+        $access = $this->access();
+        $service->lock($access, 'LOCK', 'held', '');
+
+        $this->assertSame(Response::HTTP_OK, $service->putFile($access, 'after', '', 'held')->status);
+        $this->assertSame([[9, 1860]], $this->asked);
     }
 
     public function testEditSessionIsOwnerOnlyAndHidesWhenUnconfigured(): void
@@ -422,7 +476,7 @@ final class WopiHostTest extends TestCase
         );
     }
 
-    private function service(?string $dir = null, ?OfficeEditorConfig $config = null, int $saves = 0, ?string $discoveryXml = null, int $fileSize = 12, int $remainingBytes = 1_073_741_824, ?MessageBusInterface $queue = null): WopiDocumentService
+    private function service(?string $dir = null, ?OfficeEditorConfig $config = null, int $saves = 0, ?string $discoveryXml = null, int $fileSize = 12, int $remainingBytes = 1_073_741_824, ?MessageBusInterface $queue = null, bool $isPreviewQueueDown = false): WopiDocumentService
     {
         $dir ??= $this->tempDir();
         $file = new File();
@@ -448,7 +502,7 @@ final class WopiHostTest extends TestCase
 
         if ($saves > 0) {
             $bus = $this->createMock(MessageBusInterface::class);
-            $bus->expects($this->exactly($saves))->method('dispatch')->willReturn(new Envelope(new \stdClass()));
+            $bus->expects($this->exactly($saves))->method('dispatch')->willReturnCallback(static fn (): Envelope => $isPreviewQueueDown ? throw new TransportException('no connection') : new Envelope(new \stdClass()));
         } else {
             $bus = $this->createStub(MessageBusInterface::class);
         }
@@ -507,6 +561,11 @@ final class WopiHostTest extends TestCase
         $this->asked[] = [$message->fileId, $delay instanceof DelayStamp ? intdiv($delay->getDelay(), 1000) : 0];
 
         return new Envelope($message);
+    }
+
+    private static function versionOf(string $bytes, int $unix = 1_700_000_000): string
+    {
+        return WopiTimestamp::format($unix, hash('xxh64', $bytes));
     }
 
     /** A document that was written at a time the tests know. */

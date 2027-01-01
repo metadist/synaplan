@@ -236,6 +236,8 @@ interface QdrantClientInterface
      * Get all files with chunks for a user.
      *
      * @return array<int, array{chunks: int, groupKey: string|null}>
+     *
+     * @throws \Throwable when the store does not answer: that is not the same as no files
      */
     public function getFilesWithChunks(int $userId): array;
 
