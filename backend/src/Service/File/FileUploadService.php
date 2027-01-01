@@ -259,13 +259,8 @@ final readonly class FileUploadService
         // client's original ".heic".
         $fileExtension = strtolower($storageResult['extension'] ?? $uploadedFile->getClientOriginalExtension());
 
-        if (null !== $existing) {
-            $file = $this->overwriteFileEntity($existing, $uploadedFile, $storageResult, $groupKey, $options);
-            $overwritten = true;
-        } else {
-            $file = $this->createFileEntity($uploadedFile, $user, $storageResult, $groupKey, $options);
-            $overwritten = false;
-        }
+        $replaced = null === $existing ? null : $this->overwriteFileEntity($existing, $uploadedFile, $storageResult, $groupKey, $options);
+        $file = $replaced ?? $this->createFileEntity($uploadedFile, $user, $storageResult, $groupKey, $options);
 
         $result = [
             'success' => true,
@@ -275,7 +270,7 @@ final readonly class FileUploadService
             'mime' => $storageResult['mime'],
             'path' => $storageResult['path'],
             'group_key' => $groupKey,
-            'overwritten' => $overwritten,
+            'overwritten' => null !== $replaced,
             'source_id' => $file->getSourceId(),
         ];
 
@@ -417,6 +412,8 @@ final readonly class FileUploadService
      * stored binary, drop the old vectors, refresh provenance/identity and clear
      * the stale marker. The BID is preserved; extraction/vectorization then runs
      * on the new content through the normal pipeline.
+     *
+     * @return File|null null when the file was changed here meanwhile, and is none of the source any more
      */
     private function overwriteFileEntity(
         File $file,
@@ -424,12 +421,12 @@ final readonly class FileUploadService
         array $storageResult,
         ?string $groupKey,
         UploadOptions $options,
-    ): File {
+    ): ?File {
         $convertedFrom = $storageResult['converted_from'] ?? null;
         $newPath = $storageResult['path'];
         $oldPath = '';
 
-        CloudFileVersion::replace($this->em, $file, static function () use ($file, $uploadedFile, $storageResult, $groupKey, $options, $convertedFrom, $newPath, &$oldPath): void {
+        $isReplaced = CloudFileVersion::replace($this->em, $file, static function () use ($file, $uploadedFile, $storageResult, $groupKey, $options, $convertedFrom, $newPath, &$oldPath): void {
             $oldPath = $file->getFilePath();
             $file->setFilePath($newPath);
             $file->setFileType(strtolower($storageResult['extension'] ?? $uploadedFile->getClientOriginalExtension()));
@@ -452,6 +449,9 @@ final readonly class FileUploadService
             $file->setVectorState(File::VECTOR_STATE_PENDING);
             $file->setThumbPath(null);
         }, fn (): bool => $this->storageService->deleteFile($newPath));
+        if (!$isReplaced) {
+            return null;
+        }
         // After the row: when that is not written, the version before is all there is.
         if ('' !== $oldPath && $oldPath !== $newPath) {
             $this->storageService->deleteFile($oldPath);

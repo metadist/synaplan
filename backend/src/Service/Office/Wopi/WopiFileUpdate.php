@@ -8,6 +8,7 @@ use App\Entity\File;
 use App\Entity\User;
 use App\Model\EditedFileMark;
 use App\Model\FileIndexingRow;
+use App\Service\File\CloudFileVersion;
 use App\Service\File\FileHelper;
 use App\Service\File\FileStorageService;
 use App\Service\File\Office\DocumentExportService;
@@ -32,6 +33,7 @@ use Symfony\Component\Messenger\Exception\ExceptionInterface as MessengerExcepti
 final readonly class WopiFileUpdate
 {
     private const SAVED = 'uploaded';
+    private const BEING_READ = 'extracting';
 
     public function __construct(
         private EntityManagerInterface $em,
@@ -81,6 +83,12 @@ final readonly class WopiFileUpdate
      */
     public function forgetText(File $file): void
     {
+        self::withoutText($file);
+        $this->em->flush();
+    }
+
+    private static function withoutText(File $file): void
+    {
         $hasEntries = self::isSearchable($file) && !self::isBeingIndexed($file);
         if (self::isBeingIndexed($file)) {
             $file->setChunkCount(0);
@@ -88,7 +96,6 @@ final readonly class WopiFileUpdate
         $file->setFileText('');
         $file->setStatus(self::SAVED);
         $file->setVectorState($hasEntries ? File::VECTOR_STATE_STALE : File::VECTOR_STATE_NONE);
-        $this->em->flush();
     }
 
     public function refresh(File $file): bool
@@ -126,29 +133,21 @@ final readonly class WopiFileUpdate
 
     public function store(File $file, string $bytes, int $fileId, int $userId): ?WopiHttpResult
     {
-        $absolute = $this->absolutePath($file);
-        if (null === $absolute) {
+        $path = $file->getFilePath();
+        try {
+            // A newer version from a cloud takes only the lock of the row: it comes before this or after it, never in between.
+            $mark = CloudFileVersion::locked($this->em, $file, fn (): EditedFileMark|WopiHttpResult => $path === $file->getFilePath()
+                ? $this->write($file, $bytes)
+                : new WopiHttpResult(Response::HTTP_CONFLICT, ['COOLStatusCode' => WopiDocumentService::CONFLICT_CODE]));
+        } catch (EntityNotFoundException) {
             return new WopiHttpResult(Response::HTTP_NOT_FOUND, ['error' => 'File not found']);
         }
-        $before = $this->marks->of($file->getFilePath());
-        $mark = new EditedFileMark(
-            EditedFileMark::newRevision(),
-            true === $before?->isSearchable || self::isSearchable($file),
-            true === $before?->isAwaited,
-        );
-        // The mark comes first: whatever breaks off after it, the file is read again.
-        if (!$this->marks->set($file->getFilePath(), $mark) || !FileHelper::replaceFile($absolute, $bytes)) {
-            $this->logger->error('WOPI PutFile failed to write', ['file_id' => $fileId, 'user_id' => $userId]);
+        if ($mark instanceof WopiHttpResult) {
+            $this->logger->warning('WOPI PutFile did not write', ['file_id' => $fileId, 'user_id' => $userId, 'status' => $mark->status]);
 
-            return new WopiHttpResult(Response::HTTP_INTERNAL_SERVER_ERROR, [
-                'error' => 'The file could not be saved.',
-            ]);
+            return $mark;
         }
 
-        $file->setFileSize(strlen($bytes));
-        self::cutFromSource($file);
-        $this->dropThumbnail($file);
-        $this->forgetText($file);
         $this->invalidateExportCache($file);
         $this->askForThumbnail($file);
         if (!$mark->isAwaited && $this->queue->whenAbandoned($fileId)) {
@@ -163,6 +162,44 @@ final readonly class WopiFileUpdate
         return null;
     }
 
+    private function write(File $file, string $bytes): EditedFileMark|WopiHttpResult
+    {
+        $absolute = $this->absolutePath($file);
+        if (null === $absolute) {
+            return new WopiHttpResult(Response::HTTP_NOT_FOUND, ['error' => 'File not found']);
+        }
+        $before = $this->marks->of($file->getFilePath());
+        $mark = new EditedFileMark(
+            EditedFileMark::newRevision(),
+            true === $before?->isSearchable || self::isSearchable($file),
+            true === $before?->isAwaited,
+        );
+        // The mark comes first: whatever breaks off after it, the file is read again.
+        if (!$this->marks->set($file->getFilePath(), $mark) || !FileHelper::replaceFile($absolute, $bytes)) {
+            return new WopiHttpResult(Response::HTTP_INTERNAL_SERVER_ERROR, [
+                'error' => 'The file could not be saved.',
+            ]);
+        }
+
+        $isBeingRead = self::isBeingRead($file);
+        $file->setFileSize(strlen($bytes));
+        CloudFileVersion::detach($file);
+        $this->dropThumbnail($file);
+        self::withoutText($file);
+        if ($isBeingRead) {
+            // Whoever reads the version before stores its text yet. The new one is read after that.
+            $file->setStatus(self::BEING_READ);
+        }
+
+        return $mark;
+    }
+
+    /** Somebody reads the file at this moment, for a chat or to make it searchable. A process that died says so no longer. */
+    public static function isBeingRead(File $file): bool
+    {
+        return self::BEING_READ === $file->getStatus() && $file->getUpdatedAt() > time() - WopiLockStore::READING_SECONDS;
+    }
+
     /**
      * Whether the search finds the file, or is about to. `stale` alone does not
      * say it: a copy nobody made searchable is that, too, once its source changed.
@@ -170,19 +207,6 @@ final readonly class WopiFileUpdate
     public static function isSearchable(File $file): bool
     {
         return $file->getChunkCount() > 0 || File::VECTOR_STATE_VECTORIZED === $file->getVectorState() || self::isBeingIndexed($file);
-    }
-
-    /**
-     * A copy from a connected cloud is a file of its own once it was changed
-     * here: no version of the cloud counts as read with it, and none may come
-     * and replace the changes.
-     */
-    private static function cutFromSource(File $file): void
-    {
-        if (null === $file->getSourceInstance() && null === $file->getSourceEtag()) {
-            return;
-        }
-        $file->setSourceId(null)->setSourceInstance(null)->setSourceEtag(null)->setSourceDeletedAt(null)->setKeepSynced(false)->setStale(false);
     }
 
     /** The document is saved. Without a preview the lists show an icon, and the next save asks again. */

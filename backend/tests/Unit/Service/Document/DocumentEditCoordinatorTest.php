@@ -25,6 +25,7 @@ use App\Service\Document\Model\WordModel;
 use App\Service\Document\Persist\DocumentRevisionService;
 use App\Service\Document\Persist\DocumentTextProjector;
 use App\Service\Document\Render\DocumentRenderer;
+use App\Service\Document\SavedMeanwhile;
 use App\Service\Document\Serializer\DocumentModelSerializer;
 use App\Service\Document\Tool\DocumentSession;
 use App\Service\Document\Tool\DocumentToolResult;
@@ -625,6 +626,39 @@ final class DocumentEditCoordinatorTest extends TestCase
         self::assertSame('Table cell updated', $result?->content);
     }
 
+    /** Somebody saved the file in the editor while the model worked on the version before. */
+    public function testAChangeOfAFileThatWasSavedMeanwhileBecomesAFileOfItsOwn(): void
+    {
+        $file = (new File())->setUserId(2)->setFileName('offer.docx')->setFileType('docx')->setFilePath('offer.docx');
+        (new \ReflectionProperty(File::class, 'id'))->setValue($file, 7);
+        $message = $this->wordRequest();
+        $message->addFile($file);
+        $message->setLanguage('de');
+        $importer = $this->createStub(DocumentImporter::class);
+        $importer->method('import')->willReturn(['model' => new WordModel([]), 'report' => ImportFidelityReport::lossy([])]);
+        $files = $this->createStub(FileRepository::class);
+        $files->method('find')->willReturn($file);
+        $loop = $this->createStub(ChatToolLoop::class);
+        $loop->method('run')->willReturnCallback(static function (array $messages, DocumentSession $session): ChatToolLoopResult {
+            unset($messages);
+            self::insertTitle($session);
+
+            return new ChatToolLoopResult('Der Titel steht jetzt oben.', $session);
+        });
+        $revisions = $this->createMock(DocumentRevisionService::class);
+        $revisions->method('currentBinarySha')->willReturn('opened');
+        $revisions->expects(self::once())->method('write')->with($file, self::isInstanceOf(WordModel::class), 'Inserted title', 'opened')->willReturn(null);
+        $revisions->expects(self::once())->method('append')->willReturn((new DocumentRevision())->setVersion(1));
+
+        $result = $this->storing($loop, $importer, $files, $revisions)->run([], $message, []);
+
+        self::assertNotNull($result?->file);
+        self::assertNotSame($file, $result->file);
+        self::assertSame("__FILE_GENERATED__:offer.docx\n\nDer Titel steht jetzt oben.\n\n".SavedMeanwhile::note('de'), $result->content);
+        self::assertStringStartsWith('Hinweis:', SavedMeanwhile::note('de-AT'));
+        self::assertStringStartsWith('Note:', SavedMeanwhile::note('pl'));
+    }
+
     public function testABlockCanBePutFirst(): void
     {
         $word = new WordModel();
@@ -657,7 +691,7 @@ final class DocumentEditCoordinatorTest extends TestCase
         return $message;
     }
 
-    private function storing(ChatToolLoop $loop, ?DocumentImporter $importer = null, ?FileRepository $files = null): DocumentEditCoordinator
+    private function storing(ChatToolLoop $loop, ?DocumentImporter $importer = null, ?FileRepository $files = null, ?DocumentRevisionService $revisions = null): DocumentEditCoordinator
     {
         $renderer = $this->createStub(DocumentRenderer::class);
         $renderer->method('render')->willReturnCallback(static function (SpreadsheetModel|WordModel|DeckModel $model, string $path): string {
@@ -669,8 +703,11 @@ final class DocumentEditCoordinatorTest extends TestCase
 
             return 'file';
         });
-        $revisions = $this->createStub(DocumentRevisionService::class);
-        $revisions->method('append')->willReturn((new DocumentRevision())->setVersion(1));
+        if (null === $revisions) {
+            $revisions = $this->createStub(DocumentRevisionService::class);
+            $revisions->method('append')->willReturn((new DocumentRevision())->setVersion(1));
+            $revisions->method('write')->willReturn((new DocumentRevision())->setVersion(2));
+        }
 
         return new DocumentEditCoordinator(
             $this->createStub(DocumentToolsConfig::class),

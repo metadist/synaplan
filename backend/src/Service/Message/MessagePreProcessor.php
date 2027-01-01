@@ -197,7 +197,7 @@ final readonly class MessagePreProcessor
         if (FileTypes::is($fileType, FileCategory::Document) || FileTypes::is($fileType, FileCategory::Video)) {
             $isVideo = FileTypes::is($fileType, FileCategory::Video);
             $messageFile->setStatus('extracting');
-
+            $this->messageRepository->flush(); // After a save in the office editor, its reader waits for this one.
             try {
                 [$text, $extractMeta] = $this->fileProcessor->extractText(
                     $filePath,

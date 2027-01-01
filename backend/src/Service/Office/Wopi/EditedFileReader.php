@@ -75,7 +75,7 @@ final readonly class EditedFileReader
 
             return null;
         }
-        if ('extracting' === $file->getStatus() && $file->getUpdatedAt() > time() - WopiLockStore::READING_SECONDS) {
+        if (WopiFileUpdate::isBeingRead($file)) {
             self::require($this->queue->soon($fileId));
 
             return null;
@@ -148,7 +148,8 @@ final readonly class EditedFileReader
             return $mark;
         }
         $mark = new EditedFileMark($mark->revision, true, $mark->isAwaited);
-        $this->marks->set($file->getFilePath(), $mark);
+        // Without it, a try after this one leaves the file out of the search.
+        self::require($this->marks->set($file->getFilePath(), $mark));
 
         return $mark;
     }

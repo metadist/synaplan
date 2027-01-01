@@ -564,11 +564,25 @@ class MessagePreProcessorTest extends TestCase
             $message->method('getFiles')->willReturn($files);
             $message->method('getUserId')->willReturn(5);
 
+            // Somebody may save the file in the office editor meanwhile. Its reader waits for the one the row names.
+            $said = [];
+            $file->method('setStatus')->willReturnCallback(static function (string $status) use (&$said, $file): File {
+                $said[] = $status;
+
+                return $file;
+            });
+            $this->messageRepository->method('flush')->willReturnCallback(static function () use (&$said): void {
+                $said[] = 'stored';
+            });
             $this->fileProcessor
                 ->expects($this->once())
                 ->method('extractText')
                 ->with(basename($tempFile), $extension, 5)
-                ->willReturn(['extracted body', ['strategy' => 'native_text']]);
+                ->willReturnCallback(function () use (&$said): array {
+                    $this->assertSame(['extracting', 'stored'], $said);
+
+                    return ['extracted body', ['strategy' => 'native_text']];
+                });
 
             $service = new MessagePreProcessor(
                 $this->messageRepository,

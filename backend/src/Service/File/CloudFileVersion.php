@@ -19,6 +19,11 @@ use Doctrine\ORM\EntityManagerInterface;
  */
 final class CloudFileVersion
 {
+    private const OWN = 'web_upload';
+
+    /** Where a newer version can come from. The source of other files says what they belong to, a mail for instance. */
+    private const REPLACED_FROM_ELSEWHERE = [...File::INCOMING_SOURCES, 'notion', 'api'];
+
     /**
      * Writes a new version into the row of the one before. The row is locked
      * and looked up first: a reader that ended a moment ago has marked it as
@@ -26,20 +31,67 @@ final class CloudFileVersion
      *
      * @param callable(): void $write
      * @param callable(): bool $undo  takes away what was stored for the new version, when it could not be written
+     *
+     * @return bool false when the row stopped being a copy of this cloud file after it was looked up, because
+     *              somebody changed it here ({@see self::detach()}): nothing is written, and nothing taken away
      */
-    public static function replace(EntityManagerInterface $entityManager, File $file, callable $write, callable $undo): void
+    public static function replace(EntityManagerInterface $entityManager, File $file, callable $write, callable $undo): bool
+    {
+        $origin = [$file->getSource(), $file->getSourceId()];
+        try {
+            return self::locked($entityManager, $file, static function () use ($file, $origin, $write): bool {
+                if ([$file->getSource(), $file->getSourceId()] !== $origin) {
+                    return false;
+                }
+                $write();
+
+                return true;
+            });
+        } catch (\Throwable $error) {
+            $undo();
+
+            throw $error;
+        }
+    }
+
+    /**
+     * Works on the row as it is stored now, and lets nobody else change it
+     * until that is done.
+     *
+     * @template T
+     *
+     * @param callable(): T $work
+     *
+     * @return T
+     */
+    public static function locked(EntityManagerInterface $entityManager, File $file, callable $work): mixed
     {
         $entityManager->beginTransaction();
         try {
             $entityManager->refresh($file, LockMode::PESSIMISTIC_WRITE);
-            $write();
+            $result = $work();
             $entityManager->flush();
             $entityManager->commit();
+
+            return $result;
         } catch (\Throwable $error) {
             $entityManager->rollback();
-            $undo();
 
             throw $error;
+        }
+    }
+
+    /**
+     * A copy of a file from elsewhere is a file of its own once it was changed
+     * here: no version from there counts as read with it, and none may come and
+     * replace the changes. An upload finds its copy by the source, with the id
+     * or only the name of the file, so all of these go.
+     */
+    public static function detach(File $file): void
+    {
+        if (\in_array($file->getSource(), self::REPLACED_FROM_ELSEWHERE, true)) {
+            $file->setSource(self::OWN)->setSourceId(null)->setSourceInstance(null)->setSourceEtag(null)
+                ->setSourceDeletedAt(null)->setKeepSynced(false)->setStale(false);
         }
     }
 

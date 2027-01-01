@@ -7,7 +7,9 @@ namespace App\Tests\Controller;
 use App\Entity\File;
 use App\Entity\User;
 use App\Repository\UserRepository;
+use App\Service\File\CloudFileVersion;
 use App\Tests\Trait\AuthenticatedTestTrait;
+use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 
@@ -111,6 +113,31 @@ class FileLifecycleControllerTest extends WebTestCase
         ]);
         self::assertCount(1, $rows);
         self::assertSame('etag-2', $rows[0]->getSourceEtag());
+    }
+
+    /**
+     * With its id, or with only its name: some clouds send no more than that.
+     *
+     * @param array<string, string> $identity
+     */
+    #[TestWith([['source_id' => 'nc-101']])]
+    #[TestWith([['original_name' => '/Shared/offer.txt']])]
+    public function testACopyThatWasChangedHereIsNotReplacedByItsCloud(array $identity): void
+    {
+        $upload = fn (string $text): array => $this->upload('offer.txt', $text, ['source' => 'nextcloud', 'overwrite' => '1', 'process_level' => 'extract', ...$identity])['files'][0];
+        $id = $upload('From the cloud.')['id'];
+        self::assertSame([$id, true], [$upload('Newer from the cloud.')['id'], $upload('Newest from the cloud.')['overwritten']]);
+
+        $file = $this->em->getRepository(File::class)->find($id);
+        $this->em->refresh($file);
+        CloudFileVersion::detach($file);
+        $this->em->flush();
+
+        $next = $upload('The cloud goes on.');
+        self::assertFalse($next['overwritten']);
+        self::assertNotSame($id, $next['id']);
+        $this->em->refresh($file);
+        self::assertSame('Newest from the cloud.', trim($file->getFileText()));
     }
 
     public function testOverwriteLeavesIncomingOnlyWhenItNamesAKnowledgeFolder(): void

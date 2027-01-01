@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Service\Office\Wopi;
 
 use App\Entity\File;
+use App\Service\File\CloudFileVersion;
 use App\Service\File\Office\EditedFileMarks;
+use Doctrine\ORM\EntityManagerInterface;
 
 /**
  * For whatever writes a stored document besides the editor: a change made in
@@ -21,25 +23,40 @@ final readonly class StoredDocumentWrite
         private WopiLockStore $locks,
         private EditedFileMarks $marks,
         private EditedFileQueue $queue,
+        private EntityManagerInterface $em,
     ) {
     }
 
-    /** @param callable(): void $write */
-    public function run(File $file, callable $write): void
+    /**
+     * @template T of object
+     *
+     * @param callable(): bool $isExpected whether the stored file is still the one the new version was made from
+     * @param callable(): T    $write      the bytes, and everything that is recorded about them
+     *
+     * @return T|null null when it is another one by now: nothing was written
+     */
+    public function run(File $file, callable $isExpected, callable $write): ?object
     {
         $fileId = (int) $file->getId();
-        $isAwaited = $this->locks->exclusive($fileId, function () use ($file, $write): bool {
-            $mark = $this->marks->of($file->getFilePath());
-            if (null !== $mark) {
-                // The mark comes first: whatever was read of the version before is dropped.
-                $this->marks->set($file->getFilePath(), $mark->renewed());
+        $isAwaited = false;
+        $replace = function () use ($file, $isExpected, $write, &$isAwaited): ?object {
+            if (!$isExpected()) {
+                return null;
             }
-            $write();
+            $mark = $this->marks->of($file->getFilePath());
+            $isAwaited = null !== $mark;
+            // The mark comes first: whatever was read of the version before is dropped.
+            if (null !== $mark && !$this->marks->set($file->getFilePath(), $mark->renewed())) {
+                throw new \RuntimeException('The storage did not take the mark of a changed document');
+            }
 
-            return null !== $mark;
-        });
+            return $write();
+        };
+        $written = $this->locks->exclusive($fileId, fn (): ?object => CloudFileVersion::locked($this->em, $file, $replace));
         if ($isAwaited) {
             $this->queue->now($fileId);
         }
+
+        return $written;
     }
 }
