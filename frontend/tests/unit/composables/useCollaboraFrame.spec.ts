@@ -52,6 +52,13 @@ describe('useCollaboraFrame', () => {
       return { id: message.MessageId, values: message.Values, origin: origin as string }
     })
 
+  /** What the editor says when a save worked, in this order. */
+  const savesIt = (): void => {
+    says('Action_Save_Resp', { success: true })
+    says('Doc_ModifiedStatus', { Modified: false })
+    says('Doc_LastModifiedTime')
+  }
+
   const openChanged = (): void => {
     says('App_LoadingStatus', { Status: 'Document_Loaded' })
     says('Doc_ModifiedStatus', { Modified: true })
@@ -67,7 +74,7 @@ describe('useCollaboraFrame', () => {
         origin: ORIGIN,
       },
     ])
-    expect(collabora.state.value).toBe('loading')
+    expect(collabora.state.value, 'it may ask for a password now').toBe('opening')
 
     says('App_LoadingStatus', { Status: 'Document_Loaded' })
     expect(collabora.state.value).toBe('ready')
@@ -111,8 +118,8 @@ describe('useCollaboraFrame', () => {
     expect(collabora.isSaving.value).toBe(true)
     expect(saves()).toBe(1)
 
-    says('Action_Save_Resp', { success })
-    says('Doc_LastModifiedTime')
+    if (success) savesIt()
+    else says('Action_Save_Resp', { success })
 
     await expect(Promise.all([first, second])).resolves.toEqual([success, success])
     expect(collabora.isSaving.value).toBe(false)
@@ -126,6 +133,7 @@ describe('useCollaboraFrame', () => {
     says('Doc_ModifiedStatus', { Modified: false })
     await vi.advanceTimersByTimeAsync(0)
     expect(await isDone(saving)).toBe(false)
+    expect(collabora.isUnstored.value).toBe(true)
     // A second person asking now waits for the same answer.
     expect(await isDone(collabora.save())).toBe(false)
 
@@ -133,26 +141,44 @@ describe('useCollaboraFrame', () => {
     await expect(saving).resolves.toBe(true)
   })
 
-  it('counts a document that was saved by itself meanwhile as saved', async () => {
+  it('knows that the editor saved by itself once the server has it', async () => {
     openChanged()
-    const saving = collabora.save()
-    says('Action_Save_Resp', { success: false, result: 'unmodified' })
+    says('Doc_ModifiedStatus', { Modified: false })
+    expect(collabora.isUnstored.value).toBe(true)
 
-    await expect(saving).resolves.toBe(true)
+    says('Doc_LastModifiedTime')
+    expect(collabora.isUnstored.value).toBe(false)
+    await expect(collabora.save()).resolves.toBe(true)
+    expect(saves()).toBe(0)
+  })
+
+  it('asks for a save the editor cannot skip until the server has everything', async () => {
+    openChanged()
+    const unanswered = collabora.save()
+    says('Doc_ModifiedStatus', { Modified: false })
+    vi.advanceTimersByTime(30_000)
+    await expect(unanswered).resolves.toBe(false)
+
+    // The editor has nothing new to save, and the server took nothing.
+    const again = collabora.save()
+    expect(saves()).toBe(2)
+    expect(heard().at(-1)?.values).toMatchObject({ DontSaveIfUnmodified: false })
+    savesIt()
+    await expect(again).resolves.toBe(true)
   })
 
   it('saves again what was typed while it saved', async () => {
     openChanged()
     const saving = collabora.save()
-    says('Doc_ModifiedStatus', { Modified: true })
     says('Action_Save_Resp', { success: true })
+    says('Doc_ModifiedStatus', { Modified: false })
+    says('Doc_ModifiedStatus', { Modified: true })
     says('Doc_LastModifiedTime')
     await vi.advanceTimersByTimeAsync(0)
     expect(await isDone(saving)).toBe(false)
     expect(saves()).toBe(2)
 
-    says('Action_Save_Resp', { success: true })
-    says('Doc_LastModifiedTime')
+    savesIt()
     await expect(saving).resolves.toBe(true)
     expect(saves()).toBe(2)
   })

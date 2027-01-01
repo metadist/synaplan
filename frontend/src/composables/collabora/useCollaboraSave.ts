@@ -7,18 +7,24 @@ const SAVE_ROUNDS = 5
 
 /** Saves the document in the editor, and knows when everything typed so far is in the stored file. */
 export function useCollaboraSave(state: Ref<CollaboraState>, post: PostToCollabora) {
-  const isModified = ref(false)
+  /**
+   * Something typed is not in the stored file yet, as far as the page knows.
+   * The editor itself calls a document unmodified as soon as it is written
+   * out. Whether the server took it is another question, also when the editor
+   * saved by itself.
+   */
+  const isUnstored = ref(false)
   const isSaving = ref(false)
 
+  let isModified = false
+  let isWrittenOut = false
   let running: Promise<boolean> | null = null
   let settle: ((success: boolean) => void) | null = null
-  let isWrittenOut = false
-  let isChangedMeanwhile = false
 
   /** Resolves with false when Collabora could not save, or does not answer. */
   function save(): Promise<boolean> {
     if (running) return running
-    if (!isModified.value) return Promise.resolve(true)
+    if (!isUnstored.value) return Promise.resolve(true)
     if (state.value !== 'ready') return Promise.resolve(false)
     isSaving.value = true
     running = saveAll().finally(() => {
@@ -30,9 +36,8 @@ export function useCollaboraSave(state: Ref<CollaboraState>, post: PostToCollabo
 
   async function saveAll(): Promise<boolean> {
     for (let round = 0; round < SAVE_ROUNDS; round++) {
-      isChangedMeanwhile = false
       if (!(await saveOnce())) return false
-      if (!isChangedMeanwhile) return true
+      if (!isUnstored.value) return true
     }
     return false
   }
@@ -46,24 +51,26 @@ export function useCollaboraSave(state: Ref<CollaboraState>, post: PostToCollabo
         settle = null
         resolve(success)
       }
-      post('Action_Save', { DontTerminateEdit: true, DontSaveIfUnmodified: true, Notify: true })
+      // Also when the editor has nothing new: only a save tells for sure that the server has it all.
+      post('Action_Save', { DontTerminateEdit: true, DontSaveIfUnmodified: false, Notify: true })
     })
   }
 
   /** `Doc_ModifiedStatus` */
   function onModified(modified: boolean): void {
-    isModified.value = modified
-    if (modified) isChangedMeanwhile = true
+    isModified = modified
+    if (modified) isUnstored.value = true
   }
 
   /** `Action_Save_Resp` comes when the document is written out. Only after that it goes to the server. */
   function onAnswer(values: Record<string, unknown>): void {
     if (values.success === true) isWrittenOut = true
-    else settle?.(values.result === 'unmodified')
+    else settle?.(false)
   }
 
-  /** `Doc_LastModifiedTime` comes when the server has taken the document. */
+  /** `Doc_LastModifiedTime` comes when the server has taken the document, whoever asked for that. */
   function onStored(): void {
+    if (!isModified) isUnstored.value = false
     if (isWrittenOut) settle?.(true)
   }
 
@@ -72,5 +79,12 @@ export function useCollaboraSave(state: Ref<CollaboraState>, post: PostToCollabo
     settle?.(false)
   }
 
-  return { isModified, isSaving, save, onModified, onAnswer, onStored, giveUp }
+  /** Another document, or the same one opened again. */
+  function reset(): void {
+    giveUp()
+    isModified = false
+    isUnstored.value = false
+  }
+
+  return { isUnstored, isSaving, save, onModified, onAnswer, onStored, giveUp, reset }
 }

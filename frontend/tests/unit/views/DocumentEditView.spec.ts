@@ -114,6 +114,7 @@ describe('DocumentEditView', () => {
 
   const savesIt = async (): Promise<void> => {
     await says('Action_Save_Resp', { success: true })
+    await says('Doc_ModifiedStatus', { Modified: false })
     await says('Doc_LastModifiedTime')
   }
 
@@ -139,12 +140,16 @@ describe('DocumentEditView', () => {
     expect(page.text()).toContain('offer.docx')
   })
 
-  it('covers the frame until the document is there', async () => {
+  it('covers the frame until the editor answers, and then leaves it all the time it needs', async () => {
     await openPage()
     expect(page.find('[data-testid="section-editor-loading"]').exists()).toBe(true)
 
-    await says('App_LoadingStatus', { Status: 'Document_Loaded' })
+    // It may ask for the password of the document now.
+    await says('App_LoadingStatus', { Status: 'Frame_Ready' })
     expect(page.find('[data-testid="section-editor-loading"]').exists()).toBe(false)
+    vi.advanceTimersByTime(600_000)
+    await flushPromises()
+    expect(page.find('[data-testid="section-editor-problem"]').exists()).toBe(false)
   })
 
   it.each([
@@ -218,6 +223,23 @@ describe('DocumentEditView', () => {
 
     expect(confirm).toHaveBeenCalledOnce()
     expect(router.currentRoute.value.name).toBe('file-edit')
+  })
+
+  it('asks as well before it opens the document again without the changes', async () => {
+    confirm.mockResolvedValue(false)
+    await openChanged()
+    await says('Session_Closed', { Reason: 'idle' })
+    await click('btn-editor-retry')
+    expect(confirm).toHaveBeenCalledOnce()
+    expect(openEditSession).toHaveBeenCalledOnce()
+
+    confirm.mockResolvedValue(true)
+    await click('btn-editor-retry')
+    expect(openEditSession).toHaveBeenCalledTimes(2)
+    await says('App_LoadingStatus', { Status: 'Document_Loaded' })
+    await click('btn-editor-close')
+    expect(confirm).toHaveBeenCalledTimes(2)
+    expect(router.currentRoute.value.name).toBe('files')
   })
 
   it('opens nothing when the person went back before the answer came', async () => {
@@ -315,7 +337,6 @@ describe('DocumentEditView', () => {
     await savesIt()
     expect(downloadFile).toHaveBeenCalledWith(7, 'offer.docx')
 
-    await says('Doc_ModifiedStatus', { Modified: false })
     await click('btn-editor-pdf')
     expect(exportFile).toHaveBeenCalledWith(7, 'pdf', 'offer.pdf')
   })

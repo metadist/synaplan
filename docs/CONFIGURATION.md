@@ -1020,7 +1020,9 @@ OFFICE_WOPI_URL=https://app.example.com
 With both set, **Edit document** appears in the Library and in the menu of a
 file in a chat, for Word, Excel, PowerPoint, OpenDocument and RTF files. Only
 the owner of a file can edit it, and a copy that is kept up to date from a
-connected cloud is edited there, not here. The mobile apps do not offer it.
+connected cloud is edited there, not here. Any other copy from a cloud becomes
+a file of its own once it is edited: no later version from the cloud replaces
+it. The mobile apps do not offer the editor.
 
 What has to be in place around it:
 

@@ -89,7 +89,7 @@
               type="button"
               class="btn-primary px-4 py-2.5 text-sm font-medium"
               data-testid="btn-editor-retry"
-              @click="open"
+              @click="retry"
             >
               {{ $t('common.retry') }}
             </button>
@@ -161,7 +161,7 @@ const canRetry = computed(
   () => problem.value !== null && ['unreachable', 'failed', 'ended'].includes(problem.value)
 )
 
-const { state, isModified, isSaving, save, keepAccess, restart } = useCollaboraFrame({
+const { state, isUnstored, isSaving, save, keepAccess, restart } = useCollaboraFrame({
   frame,
   origin,
   renew: async () => accessOf(await filesService.openEditSession(props.fileId)),
@@ -195,6 +195,11 @@ async function open(): Promise<void> {
   loadTimer = setTimeout(() => {
     if (state.value === 'loading') problem.value = 'unreachable'
   }, LOAD_TIMEOUT_MS)
+}
+
+/** Opens the document as it is stored, so what the editor could not save is gone then. */
+async function retry(): Promise<void> {
+  if (await isSavedOrGivenUp()) await open()
 }
 
 watch(state, (now) => {
@@ -244,7 +249,7 @@ async function download(kind: 'file' | 'pdf'): Promise<void> {
 
 /** A closed or reloaded tab waits for nobody, so the browser asks while the save is on its way. */
 function onBeforeUnload(event: BeforeUnloadEvent): void {
-  if (!isModified.value && !isSaving.value) return
+  if (!isUnstored.value) return
   event.preventDefault()
   void save()
 }

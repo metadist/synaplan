@@ -63,11 +63,16 @@ from the list below in these points:
   read, also when the editor, the reader, or the queue breaks off.
 - `LastModifiedTime` and `Version` are the time the bytes were written, not
   `BUPDATEDAT`: a chat that uses the file changes the row, not the document.
+  The digits behind the second come from a hash of the bytes, so a write from
+  elsewhere in the same second is seen, too.
 - A document counts as saved on `Doc_LastModifiedTime`. `Action_Save_Resp`
-  comes before the server has the bytes.
+  comes before the server has the bytes, and `Doc_ModifiedStatus` says "not
+  modified" before that as well.
 - The editor's own "Close" is stopped with `Disable_Default_UIAction`, so the
   page can save first.
-- New: a copy that is kept up to date from a connected cloud is not opened.
+- New: a copy that is kept up to date from a connected cloud is not opened. Any
+  other copy from there loses its link to the cloud with the first save, so no
+  version of the cloud passes for it or replaces the changes.
 
 - Route `/files/:id/edit` → `views/DocumentEditView.vue` (the editor itself is
   `components/files/DocumentEditor.vue`, one per file): Synaplan header
