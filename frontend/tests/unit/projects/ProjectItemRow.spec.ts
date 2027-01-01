@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 import ProjectItemRow from '@/components/projects/ProjectItemRow.vue'
 import type { BoardItem } from '@/services/api/projectBoardApi'
@@ -26,6 +26,12 @@ const TICK = '[data-testid="input-project-item-done"]'
 const DUE = '[data-testid="text-project-item-due"]'
 
 describe('a row of the project board', () => {
+  // A row names the year only for a day in another year, so the tests have a day of their own.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(2026, 11, 21, 14, 0))
+  })
+
   afterEach(() => {
     vi.useRealTimers()
   })
@@ -196,6 +202,12 @@ describe('a row of the project board', () => {
     expect(w.text()).toContain('10:00 AM–11:00 AM · Dr. Weiss')
   })
 
+  it('names the year of a day in another year', () => {
+    const w = row(boardItem({ kind: 'date', startAt: '2027-01-07' }))
+
+    expect(w.get('[data-testid="text-project-item-day"]').text()).toBe('Thu, Jan 7, 2027')
+  })
+
   it('says when a date takes the whole day, runs over days or repeats', () => {
     const day = { kind: 'date' as const, startAt: '2026-12-24' }
     expect(row(boardItem(day)).text()).toContain('All day')
@@ -204,8 +216,6 @@ describe('a row of the project board', () => {
   })
 
   it('shows a repeating date at its next time, not at its first', () => {
-    vi.useFakeTimers({ toFake: ['Date'] })
-    vi.setSystemTime(new Date(2026, 11, 21, 14, 0))
     const w = row(
       boardItem({
         kind: 'date',
