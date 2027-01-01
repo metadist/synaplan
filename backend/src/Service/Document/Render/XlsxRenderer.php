@@ -63,8 +63,9 @@ final class XlsxRenderer
             foreach ($widths->wide() as $column => $width) {
                 $worksheet->getColumnDimensionByColumn($column)->setWidth($width);
             }
+            $places = new ChartPlaces($sheetModel->cells, $widths);
             foreach ($sheetModel->charts as $chart) {
-                $this->addChart($worksheet, $sheetModel->name, $chart, $widths);
+                $this->addChart($worksheet, $sheetModel->name, $chart, $places);
             }
         }
 
@@ -134,7 +135,7 @@ final class XlsxRenderer
         }
     }
 
-    private function addChart(\PhpOffice\PhpSpreadsheet\Worksheet\Worksheet $worksheet, string $sheetName, ChartModel $chart, ColumnWidths $widths): void
+    private function addChart(\PhpOffice\PhpSpreadsheet\Worksheet\Worksheet $worksheet, string $sheetName, ChartModel $chart, ChartPlaces $places): void
     {
         if ('' === $chart->categoriesRange || '' === $chart->valuesRange) {
             return;
@@ -168,9 +169,9 @@ final class XlsxRenderer
             new Legend(Legend::POSITION_RIGHT, null, false),
             $plotArea,
         );
-        $anchor = '' !== $chart->anchor ? $chart->anchor : 'D2';
-        $excelChart->setTopLeftPosition($anchor);
-        $excelChart->setBottomRightPosition($this->endOfChart($anchor, $widths));
+        [$first, $last] = $places->next($chart->anchor);
+        $excelChart->setTopLeftPosition($first);
+        $excelChart->setBottomRightPosition($last);
         $worksheet->addChart($excelChart);
     }
 
@@ -184,17 +185,6 @@ final class XlsxRenderer
         [, $endRow] = Coordinate::coordinateFromString($end);
 
         return max(1, abs((int) $endRow - (int) $startRow) + 1);
-    }
-
-    /** As wide as eight usual columns and 14 rows high. */
-    private function endOfChart(string $anchor, ColumnWidths $widths): string
-    {
-        [$column, $row] = Coordinate::indexesFromString($anchor);
-        for ($width = 0.0; $width < 8 * ColumnWidths::USUAL && $column < ColumnWidths::LAST; ++$column) {
-            $width += $widths->of($column);
-        }
-
-        return Coordinate::stringFromColumnIndex($column).($row + 14);
     }
 
     private function indexOf(SpreadsheetModel $model, string $name): int
