@@ -15,7 +15,7 @@ use Symfony\Component\Clock\ClockInterface;
  * with a proof that only the asking process holds in its memory, and every
  * later one has to bring it. When another process asks with the same command,
  * nobody can tell which of the two the person started. The login then ends
- * and neither gets a key.
+ * and neither gets a key, unless it was collected before that.
  *
  *   coding_login:holder:{CODE} -> the hash of the proof, until the login lapses
  */
