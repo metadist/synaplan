@@ -96,8 +96,9 @@ const variant = computed(() => {
 const label = computed(() => {
   switch (props.state) {
     case 'vectorized':
-    case 'stale':
       return t('files.vectorState.vectorized')
+    case 'stale':
+      return t('files.vectorState.stale')
     case 'pending':
       return t('files.vectorState.processing')
     case 'failed':

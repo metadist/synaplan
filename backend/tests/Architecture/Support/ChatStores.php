@@ -83,6 +83,7 @@ final class ChatStores
             'Service/File/Index/IndexSpool',
             'Service/File/Office/DocumentExportService',
             'Service/File/Office/DocumentThumbnailGenerator',
+            'Service/File/Office/EditedFileMarks',
             'Service/File/ThumbnailService',
         ],
         'a working file, deleted when the work is done; one can stay in the temporary folder when the work breaks off' => [

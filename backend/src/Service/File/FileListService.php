@@ -387,10 +387,11 @@ final readonly class FileListService
             return File::VECTOR_STATE_PENDING;
         }
 
-        // Staleness is an explicit, persisted marker (CORE-4). A stale file
-        // keeps its old, still-searchable vectors, so it must win over the
-        // plain "has chunks => vectorized" derivation instead of being reset.
-        if ($file->isStale() && $chunkCount > 0) {
+        // Staleness is an explicit, persisted marker (CORE-4), or a file was
+        // changed in the office editor. Both keep the old, still-searchable
+        // vectors, so it must win over the plain "has chunks => vectorized"
+        // derivation instead of being reset.
+        if (($file->isStale() || File::VECTOR_STATE_STALE === $file->getVectorState()) && $chunkCount > 0) {
             return File::VECTOR_STATE_STALE;
         }
 

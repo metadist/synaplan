@@ -366,6 +366,7 @@
     "vectorState": {
       "vectorized": "Consultable por IA",
       "vectorizedDetail": "Consultable por IA · {group} · {count} fragmentos",
+      "stale": "Consultable, texto anterior",
       "processing": "Leyendo…",
       "none": "No consultable",
       "notApplicable": "No aplicable",

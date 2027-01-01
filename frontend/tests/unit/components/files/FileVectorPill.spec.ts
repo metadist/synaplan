@@ -17,6 +17,7 @@ const i18n = createI18n({
         vectorState: {
           vectorized: 'Searchable by AI',
           vectorizedDetail: 'Searchable by AI · {group} · {count} chunks',
+          stale: 'Searchable, older text',
           processing: 'Reading…',
           none: 'Not searchable',
           notApplicable: 'Not applicable',
@@ -70,7 +71,7 @@ describe('FileVectorPill', () => {
 
   it('keeps a changed file searchable, and says that its text is an older one', () => {
     const wrapper = mountPill({ state: 'stale', chunkCount: 12, groupKey: 'Contracts' })
-    expect(wrapper.text()).toContain('Searchable by AI')
+    expect(wrapper.text()).toContain('Searchable, older text')
     expect(pill(wrapper).attributes('title')).toBe('It still knows an older text.')
   })
 

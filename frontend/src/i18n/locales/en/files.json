@@ -289,6 +289,7 @@
     "vectorState": {
       "vectorized": "Searchable by AI",
       "vectorizedDetail": "Searchable by AI · {group} · {count} chunks",
+      "stale": "Searchable, older text",
       "processing": "Reading…",
       "none": "Not searchable",
       "notApplicable": "Not applicable",

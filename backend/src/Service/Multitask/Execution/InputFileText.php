@@ -11,6 +11,7 @@ use App\Model\FileTypes;
 use App\Repository\FileRepository;
 use App\Repository\UserRepository;
 use App\Service\File\FileProcessor;
+use App\Service\File\ReaderOutage;
 use App\Service\RateLimitService;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
@@ -116,6 +117,12 @@ final readonly class InputFileText
 
     public function ensure(File $file): string
     {
+        return $this->read($file) ?? '';
+    }
+
+    /** @return string|null null when nobody could read the file just now; an empty text is an answer about the file */
+    public function read(File $file): ?string
+    {
         $stored = $file->getFileText();
         if ('' !== trim($stored)) {
             return $stored;
@@ -126,14 +133,14 @@ final readonly class InputFileText
         }
         $extension = strtolower(pathinfo('' !== $file->getFileName() ? $file->getFileName() : $path, PATHINFO_EXTENSION));
         try {
-            [$text] = $this->processor->extractText($path, $extension, $file->getUserId());
+            [$text, $meta] = $this->processor->extractText($path, $extension, $file->getUserId());
         } catch (\Throwable $e) {
             $this->logger->warning('InputFileText: extraction failed', [
                 'file_id' => $file->getId(),
                 'error' => $e->getMessage(),
             ]);
 
-            return '';
+            return null;
         }
         if (File::STATUS_UNREAD === $file->getStatus()) {
             $file->setStatus('extracted');
@@ -141,7 +148,7 @@ final readonly class InputFileText
         if ('' === trim($text)) {
             $this->em->flush();
 
-            return '';
+            return ReaderOutage::in($meta) ? null : '';
         }
         $file->setFileText($text);
         $this->em->flush();

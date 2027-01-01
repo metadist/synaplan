@@ -5,6 +5,7 @@ namespace App\Tests\Service\File;
 use App\Service\File\FileStorageService;
 use App\Service\File\HeicConverter;
 use App\Service\File\Index\IndexSpool;
+use App\Service\File\Office\EditedFileMarks;
 use App\Service\File\ThumbnailService;
 use App\Service\File\UploadRefusal;
 use App\Service\File\UserUploadPathBuilder;
@@ -74,7 +75,7 @@ class FileStorageServiceTest extends TestCase
     {
         file_put_contents($this->testUploadDir.'/plan.txt', 'binary');
         foreach (['plan.txt', 'not-kept.txt'] as $name) {
-            foreach (IndexSpool::relativePaths($name) as $rest) {
+            foreach ([...IndexSpool::relativePaths($name), EditedFileMarks::relativePath($name)] as $rest) {
                 file_put_contents($this->testUploadDir.'/'.$rest, 'text of the person');
             }
         }

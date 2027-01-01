@@ -30,10 +30,11 @@ final class CloudFileState
         if (in_array($file->getStatus(), ['extracting', 'vectorizing', 'processing'], true) || File::VECTOR_STATE_PENDING === $file->getVectorState()) {
             return self::ADDING;
         }
-        if ($file->isStale() || File::VECTOR_STATE_STALE === $file->getVectorState() || ($file->getSourceEtag() ?? '') !== $version) {
+        if ($file->isStale() || ($file->getSourceEtag() ?? '') !== $version) {
             return $file->isKeepSynced() ? self::UPDATING : self::CHANGED;
         }
-        if (File::VECTOR_STATE_VECTORIZED === $file->getVectorState()) {
+        // `stale` alone: changed in the office editor, and not read since. The cloud has nothing newer.
+        if (in_array($file->getVectorState(), [File::VECTOR_STATE_VECTORIZED, File::VECTOR_STATE_STALE], true)) {
             return self::SEARCHABLE;
         }
 

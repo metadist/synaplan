@@ -9,16 +9,18 @@ describe('useCollaboraFrame', () => {
   const editor = { postMessage: vi.fn() }
   const onClose = vi.fn()
   const renew = vi.fn<() => Promise<CollaboraAccess>>()
+  const frame = shallowRef<HTMLIFrameElement | null>(null)
   let scope: EffectScope
   let collabora: ReturnType<typeof useCollaboraFrame>
 
   beforeEach(() => {
     vi.useFakeTimers()
     vi.clearAllMocks()
+    frame.value = { contentWindow: editor } as unknown as HTMLIFrameElement
     scope = effectScope()
     collabora = scope.run(() =>
       useCollaboraFrame({
-        frame: shallowRef({ contentWindow: editor } as unknown as HTMLIFrameElement),
+        frame,
         origin: ref(ORIGIN),
         renew,
         onClose,
@@ -57,7 +59,14 @@ describe('useCollaboraFrame', () => {
 
   it('tells the editor that the page listens, and is ready once the document is loaded', () => {
     says('App_LoadingStatus', { Status: 'Frame_Ready' })
-    expect(heard()).toEqual([{ id: 'Host_PostmessageReady', values: {}, origin: ORIGIN }])
+    expect(heard()).toEqual([
+      { id: 'Host_PostmessageReady', values: {}, origin: ORIGIN },
+      {
+        id: 'Disable_Default_UIAction',
+        values: { action: 'UI_Close', disable: true },
+        origin: ORIGIN,
+      },
+    ])
     expect(collabora.state.value).toBe('loading')
 
     says('App_LoadingStatus', { Status: 'Document_Loaded' })
@@ -88,17 +97,78 @@ describe('useCollaboraFrame', () => {
     expect(heard()).toEqual([])
   })
 
+  const saves = (): number => heard().filter((message) => message.id === 'Action_Save').length
+
+  const isDone = async (saving: Promise<boolean>): Promise<boolean> => {
+    const pending = Symbol('pending')
+    return (await Promise.race([saving, Promise.resolve(pending)])) !== pending
+  }
+
   it.each([true, false])('saves once and passes on whether it worked (%s)', async (success) => {
     openChanged()
     const first = collabora.save()
     const second = collabora.save()
     expect(collabora.isSaving.value).toBe(true)
-    expect(heard().map((message) => message.id)).toEqual(['Action_Save'])
+    expect(saves()).toBe(1)
 
     says('Action_Save_Resp', { success })
+    says('Doc_LastModifiedTime')
 
     await expect(Promise.all([first, second])).resolves.toEqual([success, success])
     expect(collabora.isSaving.value).toBe(false)
+  })
+
+  it('counts a document as saved when the server has it, not when it is written out', async () => {
+    openChanged()
+    const saving = collabora.save()
+    says('Doc_LastModifiedTime')
+    says('Action_Save_Resp', { success: true })
+    says('Doc_ModifiedStatus', { Modified: false })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(await isDone(saving)).toBe(false)
+    // A second person asking now waits for the same answer.
+    expect(await isDone(collabora.save())).toBe(false)
+
+    says('Doc_LastModifiedTime')
+    await expect(saving).resolves.toBe(true)
+  })
+
+  it('counts a document that was saved by itself meanwhile as saved', async () => {
+    openChanged()
+    const saving = collabora.save()
+    says('Action_Save_Resp', { success: false, result: 'unmodified' })
+
+    await expect(saving).resolves.toBe(true)
+  })
+
+  it('saves again what was typed while it saved', async () => {
+    openChanged()
+    const saving = collabora.save()
+    says('Doc_ModifiedStatus', { Modified: true })
+    says('Action_Save_Resp', { success: true })
+    says('Doc_LastModifiedTime')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(await isDone(saving)).toBe(false)
+    expect(saves()).toBe(2)
+
+    says('Action_Save_Resp', { success: true })
+    says('Doc_LastModifiedTime')
+    await expect(saving).resolves.toBe(true)
+    expect(saves()).toBe(2)
+  })
+
+  it('does not save for ever when somebody goes on typing', async () => {
+    openChanged()
+    const saving = collabora.save()
+    for (let round = 0; round < 10; round++) {
+      says('Doc_ModifiedStatus', { Modified: true })
+      says('Action_Save_Resp', { success: true })
+      says('Doc_LastModifiedTime')
+      await vi.advanceTimersByTimeAsync(0)
+    }
+
+    await expect(saving).resolves.toBe(false)
+    expect(saves()).toBe(5)
   })
 
   it('does not wait for ever for a save, and not at all once the editor is gone', async () => {
@@ -130,6 +200,34 @@ describe('useCollaboraFrame', () => {
         origin: ORIGIN,
       },
     ])
+  })
+
+  it.each(['App_TokenExpiring', 'App_TokenExpired'])('renews the access on %s', async (id) => {
+    renew.mockResolvedValue({ token: 'second', expiresAt: Date.now() + HOUR })
+    says(id)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(heard().map((message) => message.id)).toEqual(['Reset_Access_Token'])
+  })
+
+  it('renews nothing for a frame that is gone', async () => {
+    collabora.keepAccess({ token: 'first', expiresAt: Date.now() + HOUR })
+    frame.value = null
+    await vi.advanceTimersByTimeAsync(2 * HOUR)
+    collabora.keepAccess({ token: 'first', expiresAt: Date.now() + HOUR })
+    await vi.advanceTimersByTimeAsync(2 * HOUR)
+    expect(renew).not.toHaveBeenCalled()
+  })
+
+  it('gives an access that arrives late to nobody, and asks for no other', async () => {
+    let arrive: (access: CollaboraAccess) => void = () => undefined
+    renew.mockReturnValue(new Promise((resolve) => (arrive = resolve)))
+    says('App_TokenExpiring')
+    frame.value = null
+    arrive({ token: 'second', expiresAt: Date.now() + HOUR })
+    await vi.advanceTimersByTimeAsync(2 * HOUR)
+
+    expect(heard()).toEqual([])
+    expect(renew).toHaveBeenCalledOnce()
   })
 
   it('tries again when the editor asks for the access that could not be renewed', async () => {

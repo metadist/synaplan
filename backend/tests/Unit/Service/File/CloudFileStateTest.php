@@ -40,6 +40,11 @@ final class CloudFileStateTest extends TestCase
         $gone->setSourceDeletedAt(time());
         self::assertSame(CloudFileState::NONE, CloudFileState::of($gone, '"v1"'));
 
+        $edited = $this->file(File::VECTOR_STATE_STALE, '"v1"');
+        self::assertSame(CloudFileState::SEARCHABLE, CloudFileState::of($edited, '"v1"'), 'Changed here, and the cloud has nothing newer.');
+        $edited->setStale(true);
+        self::assertSame(CloudFileState::CHANGED, CloudFileState::of($edited, '"v1"'));
+
         $long = str_repeat('a', 255);
         $wide = $this->file(File::VECTOR_STATE_VECTORIZED, $long);
         self::assertSame(CloudFileState::SEARCHABLE, CloudFileState::of($wide, $long));

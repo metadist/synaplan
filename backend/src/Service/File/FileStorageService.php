@@ -6,6 +6,7 @@ use App\Model\FileTypes;
 use App\Service\File\Index\IndexSpool;
 use App\Service\File\Mail\MailFilesConfig;
 use App\Service\File\Office\DocumentExportService;
+use App\Service\File\Office\EditedFileMarks;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 
@@ -349,7 +350,7 @@ final readonly class FileStorageService
         $absolutePath = $this->getAbsolutePath($relativePath);
 
         // They hold the text of the file, also of one whose binary was not kept.
-        foreach (IndexSpool::relativePaths($relativePath) as $rest) {
+        foreach ([...IndexSpool::relativePaths($relativePath), EditedFileMarks::relativePath($relativePath)] as $rest) {
             @unlink($this->getAbsolutePath($rest));
         }
         if (!is_file($absolutePath)) {

@@ -15,6 +15,7 @@ use App\Service\File\FileListService;
 use App\Service\File\KnowledgeFolderLabels;
 use App\Service\RAG\VectorStorage\VectorStorageFacade;
 use Doctrine\DBAL\Connection;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 
@@ -87,6 +88,23 @@ final class FileListServiceGroupKeyTest extends TestCase
 
         self::assertSame('failed', $row['vector_state']);
         self::assertSame('mail_encrypted', $row['failure']);
+    }
+
+    /** Its source did not change, so the file itself is not stale. */
+    #[TestWith([3, 'stale'])]
+    #[TestWith([0, 'none'])]
+    public function testAFileChangedInTheEditorSaysThatTheSearchKnowsAnOlderText(int $chunks, string $expected): void
+    {
+        $file = (new File())->setStatus('uploaded')->setVectorState(File::VECTOR_STATE_STALE)->setChunkCount(3);
+        (new \ReflectionProperty(File::class, 'id'))->setValue($file, 4);
+        $files = $this->createStub(FileRepository::class);
+        $files->method('findByUserPaginated')->willReturn(['files' => [$file], 'total' => 1]);
+        $vectors = $this->createStub(VectorStorageFacade::class);
+        $vectors->method('getFilesWithChunks')->willReturn($chunks > 0 ? [4 => ['chunks' => $chunks, 'groupKey' => null]] : []);
+
+        $row = $this->service($files, $vectors)->buildListing(9, null, 0, 20, [])['files'][0];
+
+        self::assertSame($expected, $row['vector_state']);
     }
 
     private function service(FileRepository $files, VectorStorageFacade $vectors): FileListService

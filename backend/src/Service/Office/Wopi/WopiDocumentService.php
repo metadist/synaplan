@@ -6,14 +6,10 @@ namespace App\Service\Office\Wopi;
 
 use App\Entity\File;
 use App\Entity\User;
-use App\Message\ReadEditedFileMessage;
 use App\Repository\FileRepository;
 use App\Repository\UserRepository;
 use App\Service\File\Office\DocumentThumbnailGenerator;
-use Psr\Log\LoggerInterface;
 use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\Messenger\Exception\ExceptionInterface as MessengerException;
-use Symfony\Component\Messenger\MessageBusInterface;
 
 /**
  * CheckFileInfo, GetFile, PutFile and the lock verbs for one Synaplan file.
@@ -34,8 +30,6 @@ final readonly class WopiDocumentService
         private WopiLockStore $locks,
         private WopiFileUpdate $updates,
         private OfficeEditorConfig $config,
-        private MessageBusInterface $bus,
-        private LoggerInterface $logger,
         private string $uploadDir,
     ) {
     }
@@ -95,6 +89,10 @@ final readonly class WopiDocumentService
         $extension = DocumentThumbnailGenerator::extensionOf($file);
         $action = $this->discovery->actionFor($extension);
         $canWrite = null === $action || $action['writable'];
+        $version = $this->updates->version($file);
+        if (null === $version) {
+            return $this->error(Response::HTTP_NOT_FOUND, 'File not found');
+        }
 
         return new WopiHttpResult(Response::HTTP_OK, [
             'BaseFileName' => self::nameOf($file),
@@ -104,8 +102,8 @@ final readonly class WopiDocumentService
             'UserFriendlyName' => $user->getDisplayName(),
             'UserCanWrite' => $canWrite,
             'ReadOnly' => !$canWrite,
-            'LastModifiedTime' => WopiTimestamp::format($file->getUpdatedAt()),
-            'Version' => (string) $file->getUpdatedAt(),
+            'LastModifiedTime' => WopiTimestamp::format($version),
+            'Version' => (string) $version,
             'PostMessageOrigin' => $this->config->postMessageOrigin(),
             'SupportsLocks' => true,
             'SupportsGetLock' => true,
@@ -156,7 +154,8 @@ final readonly class WopiDocumentService
             } elseif (!hash_equals($held, $requested)) {
                 return new WopiHttpResult(Response::HTTP_CONFLICT, headers: ['X-WOPI-Lock' => $held]);
             }
-            if ('' !== trim($timestamp) && !WopiTimestamp::matches($timestamp, $file->getUpdatedAt())) {
+            $version = $this->updates->version($file);
+            if ('' !== trim($timestamp) && null !== $version && !WopiTimestamp::matches($timestamp, $version)) {
                 return new WopiHttpResult(Response::HTTP_CONFLICT, ['COOLStatusCode' => self::CONFLICT_CODE]);
             }
             $rejection = $this->updates->rejection($user, strlen($bytes), $file->getFileSize());
@@ -169,7 +168,7 @@ final readonly class WopiDocumentService
             }
 
             return new WopiHttpResult(Response::HTTP_OK, [
-                'LastModifiedTime' => WopiTimestamp::format($file->getUpdatedAt()),
+                'LastModifiedTime' => WopiTimestamp::format($this->updates->version($file) ?? time()),
             ]);
         });
     }
@@ -198,24 +197,11 @@ final readonly class WopiDocumentService
         if (!$result['ok']) {
             return new WopiHttpResult(Response::HTTP_CONFLICT, headers: ['X-WOPI-Lock' => $result['current']]);
         }
-        if ('UNLOCK' === $verb && WopiFileUpdate::isUnread($loaded[0])) {
-            $this->readAgain($fileId);
+        if ('UNLOCK' === $verb) {
+            $this->updates->onClosed($loaded[0]);
         }
 
         return new WopiHttpResult(Response::HTTP_OK, headers: ['X-WOPI-Lock' => $result['current']]);
-    }
-
-    /** The document is saved and unlocked already, so a queue that is down is no reason to refuse the editor. */
-    private function readAgain(int $fileId): void
-    {
-        try {
-            $this->bus->dispatch(new ReadEditedFileMessage($fileId));
-        } catch (MessengerException $e) {
-            $this->logger->error('A file changed in the office editor is not read again, the queue did not take it', [
-                'file_id' => $fileId,
-                'error' => $e->getMessage(),
-            ]);
-        }
     }
 
     /**
