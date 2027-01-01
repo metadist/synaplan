@@ -90,8 +90,8 @@ Dependencies on the office-docs plan: A0 (the `collabora/code` sidecar and
 on `main`. Do not rebuild them here.
 
 Epic 0.2 (editor view) and Epic 1.2 (provision the AI Assistant) are built,
-so is Epic 1.3 (files and memories for it), and the spike of Epic 3 is done.
-Next code: Epic 3.2. Epic 2 stays behind the experimental flag.
+so are Epic 1.3 (files and memories for it) and Epic 3. Next code: Epic 2,
+in a repository of its own. Epic 2 stays behind the experimental flag.
 
 ## Ground rules
 

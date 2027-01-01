@@ -29,8 +29,8 @@ Collabora is the same: it cannot call a WOPI host on a developer machine.
 | 2.3 — Synaplan panel UI | new repo | planned | Same component hosted in Epic 0's editor view (2.4 fallback) |
 | 2.4 — postMessage fallback | `synaplan` | planned | `Send_UNO_Command`, `Action_InsertGraphic`; no selection read |
 | 3.1 — MCP verification spike | `feat/collabora-ai-provisioning` (notes only) | done | No-go for changing files, see "Spike 3.1" below. |
-| 3.2 — Chat edit that keeps the formatting of an uploaded Word or PowerPoint file | — | planned, next | Changes the text inside the file itself, in our own code. Needs no Collabora and no setup |
-| 3.3 — The same for spreadsheets, and in a saved task | — | planned | After 3.2 |
+| 3.2 — Chat edit that keeps the formatting of an uploaded Word or PowerPoint file | `feat/office-edit-keeps-formatting` (#4449) | done | Changes the text inside the file itself, in our own code (`Service/Document/InFile`). Needs no Collabora and no setup |
+| 3.3 — The same for spreadsheets, and in a saved task | `feat/office-cells-keep-formatting` | done | Values, formulas, rows and columns are changed in the sheet itself, and the formulas show their new results. Tried on 613 public workbooks. A chart, a new sheet or a formula over a table builds the copy anew, with a note under the answer |
 | 4.1 — Provider provisioning per platform | integration repos | planned | Nextcloud first (`richdocuments` `UserPrivateInfo` hook). Follows Epic 1. |
 | 4.2 — Extension distribution | `synaplan-collabora` | planned | |
 | 4.3 — Platform-native AI hooks | integration repos | planned | Nextcloud Task Processing provider |
@@ -54,6 +54,7 @@ Collabora is the same: it cannot call a WOPI host on a developer machine.
 | 2027-01-01 | The sidebar's requests are not written into session chats, unlike those of coding clients: they hold the text of the document. |
 | 2027-01-01 | The sidebar gets one search over files and memories that the model calls when it needs it, instead of passages in every request. One switch, off by default, because the editor's key can then read from the library through the model. |
 | 2027-01-01 | Epic 3 does not use Collabora's MCP endpoint. It resets the text size on slides, refuses Word files until they are converted, and needs a shared key. Changing the text inside the file with our own code keeps everything else as it was, on every installation. |
+| 2027-01-01 | The result of a formula comes from the spreadsheet library we have, in a process of its own with a limit on time and memory. What it cannot calculate (a link to another file, `LAMBDA`, a range over several sheets) keeps the last result until the file is opened in a spreadsheet program. |
 
 ## Versions and contracts we depend on
 

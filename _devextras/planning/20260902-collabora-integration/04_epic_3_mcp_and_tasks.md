@@ -1,7 +1,7 @@
 # Epic 3 — Uploaded office files are changed without losing their formatting
 
-Status: step 3.1 done (no-go for Collabora's MCP endpoint); 3.2 next, 3.3
-planned
+Status: done. Step 3.1 was a no-go for Collabora's MCP endpoint; 3.2 is #4449,
+3.3 is `feat/office-cells-keep-formatting`
 Depends on: nothing in the other epics
 
 ## Why
@@ -46,6 +46,15 @@ paragraph is changed, and the rest is written back as it was.
   uploaded, with styles, merged cells and charts left alone.
 - The document step of a saved task uses both. No new capability in the
   planner.
+
+Built with more than that: whole rows and columns can be added, and the
+formulas around them follow, as in a spreadsheet program. The copy shows the
+new results without being opened first, also in a preview and for the next
+question in the chat.
+
+Not in it, each a small step of its own when people ask for it: a chart
+inside the uploaded file, deleting rows and columns, rows of a table in Word,
+speaker notes, and the formats of LibreOffice (`.odt`, `.ods`, `.odp`).
 
 ## Acceptance
 
