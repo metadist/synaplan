@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Service\Research\Run\Source;
 
 use App\AI\Service\AiFacade;
+use App\Service\File\BlankPage;
 use App\Service\File\PdfRasterizer;
+use App\Service\File\VisionReplyText;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\AsAlias;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
@@ -42,13 +44,13 @@ final readonly class PdfVisionDocumentReader implements CloudDocumentReader
         $text = '';
         foreach ($images as $image) {
             try {
-                if (!str_starts_with($image, $uploadBase)) {
+                if (!str_starts_with($image, $uploadBase) || BlankPage::is($image)) {
                     continue;
                 }
                 $relative = substr($image, \strlen($uploadBase));
                 $result = $this->aiFacade->analyzeImage($relative, self::PROMPT, $userId);
                 $page = trim((string) ($result['content'] ?? ''));
-                if ('' !== $page) {
+                if ('' !== $page && !VisionReplyText::saysNoText($page)) {
                     $text .= ('' === $text ? '' : "\n\n").$page;
                 }
             } catch (\Throwable $e) {

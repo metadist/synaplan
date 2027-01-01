@@ -13,8 +13,9 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
 /**
  * Reads a PDF page by page. A page that carries its own text is read from
  * the file, at no cost. Only a page that is a picture (a scan, a slide
- * exported as an image) is rasterized and shown to the vision model. Both
- * are merged in page order, and the result says how many pages were read.
+ * exported as an image) is rasterized and shown to the vision model. One
+ * with nothing on it is empty, and no model is asked. All are merged in page
+ * order, and the result says how many pages were read.
  *
  * Vision is boxed in: at most the rasterizer's page cap, no new page once
  * {@see VISION_BUDGET_SECONDS} have passed, and none after the provider
@@ -227,6 +228,10 @@ final readonly class PdfPageReader
         $failures = 0;
 
         foreach ($images as $page => $image) {
+            if (BlankPage::is($image)) {
+                $seen[$page] = '';
+                continue;
+            }
             // Checked before every call, answered or not: a provider that
             // takes a minute to fail gets no second page and no describe pass.
             if ($this->now() > $deadline) {

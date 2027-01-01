@@ -479,6 +479,48 @@ final class PdfPageReaderTest extends TestCase
         return PdfPageReaderFactory::create($rasterizer, $textLayer, $ai, $this->dir, $clock);
     }
 
+    public function testAnEmptyPageIsEmptyWithoutAskingTheModel(): void
+    {
+        $rasterizer = $this->createStub(PdfRasterizer::class);
+        $rasterizer->method('pageCap')->willReturn(10);
+        $rasterizer->method('pagesToPng')->willReturn([1 => $this->page('p1'), 2 => $this->page('p2')]);
+        $ai = $this->createMock(AiFacade::class);
+        $ai->expects(self::never())->method('analyzeImage');
+
+        [$text, $meta] = $this->reader($rasterizer, ['', ''], $ai)->read($this->dir.'/doc.pdf', 1, []);
+
+        self::assertSame('', $text);
+        self::assertFalse(ReaderOutage::in($meta), 'An empty document passes for one that could not be read.');
+    }
+
+    public function testAnEmptyPageBetweenPicturesCountsAsRead(): void
+    {
+        $rasterizer = $this->createStub(PdfRasterizer::class);
+        $rasterizer->method('pageCap')->willReturn(10);
+        $rasterizer->method('pagesToPng')->willReturn([1 => $this->page('p1', [40, 60]), 2 => $this->page('p2'), 3 => $this->page('p3', [0, 0])]);
+        $ai = $this->createMock(AiFacade::class);
+        $ai->expects(self::exactly(2))->method('analyzeImage')->willReturnCallback(static fn (string $image): array => ['content' => 'Read '.$image]);
+
+        [$text, $meta] = $this->reader($rasterizer, ['', '', ''], $ai)->read($this->dir.'/doc.pdf', 1, []);
+
+        self::assertSame("Read p1.png\n\nRead p3.png", $text);
+        self::assertSame([3, 3], [$meta['pages_total'], $meta['pages_read']]);
+    }
+
+    /** @param array{int, int}|null $dot where something is on the page, hardly darker than the page */
+    private function page(string $name, ?array $dot = null): string
+    {
+        $picture = imagecreatetruecolor(80, 110);
+        imagefill($picture, 0, 0, 0xFFFFFF);
+        if (null !== $dot) {
+            imagesetpixel($picture, $dot[0], $dot[1], 0xFEFEFE);
+        }
+        $path = $this->dir.'/'.$name.'.png';
+        imagepng($picture, $path);
+
+        return $path;
+    }
+
     private function png(string $name): string
     {
         $path = $this->dir.'/'.$name.'.png';
