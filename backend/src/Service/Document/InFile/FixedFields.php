@@ -44,6 +44,7 @@ final readonly class FixedFields
                     }
                     break;
                 case 't':
+                case 'noBreakHyphen':
                     if (array_any($open, static fn (array $field): bool => !$field['shows'] || self::isFixed($field['says']))) {
                         $pieces->offsetSet($element);
                     }
@@ -63,6 +64,21 @@ final readonly class FixedFields
     public static function isOne(\DOMElement $element): bool
     {
         return 'fld' === $element->localName || ('fldSimple' === $element->localName && self::isFixed(self::attribute($element, 'instr')));
+    }
+
+    /** Whether a field begins, shows its result or ends in the element, and another of these stands outside. */
+    public static function reachOutOf(\DOMElement $element): bool
+    {
+        $open = 0;
+        foreach ($element->getElementsByTagName('*') as $inside) {
+            $type = 'fldChar' === $inside->localName ? self::attribute($inside, 'fldCharType') : '';
+            if (0 === $open && \in_array($type, ['separate', 'end'], true)) {
+                return true;
+            }
+            $open += ['begin' => 1, 'end' => -1][$type] ?? 0;
+        }
+
+        return 0 !== $open;
     }
 
     private static function isFixed(string $instruction): bool

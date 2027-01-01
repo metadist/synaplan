@@ -25,8 +25,10 @@ final class OfficeText
         foreach ($package->parts() as $part) {
             $fixed = FixedFields::in($part['document']);
             foreach ($part['document']->getElementsByTagName('*') as $element) {
-                if ('p' === $element->localName && !self::isCopyForOldPrograms($element)) {
-                    $this->paragraphs[\count($this->paragraphs) + 1] = new Paragraph($element, $fixed);
+                $paragraph = 'p' === $element->localName ? new Paragraph($element, $fixed) : null;
+                // Word keeps a copy of each text box for old programs, and what tracked changes took out.
+                if (null !== $paragraph && null === $paragraph->within('Fallback') && !$paragraph->isTakenOut()) {
+                    $this->paragraphs[\count($this->paragraphs) + 1] = $paragraph;
                 }
             }
         }
@@ -45,7 +47,8 @@ final class OfficeText
     }
 
     /**
-     * The paragraphs with text, in the order they are read.
+     * The paragraphs with text, in the order they are read, and the cells and
+     * titles that wait for one.
      *
      * @return list<array{number: int, area: string, look: string, row: int, text: string}> row: the same for the cells of one table row, 0 outside a table
      */
@@ -62,7 +65,7 @@ final class OfficeText
             foreach ($part['document']->getElementsByTagName('*') as $element) {
                 $number = 'p' === $element->localName ? $numbers[spl_object_id($element)] ?? null : null;
                 $text = null === $number ? '' : $this->paragraphs[$number]->text();
-                if (null === $number || '' === trim($text)) {
+                if (null === $number || ('' === trim($text) && !$this->paragraphs[$number]->isEmptyPlace())) {
                     continue;
                 }
                 $around = $this->paragraphs[$number]->within('tr');
@@ -87,6 +90,9 @@ final class OfficeText
         $plain = [];
         $area = null;
         foreach ($this->lines() as $line) {
+            if ('' === trim($line['text'])) {
+                continue;
+            }
             if ($area !== $line['area'] && str_starts_with($line['area'], 'Slide')) {
                 $plain[] = '## '.$line['area'];
             }
@@ -248,10 +254,5 @@ final class OfficeText
     private static function paragraphsIn(\DOMElement $element): array
     {
         return array_values(array_filter(iterator_to_array($element->getElementsByTagName('*'), false), static fn (\DOMElement $inside): bool => 'p' === $inside->localName));
-    }
-
-    private static function isCopyForOldPrograms(\DOMElement $element): bool
-    {
-        return null !== new Paragraph($element)->within('Fallback');
     }
 }

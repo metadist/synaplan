@@ -16,11 +16,20 @@ final readonly class Paragraph
 
     /** Text that tracked changes took out, settings, and the copy for old programs. */
     private const SKIPPED = ['del', 'moveFrom', 'instrText', 'delText', 'delInstrText', 'pPr', 'rPr', 'endParaRPr', 'sdtPr', 'sdtEndPr', 'rt', 'Fallback'];
-    private const GAPS = ['tab' => "\t", 'ptab' => "\t", 'br' => "\n", 'cr' => "\n", 'noBreakHyphen' => '-'];
+    private const GAPS = ['tab' => "\t", 'ptab' => "\t", 'br' => "\n", 'cr' => "\n"];
+
+    /** An element of its own in Word, and a hyphen in a word for everybody else. */
+    private const HYPHEN = 'noBreakHyphen';
 
     /** Marks of something that begins or ends elsewhere. */
     private const MARKS = ['bookmarkStart', 'bookmarkEnd', 'commentRangeStart', 'commentRangeEnd', 'permStart', 'permEnd'];
     private const PICTURES = ['drawing', 'pict', 'object'];
+
+    /** What tracked changes say about the end of a paragraph, and links: nothing for the text beside it. */
+    private const NOT_FOR_OTHERS = ['ins', 'del', 'moveFrom', 'moveTo', 'rPrChange', 'hlinkClick', 'hlinkMouseOver'];
+
+    /** Shapes of a slide that PowerPoint fills in. */
+    private const FILLED_IN = ['sldNum', 'dt', 'ftr'];
 
     /** Between two tables, or behind one at the end of a cell, Word needs a paragraph. */
     private const BLOCKS = ['tbl', 'sdt'];
@@ -71,6 +80,9 @@ final readonly class Paragraph
     public function write(string $text): bool
     {
         $pieces = $this->pieces();
+        if ([] === $pieces) {
+            return $this->begin($text);
+        }
         $starts = [];
         $line = '';
         foreach ($pieces as [, $part]) {
@@ -100,30 +112,66 @@ final readonly class Paragraph
         $new = $in->createElementNS($space, $prefix.'p');
         $settings = self::child($this->element, 'pPr');
         if (null !== $settings) {
-            $copy = $in->importNode($settings, true);
+            // Cloned first: of its own document, this takes the node itself.
+            $copy = $in->importNode($settings->cloneNode(true), true);
             \assert($copy instanceof \DOMElement);
             // A section ends with the paragraph it stands in, not with a second one.
             foreach (['sectPr', 'pPrChange'] as $name) {
                 self::child($copy, $name)?->remove();
             }
+            foreach (self::NOT_FOR_OTHERS as $name) {
+                self::child(self::child($copy, 'rPr'), $name)?->remove();
+            }
             $new->appendChild($copy);
         }
+        $new->appendChild($this->run($text, $in));
+
+        return new self($new);
+    }
+
+    /** The first text of an empty paragraph. */
+    private function begin(string $text): bool
+    {
+        $document = $this->element->ownerDocument;
+        if (!$document instanceof \DOMDocument || $this->holdsPicture() || 1 === preg_match('/[\n\r\t]/', $text)) {
+            return false;
+        }
+        $next = null;
+        foreach ($this->element->childNodes as $child) {
+            if (\in_array($child->localName, ['endParaRPr', 'bookmarkEnd', 'commentRangeEnd', 'permEnd'], true)) {
+                $next = $child;
+                break;
+            }
+        }
+        $this->element->insertBefore($this->run($text, $document), $next);
+
+        return true;
+    }
+
+    /** A piece of text that looks like the first one here, or as the file wants the first one to look. */
+    private function run(string $text, \DOMDocument $in): \DOMElement
+    {
+        $space = (string) $this->element->namespaceURI;
+        $prefix = '' === (string) $this->element->prefix ? '' : $this->element->prefix.':';
         $run = $in->createElementNS($space, $prefix.'r');
-        $look = self::child($this->firstRun(), 'rPr');
+        $look = self::child($this->firstRun(), 'rPr') ?? self::child(self::child($this->element, 'pPr'), 'rPr') ?? self::child($this->element, 'endParaRPr');
         if (null !== $look) {
-            $copy = $in->importNode($look, true);
-            \assert($copy instanceof \DOMElement);
-            foreach (['hlinkClick', 'hlinkMouseOver', 'rPrChange'] as $name) {
-                self::child($copy, $name)?->remove();
+            $copy = $in->createElementNS($space, $prefix.'rPr');
+            foreach ($look->attributes as $attribute) {
+                $copy->setAttributeNS($attribute->namespaceURI, $attribute->nodeName, $attribute->value);
+            }
+            foreach ($look->childNodes as $setting) {
+                if (!\in_array($setting->localName, self::NOT_FOR_OTHERS, true)) {
+                    $copy->appendChild($in->importNode($setting->cloneNode(true), true));
+                }
             }
             $run->appendChild($copy);
         }
         $piece = $in->createElementNS($space, $prefix.'t');
         $run->appendChild($piece);
-        $new->appendChild($run);
         self::set($piece, $text);
 
-        return new self($new);
+        return $run;
     }
 
     /**
@@ -134,22 +182,10 @@ final readonly class Paragraph
      */
     public function remove(): bool
     {
-        $fields = ['begin' => 0, 'end' => 0];
-        $keep = null !== self::child(self::child($this->element, 'pPr'), 'sectPr');
-        foreach ($this->element->getElementsByTagName('*') as $inside) {
-            if ('fldChar' === $inside->localName) {
-                foreach ($inside->attributes as $attribute) {
-                    if (isset($fields[$attribute->value])) {
-                        ++$fields[$attribute->value];
-                    }
-                }
-            }
-            $keep = $keep || \in_array($inside->localName, self::PICTURES, true);
-        }
-        if ($fields['begin'] !== $fields['end']) {
+        if (FixedFields::reachOutOf($this->element)) {
             return false;
         }
-        if ($keep || $this->isNeeded()) {
+        if (null !== self::child(self::child($this->element, 'pPr'), 'sectPr') || $this->holdsPicture() || $this->isNeeded()) {
             foreach ($this->pieces() as [$node]) {
                 if (null !== $node) {
                     self::set($node, '');
@@ -168,6 +204,51 @@ final readonly class Paragraph
         return true;
     }
 
+    private function holdsPicture(): bool
+    {
+        return array_any(iterator_to_array($this->element->getElementsByTagName('*'), false), static fn (\DOMElement $inside): bool => \in_array($inside->localName, self::PICTURES, true));
+    }
+
+    /** Whether tracked changes took out the row or the cell of a table around it: the document stands without it. */
+    public function isTakenOut(): bool
+    {
+        for ($node = $this->element->parentNode; $node instanceof \DOMElement; $node = $node->parentNode) {
+            $mark = match ($node->localName) {
+                'tr' => self::child(self::child($node, 'trPr'), 'del'),
+                'tc' => self::child(self::child($node, 'tcPr'), 'cellDel'),
+                default => null,
+            };
+            if (null !== $mark) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** An empty cell, or the empty title of a slide: a place for text, unlike an empty line between two paragraphs. */
+    public function isEmptyPlace(): bool
+    {
+        if ('' !== trim($this->text()) || '' !== $this->neighbour(false).$this->neighbour(true) || $this->holdsPicture()) {
+            return false;
+        }
+        for ($node = $this->element->parentNode; $node instanceof \DOMElement; $node = $node->parentNode) {
+            if ('tc' === $node->localName) {
+                $merged = self::child(self::child($node, 'tcPr'), 'vMerge');
+
+                // The rest of a merged cell is there, and nobody sees it.
+                return (null === $merged || 'restart' === self::value($merged)) && '1' !== $node->getAttribute('hMerge') && '1' !== $node->getAttribute('vMerge');
+            }
+            if (\in_array($node->localName, ['sp', 'txbxContent'], true)) {
+                $part = self::partOnSlide($node);
+
+                return null !== $part && !\in_array($part, self::FILLED_IN, true);
+            }
+        }
+
+        return false;
+    }
+
     /** The nearest element around the paragraph with that name. */
     public function within(string $localName): ?\DOMElement
     {
@@ -184,14 +265,24 @@ final readonly class Paragraph
     public function look(): string
     {
         $style = self::child(self::child($this->element, 'pPr'), 'pStyle');
-        $shape = null === $style ? $this->within('sp') : null;
-        foreach ($shape?->getElementsByTagName('*') ?? [] as $inside) {
+        if (null !== $style) {
+            return self::value($style);
+        }
+        $shape = $this->within('sp');
+
+        return null === $shape ? '' : self::partOnSlide($shape) ?? '';
+    }
+
+    /** "title" or "body", '' for a shape that has a part without a name, null for one that has none. */
+    private static function partOnSlide(\DOMElement $shape): ?string
+    {
+        foreach ($shape->getElementsByTagName('*') as $inside) {
             if ('ph' === $inside->localName) {
                 return $inside->getAttribute('type');
             }
         }
 
-        return null === $style ? '' : self::value($style);
+        return null;
     }
 
     /**
@@ -249,8 +340,8 @@ final readonly class Paragraph
             if (!$node instanceof \DOMElement || 'p' === $name || \in_array($name, self::SKIPPED, true)) {
                 continue;
             }
-            if ('t' === $name) {
-                $pieces[] = [true === $this->fixed?->holds($node) ? null : $node, $node->textContent];
+            if (\in_array($name, ['t', self::HYPHEN], true)) {
+                $pieces[] = [true === $this->fixed?->holds($node) ? null : $node, self::says($node)];
             } elseif (FixedFields::isOne($node)) {
                 $pieces[] = [null, trim($node->textContent)];
             } elseif (isset(self::GAPS[$name])) {
@@ -274,14 +365,15 @@ final readonly class Paragraph
             if (null === $node || ($index !== $first && $to <= $from)) {
                 continue;
             }
-            $now = $node->textContent;
+            $now = self::says($node);
             self::set($node, substr($now, 0, $from).($index === $first ? $text : '').substr($now, max($from, $to)));
         }
     }
 
     /**
      * Where the new text goes: into the piece the change begins in. Text that
-     * is only added belongs to the words on its left.
+     * is only added belongs to the words on its left, and to a hyphen that is
+     * an element of its own only when there is nothing else.
      *
      * @param list<array{0: \DOMElement|null, 1: string}> $pieces
      * @param list<int>                                   $starts
@@ -294,22 +386,58 @@ final readonly class Paragraph
             if (null === $node || $at < $starts[$index] || $at > $end) {
                 continue;
             }
-            if (0 === $length ? $at > $starts[$index] : $at < $end) {
+            $isHyphen = self::HYPHEN === $node->localName;
+            if (0 === $length ? $at > $starts[$index] && !$isHyphen : $at < $end) {
                 return $index;
             }
-            $beginning ??= $index;
+            if (null === $beginning || (!$isHyphen && self::HYPHEN === $pieces[$beginning][0]?->localName)) {
+                $beginning = $index;
+            }
         }
 
         return $beginning;
     }
 
+    private static function says(\DOMElement $piece): string
+    {
+        return self::HYPHEN === $piece->localName ? '-' : $piece->textContent;
+    }
+
     private static function set(\DOMElement $piece, string $text): void
     {
+        if (self::HYPHEN === $piece->localName) {
+            self::setHyphen($piece, $text);
+
+            return;
+        }
         // Characters XML has no place for would make the file unreadable.
         $piece->textContent = (string) preg_replace('/[^\x{9}\x{A}\x{D}\x{20}-\x{D7FF}\x{E000}-\x{FFFD}\x{10000}-\x{10FFFF}]/u', '', $text);
         // Word drops a space at either end without this; a slide does not know it.
         if ($text !== trim($text) && str_contains((string) $piece->namespaceURI, 'wordprocessingml')) {
             $piece->setAttributeNS('http://www.w3.org/XML/1998/namespace', 'xml:space', 'preserve');
+        }
+    }
+
+    /** The element stays as long as the text still begins or ends with it; the rest of the text comes beside it. */
+    private static function setHyphen(\DOMElement $hyphen, string $text): void
+    {
+        $document = $hyphen->ownerDocument;
+        if ('-' === $text || !$document instanceof \DOMDocument) {
+            return;
+        }
+        [$stays, $isAfter] = [str_starts_with($text, '-') || str_ends_with($text, '-'), str_starts_with($text, '-')];
+        $rest = match (true) {
+            !$stays => $text,
+            $isAfter => substr($text, 1),
+            default => substr($text, 0, -1),
+        };
+        if ('' !== $rest) {
+            $piece = $document->createElementNS($hyphen->namespaceURI, ('' === (string) $hyphen->prefix ? '' : $hyphen->prefix.':').'t');
+            $hyphen->parentNode?->insertBefore($piece, $stays && $isAfter ? $hyphen->nextSibling : $hyphen);
+            self::set($piece, $rest);
+        }
+        if (!$stays) {
+            $hyphen->remove();
         }
     }
 

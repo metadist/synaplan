@@ -21,7 +21,7 @@ final class ReadParagraphsTool extends TextInFileTool
 
     public function declaration(): array
     {
-        return $this->fn($this->name(), 'Show the paragraphs of the file with their numbers. A long file comes in parts: call again with the "from" named at the end.', [
+        return $this->fn($this->name(), 'Show the paragraphs of the file with their numbers. A long file comes in parts: call again with the "from" named at the end. "empty" stands at a cell or a title without text; write_paragraphs fills it.', [
             'from' => ['type' => 'integer', 'description' => 'Line to start at, 0 for the beginning.'],
         ], ['from']);
     }
@@ -39,7 +39,7 @@ final class ReadParagraphsTool extends TextInFileTool
         $row = 0;
         $lines = self::pieces($text->lines());
         foreach (\array_slice($lines, $from, null, true) as $index => $line) {
-            $entry = sprintf('[%d%s%s] %s', $line['number'], '' === $line['look'] ? '' : ' '.$line['look'], $line['piece'], $line['text']);
+            $entry = rtrim(sprintf('[%d%s%s] %s', $line['number'], '' === $line['look'] ? '' : ' '.$line['look'], $line['piece'], $line['text']), ' ');
             $entry = match (true) {
                 $area !== $line['area'] => ('' === $shown ? '' : "\n\n").'## '.$line['area']."\n".$entry,
                 0 !== $line['row'] && $row === $line['row'] => ' | '.$entry,
@@ -68,7 +68,12 @@ final class ReadParagraphsTool extends TextInFileTool
         foreach ($lines as $line) {
             $pieces = mb_strlen($line['text']) > self::WHOLE_CHARS ? mb_str_split($line['text'], self::WHOLE_CHARS) : [$line['text']];
             foreach ($pieces as $index => $piece) {
-                $shown[] = ['text' => $piece, 'piece' => 1 === \count($pieces) ? '' : sprintf(', piece %d of %d, change it with replace_text', $index + 1, \count($pieces))] + $line;
+                $note = match (true) {
+                    1 < \count($pieces) => sprintf(', piece %d of %d, change it with replace_text', $index + 1, \count($pieces)),
+                    '' === trim($piece) => ', empty',
+                    default => '',
+                };
+                $shown[] = ['text' => '' === trim($piece) ? '' : $piece, 'piece' => $note] + $line;
             }
         }
 

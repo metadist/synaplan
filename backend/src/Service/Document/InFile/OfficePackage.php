@@ -108,12 +108,9 @@ final class OfficePackage
     /** @return array<string, string> name of the part => area */
     private static function areas(\ZipArchive $zip): array
     {
-        $types = self::read($zip, '[Content_Types].xml');
         $word = [];
         $slides = [];
-        foreach ($types?->getElementsByTagName('*') ?? [] as $entry) {
-            $name = ltrim($entry->getAttribute('PartName'), '/');
-            $type = $entry->getAttribute('ContentType');
+        foreach (self::types($zip) as $name => $type) {
             if (str_ends_with($type, self::SLIDE)) {
                 $slides[] = $name;
             }
@@ -138,6 +135,30 @@ final class OfficePackage
         }
 
         return $areas;
+    }
+
+    /**
+     * What each part is. Some programs say it only for the ending of its name.
+     *
+     * @return array<string, string> name of the part => its content type
+     */
+    private static function types(\ZipArchive $zip): array
+    {
+        $types = [];
+        $byEnding = [];
+        foreach (self::read($zip, '[Content_Types].xml')?->getElementsByTagName('*') ?? [] as $entry) {
+            if ('Override' === $entry->localName) {
+                $types[ltrim($entry->getAttribute('PartName'), '/')] = $entry->getAttribute('ContentType');
+            } elseif ('Default' === $entry->localName) {
+                $byEnding[strtolower($entry->getAttribute('Extension'))] = $entry->getAttribute('ContentType');
+            }
+        }
+        for ($index = 0; $index < $zip->numFiles; ++$index) {
+            $name = (string) $zip->getNameIndex($index);
+            $types[$name] ??= $byEnding[strtolower(pathinfo($name, \PATHINFO_EXTENSION))] ?? '';
+        }
+
+        return $types;
     }
 
     /**
