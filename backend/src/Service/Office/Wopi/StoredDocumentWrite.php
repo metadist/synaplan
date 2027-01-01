@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Service\Office\Wopi;
 
 use App\Entity\File;
+use App\Model\EditedFileMark;
 use App\Service\File\CloudFileVersion;
 use App\Service\File\FileBefore;
 use App\Service\File\Office\EditedFileMarks;
@@ -16,8 +17,9 @@ use Psr\Log\LoggerInterface;
  * a chat, or a version that is restored.
  *
  * It takes the lock of a save, so neither writes over the other unseen: the
- * editor finds another version and asks. A file that was still to be read
- * after an edit is read as it is now.
+ * editor finds another version and asks. As after a save, a file that is
+ * searchable, or about to be, is read again and gets its new text into the
+ * index. So does one that was still to be read after an edit.
  */
 final readonly class StoredDocumentWrite
 {
@@ -54,11 +56,15 @@ final readonly class StoredDocumentWrite
                 return null;
             }
             $mark = $this->marks->of($file->getFilePath());
-            $isAwaited = null !== $mark;
+            $isSearchable = true === $mark?->isSearchable || WopiFileUpdate::isSearchable($file);
+            $isAwaited = null !== $mark || $isSearchable;
             $before = FileBefore::keep($path);
-            // The mark comes first: whatever was read of the version before is dropped.
-            if (null !== $mark && !$this->marks->set($file->getFilePath(), $mark->renewed())) {
-                throw new \RuntimeException('The storage did not take the mark of a changed document');
+            if ($isAwaited) {
+                // The mark comes first: whatever was read of the version before is dropped.
+                if (!$this->marks->set($file->getFilePath(), new EditedFileMark(EditedFileMark::newRevision(), $isSearchable, true === $mark?->isAwaited))) {
+                    throw new \RuntimeException('The storage did not take the mark of a changed document');
+                }
+                WopiFileUpdate::outdate($file);
             }
 
             return $write();

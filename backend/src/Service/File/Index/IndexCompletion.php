@@ -6,6 +6,7 @@ namespace App\Service\File\Index;
 
 use App\Entity\File;
 use App\Entity\User;
+use App\Repository\FileIndexingQuery;
 use App\Repository\UserRepository;
 use App\Service\File\CloudFileVersion;
 use App\Service\File\FileHelper;
@@ -30,6 +31,7 @@ final readonly class IndexCompletion
         private FileStorageService $files,
         private VectorStorageFacade $storage,
         private IndexSpool $spool,
+        private FileIndexingQuery $rows,
         private EditedFileMarks $marks,
         private RateLimitService $rates,
         private UserRepository $users,
@@ -44,17 +46,28 @@ final readonly class IndexCompletion
      * @param string|null $version the version of a cloud file that was read, when each one is counted
      * @param string|null $stamp   {@see stampOf()} the file whose text it is
      *
-     * @return bool false when the file holds another version or was moved by now; it is left as it is
+     * @return bool false when the file holds another version or text, was moved, or has a newer run by now; it is left as it is
      */
     public function succeed(File $file, int $chunks, IndexRequest|IndexRun $of, string $path, ?string $version, ?string $stamp): bool
     {
+        $fileId = (int) $file->getId();
         // A run put aside before there was a stamp has none, and neither has a file without a stored source.
-        if (!CloudFileVersion::publish($this->em, $file, $chunks, $path, fn (): bool => null === $stamp || $stamp === $this->stampOf($path))) {
+        $isUnchanged = fn (): bool => (null === $stamp || $stamp === $this->stampOf($path))
+            && ($of instanceof IndexRun ? $this->isInPlace($of, $path) : $this->rows->holds($fileId, $of->text));
+        // Nobody begins with a newer text in between: it would find the file done, and never come into the index.
+        $isPublished = $this->alone($fileId, function () use ($file, $chunks, $of, $path, $isUnchanged): bool {
+            if (!CloudFileVersion::publish($this->em, $file, $chunks, $path, $isUnchanged)) {
+                return false;
+            }
+            // A request has put nothing aside when it ends here.
+            if ($of instanceof IndexRun) {
+                $this->spool->discard($path);
+            }
+
+            return true;
+        });
+        if (!$isPublished) {
             return false;
-        }
-        // A request has put nothing aside when it ends here: what is there is of a newer one.
-        if ($of instanceof IndexRun) {
-            $this->discard($of, $file->getFilePath());
         }
 
         if (!$of->retainSource && '' !== $path) {
