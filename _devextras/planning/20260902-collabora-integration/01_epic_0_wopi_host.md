@@ -69,7 +69,8 @@ from the list below in these points:
   page can save first.
 - New: a copy that is kept up to date from a connected cloud is not opened.
 
-- Route `/files/:id/edit` → `views/DocumentEditView.vue`: Synaplan header
+- Route `/files/:id/edit` → `views/DocumentEditView.vue` (the editor itself is
+  `components/files/DocumentEditor.vue`, one per file): Synaplan header
   (back, filename, Download / Download as PDF from office-docs A2), then a
   full-height `<iframe>`; the editor is opened by POSTing a hidden form with
   `access_token` (and `access_token_ttl`) to `editorUrl?WOPISrc=…` — the

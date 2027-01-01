@@ -250,6 +250,63 @@ describe('DocumentEditView', () => {
     expect(router.currentRoute.value.name).toBe('files')
   })
 
+  it('opens the other file when the address changes to it, after the changes of this one are saved', async () => {
+    await openChanged()
+    void router.push('/files/8/edit')
+    await flushPromises()
+    expect(router.currentRoute.value.params.id).toBe('7')
+    expect(openEditSession).toHaveBeenCalledOnce()
+
+    openEditSession.mockResolvedValue({
+      editorUrl: `${ORIGIN}/browser/abc/cool.html?WOPISrc=https%3A%2F%2Fapi.test%2Ffiles%2F8`,
+      accessToken: 'for-file-8',
+      accessTokenTtl: Date.now() + 3_600_000,
+      fileName: 'prices.xlsx',
+    })
+    await savesIt()
+
+    expect(router.currentRoute.value.params.id).toBe('8')
+    expect(openEditSession).toHaveBeenLastCalledWith(8)
+    expect(submitted).toHaveBeenCalledTimes(2)
+    expect((page.get('[name=access_token]').element as HTMLInputElement).value).toBe('for-file-8')
+    await click('btn-editor-download')
+    expect(downloadFile).toHaveBeenCalledWith(8, 'prices.xlsx')
+  })
+
+  it('stays with the file when its changes could not be saved and the person wants to keep them', async () => {
+    confirm.mockResolvedValue(false)
+    await openChanged()
+    void router.push('/files/8/edit')
+    await flushPromises()
+    await says('Action_Save_Resp', { success: false })
+
+    expect(confirm).toHaveBeenCalledOnce()
+    expect(router.currentRoute.value.params.id).toBe('7')
+    expect(openEditSession).toHaveBeenCalledOnce()
+  })
+
+  it('has the browser ask before the tab closes on changes that are not saved', async () => {
+    const closesTab = (): boolean => {
+      const event = new Event('beforeunload', { cancelable: true })
+      window.dispatchEvent(event)
+      return !event.defaultPrevented
+    }
+    await openChanged()
+    expect(closesTab()).toBe(false)
+
+    await says('Doc_ModifiedStatus', { Modified: false })
+    expect(closesTab()).toBe(false)
+    await savesIt()
+    expect(closesTab()).toBe(true)
+
+    await says('Doc_ModifiedStatus', { Modified: true })
+    confirm.mockResolvedValue(true)
+    await click('btn-editor-close')
+    await says('Action_Save_Resp', { success: false })
+    expect(router.currentRoute.value.name).toBe('files')
+    expect(closesTab()).toBe(true)
+  })
+
   it('downloads what is on the screen, not what was saved last', async () => {
     await openChanged()
     await click('btn-editor-download')
