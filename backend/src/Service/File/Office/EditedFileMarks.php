@@ -33,9 +33,7 @@ final readonly class EditedFileMarks
     /** @return bool false when the storage does not take it */
     public function set(string $filePath, EditedFileMark $mark): bool
     {
-        $json = $mark->toJson();
-
-        return '' !== $filePath && \strlen($json) === FileHelper::writeFile($this->path($filePath), $json);
+        return '' !== $filePath && FileHelper::replaceFile($this->path($filePath), $mark->toJson());
     }
 
     public function clear(string $filePath): void

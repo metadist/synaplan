@@ -19,6 +19,7 @@ use App\Service\File\Office\EditedFileMarks;
 use App\Service\File\Office\OfficeConverterClient;
 use App\Service\Office\Wopi\EditedFileQueue;
 use App\Service\Office\Wopi\EditedFileReader;
+use App\Service\Office\Wopi\StoredDocumentWrite;
 use App\Service\Office\Wopi\WopiFileUpdate;
 use App\Service\Office\Wopi\WopiLockStore;
 use App\Service\RAG\VectorStorage\VectorStorageFacade;
@@ -104,6 +105,57 @@ final class EditedFileReaderTest extends TestCase
         $this->done = [];
         $this->read();
         $this->assertSame(['read', 'drop entries', 'index: What it says now in offers'], $this->done);
+    }
+
+    public function testAFileMadeSearchableWhileItIsReadIsIndexedWithWhatWasRead(): void
+    {
+        $this->saved(isSearchable: false);
+        $this->whileRead = function (): void {
+            $this->file->setVectorState(File::VECTOR_STATE_VECTORIZED)->setChunkCount(2);
+        };
+        $this->read();
+
+        $this->assertSame(['read', 'drop entries', 'index: What it says now in offers'], $this->done);
+        $this->assertNull($this->marks->of('notes.docx'));
+    }
+
+    /** A chat changed the file, or somebody restored a version, in the seconds it took to read it. */
+    public function testAFileWrittenByAnotherWhileItIsReadKeepsTheTextOfThatOne(): void
+    {
+        $this->saved(isSearchable: true);
+        $this->whileRead = function (): void {
+            (new StoredDocumentWrite($this->locks, $this->marks, new EditedFileQueue($this->bus(), new NullLogger())))->run($this->file, function (): void {
+                $this->done[] = 'written';
+                $this->file->setFileText('What the chat wrote');
+            });
+        };
+        $this->read();
+
+        $this->assertSame(['read', 'written', 'ask in 0', 'ask in '.self::ABANDONED], $this->done);
+        $this->assertSame('What the chat wrote', $this->file->getFileText());
+        $this->assertTrue($this->marks->of('notes.docx')?->isSearchable);
+    }
+
+    public function testAFileThatWaitsForNoReaderIsJustWritten(): void
+    {
+        $write = new StoredDocumentWrite($this->locks, $this->marks, new EditedFileQueue($this->bus(), new NullLogger()));
+        $write->run($this->file, function (): void {
+            $this->done[] = 'written';
+        });
+
+        $this->assertSame(['written'], $this->done);
+        $this->assertNull($this->marks->of('notes.docx'));
+    }
+
+    public function testAMarkThatCannotBeWrittenLeavesTheOneBefore(): void
+    {
+        $this->saved(isSearchable: true);
+        $before = $this->marks->of('notes.docx');
+
+        $this->assertFalse($this->marks->set('gone/notes.docx', new EditedFileMark('b', false, false)));
+        $this->assertEquals($before, $this->marks->of('notes.docx'));
+        $this->assertTrue($this->marks->set('notes.docx', new EditedFileMark('b', false, false)));
+        $this->assertSame('b', $this->marks->of('notes.docx')?->revision);
     }
 
     public function testAFileThatWasNotSavedIsNotRead(): void
@@ -307,17 +359,7 @@ final class EditedFileReaderTest extends TestCase
                 default => IndexOutcome::done(3, $request->groupKey, 'qdrant'),
             };
         });
-        $bus = $this->createStub(MessageBusInterface::class);
-        $bus->method('dispatch')->willReturnCallback(function (object $message, array $stamps): Envelope {
-            if ($this->isQueueDown) {
-                throw new TransportException('no connection');
-            }
-            $delay = $stamps[0] ?? null;
-            $this->done[] = 'ask in '.($delay instanceof DelayStamp ? intdiv($delay->getDelay(), 1000) : 0);
-
-            return new Envelope($message);
-        });
-        $queue = new EditedFileQueue($bus, new NullLogger());
+        $queue = new EditedFileQueue($this->bus(), new NullLogger());
         $updates = new WopiFileUpdate(
             $this->createStub(EntityManagerInterface::class),
             new DocumentThumbnailDispatcher($this->createStub(MessageBusInterface::class), new OfficeConverterClient(new MockHttpClient(), new NullLogger(), '', 1000)),
@@ -329,5 +371,21 @@ final class EditedFileReaderTest extends TestCase
         );
 
         (new ReadEditedFileMessageHandler(new EditedFileReader($files, $this->locks, $updates, $this->marks, $queue, $processor, $entries, $indexer)))(new ReadEditedFileMessage(9));
+    }
+
+    private function bus(): MessageBusInterface
+    {
+        $bus = $this->createStub(MessageBusInterface::class);
+        $bus->method('dispatch')->willReturnCallback(function (object $message, array $stamps): Envelope {
+            if ($this->isQueueDown) {
+                throw new TransportException('no connection');
+            }
+            $delay = $stamps[0] ?? null;
+            $this->done[] = 'ask in '.($delay instanceof DelayStamp ? intdiv($delay->getDelay(), 1000) : 0);
+
+            return new Envelope($message);
+        });
+
+        return $bus;
     }
 }

@@ -94,6 +94,27 @@ final class FileHelper
     }
 
     /**
+     * The whole new content or, when something breaks off, still the old one.
+     *
+     * @param string $path Absolute path to a file in a folder that is there
+     */
+    public static function replaceFile(string $path, string $content): bool
+    {
+        if (!is_dir(dirname($path))) {
+            return false;
+        }
+        $temporary = $path.'.new-'.bin2hex(random_bytes(4));
+        if (strlen($content) !== self::writeFile($temporary, $content) || !rename($temporary, $path)) {
+            @unlink($temporary);
+
+            return false;
+        }
+        clearstatcache(true, $path);
+
+        return true;
+    }
+
+    /**
      * Set proper permissions and ownership on a file.
      *
      * @param string $path Absolute path to file

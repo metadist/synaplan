@@ -80,11 +80,7 @@ final readonly class EditedFileReader
 
             return null;
         }
-        if (!$mark->isSearchable && WopiFileUpdate::isSearchable($file)) {
-            // Somebody made it searchable after the last save.
-            $mark = new EditedFileMark($mark->revision, true, $mark->isAwaited);
-            $this->marks->set($file->getFilePath(), $mark);
-        }
+        $mark = $this->withSearch($file, $mark);
         // A chat that read the text while the file was open may have read an older version.
         $this->updates->forgetText($file);
 
@@ -99,7 +95,8 @@ final readonly class EditedFileReader
         $isEmpty = '' === trim($text);
         self::require(!$isEmpty || !ReaderOutage::in($meta));
 
-        if (!$this->locks->exclusive($fileId, fn (): bool => $this->publish($file, $mark, $text, $isEmpty && ReaderOutage::refused($meta)))) {
+        $mark = $this->locks->exclusive($fileId, fn (): ?EditedFileMark => $this->publish($file, $mark, $text, $isEmpty && ReaderOutage::refused($meta)));
+        if (null === $mark) {
             return false;
         }
         if ($mark->isSearchable && !$isEmpty) {
@@ -121,12 +118,15 @@ final readonly class EditedFileReader
      * with the one before.
      *
      * @param bool $isLocked the document can be opened by nobody here, for instance because it has a password now
+     *
+     * @return EditedFileMark|null what is left to do, or null when the file was saved again meanwhile
      */
-    private function publish(File $file, EditedFileMark $mark, string $text, bool $isLocked): bool
+    private function publish(File $file, EditedFileMark $mark, string $text, bool $isLocked): ?EditedFileMark
     {
         if (!$this->isStillAbout($file, $mark)) {
-            return false;
+            return null;
         }
+        $mark = $this->withSearch($file, $mark);
         if ($mark->isSearchable) {
             $this->entries->deleteByFile($file->getUserId(), (int) $file->getId());
         }
@@ -138,7 +138,19 @@ final readonly class EditedFileReader
         }
         $this->files->save($file, true);
 
-        return true;
+        return $mark;
+    }
+
+    /** Somebody may have made the file searchable after the last save, also while it is read here. */
+    private function withSearch(File $file, EditedFileMark $mark): EditedFileMark
+    {
+        if ($mark->isSearchable || !WopiFileUpdate::isSearchable($file)) {
+            return $mark;
+        }
+        $mark = new EditedFileMark($mark->revision, true, $mark->isAwaited);
+        $this->marks->set($file->getFilePath(), $mark);
+
+        return $mark;
     }
 
     /** A large file goes on in a run of its own from here, which says itself how it ended. */

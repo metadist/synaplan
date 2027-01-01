@@ -132,12 +132,12 @@ final readonly class WopiFileUpdate
         }
         $before = $this->marks->of($file->getFilePath());
         $mark = new EditedFileMark(
-            bin2hex(random_bytes(8)),
+            EditedFileMark::newRevision(),
             true === $before?->isSearchable || self::isSearchable($file),
             true === $before?->isAwaited,
         );
         // The mark comes first: whatever breaks off after it, the file is read again.
-        if (!$this->marks->set($file->getFilePath(), $mark) || !$this->writeAtomically($absolute, $bytes)) {
+        if (!$this->marks->set($file->getFilePath(), $mark) || !FileHelper::replaceFile($absolute, $bytes)) {
             $this->logger->error('WOPI PutFile failed to write', ['file_id' => $fileId, 'user_id' => $userId]);
 
             return new WopiHttpResult(Response::HTTP_INTERNAL_SERVER_ERROR, [
@@ -220,24 +220,6 @@ final readonly class WopiFileUpdate
         }
 
         return $this->uploadDir.'/'.ltrim($relative, '/');
-    }
-
-    private function writeAtomically(string $absolute, string $bytes): bool
-    {
-        $directory = dirname($absolute);
-        if (!is_dir($directory)) {
-            return false;
-        }
-        $temporary = $absolute.'.wopi-'.bin2hex(random_bytes(4));
-        $isWritten = strlen($bytes) === FileHelper::writeFile($temporary, $bytes);
-        if (!$isWritten || !rename($temporary, $absolute)) {
-            @unlink($temporary);
-
-            return false;
-        }
-        FileHelper::setFilePermissions($absolute);
-
-        return true;
     }
 
     private function invalidateExportCache(File $file): void
