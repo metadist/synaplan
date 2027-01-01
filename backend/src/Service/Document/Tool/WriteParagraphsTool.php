@@ -47,6 +47,9 @@ final class WriteParagraphsTool extends TextInFileTool
         foreach ($entries as $entry) {
             $number = \is_array($entry) ? self::number($text, $entry['number'] ?? null) : null;
             $new = \is_array($entry) && \is_scalar($entry['text'] ?? null) ? trim((string) $entry['text'], "\r\n") : '';
+            if (null !== $number && '' !== trim($new)) {
+                $new = self::betweenTheBreaksOf($text->text($number), $new);
+            }
             if (null === $number || '' === trim($new)) {
                 $unknown[] = \is_array($entry) && \is_scalar($entry['number'] ?? null) ? (string) $entry['number'] : '?';
             } elseif (mb_strlen($text->text($number)) > self::WHOLE_CHARS) {
@@ -66,5 +69,13 @@ final class WriteParagraphsTool extends TextInFileTool
         return 0 === $written
             ? self::refused(trim(implode(' ', $notes)))
             : DocumentToolResult::ok(trim(sprintf('%d %s written. %s', $written, 1 === $written ? 'paragraph' : 'paragraphs', trim(implode(' ', $notes)))), 'processing.documentStepReplaceBlock');
+    }
+
+    /** Line breaks before and behind the words belong to the file. Models add some, or leave them out. */
+    private static function betweenTheBreaksOf(string $old, string $new): string
+    {
+        $words = trim($old, "\n");
+
+        return '' === $words ? $new : substr($old, 0, strspn($old, "\n")).$new.substr($old, \strlen(rtrim($old, "\n")));
     }
 }

@@ -80,7 +80,20 @@ final class TextInFileToolsTest extends TestCase
         self::assertStringContainsString('1 paragraph written. Not changed, no such paragraph or no text (remove_paragraphs takes one out): 99.', $this->ok(new WriteParagraphsTool(), ['paragraphs' => [['number' => 1, 'text' => 'Unser Angebot'], ['number' => 99, 'text' => 'x']]]));
         self::assertMatchesRegularExpression('/^Added 2 paragraphs, number (\d+), (\d+)\nIt reads now:\nBody \[2\]: The price is 1350 EUR, paid in May\.\nBody \[\1\]: Erster Punkt\nBody \[\2\]: Zweiter Punkt$/', $this->ok(new AddParagraphsTool(), ['paragraph' => 2, 'texts' => ["Erster Punkt\nZweiter Punkt"], 'like' => 2, 'place' => 'after']));
         self::assertSame('Removed 2 paragraphs.', $this->ok(new RemoveParagraphsTool(), ['paragraphs' => [5, 6, 6]]));
-        self::assertSame(['Unser Angebot', 'The price is 1350 EUR, paid in May.', 'Erster Punkt', 'Zweiter Punkt', 'Boot', '1400 EUR', 'Box: 1350 EUR'], \array_slice(array_column($this->text()->lines(), 'text'), 0, 7));
+        self::assertSame(['Unser Angebot', 'The price is 1350 EUR, paid in May.', 'Erster Punkt', 'Zweiter Punkt', 'Boot', '1400 EUR', '', '', 'Box: 1350 EUR'], \array_slice(array_column($this->text()->lines(), 'text'), 0, 9));
+        self::assertStringContainsString("\n[5, empty] | [6, empty]\n[8] Box", (new ReadParagraphsTool())->execute($this->session, ['from' => 0])->message, 'The cells stay and can be filled again.');
+    }
+
+    /** They belong to the file, and a model leaves them out or adds one. */
+    public function testLineBreaksAroundTheWordsStay(): void
+    {
+        $this->open(OfficeFileFixture::word($this->dir, '<w:p><w:r><w:br/><w:t>Hello</w:t><w:br/><w:br/></w:r></w:p><w:p><w:r><w:t>World</w:t></w:r></w:p>'));
+        foreach (['Hallo', "\nHallo Ada\n", "Hallo Ada\n\n\n"] as $new) {
+            $this->ok(new WriteParagraphsTool(), ['paragraphs' => [['number' => 1, 'text' => $new]]]);
+            self::assertSame("\n".trim($new)."\n\n", $this->text()->text(1));
+        }
+        $this->ok(new WriteParagraphsTool(), ['paragraphs' => [['number' => 2, 'text' => "Welt\n"]]]);
+        self::assertSame('Welt', $this->text()->text(2));
     }
 
     public function testABarInOneLineIsNoTable(): void
