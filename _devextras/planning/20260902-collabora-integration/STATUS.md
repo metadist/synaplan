@@ -28,9 +28,9 @@ Collabora is the same: it cannot call a WOPI host on a developer machine.
 | 2.2 — Writer / Calc / Impress adapters (`cool.callRemote`) | new repo | planned | Nightly integration test against a real CODE container |
 | 2.3 — Synaplan panel UI | new repo | planned | Same component hosted in Epic 0's editor view (2.4 fallback) |
 | 2.4 — postMessage fallback | `synaplan` | planned | `Send_UNO_Command`, `Action_InsertGraphic`; no selection read |
-| 3.1 — MCP verification spike | — | planned | Endpoint shipped in CODE 26.04.7.1 at `/cool/mcp`. Tools are convert, extract, transform and build — not a live editor session. Go/no-go recorded here after the spike. |
-| 3.2 — Collabora MCP connector | — | planned | Only after 3.1 says a document can be opened, changed and saved |
-| 3.3 — `DocumentEdit` runner + task template | — | planned | |
+| 3.1 — MCP verification spike | `feat/collabora-ai-provisioning` (notes only) | done | Narrower go, see "Spike 3.1" below: Word and PowerPoint files, bytes in and bytes out. No spreadsheets, no open editor session. |
+| 3.2 — Chat edit that keeps the formatting of an uploaded file | — | planned | Word and PowerPoint through `/cool/mcp`, where our own import loses formatting. Needs `ai.mcp` switched on in Collabora |
+| 3.3 — The same edit in a saved task | — | planned | After 3.2 |
 | 4.1 — Provider provisioning per platform | integration repos | planned | Nextcloud first (`richdocuments` `UserPrivateInfo` hook). Follows Epic 1. |
 | 4.2 — Extension distribution | `synaplan-collabora` | planned | |
 | 4.3 — Platform-native AI hooks | integration repos | planned | Nextcloud Task Processing provider |
@@ -50,9 +50,9 @@ Collabora is the same: it cannot call a WOPI host on a developer machine.
 | 2027-01-01 | A save no longer empties the search index. A searchable file is marked `stale` and keeps its old entries; text and entries are built again when the last editor closes, not on every save, because Collabora saves while people type. |
 | 2027-01-01 | A copy that follows a file in a connected cloud (`keepSynced`) is not opened for editing (409): the next version from there would replace every change. |
 | 2027-01-01 | The entry is called "Edit document" and sits in the chat file menu and the Library row, not on shared files: only the owner can edit. |
-
 | 2027-01-01 | The AI in the editor is off by default: what the sidebar reads goes to the provider of the model. The key is only given out for a document opened in a signed-in browser session. The planned admin card is dropped, there is nothing to paste or to test from our side. |
 | 2027-01-01 | The sidebar's requests are not written into session chats, unlike those of coding clients: they hold the text of the document. |
+| 2027-01-01 | Epic 3 is a narrower go. Collabora's MCP endpoint changes uploaded Word and PowerPoint files for the chat and for tasks. Spreadsheets stay with our own document tools. A file that is open in the editor is not changed from outside. |
 
 ## Versions and contracts we depend on
 
@@ -65,7 +65,41 @@ Re-verify on every Collabora bump.
 | WOPI `CheckFileInfo` keys used | `BaseFileName`, `Size`, `OwnerId`, `UserId`, `UserFriendlyName`, `UserCanWrite`, `ReadOnly`, `LastModifiedTime`, `Version`, `PostMessageOrigin`, `EnableInsertRemoteImage`, `SupportsLocks`, `SupportsGetLock`, `SupportsUpdate`, `UserCanNotWriteRelative`, `UserPrivateInfo` (`AIProviderURL`, `AIProviderAPIKey`, `AIProviderModel`, `AIImageProviderURL`, `AIImageProviderAPIKey`, `AIImageModel`, `AIImageSize`). |
 | `coolwsd.xml` keys used | `aliasgroup1=http://backend:80`, `ssl.enable=false`, `ssl.termination=false`, `net.frame_ancestors` for the dev frontend origin (deprecated upstream: `frame-ancestors` in `net.content_security_policy`). For the AI: `ai.enabled=true`, `ai.api_url=<OFFICE_WOPI_URL>` |
 | `cool.js` surface used | `cool.callRemote`, `cool.document.on*` (Epic 2, not called yet) |
-| MCP endpoint | `/cool/mcp` on CODE 26.04.7.1; off unless `ai.mcp.enable` and `ai.mcp.api_key`. Tools named in the 26.04.7 notes: convert, extract, transform, build. Spike still open. |
+| MCP endpoint | `/cool/mcp` on CODE 26.04.7.1, protocol `2025-06-18`; off unless `ai.mcp.enable` and `ai.mcp.api_key`. Facts in "Spike 3.1". |
+
+## Spike 3.1 — what `/cool/mcp` can do (2027-01-01)
+
+Measured against CODE 26.04.7.1.1 in a container of its own, with Word files
+of four real templates, one Word file with a header, a footnote, a comment, a
+content control, a table style and a shaded cell, and two presentations.
+
+**How it is called.** POST with JSON-RPC only (GET answers 405). A missing or
+wrong key answers 401. A document goes in as base64 (up to 16 MB) or as the
+`file_id` of `POST /cool/mcp/upload?filename=…`, which lives for 15 minutes.
+It comes back in the answer, or as a `download_url` that works once. There is
+no WOPI source: Collabora never fetches a file from us, and it never sees who
+the person is. So our side checks the access and passes bytes.
+
+**Tools.** `extract_document_structure`, `extract_link_targets`,
+`convert_document`, `transform_document_structure`, `list_design_templates`,
+`create_presentation`.
+
+| Question | Answer |
+| -------- | ------ |
+| Replace text in a Word file | Works in body, table, header and footnote, 0.1–0.2 s. Bold, colours, styles, shading, comment, footnote and margins are kept. |
+| Replace as tracked change | Works: `.uno:TrackChanges` first, then the replacement. Word shows it as one deletion and one insertion. |
+| Fill a content control | Works by tag, alias or index. |
+| Change a slide | Works: `JumpToSlide`, then `SetText.<shape>`. 0.2–0.4 s. |
+| Change a spreadsheet | Not offered. |
+| A text that is not in the document | No error: the file comes back unchanged. The caller has to compare. |
+| A session somebody has open | Not reachable. The endpoint works on the bytes it got. |
+| Many calls at once | Eight run (`max_running_tools`), the next one is told "The server is busy". The caller waits and tries again. |
+
+**One fault to work around.** `transform_document_structure` answers "The
+transform was not applied." for every `.docx` that LibreOffice did not write
+itself, so for every file from Word. `convert_document` from docx to docx
+first makes it work, and kept everything in the list above. Presentations do
+not need the detour.
 
 ## Investigation baseline (2026-12-31)
 
