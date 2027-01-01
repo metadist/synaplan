@@ -8,6 +8,7 @@ use App\Entity\File;
 use App\Service\File\FileHelper;
 use App\Tests\Support\StoredDocumentReadings;
 use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\ORM\EntityNotFoundException;
 use PHPUnit\Framework\TestCase;
 
 final class StoredDocumentReadingTest extends TestCase
@@ -51,6 +52,26 @@ final class StoredDocumentReadingTest extends TestCase
         self::assertSame([['version 1'], 'version 2, read by another'], [$this->read, $this->file->getFileText()]);
     }
 
+    /** It is stored in a place of its own, and the one before goes only after the row says so. */
+    public function testAFileThatACloudReplacesWhileItIsReadIsReadAgainFromItsNewPlace(): void
+    {
+        file_put_contents($this->dir.'/notes-2.docx', 'version 2');
+        $em = $this->createStub(EntityManagerInterface::class);
+        $em->method('refresh')->willReturnCallback(fn () => $this->file->setFilePath('notes-2.docx'));
+
+        self::assertTrue($this->reads(static fn () => null, $em));
+        self::assertSame([['version 1', 'version 2'], 'version 2'], [$this->read, $this->file->getFileText()]);
+    }
+
+    public function testAFileDeletedWhileItIsReadKeepsNothing(): void
+    {
+        $em = $this->createStub(EntityManagerInterface::class);
+        $em->method('refresh')->willThrowException(new EntityNotFoundException());
+
+        self::assertFalse($this->reads(static fn () => null, $em));
+        self::assertSame('', $this->file->getFileText());
+    }
+
     public function testAFileSavedAllTheTimeKeepsNoTextThatIsNotItsOwn(): void
     {
         self::assertFalse($this->reads(fn (int $reads) => $this->save('version '.($reads + 1))));
@@ -66,7 +87,7 @@ final class StoredDocumentReadingTest extends TestCase
     private function reads(callable $meanwhile, ?EntityManagerInterface $em = null): bool
     {
         return $this->storedDocumentReading($this->dir, $em)->run($this->file, function () use ($meanwhile): string {
-            $this->read[] = $text = (string) file_get_contents($this->dir.'/notes.docx');
+            $this->read[] = $text = (string) file_get_contents($this->dir.'/'.$this->file->getFilePath());
             $meanwhile(\count($this->read));
 
             return $text;

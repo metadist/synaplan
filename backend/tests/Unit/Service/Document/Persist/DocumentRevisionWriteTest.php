@@ -13,6 +13,7 @@ use App\Service\Document\Persist\DocumentRevisionService;
 use App\Service\Document\Persist\DocumentTextProjector;
 use App\Service\Document\Render\DocumentRenderer;
 use App\Service\Document\Serializer\DocumentModelSerializer;
+use App\Service\File\FileHelper;
 use App\Service\File\Office\EditedFileMarks;
 use App\Service\Office\Wopi\EditedFileQueue;
 use App\Service\Office\Wopi\StoredDocumentWrite;
@@ -20,6 +21,7 @@ use App\Service\Office\Wopi\WopiLockStore;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\Lock\Key;
@@ -39,6 +41,9 @@ final class DocumentRevisionWriteTest extends TestCase
 
     private ?\Closure $whileRendered = null;
     private ?\Closure $whenRecorded = null;
+    /** What somebody else has written into the row before it is locked. */
+    private ?\Closure $onRefresh = null;
+    private LoggerInterface $log;
 
     protected function setUp(): void
     {
@@ -48,6 +53,7 @@ final class DocumentRevisionWriteTest extends TestCase
         $this->file = (new File())->setUserId(4)->setFileName('offer.docx')->setFileType('docx')->setFilePath('offer.docx');
         (new \ReflectionProperty(File::class, 'id'))->setValue($this->file, 9);
         $this->locks = new LockFactory(new InMemoryStore());
+        $this->log = new NullLogger();
     }
 
     /** Else a save in between is recorded as what the model knows, and its changes are lost with the next edit. */
@@ -79,6 +85,42 @@ final class DocumentRevisionWriteTest extends TestCase
         self::assertSame($this->file, $this->service()->restore($this->file, 1));
         self::assertSame('written', file_get_contents($this->dir.'/offer.docx'));
         self::assertSame([hash('sha256', 'written'), 'Restored version 1'], [$this->recorded[0]->getBinarySha(), $this->recorded[0]->getSummary()]);
+    }
+
+    /** It is stored in a place of its own, and the one before is still there for a moment. */
+    public function testAFileThatACloudHasReplacedMeanwhileIsNotWrittenToItsOldPlace(): void
+    {
+        $this->onRefresh = fn () => $this->file->setFilePath('offer-2.docx');
+
+        self::assertNull($this->service()->write($this->file, new WordModel(), 'Changed the price'));
+        $this->file->setFilePath('offer.docx');
+        try {
+            $this->service()->restore($this->file, 1);
+            self::fail('The person must not be told that the version is back.');
+        } catch (\RuntimeException) {
+            self::assertSame([['offer.docx'], 'opened', []], [$this->names(), file_get_contents($this->dir.'/offer.docx'), $this->recorded]);
+        }
+    }
+
+    public function testTheVersionBeforeIsKeptWhenTheStorageDoesNotTakeItBack(): void
+    {
+        $this->log = $this->createMock(LoggerInterface::class);
+        $this->log->expects(self::once())->method('critical')->with(self::anything(), self::callback(fn (array $context): bool => 'opened' === file_get_contents((string) $context['kept'])));
+        $this->whenRecorded = function (): never {
+            // A folder that is not empty: nothing takes its place.
+            unlink($this->dir.'/offer.docx');
+            mkdir($this->dir.'/offer.docx');
+            touch($this->dir.'/offer.docx/in-the-way');
+
+            throw new \RuntimeException('no');
+        };
+
+        try {
+            $this->service()->write($this->file, new WordModel(), 'Changed the price');
+            self::fail('The caller has to know.');
+        } catch (\RuntimeException) {
+            self::assertSame('opened', file_get_contents(FileHelper::besidePath($this->dir.'/offer.docx', 'old')));
+        }
     }
 
     /** Somebody may open the file or read its text at this moment. */
@@ -154,6 +196,7 @@ final class DocumentRevisionWriteTest extends TestCase
             ($this->whenRecorded ?? static fn () => null)();
             $this->recorded[] = $revision;
         });
+        $em->method('refresh')->willReturnCallback(fn () => null === $this->onRefresh ? null : ($this->onRefresh)());
         $revisions = $this->createStub(DocumentRevisionRepository::class);
         $revisions->method('findVersion')->willReturn((new DocumentRevision())->setFileId(9)->setUserId(4)->setVersion(1));
         $renderer = $this->createStub(DocumentRenderer::class);
@@ -178,6 +221,7 @@ final class DocumentRevisionWriteTest extends TestCase
                 new EditedFileMarks($this->dir),
                 new EditedFileQueue($this->createStub(MessageBusInterface::class), new NullLogger()),
                 $em,
+                $this->log,
             ),
             $this->dir,
         );

@@ -37,6 +37,7 @@ use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use Symfony\Component\EventDispatcher\EventDispatcher;
 use Symfony\Component\Lock\Exception\LockStorageException;
+use Symfony\Component\Lock\Key;
 use Symfony\Component\Lock\LockFactory;
 use Symfony\Component\Lock\PersistingStoreInterface;
 use Symfony\Component\Lock\Store\InMemoryStore;
@@ -79,6 +80,7 @@ final class BackgroundIndexingTest extends TestCase
     /** Entries without a fixed ID, as MariaDB keeps them. */
     private bool $rowsAreAppended = false;
     private bool $storeTakes = true;
+    private bool $isDeleted = true;
     private string $store = 'qdrant';
 
     protected function setUp(): void
@@ -494,6 +496,7 @@ final class BackgroundIndexingTest extends TestCase
         self::assertNotSame(File::VECTOR_STATE_FAILED, $this->file()->getVectorState(), 'the new version did not fail');
         self::assertSame([], $this->queue);
         self::assertSame(['a.txt'], $this->storedNames(), 'no text of the old version is put aside');
+        self::assertSame([], $this->index, 'and none of it is found: the new version may hold no text at all');
     }
 
     /** A reader of the version before was still at it when the new one took its place. */
@@ -517,6 +520,7 @@ final class BackgroundIndexingTest extends TestCase
         self::assertFalse($this->start(microtime(true) + 60, version: 'v1')->success);
 
         self::assertSame(1, $windows, 'It goes on with a text nobody will search for.');
+        self::assertSame([], $this->index);
     }
 
     /** The text took minutes to read, and nothing was said about the file yet. */
@@ -731,7 +735,79 @@ final class BackgroundIndexingTest extends TestCase
         $this->work();
 
         self::assertSame('uploaded', $this->file()->getStatus());
-        self::assertSame([], $this->indexed);
+        self::assertSame([[], []], [$this->indexed, $this->index]);
+    }
+
+    /** Else what the version before has stored last is found next to the new text. */
+    public function testAWorkerBeginsOnlyOnceTheEntriesOfTheVersionBeforeAreGone(): void
+    {
+        $this->start(-1.0);
+        $this->index[900] = new VectorChunk(self::USER, self::FILE, 'plans', 0, 900, 1, 1, 'What the file said before.', [0.1]);
+        $message = $this->queue[0];
+        $run = $this->spool()->load('a.txt', self::FILE) ?? self::fail('Nothing was put aside.');
+        $run->next = 0;
+        $run->offset = 0;
+        $run->stored = 0;
+        $this->spool()->save('a.txt', $run);
+        $this->isDeleted = false;
+
+        try {
+            $this->step($message);
+            self::fail('The message has to come back.');
+        } catch (\RuntimeException) {
+            self::assertSame('vectorizing', $this->file()->getStatus());
+        }
+        $this->isDeleted = true;
+        $this->work();
+
+        self::assertArrayNotHasKey(900, $this->index);
+        self::assertSame('vectorized', $this->file()->getStatus());
+    }
+
+    /** It comes between the last look of the worker and the moment it cleans up. */
+    #[TestWith([true])]
+    #[TestWith([false])]
+    public function testARunThatEndsLeavesWhatANewerRequestHasPutAside(bool $isGivenUp): void
+    {
+        $store = new class extends InMemoryStore {
+            public ?\Closure $beforeBegin = null;
+
+            public function save(Key $key): void
+            {
+                if (str_starts_with((string) $key, 'file-index-begin-') && null !== $this->beforeBegin) {
+                    [$before, $this->beforeBegin] = [$this->beforeBegin, null];
+                    $before();
+                }
+                parent::save($key);
+            }
+        };
+        $this->locks = new LockFactory($store);
+        $this->start(-1.0);
+        $this->modelAnswers = !$isGivenUp;
+        $newer = null;
+        $comes = function () use (&$newer): void {
+            $this->newText = 'The new text.';
+            $newer = $this->start(microtime(true) + 60, $this->newText);
+        };
+        if ($isGivenUp) {
+            $run = $this->spool()->load('a.txt', self::FILE) ?? self::fail('Nothing was put aside.');
+            $run->attempts = 4;
+            $this->spool()->save('a.txt', $run);
+            $store->beforeBegin = $comes;
+        } else {
+            $this->onRefresh = static function () use ($store, $comes): void {
+                $store->beforeBegin = $comes;
+            };
+        }
+
+        $this->step(array_shift($this->queue) ?? self::fail('No worker was asked.'));
+        self::assertTrue($newer?->pending, 'It waits until the worker has let go of the file.');
+        self::assertSame('vectorizing', $this->file()->getStatus());
+        $this->modelAnswers = true;
+        $this->work();
+
+        self::assertSame(['The new text.'], array_column($this->entries(), 0));
+        self::assertSame('vectorized', $this->file()->getStatus());
     }
 
     private function saveInTheEditor(): void
@@ -876,7 +952,10 @@ final class BackgroundIndexingTest extends TestCase
 
             return \count($chunks);
         });
-        $storage->method('deleteByFile')->willReturnCallback(function (): int {
+        $storage->method('deleteByFile')->willReturnCallback(function (int $user, int $file, bool $orFail = false): int {
+            if (!$this->isDeleted) {
+                return $orFail ? throw new \RuntimeException('The vector store did not delete') : 0;
+            }
             $this->index = [];
 
             return 1;

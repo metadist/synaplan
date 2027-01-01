@@ -13,6 +13,7 @@ use App\Service\File\VectorizationService;
 use App\Service\RAG\VectorStorage\VectorStorageFacade;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
+use Symfony\Component\Lock\Exception\ExceptionInterface as LockException;
 use Symfony\Component\Lock\LockInterface;
 use Symfony\Component\Messenger\MessageBusInterface;
 
@@ -85,7 +86,7 @@ final readonly class FileIndexer
                 return IndexOutcome::failed($request->groupKey);
             }
             if (null === $lock) {
-                return $this->leaveToWorker($file, $request, $version, $rowGroup, $this->storage->getProviderName(), $stamp);
+                return $this->leaveToWorker($file, $request, $version, $rowGroup, $this->storage->getProviderName(), $stamp, null);
             }
             $until = $request->until ?? self::deadline();
             $silent = false;
@@ -112,21 +113,15 @@ final readonly class FileIndexer
                 // Without a stored file there is no place for the rest.
                 '' === $path ? null : $pause,
             );
-            if (!$this->isCurrent($file, $request, $path, $stamp)) {
-                return IndexOutcome::failed($request->groupKey);
-            }
             $part = $result['part'];
+            $isCurrent = $this->isCurrent($file, $request, $path, $stamp);
             $done = $result['success'] && !($silent && null !== $result['rest']);
-            if (!$done && '' !== $path && null !== $part && $part->stored > 0) {
+            if ($isCurrent && !$done && '' !== $path && null !== $part && $part->stored > 0) {
                 // It broke off in between: a worker starts again, once the model and the store answer.
-                $lock->release();
-
-                return $this->leaveToWorker($file, $request, $version, $rowGroup, $part->store, $stamp);
+                return $this->leaveToWorker($file, $request, $version, $rowGroup, $part->store, $stamp, $lock);
             }
-            if (!$done) {
-                $this->completion->fail($file, $request->userId, FileFailure::NOT_SAVED);
-
-                return IndexOutcome::failed($request->groupKey);
+            if (!$isCurrent || !$done) {
+                return $this->failed($file, $request, $path, $stamp, $lock);
             }
 
             $groupKey = $this->folderNow($file, $request, $rowGroup);
@@ -134,28 +129,51 @@ final readonly class FileIndexer
                 $run = $this->newRun($file, $request, $version, $part->modelId, $groupKey, $part->store, $stamp);
                 $run->stored = $part->stored;
                 $run->failed = $part->failed;
-                $lock->release();
 
-                return $this->handOver($file, $request, $path, $run, $result['rest'])
+                return $this->handOver($file, $request, $path, $run, $result['rest'], $lock)
                     ? IndexOutcome::pending($run->stored, $groupKey, $result['provider'])
-                    : IndexOutcome::failed($groupKey);
+                    : $this->failed($file, $request, $path, $stamp, $lock);
             }
 
             return $this->completion->succeed($file, $result['chunks_created'], $request, $path, $version, $stamp)
                 ? IndexOutcome::done($result['chunks_created'], $groupKey, $result['provider'])
-                : IndexOutcome::failed($groupKey);
+                : $this->failed($file, $request, $path, $stamp, $lock);
         } catch (\Throwable $e) {
             $this->logger->error('FileIndexer: the file could not be indexed', ['file_id' => $fileId, 'error' => $e->getMessage()]);
-            if ($this->isCurrent($file, $request, $path, $stamp)) {
-                $this->completion->fail($file, $request->userId, FileFailure::NOT_SAVED);
-            }
 
-            return IndexOutcome::failed($request->groupKey);
+            return $this->failed($file, $request, $path, $stamp, $lock);
         } finally {
             if (true === $lock?->isAcquired()) {
                 $lock->release();
             }
         }
+    }
+
+    /**
+     * Nothing half-indexed stays. A text that is not the one of the file any
+     * more takes its entries along as well: the newer version is read for
+     * itself, and there may be no text in it at all. What the row says is then
+     * about that one.
+     *
+     * @param LockInterface|null $lock the lock of the file, when this request has put something into the index
+     */
+    private function failed(File $file, IndexRequest $request, string $path, ?string $stamp, ?LockInterface $lock): IndexOutcome
+    {
+        $end = function () use ($file, $request, $path, $stamp, $lock): void {
+            if ($this->isCurrent($file, $request, $path, $stamp)) {
+                $this->completion->fail($file, $request->userId, FileFailure::NOT_SAVED);
+            } elseif (true === $lock?->isAcquired()) {
+                $this->completion->dropEntries($request->userId, (int) $file->getId());
+            }
+        };
+        try {
+            $this->completion->alone((int) $file->getId(), $end);
+        } catch (LockException) {
+            // While the store of the locks is away, nobody else begins with the file either.
+            $end();
+        }
+
+        return IndexOutcome::failed($request->groupKey);
     }
 
     /** Whether the text that was asked for is still the one of the file. A newer one may be in the index already, or put aside for it. */
@@ -202,7 +220,9 @@ final readonly class FileIndexer
             }
         }
         $this->logger->warning('FileIndexer: indexing stopped and is given up', ['file_id' => $fileId, 'had_run' => null !== $run]);
-        $this->completion->fail($file, $run->userId ?? $file->getUserId(), FileFailure::INTERRUPTED);
+        null === $run
+            ? $this->completion->fail($file, $file->getUserId(), FileFailure::INTERRUPTED)
+            : $this->completion->giveUp($file, $run, FileFailure::INTERRUPTED);
 
         return false;
     }
@@ -247,7 +267,7 @@ final readonly class FileIndexer
      * The whole text goes to a worker: it takes the lock the earlier one
      * still holds, and deletes what that one stored last.
      */
-    private function leaveToWorker(File $file, IndexRequest $request, ?string $version, ?string $rowGroup, string $store, ?string $stamp): IndexOutcome
+    private function leaveToWorker(File $file, IndexRequest $request, ?string $version, ?string $rowGroup, string $store, ?string $stamp, ?LockInterface $lock): IndexOutcome
     {
         $chunks = $this->vectors->chunksOf($request->text, $request->markdown);
         $modelId = $this->vectors->resolveEmbeddingModelId($request->modelId, $request->groupKey, $request->userId);
@@ -257,9 +277,9 @@ final readonly class FileIndexer
         $groupKey = $this->folderNow($file, $request, $rowGroup);
         $path = $file->getFilePath();
 
-        return $this->handOver($file, $request, $path, $this->newRun($file, $request, $version, $modelId, $groupKey, $store, $stamp), $chunks)
+        return $this->handOver($file, $request, $path, $this->newRun($file, $request, $version, $modelId, $groupKey, $store, $stamp), $chunks, $lock)
             ? IndexOutcome::pending(0, $groupKey, $store)
-            : IndexOutcome::failed($groupKey);
+            : $this->failed($file, $request, $path, $stamp, $lock);
     }
 
     private function newRun(File $file, IndexRequest $request, ?string $version, int $modelId, string $groupKey, string $store, ?string $stamp): IndexRun
@@ -285,10 +305,11 @@ final readonly class FileIndexer
 
     /**
      * @param \Iterator<int, array{content: string, start_line: int, end_line: int}> $chunks
+     * @param LockInterface|null                                                     $lock   of this request; the worker needs it from then on
      *
      * @return bool false when the file has another text by now: the place is for what is left of that one
      */
-    private function handOver(File $file, IndexRequest $request, string $path, IndexRun $run, \Iterator $chunks): bool
+    private function handOver(File $file, IndexRequest $request, string $path, IndexRun $run, \Iterator $chunks, ?LockInterface $lock): bool
     {
         $isPutAside = $this->completion->alone($run->fileId, function () use ($file, $request, $path, $run, $chunks): bool {
             if (!$this->isCurrent($file, $request, $path, $run->stamp)) {
@@ -299,6 +320,7 @@ final readonly class FileIndexer
             return true;
         });
         if ($isPutAside) {
+            $lock?->release();
             $this->bus->dispatch(new IndexFileChunks($run->userId, $run->fileId, $run->token, $run->step));
         }
 
