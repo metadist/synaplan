@@ -98,6 +98,7 @@ final class AdminSwitchReachesMembersTest extends WebTestCase
         'FEATURE_IAM_DIRECTORY_SYNC_ENABLED' => 'Runs only while an OIDC sign-in maps directory groups.',
         'FEATURE_IAM_PARTNERS_ENABLED' => 'Shows pages to administrators, distributors and partner managers only; a member sees nothing either way.',
         'FEATURE_AGENTS_ROUTABLE_ENABLED' => 'Changes which assistant the chat router may pick; no route of its own.',
+        'FEATURE_DOCUMENT_TOOLS_EDITOR_ASSISTANT_ENABLED' => 'Takes effect inside Collabora, which the test stack does not run; EditorAssistantTest covers on and off.',
         'FEATURE_SEARCH_AI_ENABLED' => 'Also needs a tools model, which the test stack does not bind; SearchInterpretControllerTest covers off.',
         'PLAN_LIMITS_WITHOUT_BILLING' => 'Billing is configured in the test stack, so plan limits apply either way.',
         'COST_BUDGET_GATE_ENABLED' => 'Stops a turn only after the monthly cost budget is spent; the test stack has none spent.',

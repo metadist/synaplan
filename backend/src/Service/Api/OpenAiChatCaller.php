@@ -15,7 +15,8 @@ use Symfony\Component\HttpFoundation\Request;
  *
  * A coding client answers a tool call by sending the whole conversation again
  * with the tool's result at the end. Such a request continues the turn the
- * person started; it is not a new message of theirs.
+ * person started; it is not a new message of theirs. The assistant in the
+ * office editor works the same way.
  */
 final readonly class OpenAiChatCaller
 {
@@ -30,7 +31,7 @@ final readonly class OpenAiChatCaller
      * @param bool         $continuesTurn the last message is a tool result
      * @param list<string> $returnedCalls the ids of the tool calls the results at the end answer, each once; empty when
      *                                    one of them answers no call of the message before, or when the client names
-     *                                    no session
+     *                                    no session and is not the office editor
      * @param string       $conversation  the session, and the instructions and the words of the person in it, as a hash
      * @param bool         $gated         the Synaplan Demo gate already applied its own limits
      * @param bool         $modelsOnly    a coding client that signed in ({@see ModelsOnlyKey})
@@ -49,7 +50,7 @@ final readonly class OpenAiChatCaller
     /** @param list<array<string, mixed>> $messages */
     public static function of(Request $request, array $messages): self
     {
-        $client = ApiSessionClient::ofChatCompletion($request);
+        $client = ApiSessionClient::ofOpenAiRequest($request);
         $sessionId = trim((string) $request->headers->get('X-Session-Id', ''));
         $sessionId = '' === $sessionId || \strlen($sessionId) > self::MAX_SESSION_ID_LENGTH ? null : $sessionId;
 
@@ -57,10 +58,10 @@ final readonly class OpenAiChatCaller
             $client,
             $sessionId,
             self::isToolResult(array_last($messages) ?? []),
-            null === $sessionId ? [] : self::returnedCalls($messages),
+            null === $sessionId && ApiSessionClient::COLLABORA !== $client ? [] : self::returnedCalls($messages),
             self::conversation($client, $sessionId, $messages),
             FreeApiGatewayGuard::isGated($request),
-            ModelsOnlyKey::sent($request),
+            ModelsOnlyKey::sentByCodingClient($request),
         );
     }
 
@@ -147,6 +148,16 @@ final readonly class OpenAiChatCaller
     public function keepsToItsModel(): bool
     {
         return $this->modelsOnly || ApiSessionClient::isCodingClient($this->client);
+    }
+
+    /**
+     * Whether nothing of it goes into a session chat. The assistant in the
+     * office editor answers about the document that is open, next to it: a
+     * copy of that in the person's chats is something nobody asked for.
+     */
+    public function keepsNoChat(): bool
+    {
+        return ApiSessionClient::COLLABORA === $this->client;
     }
 
     /**

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Controller;
 
 use App\Entity\User;
+use App\Service\Hub\HubAccessResolver;
 use App\Service\Office\Wopi\WopiAccess;
 use App\Service\Office\Wopi\WopiDocumentService;
 use App\Service\Office\Wopi\WopiHttpResult;
@@ -29,6 +30,7 @@ final class WopiController extends AbstractController
     public function __construct(
         private readonly WopiDocumentService $documents,
         private readonly WopiTokenService $tokens,
+        private readonly HubAccessResolver $access,
     ) {
     }
 
@@ -67,13 +69,13 @@ final class WopiController extends AbstractController
             new OA\Response(response: 503, description: 'Collabora discovery is not reachable'),
         ],
     )]
-    public function editSession(int $id, #[CurrentUser] ?User $user): Response
+    public function editSession(int $id, Request $request, #[CurrentUser] ?User $user): Response
     {
         if (!$user instanceof User) {
             return $this->json(['error' => 'Not authenticated'], Response::HTTP_UNAUTHORIZED);
         }
 
-        return $this->respond($this->documents->editSession($user, $id));
+        return $this->respond($this->documents->editSession($user, $id, $this->access->isBrowserSession($request)));
     }
 
     #[Route('/api/v1/wopi/files/{id}', name: 'api_wopi_check_info', methods: ['GET'], requirements: ['id' => '\d+'])]

@@ -193,6 +193,12 @@ final readonly class FeaturesTab implements SystemConfigTab
                 default: 'true',
                 row: new DatabaseRow(DocumentToolsConfig::CONFIG_GROUP, DocumentToolsConfig::KEY_ENABLED),
             ),
+            'FEATURE_DOCUMENT_TOOLS_EDITOR_ASSISTANT_ENABLED' => new FieldDefinition(
+                type: 'boolean',
+                description: 'AI in the office editor: the AI sidebar of Collabora answers with the default chat model of the person who opened the document, and nobody has to set anything up. Each person gets an API key named "Collabora editor" that reaches the models and nothing else; pausing it turns the sidebar off for them. Collabora has to allow AI as well (ai.enabled in its configuration). Questions count as messages, and what the sidebar reads of the document goes to the provider of that model.',
+                default: 'false',
+                row: new DatabaseRow(DocumentToolsConfig::CONFIG_GROUP, DocumentToolsConfig::KEY_EDITOR_ASSISTANT_ENABLED),
+            ),
         ]);
     }
 

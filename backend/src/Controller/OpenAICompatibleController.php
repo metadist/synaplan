@@ -332,7 +332,7 @@ class OpenAICompatibleController extends AbstractController
             'tools' => count($parsed->tools),
         ]);
 
-        $turn = new OpenAiChatTurn($user, $messages, $options, $resolvedModel['displayModel'], $resolvedModel['model_id'], $caller, $isStep && $this->meter->isStepOn($user, $resolvedModel['entity']), $parsed->flags->incognito);
+        $turn = new OpenAiChatTurn($user, $messages, $options, $resolvedModel['displayModel'], $resolvedModel['model_id'], $caller, $isStep && $this->meter->isStepOn($user, $resolvedModel['entity']), $parsed->flags->incognito || $caller->keepsNoChat());
 
         return $parsed->stream ? $this->handleStream($turn) : $this->handleNonStream($turn);
     }

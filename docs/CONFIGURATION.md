@@ -1038,6 +1038,53 @@ An editor that loads for a minute and then says that it does not answer is
 most often one of the first two. A self-host that only wants thumbnails and
 PDF export leaves the two URLs empty.
 
+### AI in the editor
+
+Collabora 26.04 has an AI sidebar: it answers questions about the open
+document, writes and translates text, fills cells, adds slides and makes
+pictures. With this switch it works with the person's own Synaplan models, and
+nobody has to enter an address or a key:
+
+```bash
+# Synaplan, or Admin → System configuration → Features → Office documents
+FEATURE_DOCUMENT_TOOLS_EDITOR_ASSISTANT_ENABLED=true
+```
+
+Collabora has a switch of its own, which is off as well. Add to the
+`extra_params` of its container, with the address you set as `OFFICE_WOPI_URL`:
+
+```text
+--o:ai.enabled=true --o:ai.api_url=http://backend:80
+```
+
+`ai.api_url` also tells Collabora that it may call this address. Leave
+`ai.api_key` and `ai.model` out: Synaplan sends both with each document.
+
+How it behaves:
+
+- **Model.** The person's default chat model. When that one takes no tool
+  calls, the default model of the installation, and after that the best one
+  that does. Pictures come from their default image model.
+- **Key.** The first document makes one API key for the person, named
+  "Collabora editor". It has the scope `office:assistant`, which reaches chat
+  completions, pictures and the list of models, and nothing else. Paused on
+  **Apps → API & developers**, it turns the sidebar off for that person.
+  Deleted, it is made anew with the next document.
+- **Who gets it.** Every account that may hold API keys. Where plans are sold,
+  that is a paid plan. Only a document opened in the browser carries the key,
+  never one opened with an API key.
+- **Permission.** The sidebar asks before it reads the document and before it
+  changes something. What it reads goes to the provider of the model.
+- **Usage.** Questions count as messages and cost what the model costs. Where a
+  cost budget is enforced, a question with several steps counts once. Nothing
+  of it is written into the person's chats.
+
+A Collabora that belongs to another platform can use Synaplan too. Where that
+Collabora has `ai.allow_user_settings` on and the platform keeps personal
+settings, a person enters the address of Synaplan, an API key and a model in
+the AI part of **File → Options**. The `id` of each model is on **Apps → API &
+developers**, and a key made there with **API access** is enough.
+
 ---
 
 ## WhatsApp Integration

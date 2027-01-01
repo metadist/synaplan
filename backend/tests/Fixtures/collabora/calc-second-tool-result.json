@@ -1,0 +1,164 @@
+{
+    "messages": [
+        {
+            "content": "You are a helpful assistant for Collabora Office. Help users with their documents - answering questions, suggesting edit...",
+            "role": "system"
+        },
+        {
+            "content": "Add a row 3 with the item Anchor and the price 55.",
+            "role": "user"
+        },
+        {
+            "content": null,
+            "role": "assistant",
+            "tool_calls": [
+                {
+                    "function": {
+                        "arguments": "{\"filter\":\"text\"}",
+                        "name": "extract_document_structure"
+                    },
+                    "id": "fc_87177ffc-8cd0-4906-be8e-819db99f163a",
+                    "type": "function"
+                }
+            ]
+        },
+        {
+            "content": " { \"DocStructure\": { \"Sheets\": [ \"Prices\"], \"Sheet\": \"Prices\", \"BodyText\": { \"format\": \"markdown\", \"truncated\": false, \"text\": \"| Row | A | B | C | D |\\n| --- | --- | --- | --- | --- |\\n| 1 | Lamp | 12 |  |  |\\n| 2 | Rope | 30 |  |  |\\n| 3 |  |  |  |  |\\n| 4 |  |  |  |  |\\n| 5 |  |  |  |  |\\n| 6 |  |  |  |  |\\n| 7 |  |  |  |  |\\n| 8 |  |  |  |  |\\n| 9 |  |  |  |  |\\n| 10 |  |  |  |  |\\n| 11 |  |  |  |  |\\n| 12 |  |  |  | Anchor |\\n\"}}}",
+            "role": "tool",
+            "tool_call_id": "fc_87177ffc-8cd0-4906-be8e-819db99f163a"
+        },
+        {
+            "content": null,
+            "role": "assistant",
+            "tool_calls": [
+                {
+                    "function": {
+                        "arguments": "{\"formulas\":\"[{\\\"cell\\\":\\\"A3\\\",\\\"formula\\\":\\\"Anchor\\\"},{\\\"cell\\\":\\\"B3\\\",\\\"formula\\\":\\\"=55\\\"}]\",\"summary\":\"Insert item Anchor with price 55 in row 3.\"}",
+                        "name": "set_cell_formula"
+                    },
+                    "id": "fc_ad5c7f18-8096-4645-9e81-242d8bed361a",
+                    "type": "function"
+                }
+            ]
+        },
+        {
+            "content": "{\"cells\":[{\"cell\":\"A3\",\"formula\":\"Anchor\"},{\"cell\":\"B3\",\"formula\":\"=55\"}],\"success\":true}",
+            "role": "tool",
+            "tool_call_id": "fc_ad5c7f18-8096-4645-9e81-242d8bed361a"
+        }
+    ],
+    "model": "openai/gpt-oss-120b",
+    "temperature": 0.1,
+    "tool_choice": "auto",
+    "tools": [
+        {
+            "function": {
+                "description": "Generate an image based on the user's description. Call this when the user asks to crea...",
+                "name": "generate_image",
+                "parameters": {
+                    "properties": {
+                        "prompt": {
+                            "description": "A detailed description of the image to generate",
+                            "type": "string"
+                        }
+                    },
+                    "required": [
+                        "prompt"
+                    ],
+                    "type": "object"
+                }
+            },
+            "type": "function"
+        },
+        {
+            "function": {
+                "description": "Inspect the open document as JSON. For a spreadsheet, filter=\"text\" returns the active ...",
+                "name": "extract_document_structure",
+                "parameters": {
+                    "properties": {
+                        "filter": {
+                            "description": "Filter results to a specific structure type. Use 'text' to read the document body as ma...",
+                            "type": "string"
+                        },
+                        "range": {
+                            "description": "Calc only, used with filter='text': limit reading to a cell range like 'A1:D100'. Omit ...",
+                            "type": "string"
+                        },
+                        "target": {
+                            "description": "Writer only, used with filter='text': read only one slice of the document instead of th...",
+                            "type": "string"
+                        }
+                    },
+                    "required": [],
+                    "type": "object"
+                }
+            },
+            "type": "function"
+        },
+        {
+            "function": {
+                "description": "List all available spreadsheet functions in the current Calc document, grouped by categ...",
+                "name": "list_calc_functions",
+                "parameters": {
+                    "properties": {},
+                    "required": [],
+                    "type": "object"
+                }
+            },
+            "type": "function"
+        },
+        {
+            "function": {
+                "description": "Evaluate a formula without inserting it into the spreadsheet. Returns the computed resu...",
+                "name": "evaluate_formula",
+                "parameters": {
+                    "properties": {
+                        "cell": {
+                            "description": "Cell address for evaluation context, e.g. 'G1'",
+                            "type": "string"
+                        },
+                        "formula": {
+                            "description": "The formula to evaluate, starting with =",
+                            "type": "string"
+                        }
+                    },
+                    "required": [
+                        "cell",
+                        "formula"
+                    ],
+                    "type": "object"
+                }
+            },
+            "type": "function"
+        },
+        {
+            "function": {
+                "description": "Set formulas or values in one or more cells of the currently open spreadsheet. Use US E...",
+                "name": "set_cell_formula",
+                "parameters": {
+                    "properties": {
+                        "cell": {
+                            "description": "Target cell address for a single cell, e.g. 'A1', 'B5'",
+                            "type": "string"
+                        },
+                        "formula": {
+                            "description": "The formula or value for a single cell",
+                            "type": "string"
+                        },
+                        "formulas": {
+                            "description": "JSON array of {cell, formula} objects for batch operations",
+                            "type": "string"
+                        },
+                        "summary": {
+                            "description": "Brief human-readable description of the changes, shown to the user for approval",
+                            "type": "string"
+                        }
+                    },
+                    "required": [],
+                    "type": "object"
+                }
+            },
+            "type": "function"
+        }
+    ]
+}

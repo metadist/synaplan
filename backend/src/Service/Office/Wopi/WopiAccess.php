@@ -14,6 +14,8 @@ final readonly class WopiAccess
         public int $fileId,
         public int $userId,
         public int $expiresAt,
+        /** The person opened the document in their own session and may have the assistant ({@see \App\Service\Office\Assistant\EditorAssistant}). */
+        public bool $withAssistant = false,
     ) {
     }
 }

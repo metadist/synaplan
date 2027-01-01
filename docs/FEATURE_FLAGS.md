@@ -104,12 +104,13 @@ Two related switches keep their previous defaults on purpose:
 | ------- | ------------- | ------------- | -------------------- | ------- |
 | Sales partners | The pages that show the partner registry: who brought which account, and under which distributor ([Sales partners](PARTNERS.md)). The registry itself is written either way, so switching it on later loses no history | `IAM.PARTNERS_ENABLED` | `FEATURE_IAM_PARTNERS_ENABLED` | off |
 | Coding clients | `POST /v1/messages` for coding clients such as Claude Code, and the setup steps on the Coding clients page. Six more switches of the same group and its other settings are in [CONFIGURATION.md](CONFIGURATION.md#messages-gateway-messages_gateway) | `MESSAGES_GATEWAY.ENABLED` | `FEATURE_MESSAGES_GATEWAY_ENABLED` | off |
+| AI in the office editor | The AI sidebar of Collabora works with the person's own Synaplan models, without any setup ([Configuration](CONFIGURATION.md#ai-in-the-editor)). Collabora has to allow AI too | `DOCUMENT_TOOLS.EDITOR_ASSISTANT_ENABLED` | `FEATURE_DOCUMENT_TOOLS_EDITOR_ASSISTANT_ENABLED` | off |
 
 `deploy/compose.yaml` forwards the coding-client variables (all seven
 switches and the eleven `CONFIG_MESSAGES_GATEWAY_*` values), so a line in
-`deploy/.env` sets one. It does not forward the partner switch: the
-single-machine stack carries no partner settings. Set that one in the Helm
-values or in `backend/.env`.
+`deploy/.env` sets one. It does not forward the partner switch and the one
+for the office editor: the single-machine stack carries no partner settings
+and opens no editor. Set those in the Helm values or in `backend/.env`.
 
 ## Where each flag lives in the admin UI
 
@@ -119,7 +120,7 @@ values or in `backend/.env`.
 | Agents | `FEATURE_AGENTS_ENABLED`, `FEATURE_AGENTS_ROUTABLE_ENABLED`, `FEATURE_BUNDLE_ENABLED` |
 | Saved tasks & watched pages | `FEATURE_WORKFLOWS_BUILDER_ENABLED`, `FEATURE_MULTITASK_URL_FETCH_ENABLED` |
 | Tools & approvals | `FEATURE_TOOLS_REGISTRY_ENABLED`, `FEATURE_TOOLS_APPROVALS_ENABLED`, `FEATURE_TOOLS_CUSTOM_HTTP_ENABLED`, `FEATURE_TOOLS_HUB_ENABLED` |
-| Office documents | `FEATURE_DOCUMENT_TOOLS_ENABLED` |
+| Office documents | `FEATURE_DOCUMENT_TOOLS_ENABLED`, `FEATURE_DOCUMENT_TOOLS_EDITOR_ASSISTANT_ENABLED` |
 | Search | `FEATURE_SEARCH_AI_ENABLED` |
 | Desktop & partner platforms | `FEATURE_DESKTOP_AGENT_ENABLED`, `FEATURE_PLATFORM_LINKS_ENABLED` |
 | Processing → File work | `FEATURE_COMPUTE_ENABLED`, `FEATURE_COMPUTE_WORKSPACES_ENABLED`, `FEATURE_COMPUTE_EGRESS_ENABLED` |

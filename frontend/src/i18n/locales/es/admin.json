@@ -764,6 +764,7 @@
         "COMPUTE_POLICY_UNATTENDED": "Cuando una tarea guardada ejecuta trabajo con archivos por su cuenta: preguntar primero (predeterminado), ejecutar automáticamente o no ejecutarlo nunca. Un agente no puede relajar esto.",
         "COMPUTE_WORKSPACE_TTL_DAYS": "Cuántos días puede permanecer sin uso una carpeta de trabajo con archivos antes de que la limpieza la elimine. Predeterminado: 90.",
         "FEATURE_DESKTOP_AGENT_ENABLED": "Synaplan Desktop, en Apps › Synaplan Desktop. Un equipo vinculado puede chatear en la app y recoger tareas en espera. Si está apagado, esa página se oculta, la vinculación se detiene, la app no puede chatear y las tareas en espera no se recogen hasta que lo actives. Aún no hay instalador: la app se compila desde el repositorio de código.",
+        "FEATURE_DOCUMENT_TOOLS_EDITOR_ASSISTANT_ENABLED": "IA en el editor de documentos: la barra lateral de IA de Collabora responde con el modelo de chat predeterminado de la persona que abrió el documento, y nadie tiene que configurar nada. Cada persona recibe una clave API llamada «Collabora editor» que solo llega a los modelos; si la pausa, desactiva la barra lateral para sí misma. Collabora también debe permitir la IA (ai.enabled en su configuración). Las preguntas cuentan como mensajes, y lo que la barra lateral lee del documento va al proveedor de ese modelo.",
         "FEATURE_SEARCH_AI_ENABLED": "Ayuda de IA en la paleta de búsqueda (Ctrl/Cmd+K): ante una pregunta en lenguaje normal, el modelo de herramientas elige el resultado que mejor encaja y lo explica en una frase. Nunca cambia nada por sí mismo. Cada uso es una llamada breve a la IA. Desactivado: se mantienen la búsqueda por palabras clave y por significado."
       },
       "fieldNames": {
@@ -782,7 +783,8 @@
         "COMPUTE_MAX_TIMEOUT_SEC": "Duración máxima (segundos)",
         "COMPUTE_POLICY_INTERACTIVE": "Trabajo con archivos con la persona presente",
         "COMPUTE_POLICY_UNATTENDED": "Trabajo con archivos en tareas guardadas",
-        "COMPUTE_WORKSPACE_TTL_DAYS": "Días que se conserva un espacio de trabajo sin uso"
+        "COMPUTE_WORKSPACE_TTL_DAYS": "Días que se conserva un espacio de trabajo sin uso",
+        "FEATURE_DOCUMENT_TOOLS_EDITOR_ASSISTANT_ENABLED": "IA en el editor de documentos"
       },
       "fieldOptions": {
         "REGISTRATION_MODE": {

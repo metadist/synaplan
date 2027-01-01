@@ -31,8 +31,9 @@ final readonly class OpenAiImageGenerationRequest
 
     /**
      * @param array<string, mixed> $body
+     * @param bool                 $fromEditor the office editor asks: it names no format and reads only the bytes
      */
-    public static function fromBody(array $body): self
+    public static function fromBody(array $body, bool $fromEditor = false): self
     {
         $prompt = $body['prompt'] ?? null;
         if (!\is_string($prompt) || '' === trim($prompt)) {
@@ -59,7 +60,7 @@ final readonly class OpenAiImageGenerationRequest
             throw OpenAiGatewayException::invalid('quality must be one of: '.implode(', ', self::QUALITIES), 'invalid_quality');
         }
 
-        $format = $body['response_format'] ?? 'url';
+        $format = $body['response_format'] ?? ($fromEditor ? 'b64_json' : 'url');
         if ('url' !== $format && 'b64_json' !== $format) {
             throw OpenAiGatewayException::invalid('response_format must be "url" or "b64_json"', 'invalid_response_format');
         }

@@ -54,7 +54,16 @@ final readonly class OfficeEditorConfig
 
     public function wopiSrc(int $fileId): string
     {
-        return rtrim(trim($this->wopiUrl), '/').'/api/v1/wopi/files/'.$fileId;
+        return $this->gatewayUrl().'/api/v1/wopi/files/'.$fileId;
+    }
+
+    /**
+     * Where Collabora's server reaches Synaplan. Its AI requests go out from
+     * there too, so the model gateway is at the same address.
+     */
+    public function gatewayUrl(): string
+    {
+        return rtrim(trim($this->wopiUrl), '/');
     }
 
     /**

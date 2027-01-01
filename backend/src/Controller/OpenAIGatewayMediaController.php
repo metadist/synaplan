@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
+use App\AI\Messages\ApiSessionClient;
 use App\Entity\User;
 use App\Security\FreeApiGatewayGuard;
 use App\Service\Api\OpenAiEmbeddingsRequest;
@@ -140,7 +141,7 @@ final class OpenAIGatewayMediaController extends AbstractController
     {
         return $this->handle($request, $user, fn (User $caller, array $body, bool $gated) => $this->images->create(
             $caller,
-            OpenAiImageGenerationRequest::fromBody($body),
+            OpenAiImageGenerationRequest::fromBody($body, ApiSessionClient::COLLABORA === ApiSessionClient::ofOpenAiRequest($request)),
             $gated,
         ));
     }
