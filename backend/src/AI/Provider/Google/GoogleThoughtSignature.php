@@ -20,7 +20,7 @@ final class GoogleThoughtSignature
     private const NOT_KEPT = 'skip_thought_signature_validator';
 
     /**
-     * Of several calls in one turn only the first has a signature.
+     * Of several calls in one turn Google signs the first, and asks for that one.
      *
      * @param list<array<string, mixed>> $parts of one turn
      *
@@ -28,18 +28,12 @@ final class GoogleThoughtSignature
      */
     public static function completed(array $parts): array
     {
-        $first = null;
         foreach ($parts as $i => $part) {
-            if (!isset($part['functionCall'])) {
-                continue;
+            if (isset($part['functionCall'])) {
+                $parts[$i]['thoughtSignature'] ??= self::NOT_KEPT;
+
+                break;
             }
-            if (isset($part['thoughtSignature'])) {
-                return $parts;
-            }
-            $first ??= $i;
-        }
-        if (null !== $first) {
-            $parts[$first]['thoughtSignature'] = self::NOT_KEPT;
         }
 
         return $parts;

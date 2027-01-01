@@ -165,6 +165,7 @@ class GoogleProviderMessageNormalizationTest extends TestCase
         yield 'two dropped' => [[null, null], ['skip_thought_signature_validator', null, null]];
         yield 'kept' => [['abc'], ['abc', null]];
         yield 'of two calls Google signs only the first' => [['abc', null], ['abc', null, null]];
+        yield 'only the one of the second was kept' => [[null, 'abc'], ['skip_thought_signature_validator', 'abc', null]];
     }
 
     /** An empty answer looks like a model that has nothing to say, and a client ends its work. */
