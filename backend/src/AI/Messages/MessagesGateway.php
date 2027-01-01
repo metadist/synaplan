@@ -897,6 +897,7 @@ final class MessagesGateway
                 interrupted: $interrupted,
                 summaryModelId: SessionSummaryModel::of($prepared),
                 id: SummarizeApiSessionCommand::newId(),
+                at: time(),
             ));
         } catch (\Throwable $e) {
             $this->logger->warning('MessagesGateway: session summary dispatch failed', [

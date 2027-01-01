@@ -38,10 +38,11 @@ final class ApiSessionChatsTest extends KernelTestCase
 
     public function testTheChatShowsEveryRequestInItsOrderAndTheSummaryLast(): void
     {
-        $chat = $this->chats->write($this->owner, null, 'kilo-code', SummarizeApiSessionCommand::newId(), 'Fix the parser', 'Done.', 'en');
+        $at = time();
+        $chat = $this->chats->write($this->owner, null, 'kilo-code', SummarizeApiSessionCommand::newId(), 'Fix the parser', 'Done.', 'en', $at);
         $this->chats->writeSummary((int) $chat->getId(), 'The parser is fixed.', 'z-ai/glm-5.3', 'en');
-        $this->chats->write($this->owner, $chat, 'kilo-code', SummarizeApiSessionCommand::newId(), 'Add a test', 'Added.', 'en');
-        $this->chats->write($this->owner, $chat, 'kilo-code', SummarizeApiSessionCommand::newId(), '', 'Both tests pass.', 'en');
+        $this->chats->write($this->owner, $chat, 'kilo-code', SummarizeApiSessionCommand::newId(), 'Add a test', 'Added.', 'en', $at);
+        $this->chats->write($this->owner, $chat, 'kilo-code', SummarizeApiSessionCommand::newId(), '', 'Both tests pass.', 'en', $at);
         $now = time();
         $this->em->clear();
 
@@ -57,7 +58,8 @@ final class ApiSessionChatsTest extends KernelTestCase
     public function testARequestIsFoundUntilItsChatIsDeleted(): void
     {
         $id = SummarizeApiSessionCommand::newId();
-        $chatId = (int) $this->chats->write($this->owner, null, 'kilo-code', $id, 'Fix the parser', 'Done.', 'en')->getId();
+        $at = time();
+        $chatId = (int) $this->chats->write($this->owner, null, 'kilo-code', $id, 'Fix the parser', 'Done.', 'en', $at)->getId();
 
         self::assertSame($chatId, $this->chats->messageOf($this->owner, $id)?->getChatId());
         $chat = $this->chats->find($this->owner, $chatId, 0);

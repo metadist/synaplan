@@ -552,6 +552,7 @@ class OpenAICompatibleControllerTest extends TestCase
         $this->messageBus->method('dispatch')->willReturnCallback(static function (object $command) use (&$sessions, &$ids): Envelope {
             self::assertInstanceOf(SummarizeApiSessionCommand::class, $command);
             $ids[] = (int) $command->getId();
+            self::assertEqualsWithDelta(time(), $command->getAt(), 5);
             $sessions[] = [$command->getClient(), $command->getSessionKey(), $command->getRequestExcerpt(), $command->getSummaryModelId()];
 
             return new Envelope($command);

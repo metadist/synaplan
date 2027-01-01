@@ -76,13 +76,14 @@ final readonly class ApiSessionChats
      * Writes a request and its answer, all of it or nothing. Either may be empty.
      *
      * @param Chat|null $chat null for the first request of a session
+     * @param int       $at   when the answer was complete, as a Unix time
      */
-    public function write(User $user, ?Chat $chat, string $client, int $requestId, string $request, string $response, string $language): Chat
+    public function write(User $user, ?Chat $chat, string $client, int $requestId, string $request, string $response, string $language, int $at): Chat
     {
         // Read outside of the transaction, so that it does not fail over a change somebody else makes to the chat.
         $summary = null === $chat ? null : $this->summaryOf($chat);
 
-        return $this->em->wrapInTransaction(function () use ($user, $chat, $client, $requestId, $request, $response, $language, $summary): Chat {
+        return $this->em->wrapInTransaction(function () use ($user, $chat, $client, $requestId, $request, $response, $language, $at, $summary): Chat {
             $chat ??= $this->newChat($user, $client);
             $retitled = ApiSessionClient::DESKTOP === $client ? ApiSessionClient::retitleDesktop((string) $chat->getTitle()) : null;
             if (null !== $retitled) {
@@ -90,7 +91,7 @@ final readonly class ApiSessionChats
             }
             foreach (['IN' => $request, 'OUT' => $response] as $direction => $text) {
                 if ('' !== $text) {
-                    $this->em->persist($this->message($chat, $direction, self::TURN_TOPIC, $requestId, $language)->setText($text)->setStatus('complete'));
+                    $this->em->persist($this->message($chat, $direction, self::TURN_TOPIC, $requestId, $language, $at)->setText($text)->setStatus('complete'));
                 }
             }
             if (null !== $summary) {
@@ -111,7 +112,7 @@ final readonly class ApiSessionChats
         }
         $message = $this->summaryOf($chat);
         if (null === $message) {
-            $message = $this->message($chat, 'OUT', self::SUMMARY_TOPIC, $this->now(), $language);
+            $message = $this->message($chat, 'OUT', self::SUMMARY_TOPIC, $this->now(), $language, $this->now());
             $this->em->persist($message);
             // Flush to get the message ID — MessageMeta rows need it.
             $this->em->flush();
@@ -137,7 +138,7 @@ final readonly class ApiSessionChats
     }
 
     /** Messages of the same second stand in the order of their ids. */
-    private function message(Chat $chat, string $direction, string $topic, int $trackingId, string $language): Message
+    private function message(Chat $chat, string $direction, string $topic, int $trackingId, string $language, int $at): Message
     {
         $message = new Message();
         $message->setUserId($chat->getUserId());
@@ -147,7 +148,7 @@ final readonly class ApiSessionChats
         $message->setDirection($direction);
         $message->setLanguage($language);
         $message->setChat($chat);
-        $this->stamp($message, $this->now());
+        $this->stamp($message, $at);
 
         return $message;
     }

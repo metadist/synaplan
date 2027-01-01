@@ -101,10 +101,9 @@ final class ApiSessionSummaryServiceTest extends TestCase
             $this->aiFacade,
             $modelConfigService,
             $this->rateLimitService,
-            new ApiSessionStates($this->cache),
+            new ApiSessionStates($this->cache, new LockFactory(new InMemoryStore())),
             new ApiSessionChats($this->em, $this->chats, $this->messages, $this->clock),
             $this->users,
-            new LockFactory(new InMemoryStore()),
             new NullLogger(),
         );
     }
@@ -499,7 +498,9 @@ final class ApiSessionSummaryServiceTest extends TestCase
 
         $this->record('Go on', 'Ok');
 
-        self::assertFalse($this->cache->hasItem($this->stateKey()));
+        $left = $this->readState();
+        self::assertEqualsWithDelta(time(), $left['deletedAt'], 2);
+        self::assertEquals(ApiSessionStates::EMPTY, ['deletedAt' => 0] + $left, 'nothing of the chat is kept');
         self::assertSame(['Go on', 'Ok'], $written, 'written before, and deleted with the chat');
     }
 
@@ -685,10 +686,9 @@ final class ApiSessionSummaryServiceTest extends TestCase
             $this->aiFacade,
             $modelConfigService,
             $this->rateLimitService,
-            new ApiSessionStates($this->cache),
+            new ApiSessionStates($this->cache, new LockFactory(new InMemoryStore())),
             new ApiSessionChats($this->em, $this->chats, $this->messages, $this->clock),
             $this->users,
-            new LockFactory(new InMemoryStore()),
             new NullLogger(),
         );
     }

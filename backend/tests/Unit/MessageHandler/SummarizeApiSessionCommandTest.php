@@ -10,27 +10,25 @@ use PHPUnit\Framework\TestCase;
 final class SummarizeApiSessionCommandTest extends TestCase
 {
     /** Commands wait in the queue while a new version is installed. */
-    public function testACommandOfTheVersionBeforeNamesNoModelAndNoId(): void
+    public function testACommandOfTheVersionBeforeComesBackWithoutTheNewFields(): void
     {
-        $new = new SummarizeApiSessionCommand(7, 'session', 'kilo-code', 'z-ai/glm-5.3', 'Fix it', 'Done.', false, 77, 4711);
-        $before = serialize($new);
-        foreach (['id' => $new->getId(), 'summaryModelId' => 77] as $field => $value) {
+        $before = serialize(new SummarizeApiSessionCommand(7, 'session', 'kilo-code', 'z-ai/glm-5.3', 'Fix it', 'Done.', false, 77, 4711, 1_798_800_000));
+        foreach (['summaryModelId' => 77, 'id' => 4711, 'at' => 1_798_800_000] as $field => $value) {
             $before = str_replace(serialize("\0".SummarizeApiSessionCommand::class."\0".$field).serialize($value), '', $before);
         }
 
-        $command = unserialize(str_replace('":9:{', '":7:{', $before));
+        $command = unserialize(str_replace('":10:{', '":7:{', $before));
 
         self::assertInstanceOf(SummarizeApiSessionCommand::class, $command);
         self::assertSame('Fix it', $command->getRequestExcerpt());
-        self::assertNull($command->getSummaryModelId());
-        self::assertNull($command->getId());
+        self::assertSame([null, null, null], [$command->getSummaryModelId(), $command->getId(), $command->getAt()]);
     }
 
-    public function testTheQueueKeepsTheIdOfACommand(): void
+    public function testTheQueueKeepsTheIdAndTheTimeOfARequest(): void
     {
-        $again = unserialize(serialize(new SummarizeApiSessionCommand(7, 'session', 'kilo-code', 'z-ai/glm-5.3', 'Fix it', 'Done.', false, 77, 4711)));
+        $again = unserialize(serialize(new SummarizeApiSessionCommand(7, 'session', 'kilo-code', 'z-ai/glm-5.3', 'Fix it', 'Done.', false, 77, 4711, 1_798_800_000)));
 
         self::assertInstanceOf(SummarizeApiSessionCommand::class, $again);
-        self::assertSame([4711, 77], [$again->getId(), $again->getSummaryModelId()]);
+        self::assertSame([77, 4711, 1_798_800_000], [$again->getSummaryModelId(), $again->getId(), $again->getAt()]);
     }
 }

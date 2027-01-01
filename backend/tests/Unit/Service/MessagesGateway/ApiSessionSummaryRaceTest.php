@@ -20,6 +20,7 @@ use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
+use Symfony\Component\Cache\Adapter\TraceableAdapter;
 use Symfony\Component\Clock\MockClock;
 use Symfony\Component\Lock\LockFactory;
 use Symfony\Component\Lock\Store\InMemoryStore;
@@ -79,7 +80,7 @@ final class ApiSessionSummaryRaceTest extends TestCase
             return ['content' => 'Summary '.$number.'.', 'usage' => []];
         });
         $this->cache = new ArrayAdapter();
-        $this->states = new ApiSessionStates($this->cache);
+        $this->states = new ApiSessionStates($this->cache, new LockFactory(new InMemoryStore()));
         $this->service = new ApiSessionSummaryService(
             $ai,
             $models,
@@ -87,7 +88,6 @@ final class ApiSessionSummaryRaceTest extends TestCase
             $this->states,
             new ApiSessionChats($em, $chats, $messages, new MockClock()),
             $users,
-            new LockFactory(new InMemoryStore()),
             new NullLogger(),
         );
     }
@@ -170,7 +170,7 @@ final class ApiSessionSummaryRaceTest extends TestCase
         $this->meanwhile = [function () use ($chatId): void {
             $this->deleteChat($chatId);
             $this->states->forgetChats([$chatId]);
-            $this->record('Something new');
+            $this->record('Something new', at: time() + 1);
         }];
 
         $this->record('More of the secret plan');
@@ -193,7 +193,7 @@ final class ApiSessionSummaryRaceTest extends TestCase
         $this->record('More of the secret plan');
 
         self::assertCount(2, $this->asked);
-        self::assertSame(ApiSessionStates::EMPTY, $this->state());
+        self::assertEquals(ApiSessionStates::EMPTY, ['deletedAt' => 0] + $this->state());
         self::assertSame([], $this->messages);
     }
 
@@ -205,20 +205,62 @@ final class ApiSessionSummaryRaceTest extends TestCase
         $this->record('First task');
 
         self::assertSame([[], [], []], [$this->chats, $this->messages, $this->asked]);
-        self::assertSame([], $this->cache->getValues());
+        self::assertSame([], array_filter($this->cache->getValues()));
     }
 
-    /** The turn is given back before the summary is stored. */
-    public function testAFailureInTheDatabaseDoesNotKeepOthersFromSummingUp(): void
+    /** The queue was behind when the person deleted the chat. */
+    public function testARequestFromBeforeTheDeletionDoesNotBringTheChatBack(): void
+    {
+        $this->record('The secret plan');
+        $chatId = (int) $this->state()['chatId'];
+        $this->deleteChat($chatId);
+        $this->states->forgetChats([$chatId]);
+
+        $this->record('More of the secret plan', at: time() - 5);
+        self::assertSame([[], []], [$this->chats, $this->messages]);
+
+        $this->record('Something new', at: time() + 1);
+        $this->record('Late, and still secret', at: time() - 5);
+        self::assertSame(['Something new'], $this->requests());
+    }
+
+    /** The first one was held up, or handed out again. The chat shows when each was answered. */
+    public function testRequestsStandInTheOrderTheyWereAnswered(): void
+    {
+        $this->record('Second task', at: 1_798_800_060);
+        $this->record('First task', at: 1_798_800_000);
+
+        self::assertSame(['First task', 'Second task'], $this->requests());
+        self::assertSame([1_798_800_000, 1_798_800_060], [$this->inOrder()[0]->getUnixTimestamp(), $this->inOrder()[2]->getUnixTimestamp()]);
+        self::assertSame('api_session', $this->inOrder()[4]->getTopic());
+    }
+
+    public function testARequestTheDatabaseDidNotTakeIsForTheQueueToHandOutAgain(): void
+    {
+        $this->onFlush = static fn () => throw new \RuntimeException('database down');
+        try {
+            $this->record('First task', 1);
+            self::fail('The queue has to know.');
+        } catch (\RuntimeException) {
+        }
+        self::assertSame([], array_filter($this->cache->getValues()));
+
+        $this->onFlush = null;
+        $this->chats = [];
+        $this->record('First task', 1);
+
+        self::assertSame(['First task'], $this->requests());
+    }
+
+    /** The request is in the chat, so the queue need not hand it out again. The turn is given back before that. */
+    public function testASummaryTheDatabaseDidNotTakeIsLeftToTheNextRequest(): void
     {
         $this->meanwhile = [function (): void {
             $this->onFlush = static fn () => throw new \RuntimeException('database down');
         }];
-        try {
-            $this->record('First task');
-            self::fail('The failure is for the caller to log.');
-        } catch (\RuntimeException) {
-        }
+
+        $this->record('First task');
+
         self::assertNull($this->state()['turn']);
         self::assertSame(['First task'], $this->requests());
 
@@ -227,11 +269,22 @@ final class ApiSessionSummaryRaceTest extends TestCase
         $this->record('Second task');
 
         self::assertSame('Summary 2.', $this->state()['summary']);
+        self::assertSame('[Session log] Summary 2.', $this->inOrder()[4]->getText());
     }
 
-    private function record(string $request, ?int $id = null): void
+    /** Otherwise a worker that dies in between leaves a state that a deletion does not find. */
+    public function testWhatLeadsToTheStateIsWrittenFirst(): void
     {
-        $this->service->record(self::USER_ID, self::SESSION_KEY, 'kilo-code', 'z-ai/glm-5.3', $request, 'Done.', requestId: $id);
+        $cache = new TraceableAdapter(new ArrayAdapter());
+        (new ApiSessionStates($cache, new LockFactory(new InMemoryStore())))->write('s', ['chatId' => 7] + ApiSessionStates::EMPTY);
+
+        $saved = array_values(array_filter($cache->getCalls(), static fn (object $call): bool => 'save' === $call->name));
+        self::assertSame([['api_session_summary.chat.7' => true], ['s' => true]], array_column($saved, 'result'));
+    }
+
+    private function record(string $request, ?int $id = null, ?int $at = null): void
+    {
+        $this->service->record(self::USER_ID, self::SESSION_KEY, 'kilo-code', 'z-ai/glm-5.3', $request, 'Done.', requestId: $id, at: $at);
     }
 
     private function keep(object $entity): void

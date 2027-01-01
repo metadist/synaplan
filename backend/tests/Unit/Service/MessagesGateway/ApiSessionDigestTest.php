@@ -9,6 +9,8 @@ use App\Service\MessagesGateway\ApiSessionDigest;
 use App\Service\MessagesGateway\ApiSessionStates;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
+use Symfony\Component\Lock\LockFactory;
+use Symfony\Component\Lock\Store\InMemoryStore;
 
 /** @phpstan-import-type State from ApiSessionStates */
 final class ApiSessionDigestTest extends TestCase
@@ -80,7 +82,7 @@ final class ApiSessionDigestTest extends TestCase
     {
         $cache = new ArrayAdapter();
         $cache->save($cache->getItem('s')->set(['summary' => 'The parser is fixed.', 'pending' => ['Request: Add a test', 5, ['text' => null]], 'countSinceRefresh' => 2, 'lastRefreshAt' => 9, 'chatId' => 3]));
-        $state = (new ApiSessionStates($cache))->read('s');
+        $state = (new ApiSessionStates($cache, new LockFactory(new InMemoryStore())))->read('s');
 
         self::assertSame([['text' => 'Request: Add a test', 'reader' => null]], $state['pending']);
         self::assertSame('The parser is fixed.', ApiSessionDigest::of($state, null)->summary);

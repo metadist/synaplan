@@ -52,6 +52,7 @@ final class MessagesGatewaySessionSummaryTest extends TestCase
         self::assertInstanceOf(SummarizeApiSessionCommand::class, $sent[0]);
         self::assertSame(['Fix the parser', $expected], [$sent[0]->getRequestExcerpt(), $sent[0]->getSummaryModelId()]);
         self::assertNotEmpty($sent[0]->getId());
+        self::assertEqualsWithDelta(time(), $sent[0]->getAt(), 5);
     }
 
     /** @return iterable<string, array{string, string, string, string, ?int}> */

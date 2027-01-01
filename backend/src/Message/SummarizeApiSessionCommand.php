@@ -28,6 +28,7 @@ final readonly class SummarizeApiSessionCommand
      * @param int|null $summaryModelId the model that writes the summary, or {@see NO_MODEL}; null for the one the account sums up with
      * @param int|null $id             one of its own for each request ({@see newId()}), and the same when the queue
      *                                 hands the command out again because a worker died over it
+     * @param int|null $at             when the answer was complete, as a Unix time. The queue can be far behind
      */
     public function __construct(
         private int $userId,
@@ -39,6 +40,7 @@ final readonly class SummarizeApiSessionCommand
         private bool $interrupted = false,
         private ?int $summaryModelId = null,
         private ?int $id = null,
+        private ?int $at = null,
     ) {
     }
 
@@ -52,6 +54,12 @@ final readonly class SummarizeApiSessionCommand
     {
         // A command queued before this field existed comes back without it.
         return $this->id ?? null;
+    }
+
+    public function getAt(): ?int
+    {
+        // The same.
+        return $this->at ?? null;
     }
 
     public function getUserId(): int

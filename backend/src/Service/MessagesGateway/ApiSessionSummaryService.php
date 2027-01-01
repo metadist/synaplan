@@ -15,8 +15,6 @@ use App\Service\ModelConfigService;
 use App\Service\Prompt\LanguageDirectiveBuilder;
 use App\Service\RateLimitService;
 use Psr\Log\LoggerInterface;
-use Symfony\Component\Lock\LockFactory;
-use Symfony\Component\Lock\LockInterface;
 
 /**
  * Record of an API/agent session, kept as one chat in the user's normal chat
@@ -81,7 +79,6 @@ final readonly class ApiSessionSummaryService
         private ApiSessionStates $states,
         private ApiSessionChats $chats,
         private UserRepository $users,
-        private LockFactory $lockFactory,
         private LoggerInterface $logger,
     ) {
     }
@@ -93,8 +90,10 @@ final readonly class ApiSessionSummaryService
      * @param int|null $summaryModelId the model that writes the summary, or {@see SummarizeApiSessionCommand::NO_MODEL};
      *                                 null for the one the account sums up with
      * @param int|null $requestId      the same for a request the queue hands out again; null counts as new
+     * @param int|null $at             when the answer was complete, as a Unix time; null for now
      *
-     * @throws ApiSessionChatNotHereYetException when the queue has to hand the request out again; nothing is written then
+     * @throws \Throwable when the request is not in the chat. Nothing of it is written then, and the queue hands it out
+     *                    again. The summary throws nothing.
      */
     public function record(
         int $userId,
@@ -106,6 +105,7 @@ final readonly class ApiSessionSummaryService
         bool $interrupted = false,
         ?int $summaryModelId = null,
         ?int $requestId = null,
+        ?int $at = null,
     ): void {
         $humanRequest = AnthropicContentText::humanText($requestExcerpt);
         $request = ClaudeCodeTurnText::visibleRequest($humanRequest);
@@ -128,46 +128,47 @@ final readonly class ApiSessionSummaryService
         }
 
         $stateKey = ApiSessionStates::key($userId, $sessionKey);
-        $state = $this->write($user, $stateKey, $client, $request, $response, $summaryModelId, $requestId ?? SummarizeApiSessionCommand::newId());
-        if (null !== $state) {
+        $requestId ??= SummarizeApiSessionCommand::newId();
+        $state = $this->states->locked($stateKey, fn (): ?array => $this->write($user, $stateKey, $client, $request, $response, $summaryModelId, $requestId, $at ?? time()));
+        if (null === $state) {
+            return;
+        }
+        try {
             $this->refreshSummary($user, $stateKey, $client, $model, $summaryModelId, $state);
+        } catch (\Throwable $e) {
+            $this->logger->warning('ApiSessionSummaryService: the summary was not stored', ['user_id' => $userId, 'error' => $e->getMessage()]);
         }
     }
 
     /** @return State|null the state when this worker has to bring the summary up to date */
-    private function write(User $user, string $stateKey, string $client, string $request, string $response, ?int $reader, int $requestId): ?array
+    private function write(User $user, string $stateKey, string $client, string $request, string $response, ?int $reader, int $requestId, int $at): ?array
     {
-        $lock = $this->lockState($stateKey);
-        try {
-            // Asked only now: the lock can take a while, and the account can be deleted meanwhile.
-            if (!$this->users->exists((int) $user->getId())) {
-                return null;
-            }
-            $state = $this->states->read($stateKey);
-            $chat = null === $state['chatId'] ? null : $this->chats->find($user, $state['chatId'], $state['chatMadeAt']);
-            if (null !== $state['chatId'] && null === $chat) {
-                // The session goes on, and knows nothing of the deleted chat.
-                $state = ApiSessionStates::EMPTY;
-            }
-            $known = $this->chats->messageOf($user, $requestId);
-            if (null === $known) {
-                $entry = sprintf("Request: %s\nResponse: %s", $request, $response);
-                $isFirst = null === $chat;
-                $chat = $this->chats->write($user, $chat, $client, $requestId, $request, $response, $this->resolveSummaryLanguage($user, [$entry]));
-                $state['chatId'] = (int) $chat->getId();
-                $state['chatMadeAt'] = $isFirst ? time() : $state['chatMadeAt'];
-                $state['pending'] = $this->capPending([...$state['pending'], ['text' => trim($entry), 'reader' => $reader]]);
-                ++$state['countSinceRefresh'];
-            } elseif (null === $state['chatId']) {
-                // The worker died between the chat and the state.
-                $state['chatId'] = $known->getChatId();
-            }
-            $mine = $this->takeTurn($state, $requestId);
-
-            return $this->save($stateKey, $mine ?? $state) ? $mine : null;
-        } finally {
-            $lock->release();
+        $state = $this->states->read($stateKey);
+        // Asked only now: the lock can take a while, and the account can be deleted meanwhile.
+        if ($at <= $state['deletedAt'] || !$this->users->exists((int) $user->getId())) {
+            return null;
         }
+        $chat = null === $state['chatId'] ? null : $this->chats->find($user, $state['chatId'], $state['chatMadeAt']);
+        if (null !== $state['chatId'] && null === $chat) {
+            // The session goes on, and knows nothing of the deleted chat.
+            $state = ['deletedAt' => $state['deletedAt']] + ApiSessionStates::EMPTY;
+        }
+        $known = $this->chats->messageOf($user, $requestId);
+        if (null === $known) {
+            $entry = sprintf("Request: %s\nResponse: %s", $request, $response);
+            $isFirst = null === $chat;
+            $chat = $this->chats->write($user, $chat, $client, $requestId, $request, $response, $this->resolveSummaryLanguage($user, [$entry]), $at);
+            $state['chatId'] = (int) $chat->getId();
+            $state['chatMadeAt'] = $isFirst ? time() : $state['chatMadeAt'];
+            $state['pending'] = $this->capPending([...$state['pending'], ['text' => trim($entry), 'reader' => $reader]]);
+            ++$state['countSinceRefresh'];
+        } elseif (null === $state['chatId']) {
+            // The worker died between the chat and the state.
+            $state['chatId'] = $known->getChatId();
+        }
+        $mine = $this->takeTurn($state, $requestId);
+
+        return $this->save($stateKey, $mine ?? $state) ? $mine : null;
     }
 
     /**
@@ -201,8 +202,7 @@ final readonly class ApiSessionSummaryService
         $language = $this->resolveSummaryLanguage($user, array_column($state['pending'], 'text'));
         $digest = $this->summarize($user, ApiSessionDigest::of($state, $summaryModelId), $client, $model, $language);
 
-        $lock = $this->lockState($stateKey);
-        try {
+        $this->states->locked($stateKey, function () use ($stateKey, $state, $digest, $model, $language): void {
             $latest = $this->states->read($stateKey);
             if (null === $latest['turn'] || $latest['turn'] !== $state['turn']) {
                 // The model took so long that another worker took over. Or the
@@ -226,9 +226,7 @@ final readonly class ApiSessionSummaryService
             if ($this->save($stateKey, $latest) && '' !== $digest->text()) {
                 $this->chats->writeSummary((int) $latest['chatId'], $digest->text(), $model, $language);
             }
-        } finally {
-            $lock->release();
-        }
+        });
     }
 
     /**
@@ -245,18 +243,9 @@ final readonly class ApiSessionSummaryService
         if (null === $state['chatId'] || !$this->chats->isDeleted($state['chatId'])) {
             return true;
         }
-        $this->states->delete($stateKey);
+        $this->states->forget($stateKey);
 
         return false;
-    }
-
-    /** Workers that handle the same session read and write its state one after the other. */
-    private function lockState(string $stateKey): LockInterface
-    {
-        $lock = $this->lockFactory->createLock('lock_'.$stateKey, ttl: 60.0);
-        $lock->acquire(true);
-
-        return $lock;
     }
 
     /** @return ApiSessionDigest|null null when the model gave no summary */
