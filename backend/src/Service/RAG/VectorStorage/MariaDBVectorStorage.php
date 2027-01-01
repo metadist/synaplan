@@ -97,7 +97,7 @@ final readonly class MariaDBVectorStorage implements VectorStorageInterface
         return $stored;
     }
 
-    public function deleteByFile(int $userId, int $fileId): int
+    public function deleteByFile(int $userId, int $fileId, bool $orFail = false): int
     {
         $sql = 'DELETE FROM BRAG WHERE BUID = :userId AND BMID = :fileId';
         $stmt = $this->connection->prepare($sql);

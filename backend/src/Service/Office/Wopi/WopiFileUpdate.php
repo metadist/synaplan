@@ -8,6 +8,8 @@ use App\Entity\File;
 use App\Entity\User;
 use App\Model\EditedFileMark;
 use App\Model\FileIndexingRow;
+use App\Service\File\CloudFileVersion;
+use App\Service\File\FileBefore;
 use App\Service\File\FileHelper;
 use App\Service\File\FileStorageService;
 use App\Service\File\Office\DocumentExportService;
@@ -32,6 +34,7 @@ use Symfony\Component\Messenger\Exception\ExceptionInterface as MessengerExcepti
 final readonly class WopiFileUpdate
 {
     private const SAVED = 'uploaded';
+    private const BEING_READ = 'extracting';
 
     public function __construct(
         private EntityManagerInterface $em,
@@ -66,6 +69,14 @@ final readonly class WopiFileUpdate
         return false === $stat ? null : WopiTimestamp::format($stat['mtime'], hash_final($hash));
     }
 
+    /** As {@see version()}, without reading the file: it can be a film. */
+    public function stampOf(File $file): ?string
+    {
+        $absolute = $this->absolutePath($file);
+
+        return null === $absolute ? null : FileHelper::versionStamp($absolute);
+    }
+
     /** The last one has closed the document. */
     public function onClosed(File $file): void
     {
@@ -81,14 +92,19 @@ final readonly class WopiFileUpdate
      */
     public function forgetText(File $file): void
     {
-        $hasEntries = self::isSearchable($file) && !self::isBeingIndexed($file);
+        self::withoutText($file);
+        $this->em->flush();
+    }
+
+    private static function withoutText(File $file): void
+    {
+        $hasEntries = self::hasEntries($file) && !self::isBeingIndexed($file);
         if (self::isBeingIndexed($file)) {
             $file->setChunkCount(0);
         }
         $file->setFileText('');
         $file->setStatus(self::SAVED);
         $file->setVectorState($hasEntries ? File::VECTOR_STATE_STALE : File::VECTOR_STATE_NONE);
-        $this->em->flush();
     }
 
     public function refresh(File $file): bool
@@ -126,29 +142,32 @@ final readonly class WopiFileUpdate
 
     public function store(File $file, string $bytes, int $fileId, int $userId): ?WopiHttpResult
     {
-        $absolute = $this->absolutePath($file);
-        if (null === $absolute) {
+        $path = $file->getFilePath();
+        $before = null;
+        try {
+            // A newer version from a cloud takes only the lock of the row: it comes before this or after it, never in between.
+            // A file that follows a cloud since the editor was opened would lose this with the next version from there.
+            $mark = CloudFileVersion::locked($this->em, $file, function () use ($file, $path, $bytes, &$before): EditedFileMark|WopiHttpResult {
+                return $path === $file->getFilePath() && !CloudFileVersion::isFollowing($file)
+                    ? $this->write($file, $bytes, $before)
+                    : new WopiHttpResult(Response::HTTP_CONFLICT, ['COOLStatusCode' => WopiDocumentService::CONFLICT_CODE]);
+            });
+        } catch (EntityNotFoundException) {
             return new WopiHttpResult(Response::HTTP_NOT_FOUND, ['error' => 'File not found']);
-        }
-        $before = $this->marks->of($file->getFilePath());
-        $mark = new EditedFileMark(
-            EditedFileMark::newRevision(),
-            true === $before?->isSearchable || self::isSearchable($file),
-            true === $before?->isAwaited,
-        );
-        // The mark comes first: whatever breaks off after it, the file is read again.
-        if (!$this->marks->set($file->getFilePath(), $mark) || !FileHelper::replaceFile($absolute, $bytes)) {
-            $this->logger->error('WOPI PutFile failed to write', ['file_id' => $fileId, 'user_id' => $userId]);
+        } catch (\Throwable $e) {
+            // The row says nothing of the new version, so it must not be there. The editor still has it, and is told.
+            $this->logger->error('WOPI PutFile could not record the new version', ['file_id' => $fileId, 'user_id' => $userId, 'is_restored' => $before?->restore(), 'error' => $e->getMessage()]);
 
-            return new WopiHttpResult(Response::HTTP_INTERNAL_SERVER_ERROR, [
-                'error' => 'The file could not be saved.',
-            ]);
+            return self::notSaved();
+        } finally {
+            $before?->drop();
+        }
+        if ($mark instanceof WopiHttpResult) {
+            $this->logger->warning('WOPI PutFile did not write', ['file_id' => $fileId, 'user_id' => $userId, 'status' => $mark->status]);
+
+            return $mark;
         }
 
-        $file->setFileSize(strlen($bytes));
-        self::cutFromSource($file);
-        $this->dropThumbnail($file);
-        $this->forgetText($file);
         $this->invalidateExportCache($file);
         $this->askForThumbnail($file);
         if (!$mark->isAwaited && $this->queue->whenAbandoned($fileId)) {
@@ -163,26 +182,64 @@ final readonly class WopiFileUpdate
         return null;
     }
 
-    /**
-     * Whether the search finds the file, or is about to. `stale` alone does not
-     * say it: a copy nobody made searchable is that, too, once its source changed.
-     */
-    public static function isSearchable(File $file): bool
+    /** @param-out FileBefore|null $previous */
+    private function write(File $file, string $bytes, ?FileBefore &$previous): EditedFileMark|WopiHttpResult
     {
-        return $file->getChunkCount() > 0 || File::VECTOR_STATE_VECTORIZED === $file->getVectorState() || self::isBeingIndexed($file);
+        $absolute = $this->absolutePath($file);
+        if (null === $absolute) {
+            return new WopiHttpResult(Response::HTTP_NOT_FOUND, ['error' => 'File not found']);
+        }
+        $before = $this->marks->of($file->getFilePath());
+        $mark = new EditedFileMark(
+            EditedFileMark::newRevision(),
+            true === $before?->isSearchable || self::isSearchable($file),
+            true === $before?->isAwaited,
+        );
+        $previous = FileBefore::keep($absolute);
+        // The mark comes first: whatever breaks off after it, the file is read again.
+        if (!$this->marks->set($file->getFilePath(), $mark) || !FileHelper::replaceFile($absolute, $bytes)) {
+            return self::notSaved();
+        }
+
+        $readSince = self::isBeingRead($file) ? $file->getUpdatedAt() : null;
+        $file->setFileSize(strlen($bytes));
+        CloudFileVersion::detach($file);
+        $this->dropThumbnail($file);
+        self::withoutText($file);
+        if (null !== $readSince) {
+            // Whoever reads the version before stores its text yet. The new one is read after that, or when it has taken too long.
+            $file->setStatus(self::BEING_READ)->setUpdatedAt($readSince);
+        }
+
+        return $mark;
+    }
+
+    private static function notSaved(): WopiHttpResult
+    {
+        return new WopiHttpResult(Response::HTTP_INTERNAL_SERVER_ERROR, ['error' => 'The file could not be saved.']);
+    }
+
+    /** Somebody reads the file at this moment, for a chat or to make it searchable. A process that died says so no longer. */
+    public static function isBeingRead(File $file): bool
+    {
+        return self::BEING_READ === $file->getStatus() && $file->getUpdatedAt() > time() - WopiLockStore::READING_SECONDS;
     }
 
     /**
-     * A copy from a connected cloud is a file of its own once it was changed
-     * here: no version of the cloud counts as read with it, and none may come
-     * and replace the changes.
+     * Whether the search finds the file, or is about to. `stale` alone does not
+     * say it: a copy nobody made searchable is that, too, once its source changed.
+     * One that was read and is not in the index for a reason should be there: it
+     * had no text, or the index did not take it.
      */
-    private static function cutFromSource(File $file): void
+    public static function isSearchable(File $file): bool
     {
-        if (null === $file->getSourceInstance() && null === $file->getSourceEtag()) {
-            return;
-        }
-        $file->setSourceId(null)->setSourceInstance(null)->setSourceEtag(null)->setSourceDeletedAt(null)->setKeepSynced(false)->setStale(false);
+        return self::hasEntries($file) || self::isBeingIndexed($file)
+            || ('extracted' === $file->getStatus() && File::VECTOR_STATE_FAILED === $file->getVectorState());
+    }
+
+    private static function hasEntries(File $file): bool
+    {
+        return $file->getChunkCount() > 0 || File::VECTOR_STATE_VECTORIZED === $file->getVectorState();
     }
 
     /** The document is saved. Without a preview the lists show an icon, and the next save asks again. */

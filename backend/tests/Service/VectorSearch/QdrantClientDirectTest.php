@@ -555,6 +555,19 @@ final class QdrantClientDirectTest extends TestCase
         ], json_decode((string) $deletes[0]['body'], true)['filter']['must']);
     }
 
+    public function testADeletionThatFailsIsToldToWhoeverAsksForThat(): void
+    {
+        $calls = [];
+        $client = $this->buildClient([
+            '/points/count' => fn (): MockResponse => new MockResponse(json_encode(['result' => ['count' => 5]]) ?: ''),
+            '/points/delete' => fn (): MockResponse => new MockResponse('{}', ['http_code' => 500]),
+        ], $calls);
+
+        self::assertSame(0, $client->deleteDocumentsByFile(7, 42));
+        $this->expectException(\Throwable::class);
+        $client->deleteDocumentsByFile(7, 42, orFail: true);
+    }
+
     /** Without a file in the filter the call would reach every chunk of the account. */
     public function testDeletingNoFilesAsksNothing(): void
     {
@@ -1072,6 +1085,26 @@ final class QdrantClientDirectTest extends TestCase
         }
 
         return null;
+    }
+
+    /** Before the first document there is no collection, so there is nothing of a file to delete. */
+    public function testNothingIsDeletedWhereNobodyHasIndexedADocument(): void
+    {
+        $client = $this->buildClient(['/points/count' => static fn () => new MockResponse(
+            (string) json_encode(['status' => ['error' => "Not found: Collection `user_documents` doesn't exist!"]]),
+            ['http_code' => 404],
+        )]);
+
+        self::assertSame(0, $client->deleteDocumentsByFile(7, 9, orFail: true));
+    }
+
+    public function testEntriesThatCouldNotBeDeletedAreAnErrorForWhoAsksForIt(): void
+    {
+        $client = $this->buildClient(['/points/count' => static fn () => new MockResponse('{}', ['http_code' => 503])]);
+        self::assertSame(0, $client->deleteDocumentsByFile(7, 9));
+
+        $this->expectException(\RuntimeException::class);
+        $client->deleteDocumentsByFile(7, 9, orFail: true);
     }
 }
 

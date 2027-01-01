@@ -30,6 +30,7 @@ use App\Service\File\UserUploadPathBuilder;
 use App\Service\RAG\VectorStorage\VectorStorageFacade;
 use App\Service\RateLimitService;
 use App\Service\Usage\StorageQuotaService;
+use App\Tests\Support\StoredDocumentReadings;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
@@ -43,6 +44,8 @@ use Symfony\Component\HttpFoundation\File\UploadedFile;
  */
 final class MailUploadFlagTest extends TestCase
 {
+    use StoredDocumentReadings;
+
     private const FIXTURE = __DIR__.'/../../../Fixtures/mail/01_plain_text.eml';
 
     private string $root;
@@ -204,7 +207,7 @@ final class MailUploadFlagTest extends TestCase
 
         $box->service = new FileUploadService(
             $storage,
-            $processor ?? $this->createStub(FileProcessor::class),
+            $this->storedFileText($processor ?? $this->createStub(FileProcessor::class), $em, $intake),
             $indexer,
             $this->createStub(VectorStorageFacade::class),
             $quota,
@@ -213,7 +216,6 @@ final class MailUploadFlagTest extends TestCase
             $this->createStub(FileRepository::class),
             $em ?? $this->createStub(EntityManagerInterface::class),
             $logger,
-            $intake,
         );
 
         return $box->service;

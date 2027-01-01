@@ -91,11 +91,14 @@ final class FileListServiceGroupKeyTest extends TestCase
     }
 
     /** Its source did not change, so the file itself is not stale. */
-    #[TestWith([3, 'stale'])]
-    #[TestWith([0, 'none'])]
-    public function testAFileChangedInTheEditorSaysThatTheSearchKnowsAnOlderText(int $chunks, string $expected): void
+    #[TestWith(['uploaded', 3, 'stale'])]
+    #[TestWith(['uploaded', 0, 'none'])]
+    #[TestWith(['extracting', 3, 'stale'], 'a chat reads it at this moment')]
+    #[TestWith(['extracting', 0, 'pending'])]
+    #[TestWith(['vectorizing', 3, 'pending'])]
+    public function testAFileChangedInTheEditorSaysThatTheSearchKnowsAnOlderText(string $status, int $chunks, string $expected): void
     {
-        $file = (new File())->setStatus('uploaded')->setVectorState(File::VECTOR_STATE_STALE)->setChunkCount(3);
+        $file = (new File())->setStatus($status)->setVectorState(File::VECTOR_STATE_STALE)->setChunkCount(3);
         (new \ReflectionProperty(File::class, 'id'))->setValue($file, 4);
         $files = $this->createStub(FileRepository::class);
         $files->method('findByUserPaginated')->willReturn(['files' => [$file], 'total' => 1]);
@@ -120,6 +123,7 @@ final class FileListServiceGroupKeyTest extends TestCase
         $row = $this->service($files, $vectors)->buildListing(9, null, 0, 20, [])['files'][0];
 
         self::assertSame([File::VECTOR_STATE_STALE, File::VECTOR_STATE_STALE, 3], [$row['vector_state'], $file->getVectorState(), $file->getChunkCount()]);
+        self::assertSame([3, true], [$row['chunk_count'], $row['is_vectorized']]);
     }
 
     private function service(FileRepository $files, VectorStorageFacade $vectors): FileListService

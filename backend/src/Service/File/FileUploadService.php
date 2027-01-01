@@ -11,7 +11,6 @@ use App\Model\FileIndexingRow;
 use App\Repository\FileRepository;
 use App\Service\File\Index\FileIndexer;
 use App\Service\File\Index\IndexRequest;
-use App\Service\File\Mail\MailFileIntake;
 use App\Service\File\Mail\MailFilesConfig;
 use App\Service\File\Office\DocumentThumbnailDispatcher;
 use App\Service\RAG\VectorStorage\VectorStorageFacade;
@@ -28,7 +27,7 @@ final readonly class FileUploadService
 
     public function __construct(
         private FileStorageService $storageService,
-        private FileProcessor $fileProcessor,
+        private StoredFileText $texts,
         private FileIndexer $indexer,
         private VectorStorageFacade $vectorStorageFacade,
         private StorageQuotaService $storageQuotaService,
@@ -37,7 +36,6 @@ final readonly class FileUploadService
         private FileRepository $fileRepository,
         private EntityManagerInterface $em,
         private LoggerInterface $logger,
-        private ?MailFileIntake $mailFiles = null,
         private ?DocumentThumbnailDispatcher $documentThumbnailDispatcher = null,
     ) {
     }
@@ -236,13 +234,10 @@ final readonly class FileUploadService
             ? $this->fileRepository->findForOverwrite($user->getId(), $options->source, $options->sourceId, $groupKey, $options->originalName, $options->sourceInstance)
             : null;
 
-        try {
-            // A file PHP did not take has no size to ask about: the checks of the file say why.
-            if (UPLOAD_ERR_OK === $uploadedFile->getError()) {
-                $this->storageQuotaService->checkStorageLimit($user, $uploadedFile->getSize(), $existing?->getFileSize() ?? 0);
-            }
-        } catch (\RuntimeException $e) {
-            return ['success' => false, 'error' => $e->getMessage(), 'code' => UploadRefusal::STORAGE_FULL, 'storage_exceeded' => true];
+        // A file PHP did not take has no size to ask about: the checks of the file say why.
+        $refusal = UPLOAD_ERR_OK === $uploadedFile->getError() ? $this->noRoom($user, $uploadedFile->getSize(), $existing?->getFileSize() ?? 0) : null;
+        if (null !== $refusal) {
+            return $refusal;
         }
 
         $storageResult = $this->storageService->storeUploadedFile($uploadedFile, $user->getId());
@@ -259,13 +254,12 @@ final readonly class FileUploadService
         // client's original ".heic".
         $fileExtension = strtolower($storageResult['extension'] ?? $uploadedFile->getClientOriginalExtension());
 
-        if (null !== $existing) {
-            $file = $this->overwriteFileEntity($existing, $uploadedFile, $storageResult, $groupKey, $options);
-            $overwritten = true;
-        } else {
-            $file = $this->createFileEntity($uploadedFile, $user, $storageResult, $groupKey, $options);
-            $overwritten = false;
+        $replaced = null === $existing ? null : $this->overwriteFileEntity($existing, $uploadedFile, $storageResult, $groupKey, $options);
+        $refusal = null !== $existing && null === $replaced ? $this->noRoom($user, (int) $storageResult['size'], 0, $storageResult['path']) : null;
+        if (null !== $refusal) {
+            return $refusal;
         }
+        $file = $replaced ?? $this->createFileEntity($uploadedFile, $user, $storageResult, $groupKey, $options);
 
         $result = [
             'success' => true,
@@ -275,7 +269,7 @@ final readonly class FileUploadService
             'mime' => $storageResult['mime'],
             'path' => $storageResult['path'],
             'group_key' => $groupKey,
-            'overwritten' => $overwritten,
+            'overwritten' => null !== $replaced,
             'source_id' => $file->getSourceId(),
         ];
 
@@ -313,8 +307,7 @@ final readonly class FileUploadService
         }
 
         if ('full' === $processLevel) {
-            $result['ai_processed'] = false;
-            $result['ai_processing_note'] = 'AI processing not yet implemented';
+            $result = [...$result, 'ai_processed' => false, 'ai_processing_note' => 'AI processing not yet implemented'];
         }
 
         // recordFileAnalysisOnce dedups on (user_id, file_id) so a later
@@ -328,11 +321,30 @@ final readonly class FileUploadService
         return $result;
     }
 
+    /**
+     * @param int         $freed  what the upload gives back, because it replaces a file
+     * @param string|null $stored where the upload is stored by now; it goes when there is no room
+     *
+     * @return array{success: false, error: string, code: string, storage_exceeded: true}|null
+     */
+    private function noRoom(User $user, int $size, int $freed, ?string $stored = null): ?array
+    {
+        try {
+            $this->storageQuotaService->checkStorageLimit($user, $size, $freed);
+        } catch (\RuntimeException $e) {
+            null === $stored || $this->storageService->deleteFile($stored);
+
+            return ['success' => false, 'error' => $e->getMessage(), 'code' => UploadRefusal::STORAGE_FULL, 'storage_exceeded' => true];
+        }
+
+        return null;
+    }
+
     private const EMPTY_DOCUMENT_EXTRACT = 'Unable to extract information from this file.';
     private const NOT_INDEXED = 'The text of the file could not be made searchable.';
     /** @var array{success: false, error: string, errorType: string, code: string} */
     private const ALREADY_READING = ['success' => false, 'error' => 'The file is still being read.', 'errorType' => 'already_reading', 'code' => 'already_reading'];
-    /** @var array{success: false, error: string, errorType: string, code: string} */
+    private const NOT_EXTRACTABLE = ['success' => false, 'error' => 'This file type is stored as-is and cannot be extracted.', 'errorType' => 'not_extractable'];
     private const FILE_MISSING = ['success' => false, 'error' => 'File not found on disk', 'errorType' => 'not_found', 'code' => FileFailure::FILE_MISSING];
 
     /**
@@ -417,6 +429,8 @@ final readonly class FileUploadService
      * stored binary, drop the old vectors, refresh provenance/identity and clear
      * the stale marker. The BID is preserved; extraction/vectorization then runs
      * on the new content through the normal pipeline.
+     *
+     * @return File|null null when the file was changed here meanwhile, and is none of the source any more
      */
     private function overwriteFileEntity(
         File $file,
@@ -424,12 +438,12 @@ final readonly class FileUploadService
         array $storageResult,
         ?string $groupKey,
         UploadOptions $options,
-    ): File {
+    ): ?File {
         $convertedFrom = $storageResult['converted_from'] ?? null;
         $newPath = $storageResult['path'];
         $oldPath = '';
 
-        CloudFileVersion::replace($this->em, $file, static function () use ($file, $uploadedFile, $storageResult, $groupKey, $options, $convertedFrom, $newPath, &$oldPath): void {
+        $isReplaced = CloudFileVersion::replace($this->em, $file, static function () use ($file, $uploadedFile, $storageResult, $groupKey, $options, $convertedFrom, $newPath, &$oldPath): void {
             $oldPath = $file->getFilePath();
             $file->setFilePath($newPath);
             $file->setFileType(strtolower($storageResult['extension'] ?? $uploadedFile->getClientOriginalExtension()));
@@ -452,6 +466,9 @@ final readonly class FileUploadService
             $file->setVectorState(File::VECTOR_STATE_PENDING);
             $file->setThumbPath(null);
         }, fn (): bool => $this->storageService->deleteFile($newPath));
+        if (!$isReplaced) {
+            return null;
+        }
         // After the row: when that is not written, the version before is all there is.
         if ('' !== $oldPath && $oldPath !== $newPath) {
             $this->storageService->deleteFile($oldPath);
@@ -474,11 +491,11 @@ final readonly class FileUploadService
         UploadOptions $options,
     ): array {
         try {
-            // Said before the work: a process that dies in it leaves a file the reaper ends.
-            $file->setStatus('extracting');
-            $this->em->flush();
-            [$extractedText, $extractMeta] = $this->read($file, $user, $fileExtension, $processLevel, $options);
-            $file->setFileText($extractedText);
+            $read = $this->texts->store($file, $user, $fileExtension, $processLevel, $options);
+            if (null === $read) {
+                return [...$result, 'status' => $file->getStatus()];
+            }
+            [$extractedText, $extractMeta] = $read;
 
             // Empty extract is never "ready". Audio/video: STT produced nothing.
             // Documents (including scanned PDFs): Tika + vision produced nothing.
@@ -494,9 +511,6 @@ final readonly class FileUploadService
                     'extracted_text_length' => 0,
                 ]);
             }
-
-            $file->setStatus('extracted');
-            $this->em->flush();
 
             $result['extracted_text_length'] = strlen($extractedText);
             $result['extraction_strategy'] = $extractMeta['strategy'] ?? 'unknown';
@@ -519,14 +533,6 @@ final readonly class FileUploadService
         }
 
         return $result;
-    }
-
-    /** @return array{0: string, 1: array<string, mixed>} a mail through the mail intake (it stores the attachments), the rest through the file processor */
-    private function read(File $file, User $user, string $extension, string $processLevel, ?UploadOptions $options = null, bool $describe = false): array
-    {
-        return true === $this->mailFiles?->handles($extension)
-            ? $this->mailFiles->extract($file, $user, $processLevel, $options ?? new UploadOptions())
-            : $this->fileProcessor->extractText($file->getFilePath(), $extension, $user->getId(), $describe);
     }
 
     private function failRead(File $file, \Throwable $e): void
@@ -604,15 +610,12 @@ final readonly class FileUploadService
             || ('' === trim($file->getFileText()) && in_array($file->getStatus(), ['extracted', 'error'], true));
 
         if ($needsExtract) {
-            $file->setStatus('extracting');
-            $this->em->flush();
-
             try {
-                [$extractedText, $extractMeta] = $this->read($file, $user, $fileExtension, 'vectorize');
-
-                $file->setFileText($extractedText);
-                $file->setStatus('extracted');
-                $this->em->flush();
+                $read = $this->texts->store($file, $user, $fileExtension, 'vectorize');
+                if (null === $read) {
+                    return ['success' => true, 'status' => $file->getStatus(), 'message' => 'File is already being processed'];
+                }
+                $extractMeta = $read[1];
             } catch (\Throwable $e) {
                 $this->failRead($file, $e);
                 $this->logger->error('FileUploadService: Async extraction failed', [
@@ -673,32 +676,24 @@ final readonly class FileUploadService
         $this->vectorStorageFacade->deleteByFile($file->getUserId(), (int) $file->getId());
 
         $extractedText = $file->getFileText();
-        $fileExtension = FileTypeResolver::resolveExtension(
-            $file->getFileType() ?: '',
-            $file->getFileName() ?: '',
-            $file->getFilePath() ?: '',
-        );
+        $fileExtension = FileTypeResolver::resolveExtension($file->getFileType(), $file->getFileName(), $file->getFilePath());
         if (FileStorageService::skipsExtraction($fileExtension)) {
-            return [
-                'success' => false,
-                'error' => 'This file type is stored as-is and cannot be extracted.',
-                'errorType' => 'not_extractable',
-            ];
+            return self::NOT_EXTRACTABLE;
         }
 
         $extractMeta = [];
 
         if ('' === trim($extractedText)) {
-            $absolutePath = $this->storageService->getAbsolutePath($file->getFilePath());
-            if (!FileHelper::fileExistsNfs($absolutePath)) {
+            if (!FileHelper::fileExistsNfs($this->storageService->getAbsolutePath($file->getFilePath()))) {
                 return self::FILE_MISSING;
             }
 
             try {
-                [$extractedText, $extractMeta] = $this->read($file, $user, $fileExtension, 'vectorize');
-                $file->setFileText($extractedText);
-                $file->setStatus('extracted');
-                $this->em->flush();
+                $read = $this->texts->store($file, $user, $fileExtension, 'vectorize');
+                if (null === $read) {
+                    return self::ALREADY_READING;
+                }
+                [$extractedText, $extractMeta] = $read;
             } catch (\Throwable $e) {
                 return $this->readBroke($file, $e);
             }
@@ -767,8 +762,7 @@ final readonly class FileUploadService
             return ['success' => false, 'errorType' => 'rate_limited', ...$refusal];
         }
 
-        $absolutePath = $this->storageService->getAbsolutePath($file->getFilePath());
-        if (!FileHelper::fileExistsNfs($absolutePath)) {
+        if (!FileHelper::fileExistsNfs($this->storageService->getAbsolutePath($file->getFilePath()))) {
             return self::FILE_MISSING;
         }
 
@@ -776,27 +770,12 @@ final readonly class FileUploadService
         // which isTranscribableMedia() rejects — extractText then falls through to
         // Tika and stores the MP3 duration ("41.856") as BFILETEXT. Always resolve
         // via FileTypeResolver (same as MessageClassifier / FileAnalysisHandler).
-        $fileExtension = FileTypeResolver::resolveExtension(
-            $file->getFileType() ?: '',
-            $file->getFileName() ?: '',
-            $file->getFilePath() ?: '',
-        );
+        $fileExtension = FileTypeResolver::resolveExtension($file->getFileType(), $file->getFileName(), $file->getFilePath());
         if (FileStorageService::skipsExtraction($fileExtension)) {
-            return [
-                'success' => false,
-                'error' => 'This file type is stored as-is and cannot be extracted.',
-                'errorType' => 'not_extractable',
-            ];
+            return self::NOT_EXTRACTABLE;
         }
 
-        $category = FileTypeResolver::resolveCategory(
-            $file->getFileType() ?: '',
-            $file->getFileName() ?: '',
-            $file->getFilePath() ?: '',
-        );
-
-        $file->setStatus('extracting');
-        $this->em->flush();
+        $category = FileTypeResolver::resolveCategory($file->getFileType(), $file->getFileName(), $file->getFilePath());
 
         // Prefer pre-stored text for generated audio (TTS stores the script;
         // Whisper/Tika would overwrite it with duration metadata) and for a mail
@@ -808,7 +787,11 @@ final readonly class FileUploadService
             $extractedText = $file->getFileText();
         } else {
             try {
-                [$extractedText, $extractMeta] = $this->read($file, $user, $fileExtension, 'vectorize', null, $file->isMedia());
+                $read = $this->texts->store($file, $user, $fileExtension, 'vectorize', null, $file->isMedia());
+                if (null === $read) {
+                    return self::ALREADY_READING;
+                }
+                [$extractedText, $extractMeta] = $read;
                 $markdown = $this->markdownFromMeta($extractMeta);
                 $failure = $extractMeta['failure'] ?? null;
             } catch (\Throwable $e) {

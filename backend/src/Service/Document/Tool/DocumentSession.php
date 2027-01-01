@@ -24,6 +24,9 @@ final class DocumentSession
     /** The message this turn answers. In a chat several people write in it decides which files count. */
     public ?Message $message = null;
 
+    /** The stored bytes this was read from. When others are stored in the end, somebody changed the file meanwhile. */
+    public ?string $openedSha = null;
+
     public function __construct(
         public SpreadsheetModel|WordModel|DeckModel $model,
         public ?int $fileId = null,

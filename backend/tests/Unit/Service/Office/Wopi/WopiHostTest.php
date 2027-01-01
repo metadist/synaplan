@@ -25,7 +25,9 @@ use App\Service\Office\Wopi\WopiLockStore;
 use App\Service\Office\Wopi\WopiTimestamp;
 use App\Service\Office\Wopi\WopiTokenService;
 use App\Service\Usage\StorageQuotaService;
+use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\ORM\EntityNotFoundException;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
@@ -48,6 +50,10 @@ final class WopiHostTest extends TestCase
     private WopiLockStore $locks;
 
     private EditedFileMarks $marks;
+
+    /** @var (\Closure(): mixed)|null what the row says once nobody else can change it */
+    private ?\Closure $whenLocked = null;
+    private ?\Closure $whenFlushed = null;
 
     /** @var list<array{int, int}> the files that are to be read again, and after how many seconds */
     private array $asked = [];
@@ -271,6 +277,38 @@ final class WopiHostTest extends TestCase
         $this->assertSame('beta', $this->locks->current(9));
     }
 
+    /** The editor is told that it failed and still has the document. The database still says what the file was before. */
+    public function testASaveTheDatabaseDoesNotTakeLeavesTheFileAsItWas(): void
+    {
+        $dir = $this->tempDir();
+        $this->stored($dir);
+        $service = $this->service($dir, flushes: 1);
+        $this->whenFlushed = static fn () => throw new \RuntimeException('server has gone away');
+        $access = $this->access();
+        $service->lock($access, 'LOCK', 'held', '');
+
+        $this->assertSame(Response::HTTP_INTERNAL_SERVER_ERROR, $service->putFile($access, 'after', self::versionOf('before'), 'held')->status);
+        $this->assertSame('before', file_get_contents($dir.'/notes.docx'));
+        $this->assertNotNull($this->marks->of('notes.docx'));
+        $this->assertSame([], glob($dir.'/.{new,old}-*', \GLOB_BRACE));
+        $this->assertSame(self::versionOf('before'), $service->checkFileInfo($access)->json['LastModifiedTime'], 'The next save of the same editor is good.');
+    }
+
+    /** These two have the same digits behind the second. */
+    public function testTwoVersionsOfOneSecondWithTheSameDigitsAreToldApart(): void
+    {
+        $service = $this->service(saves: 2);
+        $access = $this->access();
+        $service->lock($access, 'LOCK', 'held', '');
+        $this->assertSame(self::versionOf('document revision 632'), self::versionOf('document revision 724'));
+
+        $first = $service->putFile($access, 'document revision 632', '', 'held')->json['LastModifiedTime'];
+        $second = $service->putFile($access, 'document revision 724', $first, 'held')->json['LastModifiedTime'];
+
+        $this->assertNotSame($first, $second);
+        $this->assertSame(Response::HTTP_CONFLICT, $service->putFile($access, 'three', $first, 'held')->status);
+    }
+
     public function testTwoSavesInTheSameSecondAreTwoVersions(): void
     {
         $service = $this->service(saves: 2);
@@ -341,6 +379,20 @@ final class WopiHostTest extends TestCase
         $this->assertSame([], $this->asked);
     }
 
+    /** It was searchable until somebody saved it without a text, or the index did not take it. */
+    public function testAFileThatIsNotInTheIndexForAReasonComesBackToIt(): void
+    {
+        foreach (['extracted' => true, 'error' => false] as $status => $isSearchable) {
+            $service = $this->service(saves: 1);
+            $this->file->setStatus($status)->setVectorState(File::VECTOR_STATE_FAILED);
+            $access = $this->access();
+            $service->lock($access, 'LOCK', 'held', '');
+            $service->putFile($access, 'after', '', 'held');
+
+            $this->assertSame([$isSearchable, File::VECTOR_STATE_NONE], [$this->marks->of('notes.docx')?->isSearchable, $this->file->getVectorState()], $status);
+        }
+    }
+
     public function testASaveEndsTheIndexingOfTheVersionBefore(): void
     {
         $service = $this->service(saves: 1);
@@ -376,18 +428,92 @@ final class WopiHostTest extends TestCase
         $service->putFile($access, 'after', '', 'held');
 
         $this->assertSame([null, null, null, null, false], [$this->file->getSourceId(), $this->file->getSourceInstance(), $this->file->getSourceEtag(), $this->file->getSourceDeletedAt(), $this->file->isKeepSynced()]);
-        $this->assertSame('nextcloud', $this->file->getSource());
+        $this->assertSame('web_upload', $this->file->getSource());
+    }
+
+    /** An upload without an id finds its copy by the source and the name. */
+    public function testACopyOnlyTheSourceTellsIsAFileOfItsOwnToo(): void
+    {
+        $service = $this->service(saves: 1);
+        $this->file->setSource('owncloud')->setOriginalName('/Shared/notes.docx');
+        $access = $this->access();
+        $service->lock($access, 'LOCK', 'held', '');
+        $service->putFile($access, 'after', '', 'held');
+
+        $this->assertSame(['web_upload', '/Shared/notes.docx'], [$this->file->getSource(), $this->file->getOriginalName()]);
     }
 
     public function testAnAttachmentOfAMailStillBelongsToIt(): void
     {
         $service = $this->service(saves: 1);
-        $this->file->setSource('mail')->setSourceId('77');
+        $this->file->setSource('mail_attachment')->setSourceId('77');
         $access = $this->access();
         $service->lock($access, 'LOCK', 'held', '');
         $service->putFile($access, 'after', '', 'held');
 
-        $this->assertSame('77', $this->file->getSourceId());
+        $this->assertSame(['mail_attachment', '77'], [$this->file->getSource(), $this->file->getSourceId()]);
+    }
+
+    /** The cloud stores its version elsewhere and deletes the one before. */
+    public function testAVersionFromTheCloudThatCameFirstIsNotReplaced(): void
+    {
+        $dir = $this->tempDir();
+        $this->stored($dir);
+        file_put_contents($dir.'/newer.docx', 'from the cloud');
+        $service = $this->service($dir, flushes: 1);
+        $this->whenLocked = fn () => $this->file->setFilePath('newer.docx');
+        $access = $this->access();
+        $service->lock($access, 'LOCK', 'held', '');
+
+        $result = $service->putFile($access, 'after', '', 'held');
+
+        $this->assertSame([Response::HTTP_CONFLICT, ['COOLStatusCode' => 1010]], [$result->status, $result->json], 'The editor asks.');
+        $this->assertSame(['before', 'from the cloud'], [file_get_contents($dir.'/notes.docx'), file_get_contents($dir.'/newer.docx')]);
+        $this->assertNull($this->marks->of('newer.docx'));
+    }
+
+    /** Somebody set up a watch on the cloud file after the editor was opened. The next version from there would replace this one. */
+    public function testACopyThatFollowsACloudByNowIsNotSaved(): void
+    {
+        $dir = $this->tempDir();
+        $this->stored($dir);
+        $service = $this->service($dir, flushes: 1);
+        $this->file->setSource('nextcloud')->setSourceId('77');
+        $this->whenLocked = fn () => $this->file->setKeepSynced(true);
+        $access = $this->access();
+        $service->lock($access, 'LOCK', 'held', '');
+
+        $this->assertSame(Response::HTTP_CONFLICT, $service->putFile($access, 'after', '', 'held')->status);
+        $this->assertSame(['before', '77', true], [file_get_contents($dir.'/notes.docx'), $this->file->getSourceId(), $this->file->isKeepSynced()]);
+    }
+
+    public function testAFileDeletedMeanwhileIsNotSaved(): void
+    {
+        $dir = $this->tempDir();
+        $this->stored($dir);
+        $service = $this->service($dir);
+        $this->whenLocked = static fn () => throw new EntityNotFoundException();
+        $access = $this->access();
+        $service->lock($access, 'LOCK', 'held', '');
+
+        $this->assertSame(Response::HTTP_NOT_FOUND, $service->putFile($access, 'after', '', 'held')->status);
+        $this->assertSame('before', file_get_contents($dir.'/notes.docx'));
+    }
+
+    /** That one still stores the text of the version before. The new version is read after it. */
+    public function testSomebodyWhoReadsTheFileIsStillSeenAfterASave(): void
+    {
+        foreach ([[600, 'extracting'], [1000, 'uploaded']] as [$age, $status]) {
+            $service = $this->service(saves: 1);
+            $since = time() - $age;
+            $this->file->setStatus('extracting')->setUpdatedAt($since);
+            $access = $this->access();
+            $service->lock($access, 'LOCK', 'held', '');
+            $service->putFile($access, 'after', '', 'held');
+
+            $this->assertSame($status, $this->file->getStatus());
+            $this->assertSame('extracting' === $status, $since === $this->file->getUpdatedAt(), 'A reader that died is not waited for longer because somebody types.');
+        }
     }
 
     public function testASaveIsGoodWithoutAPreview(): void
@@ -476,7 +602,7 @@ final class WopiHostTest extends TestCase
         );
     }
 
-    private function service(?string $dir = null, ?OfficeEditorConfig $config = null, int $saves = 0, ?string $discoveryXml = null, int $fileSize = 12, int $remainingBytes = 1_073_741_824, ?MessageBusInterface $queue = null, bool $isPreviewQueueDown = false): WopiDocumentService
+    private function service(?string $dir = null, ?OfficeEditorConfig $config = null, int $saves = 0, ?string $discoveryXml = null, int $fileSize = 12, int $remainingBytes = 1_073_741_824, ?MessageBusInterface $queue = null, bool $isPreviewQueueDown = false, ?int $flushes = null): WopiDocumentService
     {
         $dir ??= $this->tempDir();
         $file = new File();
@@ -498,7 +624,14 @@ final class WopiHostTest extends TestCase
         $users = $this->createStub(UserRepository::class);
         $users->method('find')->willReturnCallback(fn (int $id): ?User => 4 === $id ? $this->user(4) : null);
         $em = $this->createMock(EntityManagerInterface::class);
-        $em->expects($this->exactly($saves))->method('flush');
+        $em->expects($this->exactly($flushes ?? $saves))->method('flush')->willReturnCallback(function (): void {
+            ($this->whenFlushed ?? static fn () => null)();
+        });
+        $em->method('refresh')->willReturnCallback(function (object $file, mixed $lock = null): void {
+            if (LockMode::PESSIMISTIC_WRITE === $lock) {
+                ($this->whenLocked ?? static fn () => null)();
+            }
+        });
 
         if ($saves > 0) {
             $bus = $this->createMock(MessageBusInterface::class);

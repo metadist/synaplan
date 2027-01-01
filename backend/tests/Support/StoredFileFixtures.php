@@ -24,6 +24,8 @@ use Psr\Log\NullLogger;
  */
 trait StoredFileFixtures
 {
+    use StoredDocumentReadings;
+
     private const OWNER = 2;
 
     private function storedFile(int $id, string $name): File
@@ -59,6 +61,7 @@ trait StoredFileFixtures
             $repository,
             $users,
             $processor,
+            $this->storedDocumentReading(),
             $this->createStub(RateLimitService::class),
             $this->createStub(EntityManagerInterface::class),
             new NullLogger(),
