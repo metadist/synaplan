@@ -66,7 +66,8 @@ final readonly class FormulaProcess
     /**
      * The results of the formulas that are not the same in both files.
      *
-     * @return array<string, array<string, string|float|int|bool>>|null by sheet and address, null when they could not be calculated
+     * @return array<string, array<string, string|float|int|bool|null>>|null by sheet and address, without a value for a function
+     *                                                                       this does not know; null when nothing could be calculated
      */
     public function changedResults(string $before, string $after): ?array
     {

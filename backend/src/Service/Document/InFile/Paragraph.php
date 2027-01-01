@@ -209,9 +209,13 @@ final readonly class Paragraph
         return array_any(iterator_to_array($this->element->getElementsByTagName('*'), false), static fn (\DOMElement $inside): bool => \in_array($inside->localName, self::PICTURES, true));
     }
 
-    /** Whether tracked changes took out the row or the cell of a table around it: the document stands without it. */
+    /** Whether tracked changes took it out, or the row or the cell of a table around it: the document stands without it. */
     public function isTakenOut(): bool
     {
+        $mark = self::child(self::child($this->element, 'pPr'), 'rPr');
+        if ('' === $this->text() && null !== (self::child($mark, 'del') ?? self::child($mark, 'moveFrom'))) {
+            return true;
+        }
         for ($node = $this->element->parentNode; $node instanceof \DOMElement; $node = $node->parentNode) {
             $mark = match ($node->localName) {
                 'tr' => self::child(self::child($node, 'trPr'), 'del'),

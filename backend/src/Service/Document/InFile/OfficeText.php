@@ -182,12 +182,12 @@ final class OfficeText
     public function remove(int $number): bool
     {
         $paragraph = $this->paragraphs[$number];
-        $this->package->touch($paragraph->element);
         $twin = $this->twin($paragraph);
         if (!$paragraph->remove()) {
             return false;
         }
         $twin?->remove();
+        $this->package->touch($paragraph->element);
         if (null === $paragraph->element->parentNode) {
             unset($this->paragraphs[$number]);
         }

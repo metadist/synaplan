@@ -6,6 +6,7 @@ namespace App\Service\File\Office;
 
 use App\Service\Document\Model\SpreadsheetModel;
 use App\Service\Document\Render\XlsxRenderer;
+use PhpOffice\PhpSpreadsheet\Calculation\Calculation;
 use PhpOffice\PhpSpreadsheet\Cell\Cell;
 use PhpOffice\PhpSpreadsheet\Cell\DataType;
 use PhpOffice\PhpSpreadsheet\IOFactory;
@@ -22,6 +23,9 @@ use Psr\Log\NullLogger;
  */
 final readonly class FormulaEngine
 {
+    private const SOMETHING = 987_654;
+    private const OTHER_FILE = '/(?:\'[^\']*\[\d+\](?:[^\']|\'\')*\'|\[\d+\][^!\s(),]*)!\$?[A-Z]{1,3}\$?\d+(?::\$?[A-Z]{1,3}\$?\d+)?/i';
+
     /**
      * @param bool $calculate false to go by the results that the file holds
      */
@@ -43,7 +47,9 @@ final readonly class FormulaEngine
      * Both files are calculated: where this library and the program that wrote
      * the file do not agree, the result of that program stays.
      *
-     * @return array<string, array<string, string|float|int|bool>> by sheet and address
+     * @return array<string, array<string, string|float|int|bool|null>> by sheet and address
+     *                                                                  Null where the result hangs on a
+     *                                                                  function this library does not know
      */
     public function changedResults(string $before, string $after): array
     {
@@ -51,7 +57,7 @@ final readonly class FormulaEngine
         $changed = [];
         foreach ($this->results($after) as $sheet => $results) {
             foreach ($results as $address => $result) {
-                if ($result !== ($old[$sheet][$address] ?? null)) {
+                if (null === $result || $result !== ($old[$sheet][$address] ?? null)) {
                     $changed[$sheet][$address] = $result;
                 }
             }
@@ -60,22 +66,65 @@ final readonly class FormulaEngine
         return $changed;
     }
 
-    /** @return array<string, array<string, string|float|int|bool>> */
+    /** @return array<string, array<string, string|float|int|bool|null>> */
     private function results(string $path): array
     {
         $workbook = IOFactory::createReader(IOFactory::READER_XLSX)->load($path);
         $this->calculate($workbook);
-        $results = [];
-        foreach (self::formulaCells($workbook) as $cell) {
-            $result = $cell->getOldCalculatedValue();
-            // A function the library does not know: the program that opens the file may know it.
-            if (\is_scalar($result) && '#NAME?' !== $result && $result !== $cell->getValue() && (!\is_float($result) || is_finite($result))) {
-                $results[$cell->getWorksheet()->getTitle()][$cell->getCoordinate()] = $result;
+        $results = self::read($workbook);
+        if (self::forgetUnknown($workbook)) {
+            // For those the library takes what the file holds, which may be the result before the change. With
+            // something else there, every cell that depends on one of them has another result as well.
+            Calculation::getInstance($workbook)->clearCalculationCache();
+            $this->calculate($workbook);
+            foreach (self::read($workbook) as $sheet => $others) {
+                foreach ($others as $address => $other) {
+                    $results[$sheet][$address] = $other === $results[$sheet][$address] ? $other : null;
+                }
             }
         }
         $workbook->disconnectWorksheets();
 
         return $results;
+    }
+
+    /** @return array<string, array<string, string|float|int|bool|null>> */
+    private static function read(Spreadsheet $workbook): array
+    {
+        $results = [];
+        foreach (self::formulaCells($workbook) as $cell) {
+            $result = $cell->getOldCalculatedValue();
+            $isKnown = \is_scalar($result) && '#NAME?' !== $result && $result !== $cell->getValue() && (!\is_float($result) || is_finite($result));
+            $results[$cell->getWorksheet()->getTitle()][$cell->getCoordinate()] = $isKnown ? $result : null;
+        }
+
+        return $results;
+    }
+
+    /** Puts something else in the place of every result the library cannot calculate. */
+    private static function forgetUnknown(Spreadsheet $workbook): bool
+    {
+        $isAny = false;
+        foreach (self::formulaCells($workbook) as $cell) {
+            if (self::isUnknown((string) $cell->getValueString())) {
+                $old = $cell->getOldCalculatedValue();
+                $cell->setCalculatedValue(\is_int($old) || \is_float($old) ? -$old - self::SOMETHING : self::SOMETHING, false);
+                $isAny = true;
+            }
+        }
+
+        return $isAny;
+    }
+
+    private static function isUnknown(string $formula): bool
+    {
+        $formula = (string) preg_replace('/"(?:[^"]|"")*"/', '""', $formula);
+        // A value from another file is as good as before, unless the formula does more with it.
+        $own = (string) preg_replace(self::OTHER_FILE, '', $formula);
+        preg_match_all('/([A-Z_][\w.]*)\s*\(/i', $own, $functions);
+
+        return ($own !== $formula && 1 === preg_match('/[A-Z]\$?\d/i', $own))
+            || array_any($functions[1], static fn (string $name): bool => !Calculation::getInstance()->isImplemented((string) preg_replace('/^(?:_xlfn\.|_xlws\.)+/i', '', $name)));
     }
 
     /**

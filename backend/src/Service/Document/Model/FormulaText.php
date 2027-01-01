@@ -11,14 +11,20 @@ final class FormulaText
 {
     private const MAX_CHARS = 8_192;
 
+    /** Stands for a text or a sheet name in quotes while a formula is checked. */
+    private const QUOTED = '_';
+
+    /** An operator with nothing behind it or nothing before it. An argument may be empty. */
+    private const PART_MISSING = '~[-+*/^&=<>]\s*[*/^&,)]|[(,]\s*[*/^&]|[-+*/^&=<>,]\s*$~';
+
     /**
      * A program that cannot read one formula takes the whole file for
      * damaged, so the model is told before the formula is in there.
      */
     public static function problem(string $formula): ?string
     {
-        $bare = (string) preg_replace('/"(?:[^"]|"")*"|\'(?:[^\']|\'\')*\'/', '', ltrim($formula, '= '));
-        if ('' === trim($bare) && !str_contains($formula, '"')) {
+        $bare = (string) preg_replace('/"(?:[^"]|"")*"|\'(?:[^\']|\'\')*\'/', self::QUOTED, ltrim($formula, '= '));
+        if ('' === trim($bare)) {
             return 'The formula is empty';
         }
         if (mb_strlen($formula) > self::MAX_CHARS) {
@@ -39,7 +45,7 @@ final class FormulaText
             return 'A bracket or a quotation mark of the formula is missing';
         }
 
-        return 1 === preg_match('~[-+*/^&=<>,]\s*$|[*/^&,]\s*[*/^&)]~', $bare) ? 'A part of the formula is missing' : null;
+        return 1 === preg_match(self::PART_MISSING, $bare) ? 'A part of the formula is missing' : null;
     }
 
     /** The same formula in another cell: what it names without a $ moves with it. */

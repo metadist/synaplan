@@ -57,6 +57,39 @@ final class FormulaProcessTest extends TestCase
         self::assertStringContainsString('| 2 | =SUM(SEQUENCE(1048576,200)) |', $text);
     }
 
+    /** A file keeps the results of the program that wrote it, other than those the change is about. */
+    public function testOnlyTheResultsThatAreNewAreTold(): void
+    {
+        $formulas = ['=C1*2', '=C2*2', '=A1&" EUR"', '=C1/0'];
+        $before = $this->path.'.before.xlsx';
+        $this->write($formulas, '<v>7</v>', [1, 5]);
+        rename($this->path, $before);
+        $this->write($formulas, '<v>7</v>', [3, 5]);
+        try {
+            self::assertSame(['Worksheet' => ['A1' => 6, 'A3' => '6 EUR']], (new FormulaProcess($this->loggerThatExpects(0)))->changedResults($before, $this->path));
+        } finally {
+            unlink($before);
+        }
+    }
+
+    /** The library knows no AGGREGATE and takes the old result for it. Whatever hangs on that has no result we could store. */
+    public function testAResultThatHangsOnAnUnknownFunctionIsLeftToTheProgramThatOpensTheFile(): void
+    {
+        $this->write(['=AGGREGATE(9,6,C1:C2)', '=A1*2', '=IF(A1>5,"yes","no")', '=C1+C2', '=[1]Prices!B2', '=[1]Prices!B2*C1'], '<v>7</v>', [1, 5]);
+
+        self::assertSame(
+            ['Worksheet' => ['A1' => null, 'A2' => null, 'A3' => null, 'A6' => null]],
+            (new FormulaProcess($this->loggerThatExpects(0)))->changedResults($this->path, $this->path),
+        );
+    }
+
+    public function testWithoutAResultTheFileIsStillThere(): void
+    {
+        $this->write(['=C1'], '<v>7</v>', [1]);
+
+        self::assertNull((new FormulaProcess($this->loggerThatExpects(1)))->changedResults($this->path.'.gone', $this->path));
+    }
+
     public function testAFileThatCannotBeReadSaysWhy(): void
     {
         file_put_contents($this->path, 'no workbook');
@@ -72,7 +105,22 @@ final class FormulaProcessTest extends TestCase
      */
     private function textOf(array $formulas, int $warnings, string $stored = ''): string
     {
+        $this->write($formulas, $stored);
+
+        return (new FormulaProcess($this->loggerThatExpects($warnings)))->text($this->path, 'xlsx', 500);
+    }
+
+    /**
+     * @param list<string> $formulas column A
+     * @param string       $stored   what the file holds as the result of each
+     * @param list<int>    $numbers  column C
+     */
+    private function write(array $formulas, string $stored, array $numbers = []): void
+    {
         $spreadsheet = new Spreadsheet();
+        foreach ($numbers as $index => $number) {
+            $spreadsheet->getActiveSheet()->setCellValue('C'.($index + 1), $number);
+        }
         foreach ($formulas as $index => $formula) {
             $spreadsheet->getActiveSheet()->setCellValue('A'.($index + 1), $formula);
         }
@@ -81,8 +129,6 @@ final class FormulaProcessTest extends TestCase
         $zip->open($this->path);
         $zip->addFromString('xl/worksheets/sheet1.xml', str_replace('</f>', '</f>'.$stored, (string) $zip->getFromName('xl/worksheets/sheet1.xml')));
         $zip->close();
-
-        return (new FormulaProcess($this->loggerThatExpects($warnings)))->text($this->path, 'xlsx', 500);
     }
 
     private function loggerThatExpects(int $warnings): LoggerInterface

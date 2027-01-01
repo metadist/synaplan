@@ -82,7 +82,7 @@ final class Workbook
         }
     }
 
-    /** @param array<string, array<string, string|float|int|bool>>|null $results of formulas, by sheet and address; null when they could not be calculated */
+    /** @param array<string, array<string, string|float|int|bool|null>>|null $results of formulas, by sheet and address; null when they could not be calculated */
     public function takeResults(?array $results): void
     {
         foreach ($this->package->sheets() as $name => $part) {

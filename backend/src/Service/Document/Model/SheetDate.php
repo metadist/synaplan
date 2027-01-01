@@ -38,7 +38,7 @@ final class SheetDate
         $seconds = (int) round(($number - floor($number)) * 86_400);
         $day = new \DateTimeImmutable(self::DAY_ZERO, new \DateTimeZone('UTC'))->modify(sprintf('+%d days +%d seconds', (int) floor($number), $seconds));
 
-        return $day->format(0 === $seconds ? 'Y-m-d' : 'Y-m-d H:i');
+        return $day->format(0 === $seconds % 86_400 ? 'Y-m-d' : 'Y-m-d H:i');
     }
 
     /** Formats for the time alone show no day, and `[h]:mm` counts hours. */

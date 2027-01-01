@@ -15,11 +15,11 @@ final class ChatRunRebuilt
     private const MAX_HOPS = 20;
 
     private const SENTENCES = [
-        'en' => 'Note: “%s” had to be built anew for this change. Images, headers, footers or styles of the original may be missing in the copy. The original file is unchanged.',
-        'de' => 'Hinweis: „%s“ musste für diese Änderung neu aufgebaut werden. Bilder, Kopf- und Fußzeilen oder Formatvorlagen des Originals können in der Kopie fehlen. Die Originaldatei ist unverändert.',
-        'es' => 'Nota: para este cambio hubo que volver a crear «%s». En la copia pueden faltar imágenes, encabezados, pies de página o estilos del original. El archivo original no ha cambiado.',
-        'fr' => 'Remarque : « %s » a dû être recréé pour cette modification. Des images, des en-têtes, des pieds de page ou des styles de l’original peuvent manquer dans la copie. Le fichier d’origine reste inchangé.',
-        'tr' => 'Not: Bu değişiklik için “%s” yeniden oluşturuldu. Kopyada özgün dosyanın resimleri, üst ve alt bilgileri veya stilleri eksik olabilir. Özgün dosya değişmedi.',
+        'en' => 'Note: “%s” had to be built anew for this change. Images, charts, headers, footers or styles of the original may be missing in the copy. The original file is unchanged.',
+        'de' => 'Hinweis: „%s“ musste für diese Änderung neu aufgebaut werden. Bilder, Diagramme, Kopf- und Fußzeilen oder Formatierungen des Originals können in der Kopie fehlen. Die Originaldatei ist unverändert.',
+        'es' => 'Nota: para este cambio hubo que volver a crear «%s». En la copia pueden faltar imágenes, gráficos, encabezados, pies de página o estilos del original. El archivo original no ha cambiado.',
+        'fr' => 'Remarque : « %s » a dû être recréé pour cette modification. Des images, des graphiques, des en-têtes, des pieds de page ou des styles de l’original peuvent manquer dans la copie. Le fichier d’origine reste inchangé.',
+        'tr' => 'Not: Bu değişiklik için “%s” yeniden oluşturuldu. Kopyada özgün dosyanın resimleri, grafikleri, üst ve alt bilgileri veya stilleri eksik olabilir. Özgün dosya değişmedi.',
     ];
 
     /** One sentence for each such file, or an empty text. */

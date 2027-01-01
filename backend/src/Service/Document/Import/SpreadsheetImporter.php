@@ -53,25 +53,22 @@ final class SpreadsheetImporter
     private function sheetFrom(Worksheet $worksheet, array &$notes, int $days): SheetModel
     {
         $cells = [];
-        foreach ($worksheet->getRowIterator() as $row) {
-            $cellIter = $row->getCellIterator();
-            $cellIter->setIterateOnlyExistingCells(true);
-            foreach ($cellIter as $cell) {
-                $address = $cell->getCoordinate();
-                $formula = $cell->isFormula() ? (string) $cell->getValue() : null;
-                $value = $cell->isFormula() ? $cell->getOldCalculatedValue() : $cell->getValue();
-                if ($value instanceof RichText) {
-                    $value = $value->getPlainText();
-                }
-                $type = is_float($value) || is_int($value) ? 'number' : (is_bool($value) ? 'bool' : 'string');
-                $format = $cell->getStyle()->getNumberFormat()->getFormatCode();
-                $cells[$address] = new CellModel(
-                    $days > 0 && (is_int($value) || is_float($value)) && SheetDate::isDay($format) ? $value + $days : $value,
-                    $type,
-                    $formula,
-                    'General' === $format ? null : $format,
-                );
+        // Cell by cell: a look for the last row of a sheet does not make a million rows of it.
+        foreach ($worksheet->getCoordinates() as $address) {
+            $cell = $worksheet->getCell($address);
+            $formula = $cell->isFormula() ? (string) $cell->getValue() : null;
+            $value = $cell->isFormula() ? $cell->getOldCalculatedValue() : $cell->getValue();
+            if ($value instanceof RichText) {
+                $value = $value->getPlainText();
             }
+            $type = is_float($value) || is_int($value) ? 'number' : (is_bool($value) ? 'bool' : 'string');
+            $format = $cell->getStyle()->getNumberFormat()->getFormatCode();
+            $cells[$address] = new CellModel(
+                $days > 0 && (is_int($value) || is_float($value)) && SheetDate::isDay($format) ? $value + $days : $value,
+                $type,
+                $formula,
+                'General' === $format ? null : $format,
+            );
         }
         $charts = [];
         try {

@@ -16,7 +16,7 @@ final class AddChartTool extends AbstractDocumentTool
 
     public function declaration(): array
     {
-        return $this->fn($this->name(), 'Add a bar, line or pie chart on a sheet.', [
+        return $this->fn($this->name(), 'Add a bar, line or pie chart on a sheet, when the person asks for one.', [
             'sheet' => ['type' => 'string'],
             'title' => ['type' => 'string'],
             'type' => ['type' => 'string', 'enum' => ['bar', 'line', 'pie']],

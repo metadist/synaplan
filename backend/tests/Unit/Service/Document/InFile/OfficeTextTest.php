@@ -307,8 +307,10 @@ final class OfficeTextTest extends TestCase
     {
         $text = $this->open(OfficeFileFixture::word($this->dir, '<w:p><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText> TOC </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>Contents</w:t></w:r></w:p><w:p><w:r><w:t>Offer 1</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>'));
 
+        $before = $this->saved($text)['word/document.xml'];
         $this->assertFalse($text->remove(1));
         $this->assertSame(['Contents', 'Offer 1'], \array_slice(array_column($text->lines(), 'text'), 0, 2));
+        $this->assertSame($before, $this->saved($text)['word/document.xml'], 'What is refused does not touch the file.');
     }
 
     /** What a tracked change took out is not text of the document any more. */
@@ -321,6 +323,20 @@ final class OfficeTextTest extends TestCase
         $body = $this->saved($text)['word/document.xml'];
         $this->assertStringContainsString('<w:delText>100</w:delText>', $body);
         $this->assertStringContainsString('<w:t>130</w:t>', $body);
+    }
+
+    /** The place a text was moved away from, or a line that was deleted whole: nothing can be written there. */
+    #[TestWith(['moveFrom', 'moveTo'])]
+    #[TestWith(['del', 'ins'])]
+    public function testALineThatIsGoneHasNoNumber(string $gone, string $new): void
+    {
+        $line = static fn (string $mark, string $tag): string => '<w:p><w:pPr><w:rPr><w:'.$mark.' w:id="1" w:author="Ada"/></w:rPr></w:pPr><w:'.$mark.' w:id="2" w:author="Ada"><w:r><w:'.$tag.'>Paid in May.</w:'.$tag.'></w:r></w:'.$mark.'></w:p>';
+        $old = $line($gone, 'del' === $gone ? 'delText' : 't');
+        $text = $this->open(OfficeFileFixture::word($this->dir, '<w:tbl><w:tr><w:tc>'.$old.$line($new, 't').'</w:tc></w:tr></w:tbl>'));
+
+        $this->assertSame([1 => 'Paid in May.'], \array_slice(array_column($text->lines(), 'text', 'number'), 0, 1, true));
+        $text->replace('May', 'June');
+        $this->assertStringContainsString($old, $this->saved($text)['word/document.xml']);
     }
 
     public function testARowOrCellThatWasTakenOutIsNotRead(): void

@@ -32,7 +32,7 @@ final readonly class ChatRunDocumentEdits
     public const FOREIGN = 'The instructions hold blocks that are not part of a document (tags such as <system_…> or <user_…>). Pass only what to change. Nothing was changed.';
     public const FAILED = 'The file could not be changed. Nothing was changed; tell the person so.';
     public const NOT_SHOWN = 'The changed file could not be put into this chat. Tell the person so.';
-    public const LOSSY = 'The copy keeps the text and headings only: images, headers, footers and most styles of the original are not in it. A note under your answer tells the person so by itself; never say the copy keeps them.';
+    public const LOSSY = 'The copy keeps the content only, such as text, headings, values and formulas: images, charts, headers, footers and most of the formatting of the original are not in it. A note under your answer tells the person so by itself; never say the copy keeps them.';
     public const UNFINISHED = 'The change is not complete: it took more steps than one call allows, and the copy holds what was done so far. Call this tool again for the copy, file_id %d, with what is still missing. If you do not, tell the person that a part is missing.';
 
     private const SYSTEM = <<<'PROMPT'
@@ -64,7 +64,7 @@ final readonly class ChatRunDocumentEdits
             'function' => [
                 'name' => self::NAME,
                 'description' => 'Change an existing Word, Excel or PowerPoint file of this chat: edit or translate text, cells, sheets, slides, add a table or a chart. '
-                    .'Use it, and not create_document, whenever the person wants a file of theirs changed: a Word or PowerPoint file keeps its pictures, headers and layout here, and a newly written one has none of them. '
+                    .'Use it, and not create_document, whenever the person wants a file of theirs changed: it keeps its pictures, charts, headers and layout here, and a newly written one has none of them. '
                     .'The result is a new file attached to your answer; the original stays as it was. Describe every change in "changes" in full: the editor sees the file and your instructions, not this conversation. '
                     .'To correct a file you wrote yourself earlier in this same answer, set "replaces_draft": the draft is removed and only the corrected file shows. '
                     .'Returns the new file_id.',
