@@ -38,10 +38,12 @@ final class WorkbookPackage
     /** Null for any other file, also for one with macros. */
     public static function open(string $absolutePath): ?self
     {
-        $types = is_file($absolutePath) ? (new self($absolutePath, ''))->find(self::TYPES) : null;
-        foreach ($types?->getElementsByTagName('*') ?? [] as $entry) {
-            if (str_ends_with($entry->getAttribute('ContentType'), self::WORKBOOK)) {
-                return new self($absolutePath, ltrim($entry->getAttribute('PartName'), '/'));
+        $package = is_file($absolutePath) ? new self($absolutePath, '') : null;
+        $workbook = $package?->related('', 'officeDocument')[0] ?? null;
+        foreach (null === $workbook ? [] : $package->find(self::TYPES)?->getElementsByTagName('*') ?? [] as $entry) {
+            $isIt = '/'.$workbook === $entry->getAttribute('PartName') || 'xml' === strtolower($entry->getAttribute('Extension'));
+            if ($isIt && str_ends_with($entry->getAttribute('ContentType'), self::WORKBOOK)) {
+                return new self($absolutePath, $workbook);
             }
         }
 

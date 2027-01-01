@@ -6,6 +6,7 @@ namespace App\Service\Document\Tool;
 
 use App\Service\Document\DocumentKind;
 use App\Service\Document\Model\CellInsertion;
+use PhpOffice\PhpSpreadsheet\Exception as SpreadsheetException;
 
 final class AddRowTool extends AbstractDocumentTool
 {
@@ -38,7 +39,11 @@ final class AddRowTool extends AbstractDocumentTool
         if ($row < 1) {
             return DocumentToolResult::error('row must be >= 1', 'processing.documentStepInvalidRange');
         }
-        $book->insert(CellInsertion::row($sheet->name, $row));
+        try {
+            $book->insert(CellInsertion::row($sheet->name, $row));
+        } catch (SpreadsheetException) {
+            return DocumentToolResult::error('There is no room for another row: the sheet is used up to its edge', 'processing.documentStepInvalidRange');
+        }
 
         return DocumentToolResult::ok('Row inserted', 'processing.documentStepAddRow', ['row' => $row]);
     }

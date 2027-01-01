@@ -61,19 +61,23 @@ final readonly class CellInsertion
         return (string) preg_replace_callback(self::TEXT_OR_OTHER_SHEET, fn (array $part): string => '"' === $part[0][0] ? $part[0] : $this->references($part[0]), $formula);
     }
 
+    /** @throws \PhpOffice\PhpSpreadsheet\Exception when a cell would be pushed over the edge of the sheet; nothing is changed then */
     public function applyTo(SpreadsheetModel $model): void
     {
-        foreach ($model->sheets as $sheet) {
+        $moved = [];
+        foreach ($model->sheets as $index => $sheet) {
             $isHere = 0 === strcasecmp($sheet->name, $this->sheet);
             $cells = [];
             foreach ($sheet->cells as $address => $cell) {
                 $formula = null === $cell->formula ? null : $this->formula($cell->formula, $sheet->name);
                 $cells[$isHere ? $this->moved($address) : $address] = $formula === $cell->formula ? $cell : new CellModel($cell->value, $cell->type, $formula, $cell->numberFormat, $cell->style);
             }
-            $sheet->cells = $cells;
-            if ($isHere) {
-                $sheet->charts = array_map(fn (ChartModel $chart): ChartModel => new ChartModel($chart->id, $chart->type, $chart->title, $this->moved($chart->categoriesRange), $this->moved($chart->valuesRange), $this->moved($chart->anchor)), $sheet->charts);
-            }
+            $charts = !$isHere ? $sheet->charts : array_map(fn (ChartModel $chart): ChartModel => new ChartModel($chart->id, $chart->type, $chart->title, $this->moved($chart->categoriesRange), $this->moved($chart->valuesRange), $this->moved($chart->anchor)), $sheet->charts);
+            $moved[$index] = [$cells, $charts];
+        }
+        foreach ($moved as $index => [$cells, $charts]) {
+            $model->sheets[$index]->cells = $cells;
+            $model->sheets[$index]->charts = $charts;
         }
     }
 

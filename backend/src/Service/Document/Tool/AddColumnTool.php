@@ -6,6 +6,7 @@ namespace App\Service\Document\Tool;
 
 use App\Service\Document\DocumentKind;
 use App\Service\Document\Model\CellInsertion;
+use PhpOffice\PhpSpreadsheet\Exception as SpreadsheetException;
 
 final class AddColumnTool extends AbstractDocumentTool
 {
@@ -38,7 +39,11 @@ final class AddColumnTool extends AbstractDocumentTool
         if ('' === $col) {
             return DocumentToolResult::error('Invalid column', 'processing.documentStepInvalidRange');
         }
-        $book->insert(CellInsertion::column($sheet->name, A1Helper::columnIndex($col)));
+        try {
+            $book->insert(CellInsertion::column($sheet->name, A1Helper::columnIndex($col)));
+        } catch (SpreadsheetException) {
+            return DocumentToolResult::error('There is no room for another column: the sheet is used up to its edge', 'processing.documentStepInvalidRange');
+        }
 
         return DocumentToolResult::ok('Column inserted', 'processing.documentStepAddColumn', ['column' => $col]);
     }
