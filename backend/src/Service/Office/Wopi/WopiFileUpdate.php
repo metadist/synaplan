@@ -97,6 +97,17 @@ final readonly class WopiFileUpdate
         $this->em->flush();
     }
 
+    /** Its bytes are replaced. What the row says of the text and the index is about the version before. */
+    public static function outdate(File $file): void
+    {
+        $readSince = self::isBeingRead($file) ? $file->getUpdatedAt() : null;
+        self::withoutText($file);
+        if (null !== $readSince) {
+            // Whoever reads the version before stores its text yet. The new one is read after that, or when it has taken too long.
+            $file->setStatus(self::BEING_READ)->setUpdatedAt($readSince);
+        }
+    }
+
     private static function withoutText(File $file): void
     {
         $hasEntries = self::hasEntries($file) && !self::isBeingIndexed($file);
@@ -202,15 +213,10 @@ final readonly class WopiFileUpdate
             return self::notSaved();
         }
 
-        $readSince = self::isBeingRead($file) ? $file->getUpdatedAt() : null;
+        self::outdate($file);
         $file->setFileSize(strlen($bytes));
         CloudFileVersion::detach($file);
         $this->dropThumbnail($file);
-        self::withoutText($file);
-        if (null !== $readSince) {
-            // Whoever reads the version before stores its text yet. The new one is read after that, or when it has taken too long.
-            $file->setStatus(self::BEING_READ)->setUpdatedAt($readSince);
-        }
 
         return $mark;
     }

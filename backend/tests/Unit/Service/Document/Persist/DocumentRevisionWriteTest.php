@@ -9,6 +9,7 @@ use App\Entity\File;
 use App\Repository\DocumentRevisionRepository;
 use App\Service\Document\DocumentToolsConfig;
 use App\Service\Document\Model\WordModel;
+use App\Service\Document\Persist\DocumentReplacedException;
 use App\Service\Document\Persist\DocumentRevisionService;
 use App\Service\Document\Persist\DocumentTextProjector;
 use App\Service\Document\Render\DocumentRenderer;
@@ -97,7 +98,7 @@ final class DocumentRevisionWriteTest extends TestCase
         try {
             $this->service()->restore($this->file, 1);
             self::fail('The person must not be told that the version is back.');
-        } catch (\RuntimeException) {
+        } catch (DocumentReplacedException) {
             self::assertSame([['offer.docx'], 'opened', []], [$this->names(), file_get_contents($this->dir.'/offer.docx'), $this->recorded]);
         }
     }

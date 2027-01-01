@@ -125,8 +125,8 @@ final class CloudFileVersion
 
     /**
      * Marks a file that was read as searchable, unless it is stored elsewhere,
-     * belongs to another knowledge folder or has other contents by now: its
-     * vectors were made for the one before. The row is locked, so an upload or
+     * is a cloud file in another knowledge folder or has other contents by
+     * now: its vectors were made for the one before. The row is locked, so an upload or
      * a save comes before this or after it, never in between.
      *
      * @param int              $chunks      how many entries the file has in the index
@@ -135,10 +135,10 @@ final class CloudFileVersion
      */
     public static function publish(EntityManagerInterface $entityManager, File $file, int $chunks, string $path, callable $isUnchanged): bool
     {
-        $read = null === $file->getSourceId() ? null : [$file->getGroupKey(), $path];
+        [$isFromACloud, $folder] = [null !== $file->getSourceId(), $file->getGroupKey()];
 
-        return self::locked($entityManager, $file, static function () use ($file, $chunks, $read, $isUnchanged): bool {
-            if ((null !== $read && [$file->getGroupKey(), $file->getFilePath()] !== $read) || !$isUnchanged()) {
+        return self::locked($entityManager, $file, static function () use ($file, $chunks, $path, $isFromACloud, $folder, $isUnchanged): bool {
+            if ($file->getFilePath() !== $path || ($isFromACloud && $file->getGroupKey() !== $folder) || !$isUnchanged()) {
                 return false;
             }
             $file->markVectorized();

@@ -23,9 +23,9 @@ use App\Service\Office\Wopi\EditedFileReader;
 use App\Service\Office\Wopi\StoredDocumentWrite;
 use App\Service\Office\Wopi\WopiFileUpdate;
 use App\Service\Office\Wopi\WopiLockStore;
-use App\Service\RAG\VectorStorage\VectorStorageFacade;
 use App\Service\Usage\StorageQuotaService;
 use Doctrine\ORM\EntityManagerInterface;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
@@ -52,7 +52,9 @@ final class EditedFileReaderTest extends TestCase
     /** @var array{string, array<string, mixed>}|\Throwable what the readers say */
     private array|\Throwable $content = ['What it says now', []];
     private bool $isIndexed = true;
-    private bool $areEntriesStuck = false;
+    private bool $isIndexBusy = false;
+    /** What somebody else has written into the row before it is locked. */
+    private ?\Closure $onRefresh = null;
     private bool $isPending = false;
     private bool $isQueueDown = false;
 
@@ -80,7 +82,7 @@ final class EditedFileReaderTest extends TestCase
         $this->file->setFileText('What an older version said')->setStatus('processed');
         $this->read();
 
-        $this->assertSame(['read', 'drop entries', 'index: What it says now in offers'], $this->done);
+        $this->assertSame(['read', 'index: What it says now in offers'], $this->done);
         $this->assertSame('What it says now', $this->file->getFileText());
         $this->assertNull($this->marks->of('notes.docx'));
     }
@@ -107,7 +109,7 @@ final class EditedFileReaderTest extends TestCase
         $this->isIndexed = true;
         $this->done = [];
         $this->read();
-        $this->assertSame(['read', 'drop entries', 'index: What it says now in offers'], $this->done);
+        $this->assertSame(['read', 'index: What it says now in offers'], $this->done);
     }
 
     public function testAFileMadeSearchableWhileItIsReadIsIndexedWithWhatWasRead(): void
@@ -118,7 +120,7 @@ final class EditedFileReaderTest extends TestCase
         };
         $this->read();
 
-        $this->assertSame(['read', 'drop entries', 'index: What it says now in offers'], $this->done);
+        $this->assertSame(['read', 'index: What it says now in offers'], $this->done);
         $this->assertNull($this->marks->of('notes.docx'));
     }
 
@@ -138,6 +140,22 @@ final class EditedFileReaderTest extends TestCase
         $this->assertSame(['read', 'written', 'ask in 0', 'ask in '.self::ABANDONED], $this->done);
         $this->assertSame('What the chat wrote', $this->file->getFileText());
         $this->assertTrue($this->marks->of('notes.docx')?->isSearchable);
+    }
+
+    /** As after a save in the editor. Else the search finds what it said before, or a run that works on that text ends as failed. */
+    #[TestWith(['vectorized', File::VECTOR_STATE_VECTORIZED, 3, File::VECTOR_STATE_STALE])]
+    #[TestWith(['vectorizing', File::VECTOR_STATE_PENDING, 0, File::VECTOR_STATE_NONE])]
+    public function testASearchableFileThatAChatChangesIsReadForTheSearchAgain(string $status, string $state, int $chunks, string $then): void
+    {
+        $this->file->setFileText('What it said before')->setStatus($status)->setVectorState($state)->setChunkCount($chunks);
+
+        $this->write()->run($this->file, $this->dir.'/notes.docx', static fn (): bool => true, fn (): File => $this->file->setFileText('What the chat wrote'));
+        $this->assertSame(['ask in 0'], $this->done);
+        $this->assertSame(['What the chat wrote', 'uploaded', $then], [$this->file->getFileText(), $this->file->getStatus(), $this->file->getVectorState()]);
+
+        $this->done = [];
+        $this->read();
+        $this->assertSame(['read', 'index: What it says now in offers'], $this->done);
     }
 
     public function testAFileThatWaitsForNoReaderIsJustWritten(): void
@@ -232,7 +250,7 @@ final class EditedFileReaderTest extends TestCase
         };
         $this->read();
 
-        $this->assertSame(['read', 'ask in 30', 'drop entries', 'index: What it says now in offers'], $this->done);
+        $this->assertSame(['read', 'ask in 30', 'index: What it says now in offers'], $this->done);
     }
 
     public function testASaveWhileItIsReadChangesNothing(): void
@@ -267,7 +285,7 @@ final class EditedFileReaderTest extends TestCase
         $this->whileIndexed = fn () => $this->saved(isSearchable: true);
         $this->read();
 
-        $this->assertSame(['read', 'drop entries', 'index: What it says now in offers', 'ask in '.self::ABANDONED], $this->done);
+        $this->assertSame(['read', 'index: What it says now in offers', 'ask in '.self::ABANDONED], $this->done);
         $this->assertSame(['', 'uploaded', File::VECTOR_STATE_STALE], [$this->file->getFileText(), $this->file->getStatus(), $this->file->getVectorState()]);
         $this->assertNotNull($this->marks->of('notes.docx'));
     }
@@ -288,16 +306,31 @@ final class EditedFileReaderTest extends TestCase
         $this->assertNull($this->marks->of('notes.docx'));
     }
 
-    /** The entries of the version before would stay beside the new ones, with text that was deleted. */
-    public function testEntriesThatCannotBeDeletedAreNotMixedWithNewOnes(): void
+    /** Somebody puts the text before into the index, and would go on after it was deleted. */
+    public function testAnEmptiedDocumentWaitsForWhoeverIsAtItsIndex(): void
     {
         $this->saved(isSearchable: true);
-        $this->file->setFileText('');
-        $this->areEntriesStuck = true;
+        $this->content = ['', []];
+        $this->isIndexBusy = true;
         $this->assertFailedReading();
+        $this->assertSame(['read', 'clear the index'], $this->done);
 
-        $this->assertSame(['read', 'drop entries'], $this->done);
-        $this->assertSame('', $this->file->getFileText());
+        $this->isIndexBusy = false;
+        $this->read();
+        $this->assertNull($this->marks->of('notes.docx'));
+    }
+
+    /** It takes only the lock of the row, and comes between two looks at it. */
+    public function testAFileThatAnUploadReplacesKeepsNothingOfTheVersionBefore(): void
+    {
+        $this->saved(isSearchable: true);
+        $this->whileRead = function (): void {
+            $this->onRefresh = fn () => $this->file->setFilePath('notes-2.docx')->setFileText('The upload')->setStatus('vectorized');
+        };
+        $this->read();
+
+        $this->assertSame(['read'], $this->done);
+        $this->assertSame(['The upload', 'vectorized'], [$this->file->getFileText(), $this->file->getStatus()]);
     }
 
     public function testAnIndexThatIsDownIsAskedAgain(): void
@@ -338,7 +371,7 @@ final class EditedFileReaderTest extends TestCase
         $this->content = ['', ['error' => 'encrypted', 'refused' => true]];
         $this->read();
 
-        $this->assertSame(['read', 'drop entries'], $this->done);
+        $this->assertSame(['read', 'clear the index'], $this->done);
         $this->assertSame([File::VECTOR_STATE_FAILED, FileFailure::NO_TEXT, 0], [$this->file->getVectorState(), $this->file->getFailure(), $this->file->getChunkCount()]);
         $this->assertNull($this->marks->of('notes.docx'));
     }
@@ -356,7 +389,7 @@ final class EditedFileReaderTest extends TestCase
         $this->content = ['', []];
         $this->read();
 
-        $this->assertSame(['read', 'drop entries'], $this->done);
+        $this->assertSame(['read', 'clear the index'], $this->done);
         $this->assertSame([File::VECTOR_STATE_FAILED, FileFailure::NO_TEXT, 0], [$this->file->getVectorState(), $this->file->getFailure(), $this->file->getChunkCount()]);
         $this->assertNull($this->marks->of('notes.docx'));
         $this->assertTrue(WopiFileUpdate::isSearchable($this->file), 'With the next version that has a text it is found again.');
@@ -413,13 +446,12 @@ final class EditedFileReaderTest extends TestCase
 
             return \is_array($this->content) ? $this->content : throw $this->content;
         });
-        $entries = $this->createStub(VectorStorageFacade::class);
-        $entries->method('deleteByFile')->willReturnCallback(function (int $userId, int $fileId, bool $orFail = false): int {
-            $this->done[] = 'drop entries';
-
-            return !$this->areEntriesStuck ? 3 : ($orFail ? throw new \RuntimeException('the index is away') : 0);
-        });
         $indexer = $this->createStub(FileIndexer::class);
+        $indexer->method('clear')->willReturnCallback(function (): bool {
+            $this->done[] = 'clear the index';
+
+            return !$this->isIndexBusy;
+        });
         $indexer->method('index')->willReturnCallback(function (File $file, IndexRequest $request): IndexOutcome {
             $this->done[] = 'index: '.$request->text.' in '.$request->groupKey;
             ($this->whileIndexed ?? static fn () => null)();
@@ -431,8 +463,10 @@ final class EditedFileReaderTest extends TestCase
             };
         });
         $queue = new EditedFileQueue($this->bus(), new NullLogger());
+        $em = $this->createStub(EntityManagerInterface::class);
+        $em->method('refresh')->willReturnCallback(fn () => null === $this->onRefresh ? null : ($this->onRefresh)());
         $updates = new WopiFileUpdate(
-            $this->createStub(EntityManagerInterface::class),
+            $em,
             new DocumentThumbnailDispatcher($this->createStub(MessageBusInterface::class), new OfficeConverterClient(new MockHttpClient(), new NullLogger(), '', 1000)),
             $this->createStub(StorageQuotaService::class),
             $this->marks,
@@ -441,7 +475,7 @@ final class EditedFileReaderTest extends TestCase
             sys_get_temp_dir(),
         );
 
-        (new ReadEditedFileMessageHandler(new EditedFileReader($files, $this->locks, $updates, $this->marks, $queue, $processor, $entries, $indexer)))(new ReadEditedFileMessage(9));
+        (new ReadEditedFileMessageHandler(new EditedFileReader($files, $this->locks, $updates, $this->marks, $queue, $processor, $indexer, $em)))(new ReadEditedFileMessage(9));
     }
 
     /** The path of the mark is as long as the system allows, and the name a new one has first is longer. */

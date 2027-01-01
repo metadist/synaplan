@@ -793,12 +793,8 @@ final class BackgroundIndexingTest extends TestCase
             $run = $this->spool()->load('a.txt', self::FILE) ?? self::fail('Nothing was put aside.');
             $run->attempts = 4;
             $this->spool()->save('a.txt', $run);
-            $store->beforeBegin = $comes;
-        } else {
-            $this->onRefresh = static function () use ($store, $comes): void {
-                $store->beforeBegin = $comes;
-            };
         }
+        $store->beforeBegin = $comes;
 
         $this->step(array_shift($this->queue) ?? self::fail('No worker was asked.'));
         self::assertTrue($newer?->pending, 'It waits until the worker has let go of the file.');
@@ -808,6 +804,45 @@ final class BackgroundIndexingTest extends TestCase
 
         self::assertSame(['The new text.'], array_column($this->entries(), 0));
         self::assertSame('vectorized', $this->file()->getStatus());
+    }
+
+    /** The same bytes, read again with another result. */
+    public function testATextThatIsReplacedAtTheVeryEndIsNotCalledSearchable(): void
+    {
+        $this->onRefresh = function (): void {
+            $this->newText = 'The new text.';
+        };
+
+        self::assertFalse($this->start(microtime(true) + 60)->success);
+        self::assertSame(['vectorizing', []], [$this->file()->getStatus(), $this->index]);
+    }
+
+    /** An upload without a source in a cloud can be replaced as well. The file of the one before goes a moment later. */
+    public function testAnUploadReplacedAtTheVeryEndIsNotCalledSearchable(): void
+    {
+        $this->onRefresh = function (): void {
+            $this->path = 'b.txt';
+            $this->file()->setFilePath('b.txt')->setStatus('uploaded');
+        };
+
+        $this->start(microtime(true) + 60);
+
+        self::assertSame('uploaded', $this->file()->getStatus());
+    }
+
+    public function testAnEmptiedFileLeavesTheIndexOnceNobodyWorksOnIt(): void
+    {
+        (new EditedFileMarks($this->dir))->set('a.txt', new EditedFileMark('r', true, false));
+        $this->index = [900 => new VectorChunk(self::USER, self::FILE, 'plans', 0, 900, 1, 1, 'What the file said before.', [0.1])];
+        $somebody = $this->locks->createLock('file-index-'.self::FILE);
+        $somebody->acquire();
+
+        self::assertFalse($this->indexer()->clear($this->file()));
+        self::assertCount(1, $this->index);
+
+        $somebody->release();
+        self::assertTrue($this->indexer()->clear($this->file()));
+        self::assertSame([], $this->index);
     }
 
     private function saveInTheEditor(): void
@@ -896,7 +931,7 @@ final class BackgroundIndexingTest extends TestCase
 
     private function completion(): IndexCompletion
     {
-        return new IndexCompletion($this->files(), $this->storage(), $this->spool(), new EditedFileMarks($this->dir), $this->createStub(RateLimitService::class), $this->createStub(UserRepository::class), $this->locks, $this->database(), new NullLogger());
+        return new IndexCompletion($this->files(), $this->storage(), $this->spool(), $this->rows(), new EditedFileMarks($this->dir), $this->createStub(RateLimitService::class), $this->createStub(UserRepository::class), $this->locks, $this->database(), new NullLogger());
     }
 
     private function database(): EntityManagerInterface
