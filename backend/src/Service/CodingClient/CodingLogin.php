@@ -17,7 +17,7 @@ use Symfony\Component\Clock\ClockInterface;
  * from a network the person was told about, and the caller says whether the
  * terminal got its key ({@see finish()}). That a question comes from the
  * terminal, and until when it may wait, is for the caller to know
- * ({@see CodingLoginTickets}).
+ * ({@see CodingLoginTickets}, {@see CodingLoginHolder}).
  *
  * Redis layout, nothing is kept in the database. A decision and the claim on
  * it are each written once and never changed, so two requests at the same
@@ -117,6 +117,12 @@ final readonly class CodingLogin
     {
         $outcome = $connected ? CodingLoginStatus::Connected : CodingLoginStatus::Expired;
         $this->redis->set(self::OUTCOME.$code, $outcome->value, self::DECIDED_SECONDS);
+    }
+
+    /** No terminal waits any more. The login cannot be allowed, and one allowed already lapses. */
+    public function abandon(string $code): void
+    {
+        $this->redis->delete(self::WAIT.$code);
     }
 
     public function status(string $code): CodingLoginStatus

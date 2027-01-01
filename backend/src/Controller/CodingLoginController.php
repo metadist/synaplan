@@ -7,11 +7,13 @@ namespace App\Controller;
 use App\Service\CodingClient\ClientNetwork;
 use App\Service\CodingClient\CodingClientConfig;
 use App\Service\CodingClient\CodingLogin;
+use App\Service\CodingClient\CodingLoginHolder;
 use App\Service\CodingClient\CodingLoginKeys;
 use App\Service\CodingClient\CodingLoginStatus;
 use App\Service\CodingClient\CodingLoginTickets;
 use OpenApi\Attributes as OA;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
+use Symfony\Component\HttpFoundation\Cookie;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -30,15 +32,22 @@ use Symfony\Component\Routing\Attribute\Route;
 #[OA\Tag(name: 'Coding clients')]
 final readonly class CodingLoginController
 {
-    /** The clients print the command without quotes, so none of its parts holds a space. */
-    private const COMMAND = ['curl', '-sf', '--retry', '300', '-d'];
+    /**
+     * The clients print the command without quotes, so none of its parts holds
+     * a space. `-b` names a file with cookies; without one, curl keeps those it
+     * gets in its memory and sends them back when it asks again.
+     */
+    private const COMMAND = ['curl', '-sf', '--retry', '300', '-b', 'in-memory', '-d'];
     /** The form field in which the command sends the secret of its login. */
     private const SECRET_FIELD = 'wait';
+    /** What the command holds in its memory ({@see CodingLoginHolder}). */
+    private const PROOF_COOKIE = 'coding_login';
 
     public function __construct(
         private CodingClientConfig $config,
         private CodingLoginKeys $keys,
         private CodingLoginTickets $tickets,
+        private CodingLoginHolder $holder,
         #[Autowire('%env(FRONTEND_URL)%')]
         private string $frontendUrl,
     ) {
@@ -54,7 +63,7 @@ final readonly class CodingLoginController
             required: ['auth', 'remote_config'],
             properties: [
                 new OA\Property(property: 'auth', type: 'object', required: ['command', 'env'], properties: [
-                    new OA\Property(property: 'command', type: 'array', items: new OA\Items(type: 'string'), description: 'Prints the API key once the person allowed the sign-in in the browser.', example: ['curl', '-sf', '--retry', '300', '-d', 'wait=1798718400.5f0c7d1e9a3b4c62', 'https://web.synaplan.com/oauth/cli/7K3MPQ9XWR2T']),
+                    new OA\Property(property: 'command', type: 'array', items: new OA\Items(type: 'string'), description: 'Prints the API key once the person allowed the sign-in in the browser.', example: ['curl', '-sf', '--retry', '300', '-b', 'in-memory', '-d', 'wait=1798718400.5f0c7d1e9a3b4c62', 'https://web.synaplan.com/oauth/cli/7K3MPQ9XWR2T']),
                     new OA\Property(property: 'env', type: 'string', example: 'SYNAPLAN_API_KEY', description: 'The name under which the client keeps the key.'),
                 ]),
                 new OA\Property(property: 'remote_config', type: 'object', required: ['url', 'headers'], properties: [
@@ -111,12 +120,12 @@ final readonly class CodingLoginController
         path: '/oauth/cli/{code}',
         operationId: 'codingLoginWait',
         summary: 'Ask for the API key of a sign-in',
-        description: 'Answers the key as plain text, once, after the person allowed the sign-in in the browser. Takes the secret of the login command as the form field `wait`. Refuses every request a browser sends.',
+        description: 'Answers the key as plain text, once, after the person allowed the sign-in in the browser. Takes the secret of the login command as the form field `wait`. The first answer sets the cookie `coding_login`, and every later request has to bring it. A request without it ends the sign-in. Refuses every request a browser sends.',
         tags: ['Coding clients'],
         parameters: [new OA\Parameter(name: 'code', in: 'path', required: true, schema: new OA\Schema(type: 'string'), example: '7K3MPQ9XWR2T')],
         responses: [
             new OA\Response(response: 200, description: 'The API key', content: new OA\MediaType(mediaType: 'text/plain', schema: new OA\Schema(type: 'string', example: 'sk_...'))),
-            new OA\Response(response: 403, description: 'Denied, not sent by the login command, or too many sign-ins were started from this address'),
+            new OA\Response(response: 403, description: 'Denied, not sent by the login command, asked for by a second program, or too many sign-ins were started from this address'),
             new OA\Response(response: 410, description: 'The code is used up, or the decision took too long'),
             new OA\Response(response: 429, description: 'Not decided yet; ask again after Retry-After seconds'),
         ],
@@ -127,14 +136,22 @@ final readonly class CodingLoginController
         if (null === $expiresAt || self::sentByABrowser($request)) {
             return $this->noStore(self::text("Only the login command can fetch this key.\n", Response::HTTP_FORBIDDEN));
         }
+        $proof = $this->holder->hold($code, $expiresAt, $request->cookies->getString(self::PROOF_COOKIE));
+        if (null === $proof) {
+            return $this->noStore(self::text("Another program asked for this sign-in too, so it ended. Run the login command again.\n", Response::HTTP_FORBIDDEN));
+        }
         ['status' => $status, 'key' => $key] = $this->keys->collect($code, $expiresAt, ClientNetwork::ofRequest($request));
 
-        return $this->noStore(match ($status) {
+        $answer = match ($status) {
             CodingLoginStatus::Waiting => self::text("Waiting until you allow the sign-in in the browser.\n", Response::HTTP_TOO_MANY_REQUESTS, ['Retry-After' => (string) CodingLogin::POLL_SECONDS]),
             CodingLoginStatus::Connected => self::text($key."\n", Response::HTTP_OK),
             CodingLoginStatus::Denied => self::text("The sign-in was not allowed.\n", Response::HTTP_FORBIDDEN),
             CodingLoginStatus::Approved, CodingLoginStatus::Expired => self::text("The sign-in took too long. Run the login command again.\n", Response::HTTP_GONE),
-        });
+        };
+        // Without an end of its own: the clock of the terminal may be wrong.
+        $answer->headers->setCookie(Cookie::create(self::PROOF_COOKIE, $proof, 0, '/oauth/cli/'.$code, null, $request->isSecure(), true, false, Cookie::SAMESITE_STRICT));
+
+        return $this->noStore($answer);
     }
 
     /** Browsers name the origin of every POST; curl never does. */

@@ -231,6 +231,7 @@ final class ChatStores
         'Service/Chat/Run/PumpHeartbeat',
         'Service/CloudWatch/ReadingSlots',
         'Service/CodingClient/CodingLogin',
+        'Service/CodingClient/CodingLoginHolder',
         'Service/Compute/ComputeConfig',
         'Service/Compute/ComputeFeatureStatusBuilder',
         'Service/Config/FeatureStatusReporter',

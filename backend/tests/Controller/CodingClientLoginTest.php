@@ -13,6 +13,7 @@ use App\Tests\Trait\AuthenticatedTestTrait;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Symfony\Component\BrowserKit\Cookie as BrowserKitCookie;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -26,6 +27,9 @@ final class CodingClientLoginTest extends WebTestCase
     private KernelBrowser $client;
     private User $person;
     private string $fullKey;
+
+    /** @var array<string, list<string>> the cookies each login command holds, by its path */
+    private array $curlMemory = [];
 
     protected function setUp(): void
     {
@@ -153,6 +157,35 @@ final class CodingClientLoginTest extends WebTestCase
 
         self::assertSame(200, $this->terminal($path, ['wait' => $secret])->getStatusCode());
         self::assertCount(1, $this->keys());
+    }
+
+    /** On a shared computer other people can read the command in the list of running programs. */
+    public function testWhenASecondProgramAsksNobodyGetsTheKey(): void
+    {
+        foreach ([false, true] as $isAllowed) {
+            ['code' => $code, 'secret' => $secret] = $this->waitingTerminal();
+            $path = '/oauth/cli/'.$code;
+            self::assertSame(429, $this->terminal($path, ['wait' => $secret])->getStatusCode(), 'the first program asks on');
+            if ($isAllowed) {
+                self::assertSame(200, $this->decide($code, true)[0]);
+            }
+
+            self::assertSame(403, $this->otherProgram($path, ['wait' => $secret])->getStatusCode());
+
+            self::assertSame('expired', $this->state($code)['status']);
+            self::assertSame(404, $this->decide($code, true)[0]);
+            self::assertSame(403, $this->terminal($path, ['wait' => $secret])->getStatusCode());
+        }
+        self::assertSame([], $this->keys());
+    }
+
+    public function testTheProofStaysWithTheCommand(): void
+    {
+        ['code' => $code] = $this->waitingTerminal();
+        [$cookie] = $this->client->getResponse()->headers->getCookies();
+
+        self::assertSame(['coding_login', '/oauth/cli/'.$code, true, 'strict', 0], [$cookie->getName(), $cookie->getPath(), $cookie->isHttpOnly(), $cookie->getSameSite(), $cookie->getExpiresTime()]);
+        self::assertMatchesRegularExpression('/^[0-9a-f]{32}$/', (string) $cookie->getValue());
     }
 
     public function testOnlyASignedInPersonDecides(): void
@@ -298,7 +331,26 @@ final class CodingClientLoginTest extends WebTestCase
     private function terminal(string $path, array $form, array $server = []): Response
     {
         $this->client->getCookieJar()->clear();
+        foreach ($this->curlMemory[$path] ?? [] as $cookie) {
+            $this->client->getCookieJar()->set(BrowserKitCookie::fromString($cookie));
+        }
         $this->client->request('POST', $path, $form, server: $server);
+        $answer = $this->client->getResponse();
+        $given = array_map(strval(...), $answer->headers->getCookies());
+        $this->curlMemory[$path] = [] === $given ? $this->curlMemory[$path] ?? [] : $given;
+
+        return $answer;
+    }
+
+    /**
+     * The same command in another program, which was given nothing yet.
+     *
+     * @param array{wait: string} $form
+     */
+    private function otherProgram(string $path, array $form): Response
+    {
+        $this->client->getCookieJar()->clear();
+        $this->client->request('POST', $path, $form);
 
         return $this->client->getResponse();
     }
