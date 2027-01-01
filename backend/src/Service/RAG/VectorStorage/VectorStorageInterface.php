@@ -161,6 +161,8 @@ interface VectorStorageInterface
      * @param int $userId User ID
      *
      * @return array<int, array{chunks: int, groupKey: string|null}> Map of fileId => info
+     *
+     * @throws \Throwable when the store does not answer: that is not the same as no files
      */
     public function getFilesWithChunks(int $userId): array;
 

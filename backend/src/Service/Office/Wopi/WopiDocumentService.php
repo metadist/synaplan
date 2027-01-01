@@ -107,8 +107,8 @@ final readonly class WopiDocumentService
             'UserFriendlyName' => $user->getDisplayName(),
             'UserCanWrite' => $canWrite,
             'ReadOnly' => !$canWrite,
-            'LastModifiedTime' => WopiTimestamp::format($version),
-            'Version' => (string) $version,
+            'LastModifiedTime' => $version,
+            'Version' => $version,
             'PostMessageOrigin' => $this->config->postMessageOrigin(),
             'SupportsLocks' => true,
             'SupportsGetLock' => true,
@@ -174,7 +174,7 @@ final readonly class WopiDocumentService
             }
 
             return new WopiHttpResult(Response::HTTP_OK, [
-                'LastModifiedTime' => WopiTimestamp::format($this->updates->version($file) ?? time()),
+                'LastModifiedTime' => $this->updates->version($file) ?? '',
             ]);
         });
     }

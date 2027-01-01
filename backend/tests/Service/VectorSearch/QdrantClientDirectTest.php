@@ -629,6 +629,18 @@ final class QdrantClientDirectTest extends TestCase
         }
     }
 
+    /** No answer is not the same as no files: the file list keeps what it knows. */
+    public function testAStoreThatDoesNotAnswerIsNotTakenForAnEmptyOne(): void
+    {
+        $down = $this->buildClient(['/points/scroll' => static fn (): MockResponse => new MockResponse('busy', ['http_code' => 500])]);
+        $missing = $this->buildClient(['/points/scroll' => static fn (): MockResponse => new MockResponse('{"status":{"error":"Not found: Collection `user_documents` doesn\'t exist!"}}', ['http_code' => 404])]);
+
+        $this->assertSame([], $missing->getFilesWithChunks(1), 'Nobody has indexed anything yet.');
+        $this->assertSame(0, $down->getDocumentStats(1)['total_chunks'] ?? null);
+        $this->expectException(\RuntimeException::class);
+        $down->getFilesWithChunks(1);
+    }
+
     public function testGetGlobalDocumentStatsReturnsTotalEvenWhenScrollFails(): void
     {
         // Only the count endpoint is routed; the scroll hits the default 599

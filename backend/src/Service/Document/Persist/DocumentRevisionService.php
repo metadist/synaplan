@@ -16,6 +16,7 @@ use App\Service\Document\Serializer\DocumentModelSerializer;
 use App\Service\File\FileHelper;
 use App\Service\File\Office\DocumentExportService;
 use App\Service\File\Office\DocumentThumbnailDispatcher;
+use App\Service\Office\Wopi\StoredDocumentWrite;
 use Doctrine\ORM\EntityManagerInterface;
 
 final readonly class DocumentRevisionService
@@ -27,6 +28,7 @@ final readonly class DocumentRevisionService
         private DocumentRenderer $renderer,
         private DocumentToolsConfig $config,
         private EntityManagerInterface $em,
+        private StoredDocumentWrite $writes,
         private string $uploadDir,
         private ?DocumentThumbnailDispatcher $thumbnails = null,
     ) {
@@ -104,8 +106,7 @@ final readonly class DocumentRevisionService
         if (null === $absolute) {
             return null;
         }
-        $this->renderer->render($model, $absolute);
-        FileHelper::setFilePermissions($absolute);
+        $this->render($file, $model, $absolute);
         $size = filesize($absolute);
         if (false !== $size) {
             $file->setFileSize($size);
@@ -152,8 +153,7 @@ final readonly class DocumentRevisionService
         if (null === $absolute) {
             throw new \RuntimeException('File has no on-disk path');
         }
-        $this->renderer->render($model, $absolute);
-        FileHelper::setFilePermissions($absolute);
+        $this->render($file, $model, $absolute);
         $size = filesize($absolute);
         if (false !== $size) {
             $file->setFileSize($size);
@@ -163,6 +163,14 @@ final readonly class DocumentRevisionService
         $this->em->flush();
         $this->invalidateExportCache($file);
         $this->thumbnails?->dispatchIfNeeded($file);
+    }
+
+    private function render(File $file, SpreadsheetModel|WordModel|DeckModel $model, string $absolute): void
+    {
+        $this->writes->run($file, function () use ($model, $absolute): void {
+            $this->renderer->render($model, $absolute);
+            FileHelper::setFilePermissions($absolute);
+        });
     }
 
     private function advanceUpdatedAt(File $file): void

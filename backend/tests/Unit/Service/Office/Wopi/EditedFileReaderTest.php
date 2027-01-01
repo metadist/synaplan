@@ -9,6 +9,7 @@ use App\Message\ReadEditedFileMessage;
 use App\MessageHandler\ReadEditedFileMessageHandler;
 use App\Model\EditedFileMark;
 use App\Repository\FileRepository;
+use App\Service\File\FileFailure;
 use App\Service\File\FileProcessor;
 use App\Service\File\Index\FileIndexer;
 use App\Service\File\Index\IndexOutcome;
@@ -16,9 +17,9 @@ use App\Service\File\Index\IndexRequest;
 use App\Service\File\Office\DocumentThumbnailDispatcher;
 use App\Service\File\Office\EditedFileMarks;
 use App\Service\File\Office\OfficeConverterClient;
-use App\Service\Multitask\Execution\InputFileText;
 use App\Service\Office\Wopi\EditedFileQueue;
 use App\Service\Office\Wopi\EditedFileReader;
+use App\Service\Office\Wopi\StoredDocumentWrite;
 use App\Service\Office\Wopi\WopiFileUpdate;
 use App\Service\Office\Wopi\WopiLockStore;
 use App\Service\RAG\VectorStorage\VectorStorageFacade;
@@ -31,6 +32,7 @@ use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\Lock\LockFactory;
 use Symfony\Component\Lock\Store\InMemoryStore;
 use Symfony\Component\Messenger\Envelope;
+use Symfony\Component\Messenger\Exception\TransportException;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Messenger\Stamp\DelayStamp;
 
@@ -48,9 +50,14 @@ final class EditedFileReaderTest extends TestCase
     /** @var array{string, array<string, mixed>}|\Throwable what the readers say */
     private array|\Throwable $content = ['What it says now', []];
     private bool $isIndexed = true;
+    private bool $isPending = false;
+    private bool $isQueueDown = false;
 
     /** @var (\Closure(): void)|null what happens while the file is read */
-    private ?\Closure $meanwhile = null;
+    private ?\Closure $whileRead = null;
+
+    /** @var (\Closure(): void)|null what happens while the file is indexed */
+    private ?\Closure $whileIndexed = null;
 
     protected function setUp(): void
     {
@@ -80,8 +87,75 @@ final class EditedFileReaderTest extends TestCase
         $this->saved(isSearchable: false);
         $this->read();
 
-        $this->assertSame(['read as attachment'], $this->done);
+        $this->assertSame(['read'], $this->done);
+        $this->assertSame(['What it says now', 'extracted', File::VECTOR_STATE_NONE], [$this->file->getFileText(), $this->file->getStatus(), $this->file->getVectorState()]);
         $this->assertNull($this->marks->of('notes.docx'));
+    }
+
+    /** "Make searchable" works while the document is open, and the last save knew nothing of it. */
+    public function testAFileMadeSearchableAfterItsLastSaveStaysSearchable(): void
+    {
+        $this->saved(isSearchable: false);
+        $this->file->setVectorState(File::VECTOR_STATE_VECTORIZED)->setChunkCount(2);
+        $this->isIndexed = false;
+        $this->assertFailedReading();
+        $this->assertTrue($this->marks->of('notes.docx')?->isSearchable, 'The next try knows it, too.');
+
+        $this->isIndexed = true;
+        $this->done = [];
+        $this->read();
+        $this->assertSame(['read', 'drop entries', 'index: What it says now in offers'], $this->done);
+    }
+
+    public function testAFileMadeSearchableWhileItIsReadIsIndexedWithWhatWasRead(): void
+    {
+        $this->saved(isSearchable: false);
+        $this->whileRead = function (): void {
+            $this->file->setVectorState(File::VECTOR_STATE_VECTORIZED)->setChunkCount(2);
+        };
+        $this->read();
+
+        $this->assertSame(['read', 'drop entries', 'index: What it says now in offers'], $this->done);
+        $this->assertNull($this->marks->of('notes.docx'));
+    }
+
+    /** A chat changed the file, or somebody restored a version, in the seconds it took to read it. */
+    public function testAFileWrittenByAnotherWhileItIsReadKeepsTheTextOfThatOne(): void
+    {
+        $this->saved(isSearchable: true);
+        $this->whileRead = function (): void {
+            (new StoredDocumentWrite($this->locks, $this->marks, new EditedFileQueue($this->bus(), new NullLogger())))->run($this->file, function (): void {
+                $this->done[] = 'written';
+                $this->file->setFileText('What the chat wrote');
+            });
+        };
+        $this->read();
+
+        $this->assertSame(['read', 'written', 'ask in 0', 'ask in '.self::ABANDONED], $this->done);
+        $this->assertSame('What the chat wrote', $this->file->getFileText());
+        $this->assertTrue($this->marks->of('notes.docx')?->isSearchable);
+    }
+
+    public function testAFileThatWaitsForNoReaderIsJustWritten(): void
+    {
+        $write = new StoredDocumentWrite($this->locks, $this->marks, new EditedFileQueue($this->bus(), new NullLogger()));
+        $write->run($this->file, function (): void {
+            $this->done[] = 'written';
+        });
+
+        $this->assertSame(['written'], $this->done);
+        $this->assertNull($this->marks->of('notes.docx'));
+    }
+
+    public function testAMarkThatCannotBeWrittenLeavesTheOneBefore(): void
+    {
+        $this->saved(isSearchable: true);
+        $before = $this->marks->of('notes.docx');
+
+        $this->assertFalse($this->marks->set('gone/notes.docx', new EditedFileMark('b', false, false)));
+        $this->assertEquals($before, $this->marks->of('notes.docx'));
+        $this->assertTrue($this->marks->set('notes.docx', new EditedFileMark('b', false, false)));
+        $this->assertSame('b', $this->marks->of('notes.docx')?->revision);
     }
 
     public function testAFileThatWasNotSavedIsNotRead(): void
@@ -111,14 +185,52 @@ final class EditedFileReaderTest extends TestCase
         $this->done = [];
         $this->file->setUpdatedAt(time() - 1000);
         $this->read();
-        $this->assertSame(['read as attachment'], $this->done, 'That process died.');
+        $this->assertSame(['read'], $this->done, 'That process died.');
     }
 
-    /** What was read is about the version before, and its text and entries must not pass for the new one. */
-    public function testASaveWhileItIsReadLeavesTheFileUnread(): void
+    /** The one that is slower would write its older text over the newer one. */
+    public function testOnlyOneReadsAFileAtATime(): void
     {
         $this->saved(isSearchable: true);
-        $this->meanwhile = fn () => $this->saved(isSearchable: true);
+        $this->whileRead = function (): void {
+            $this->whileRead = null;
+            $this->read();
+        };
+        $this->read();
+
+        $this->assertSame(['read', 'ask in 30', 'drop entries', 'index: What it says now in offers'], $this->done);
+    }
+
+    public function testASaveWhileItIsReadChangesNothing(): void
+    {
+        $this->saved(isSearchable: true);
+        $this->whileRead = fn () => $this->saved(isSearchable: true);
+        $this->read();
+
+        $this->assertSame(['read', 'ask in '.self::ABANDONED], $this->done, 'The search keeps what it has.');
+        $this->assertSame(['', 3], [$this->file->getFileText(), $this->file->getChunkCount()]);
+        $this->assertNotNull($this->marks->of('notes.docx'));
+    }
+
+    /** Whatever replaces or deletes the file takes the mark along. */
+    public function testAFileThatWasReplacedMeanwhileKeepsWhatItGot(): void
+    {
+        $this->saved(isSearchable: true);
+        $this->whileRead = function (): void {
+            $this->marks->clear('notes.docx');
+            $this->file->setFileText('From somewhere else');
+        };
+        $this->read();
+
+        $this->assertSame(['read'], $this->done);
+        $this->assertSame('From somewhere else', $this->file->getFileText());
+    }
+
+    /** What was indexed is about the version before, and its text and entries must not pass for the new one. */
+    public function testASaveWhileItIsIndexedLeavesTheFileUnread(): void
+    {
+        $this->saved(isSearchable: true);
+        $this->whileIndexed = fn () => $this->saved(isSearchable: true);
         $this->read();
 
         $this->assertSame(['read', 'drop entries', 'index: What it says now in offers', 'ask in '.self::ABANDONED], $this->done);
@@ -151,6 +263,40 @@ final class EditedFileReaderTest extends TestCase
         $this->assertSame(true, $this->marks->of('notes.docx')?->isSearchable);
     }
 
+    /** Nobody else would ask for this file again, so the message must not count as done. */
+    public function testAQueueThatIsDownDoesNotEndTheAsking(): void
+    {
+        $this->saved(isSearchable: true);
+        $this->locks->lock(9, 'held');
+        $this->isQueueDown = true;
+        $this->assertFailedReading();
+
+        $this->locks->unlock(9, 'held');
+        $this->file->setStatus('extracting');
+        $this->assertFailedReading();
+    }
+
+    public function testALargeFileIsDoneWhenItsOwnRunGoesOn(): void
+    {
+        $this->saved(isSearchable: true);
+        $this->isPending = true;
+        $this->read();
+
+        $this->assertNull($this->marks->of('notes.docx'));
+    }
+
+    /** With a password on it, for instance. What it said before is not for the search any more. */
+    public function testADocumentNobodyCanOpenSaysSo(): void
+    {
+        $this->saved(isSearchable: true);
+        $this->content = ['', ['error' => 'encrypted', 'refused' => true]];
+        $this->read();
+
+        $this->assertSame(['read', 'drop entries'], $this->done);
+        $this->assertSame([File::VECTOR_STATE_FAILED, FileFailure::NO_TEXT, 0], [$this->file->getVectorState(), $this->file->getFailure(), $this->file->getChunkCount()]);
+        $this->assertNull($this->marks->of('notes.docx'));
+    }
+
     public function testAnAttachmentNobodyCouldReadIsAskedAgain(): void
     {
         $this->saved(isSearchable: false);
@@ -167,18 +313,6 @@ final class EditedFileReaderTest extends TestCase
         $this->assertSame(['read', 'drop entries'], $this->done);
         $this->assertSame([File::VECTOR_STATE_NONE, 0], [$this->file->getVectorState(), $this->file->getChunkCount()]);
         $this->assertNull($this->marks->of('notes.docx'));
-    }
-
-    public function testACopyStaysOutdatedWhenItsSourceHasSomethingNewer(): void
-    {
-        $this->saved(isSearchable: true);
-        $this->file->setStale(true);
-        $this->meanwhile = function (): void {
-            $this->file->setStale(false);
-        };
-        $this->read();
-
-        $this->assertTrue($this->file->isStale());
     }
 
     private function saved(bool $isSearchable): void
@@ -201,15 +335,10 @@ final class EditedFileReaderTest extends TestCase
     {
         $files = $this->createStub(FileRepository::class);
         $files->method('find')->willReturn($this->file);
-        $texts = $this->createStub(InputFileText::class);
-        $texts->method('read')->willReturnCallback(function (): ?string {
-            $this->done[] = 'read as attachment';
-
-            return \is_array($this->content) && '' !== $this->content[0] ? $this->content[0] : null;
-        });
         $processor = $this->createStub(FileProcessor::class);
         $processor->method('extractText')->willReturnCallback(function (): array {
             $this->done[] = 'read';
+            ($this->whileRead ?? static fn () => null)();
 
             return \is_array($this->content) ? $this->content : throw $this->content;
         });
@@ -222,18 +351,15 @@ final class EditedFileReaderTest extends TestCase
         $indexer = $this->createStub(FileIndexer::class);
         $indexer->method('index')->willReturnCallback(function (File $file, IndexRequest $request): IndexOutcome {
             $this->done[] = 'index: '.$request->text.' in '.$request->groupKey;
-            ($this->meanwhile ?? static fn () => null)();
+            ($this->whileIndexed ?? static fn () => null)();
 
-            return $this->isIndexed ? IndexOutcome::done(3, $request->groupKey, 'qdrant') : IndexOutcome::failed($request->groupKey);
+            return match (true) {
+                !$this->isIndexed => IndexOutcome::failed($request->groupKey),
+                $this->isPending => IndexOutcome::pending(3, $request->groupKey, 'qdrant'),
+                default => IndexOutcome::done(3, $request->groupKey, 'qdrant'),
+            };
         });
-        $bus = $this->createStub(MessageBusInterface::class);
-        $bus->method('dispatch')->willReturnCallback(function (object $message, array $stamps): Envelope {
-            $delay = $stamps[0] ?? null;
-            $this->done[] = 'ask in '.($delay instanceof DelayStamp ? intdiv($delay->getDelay(), 1000) : 0);
-
-            return new Envelope($message);
-        });
-        $queue = new EditedFileQueue($bus, new NullLogger());
+        $queue = new EditedFileQueue($this->bus(), new NullLogger());
         $updates = new WopiFileUpdate(
             $this->createStub(EntityManagerInterface::class),
             new DocumentThumbnailDispatcher($this->createStub(MessageBusInterface::class), new OfficeConverterClient(new MockHttpClient(), new NullLogger(), '', 1000)),
@@ -244,6 +370,22 @@ final class EditedFileReaderTest extends TestCase
             sys_get_temp_dir(),
         );
 
-        (new ReadEditedFileMessageHandler(new EditedFileReader($files, $this->locks, $updates, $this->marks, $queue, $texts, $processor, $entries, $indexer)))(new ReadEditedFileMessage(9));
+        (new ReadEditedFileMessageHandler(new EditedFileReader($files, $this->locks, $updates, $this->marks, $queue, $processor, $entries, $indexer)))(new ReadEditedFileMessage(9));
+    }
+
+    private function bus(): MessageBusInterface
+    {
+        $bus = $this->createStub(MessageBusInterface::class);
+        $bus->method('dispatch')->willReturnCallback(function (object $message, array $stamps): Envelope {
+            if ($this->isQueueDown) {
+                throw new TransportException('no connection');
+            }
+            $delay = $stamps[0] ?? null;
+            $this->done[] = 'ask in '.($delay instanceof DelayStamp ? intdiv($delay->getDelay(), 1000) : 0);
+
+            return new Envelope($message);
+        });
+
+        return $bus;
     }
 }

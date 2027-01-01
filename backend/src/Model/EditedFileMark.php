@@ -19,6 +19,17 @@ final readonly class EditedFileMark
     ) {
     }
 
+    /** The same for the version that is stored now. */
+    public function renewed(): self
+    {
+        return new self(self::newRevision(), $this->isSearchable, $this->isAwaited);
+    }
+
+    public static function newRevision(): string
+    {
+        return bin2hex(random_bytes(8));
+    }
+
     public static function fromJson(string $json): ?self
     {
         $data = json_decode($json, true);

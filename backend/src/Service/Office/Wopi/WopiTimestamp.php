@@ -5,29 +5,36 @@ declare(strict_types=1);
 namespace App\Service\Office\Wopi;
 
 /**
- * Collabora compares the PutFile timestamp with the CheckFileInfo value as a
- * string. The format is the one CODE sends back: ISO-8601 UTC with seven
- * fractional digits. A header that parses to the same second also matches,
- * so a client that drops trailing zeros is not a conflict.
+ * Which version of the stored bytes the editor knows. It gets this as the time
+ * of the last change, and says it back with every save.
+ *
+ * The digits behind the second are made from the bytes: a storage keeps whole
+ * seconds only, and whoever else writes the file in the same one, such as a
+ * chat edit or a restored version, would pass for no change at all.
  */
 final class WopiTimestamp
 {
-    public static function format(int $unix): string
+    private const DIGITS = 6;
+
+    /** @param string $hash of the bytes, in hexadecimal digits */
+    public static function format(int $unix, string $hash): string
     {
-        return gmdate('Y-m-d\TH:i:s', $unix).'.0000000Z';
+        $fraction = hexdec(substr($hash, 0, 12)) % 10 ** self::DIGITS;
+
+        // CODE writes seven digits behind the second itself.
+        return gmdate('Y-m-d\TH:i:s', $unix).sprintf('.%0'.self::DIGITS.'d0Z', $fraction);
     }
 
-    public static function matches(string $header, int $unix): bool
+    /** A client may leave out the zeros at the end. */
+    public static function matches(string $header, string $version): bool
     {
-        $header = trim($header);
-        if ('' === $header) {
-            return false;
-        }
-        if (hash_equals(self::format($unix), $header)) {
-            return true;
-        }
-        $parsed = strtotime($header);
+        return '' !== trim($header) && self::withoutZeros($header) === self::withoutZeros($version);
+    }
 
-        return false !== $parsed && $parsed === $unix;
+    private static function withoutZeros(string $time): string
+    {
+        $time = rtrim(trim($time), 'Z');
+
+        return str_contains($time, '.') ? rtrim(rtrim($time, '0'), '.') : $time;
     }
 }

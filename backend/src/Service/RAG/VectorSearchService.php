@@ -397,7 +397,12 @@ final readonly class VectorSearchService
     private function indexedFilesForOwner(array &$filesByOwner, int $ownerId): array
     {
         if (!isset($filesByOwner[$ownerId])) {
-            $filesByOwner[$ownerId] = $this->vectorStorage->getFilesWithChunks($ownerId);
+            try {
+                $filesByOwner[$ownerId] = $this->vectorStorage->getFilesWithChunks($ownerId);
+            } catch (\Throwable $e) {
+                $this->logger->warning('VectorSearchService: the shared files could not be counted', ['owner_id' => $ownerId, 'error' => $e->getMessage()]);
+                $filesByOwner[$ownerId] = [];
+            }
         }
 
         return $filesByOwner[$ownerId];

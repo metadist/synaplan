@@ -501,7 +501,9 @@
                       @change="onFilterChange"
                     >
                       <option value="">{{ $t('files.filter.vectorized') }}</option>
-                      <option value="vectorized">{{ $t('files.filter.vectorizedYes') }}</option>
+                      <option value="vectorized,stale">
+                        {{ $t('files.filter.vectorizedYes') }}
+                      </option>
                       <option value="none,pending,failed">
                         {{ $t('files.filter.vectorizedNo') }}
                       </option>

@@ -57,7 +57,8 @@ final readonly class FileListService
         $result = $this->fileRepository->findByUserPaginated($userId, $groupKey, $offset, $limit, $vectorFileIds, $filters);
         $files = $result['files'];
 
-        $allChunks = $this->getUserVectorChunks($userId);
+        $found = $this->getUserVectorChunks($userId);
+        $allChunks = $found ?? [];
         $vectorChunkMap = $this->resolveVectorGroupKeys($files, $allChunks);
 
         // Resolve each file's owning chat (via its originating message) in one
@@ -68,7 +69,9 @@ final readonly class FileListService
 
         // Fix-on-read: keep BVECTORSTATE/BCHUNKCOUNT in sync with the authoritative
         // vector store so the list renders truthfully with no per-row Qdrant call.
-        $this->syncVectorState($files, $allChunks);
+        if (null !== $found) {
+            $this->syncVectorState($files, $found);
+        }
 
         $groupKeys = array_filter(array_map(
             static fn (File $mf): ?string => self::rowGroupKey($mf, $vectorChunkMap),
@@ -259,18 +262,18 @@ final readonly class FileListService
 
     /**
      * Fetch the vector chunk map for a user (fileId => ['chunks' => int, 'groupKey' => string|null]).
-     * Returns an empty map if the vector store is unavailable.
+     * Null when the store does not answer: that says nothing about the files.
      *
-     * @return array<int, array{chunks: int, groupKey: string|null}>
+     * @return array<int, array{chunks: int, groupKey: string|null}>|null
      */
-    private function getUserVectorChunks(int $userId): array
+    private function getUserVectorChunks(int $userId): ?array
     {
         try {
             return $this->vectorStorageFacade->getFilesWithChunks($userId);
         } catch (\Throwable $e) {
             $this->logger->warning('FileListService: Vector store chunk lookup failed', ['error' => $e->getMessage()]);
 
-            return [];
+            return null;
         }
     }
 
