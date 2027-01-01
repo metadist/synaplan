@@ -24,6 +24,15 @@ here is the platform, so the integration point is the platform's WOPI app:
   app already holds for that user. If `richdocuments` offers no hook,
   contribute one upstream (small, in their interest) and fall back to
   instructing the admin to set `coolwsd.xml` `ai.*` to Synaplan.
+  Checked 2027-01-01 against `richdocuments` 12.0.4: there is no hook for
+  `UserPrivateInfo`, and none is needed. Nextcloud lets an app register a
+  middleware for the requests of every app
+  (`registerMiddleware($class, global: true)`, since Nextcloud 26). In
+  `afterController()` ours adds the keys to the answer of
+  `WopiController::checkFileInfo()`, for the person the WOPI token belongs
+  to. What is missing on our side is an endpoint that gives the signed-in
+  person the same settings the editor view gets (`EditorAssistant`), with a
+  key of the scope `office:assistant`. It follows Epic 1.2.
 - **OpenCloud**: the WOPI app is Go; check whether it forwards
   `UserPrivateInfo`. Our extension already performs RFC 8693 token exchange
   to obtain a Synaplan-scoped token — mint the gateway API key from that.
