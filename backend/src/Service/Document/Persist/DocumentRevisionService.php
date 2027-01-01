@@ -52,16 +52,18 @@ final readonly class DocumentRevisionService
         SpreadsheetModel|WordModel|DeckModel $model,
         string $summary,
         string $source = DocumentRevision::SOURCE_MODEL,
-        ?string $absolutePath = null,
     ): DocumentRevision {
+        $revision = $this->record($file, $model, $summary, $source);
+        $this->thumbnails?->dispatchIfNeeded($file);
+
+        return $revision;
+    }
+
+    private function record(File $file, SpreadsheetModel|WordModel|DeckModel $model, string $summary, string $source): DocumentRevision
+    {
         $latest = $this->latestFor($file);
         $version = (null === $latest ? 0 : $latest->getVersion()) + 1;
         $json = $this->serializer->encode($model);
-        $sha = null;
-        $path = $absolutePath ?? $this->absolutePath($file);
-        if (is_string($path) && is_file($path)) {
-            $sha = hash_file('sha256', $path) ?: null;
-        }
 
         $revision = new DocumentRevision();
         $revision->setFileId((int) $file->getId());
@@ -71,7 +73,7 @@ final readonly class DocumentRevisionService
         $revision->setModel($json);
         $revision->setSummary($summary);
         $revision->setSource($source);
-        $revision->setBinarySha($sha);
+        $revision->setBinarySha($this->currentBinarySha($file));
         $revision->setCreated(time());
         $this->em->persist($revision);
         $this->em->flush();
@@ -80,7 +82,6 @@ final readonly class DocumentRevisionService
         $this->dropThumbnail($file);
         $this->em->flush();
         $this->invalidateExportCache($file);
-        $this->thumbnails?->dispatchIfNeeded($file);
 
         $keep = $this->config->keepRevisions();
         $all = $this->revisions->listForFile((int) $file->getId());
@@ -102,21 +103,10 @@ final readonly class DocumentRevisionService
             return null;
         }
         $model = $this->serializer->decode($revision->getModel());
-        $absolute = $this->absolutePath($file);
-        if (null === $absolute) {
+        if (null === $this->absolutePath($file)) {
             return null;
         }
-        $this->render($file, $model, $absolute);
-        $size = filesize($absolute);
-        if (false !== $size) {
-            $file->setFileSize($size);
-        }
-        $this->advanceUpdatedAt($file);
-        $this->dropThumbnail($file);
-        $this->em->flush();
-        $this->append($file, $model, 'Restored version '.$version, DocumentRevision::SOURCE_MODEL, $absolute);
-        $this->invalidateExportCache($file);
-        $this->thumbnails?->dispatchIfNeeded($file);
+        $this->write($file, $model, 'Restored version '.$version);
 
         return $file;
     }
@@ -136,41 +126,49 @@ final readonly class DocumentRevisionService
         return hash_file('sha256', $path) ?: null;
     }
 
-    public function binaryMatchesLatest(File $file): bool
+    /**
+     * Puts a new version in the place of the stored one and records it.
+     * Nobody saves in the editor in between, so the record is about exactly
+     * these bytes.
+     *
+     * @param string|null $openedSha the bytes the new version was made from; without them it replaces whatever is stored
+     *
+     * @return DocumentRevision|null null when something else is stored by now: nothing was written
+     */
+    public function write(File $file, SpreadsheetModel|WordModel|DeckModel $model, string $summary, ?string $openedSha = null): ?DocumentRevision
     {
-        $latest = $this->latestFor($file);
-        if (null === $latest || null === $latest->getBinarySha()) {
-            return true;
-        }
-        $current = $this->currentBinarySha($file);
+        $absolute = $this->absolutePath($file) ?? throw new \RuntimeException('File has no on-disk path');
+        $revision = $this->writes->run(
+            $file,
+            $absolute,
+            fn (): bool => null === $openedSha || $openedSha === $this->currentBinarySha($file),
+            function () use ($file, $model, $summary, $absolute): DocumentRevision {
+                $this->render($model, $absolute);
+                $file->setFileSize((int) filesize($absolute));
+                $this->advanceUpdatedAt($file);
 
-        return null !== $current && hash_equals($latest->getBinarySha(), $current);
+                return $this->record($file, $model, $summary, DocumentRevision::SOURCE_MODEL);
+            },
+        );
+        if (null !== $revision) {
+            $this->thumbnails?->dispatchIfNeeded($file);
+        }
+
+        return $revision;
     }
 
-    public function writeBinary(File $file, SpreadsheetModel|WordModel|DeckModel $model): void
+    /** Beside the stored file first: somebody may read that one at this moment, and a version that could not be made is none. */
+    private function render(SpreadsheetModel|WordModel|DeckModel $model, string $absolute): void
     {
-        $absolute = $this->absolutePath($file);
-        if (null === $absolute) {
-            throw new \RuntimeException('File has no on-disk path');
-        }
-        $this->render($file, $model, $absolute);
-        $size = filesize($absolute);
-        if (false !== $size) {
-            $file->setFileSize($size);
-        }
-        $this->advanceUpdatedAt($file);
-        $this->dropThumbnail($file);
-        $this->em->flush();
-        $this->invalidateExportCache($file);
-        $this->thumbnails?->dispatchIfNeeded($file);
-    }
+        $isReplaced = FileHelper::ensureParentDirectory($absolute) && FileHelper::replaceBy($absolute, function (string $temporary) use ($model): bool {
+            $this->renderer->render($model, $temporary);
+            FileHelper::setFilePermissions($temporary);
 
-    private function render(File $file, SpreadsheetModel|WordModel|DeckModel $model, string $absolute): void
-    {
-        $this->writes->run($file, function () use ($model, $absolute): void {
-            $this->renderer->render($model, $absolute);
-            FileHelper::setFilePermissions($absolute);
+            return is_file($temporary);
         });
+        if (!$isReplaced) {
+            throw new \RuntimeException('The storage did not take the new version of a document');
+        }
     }
 
     private function advanceUpdatedAt(File $file): void

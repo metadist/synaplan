@@ -116,6 +116,29 @@ class FileRepositoryTest extends KernelTestCase
         return $file;
     }
 
+    /** A file that was changed since it was read is found with the text before, if it ever had any entries. */
+    public function testWhatTheSearchFindsCanBeListed(): void
+    {
+        $user = $this->createUser('searchable-'.bin2hex(random_bytes(4)));
+        foreach ([['vectorized', 3], ['stale', 3], ['stale', 0], ['none', 0], ['pending', 0], ['failed', 0], ['not_applicable', 0]] as [$state, $chunks]) {
+            $this->storedFile($user, 'extracted', 'text')->setVectorState($state)->setChunkCount($chunks)->setFileName($state.'-'.$chunks)->setGroupKey('Offers');
+        }
+        $this->em->flush();
+        $list = function (string $filter) use ($user): array {
+            $names = array_map(static fn (File $file): string => $file->getFileName(), $this->repository->findByUserPaginated((int) $user->getId(), null, 0, 50, filters: ['vector_state' => $filter])['files']);
+            sort($names);
+            self::assertSame(\count($names), $this->repository->getGroupCountsByUser((int) $user->getId(), ['vector_state' => $filter])['Offers'] ?? 0);
+
+            return $names;
+        };
+
+        self::assertSame(['stale-3', 'vectorized-3'], $list('searchable'));
+        self::assertSame(['failed-0', 'none-0', 'pending-0', 'stale-0'], $list('not_searchable'));
+        self::assertSame(['stale-3', 'vectorized-3'], $list('vectorized,searchable'));
+        self::assertSame(['stale-0', 'stale-3'], $list('stale'));
+        self::assertSame(['not_applicable-0', 'stale-3', 'vectorized-3'], $list('not_applicable, searchable'));
+    }
+
     public function testFindFilesByChatIdReturnsEmptyForInvalidChatId(): void
     {
         $this->assertSame([], $this->repository->findFilesByChatId(1, 0));

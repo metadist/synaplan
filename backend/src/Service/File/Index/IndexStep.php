@@ -235,7 +235,7 @@ final readonly class IndexStep
 
             return;
         }
-        if (!$this->completion->succeed($file, $run->stored, $run, $path, $run->version)) {
+        if (!$this->completion->succeed($file, $run->stored, $run, $path, $run->version, $run->stamp)) {
             // Moved or replaced at the last moment: a moved one is done after another look.
             if ($this->isCurrent($run, $this->rows->find($run->fileId)) && $this->spool->save($path, $run)) {
                 $this->bus->dispatch(new IndexFileChunks($run->userId, $run->fileId, $run->token, $run->step));

@@ -12,6 +12,7 @@ use App\Repository\UserRepository;
 use App\Service\File\FileProcessor;
 use App\Service\Multitask\Execution\InputFileText;
 use App\Service\RateLimitService;
+use App\Tests\Support\StoredDocumentReadings;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
@@ -19,6 +20,8 @@ use Psr\Log\NullLogger;
 
 final class InputFileTextTest extends TestCase
 {
+    use StoredDocumentReadings;
+
     public function testTextOnTheDescriptorIsUsedAsItIs(): void
     {
         $processor = $this->createMock(FileProcessor::class);
@@ -148,6 +151,7 @@ final class InputFileTextTest extends TestCase
             $files,
             $users,
             $processor ?? $this->createStub(FileProcessor::class),
+            $this->storedDocumentReading(),
             $rateLimits ?? $this->createStub(RateLimitService::class),
             $this->createStub(EntityManagerInterface::class),
             new NullLogger(),

@@ -7,15 +7,19 @@ namespace App\Tests\Service\File;
 use App\Entity\File;
 use App\Entity\User;
 use App\Repository\FileRepository;
+use App\Service\File\CloudFileVersion;
 use App\Service\File\FileFailure;
 use App\Service\File\FileGroupSorter;
 use App\Service\File\FileProcessor;
 use App\Service\File\FileStorageService;
 use App\Service\File\FileUploadService;
 use App\Service\File\Index\FileIndexer;
+use App\Service\File\UploadOptions;
+use App\Service\File\UploadRefusal;
 use App\Service\RAG\VectorStorage\VectorStorageFacade;
 use App\Service\RateLimitService;
 use App\Service\Usage\StorageQuotaService;
+use App\Tests\Support\StoredDocumentReadings;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
@@ -32,6 +36,8 @@ use Symfony\Component\HttpFoundation\File\UploadedFile;
 #[\PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations]
 final class FileUploadServiceTranscriptionErrorTest extends TestCase
 {
+    use StoredDocumentReadings;
+
     private FileProcessor&MockObject $fileProcessor;
     private EntityManagerInterface&MockObject $em;
     private RateLimitService&MockObject $rateLimitService;
@@ -49,17 +55,17 @@ final class FileUploadServiceTranscriptionErrorTest extends TestCase
             ->willReturn(['allowed' => true, 'used' => 0, 'limit' => 100]);
     }
 
-    private function makeService(): FileUploadService
+    private function makeService(?StorageQuotaService $quota = null, ?FileRepository $files = null): FileUploadService
     {
         return new FileUploadService(
             $this->storageService,
-            $this->fileProcessor,
+            $this->storedFileText($this->fileProcessor, $this->em),
             $this->createStub(FileIndexer::class),
             $this->createStub(VectorStorageFacade::class),
-            $this->createStub(StorageQuotaService::class),
+            $quota ?? $this->createStub(StorageQuotaService::class),
             $this->rateLimitService,
             $this->createStub(FileGroupSorter::class),
-            $this->createStub(FileRepository::class),
+            $files ?? $this->createStub(FileRepository::class),
             $this->em,
             new NullLogger(),
         );
@@ -253,6 +259,61 @@ final class FileUploadServiceTranscriptionErrorTest extends TestCase
         $this->assertSame([], $batch['errors']);
         $this->assertCount(1, $batch['files']);
         $this->assertSame(['error', 'Unable to extract information from this file.'], [$batch['files'][0]['status'], $batch['files'][0]['error']]);
+    }
+
+    /**
+     * The upload found the copy of its cloud file, and then somebody changed
+     * that one in the office editor. It stays, so nothing is freed for the new one.
+     */
+    public function testAnUploadBesideAChangedCopyHasToFitOnItsOwn(): void
+    {
+        $copy = (new File())->setUserId(1)->setSource('nextcloud')->setSourceId('77')->setFileSize(900)->setFilePath('old.pdf');
+        $files = $this->createStub(FileRepository::class);
+        $files->method('findForOverwrite')->willReturn($copy);
+        $this->em->method('refresh')->willReturnCallback(static fn () => CloudFileVersion::detach($copy));
+        $this->em->expects(self::never())->method('persist');
+        $this->storageService->method('storeUploadedFile')->willReturn(['success' => true, 'path' => 'new.pdf', 'extension' => 'pdf', 'size' => 1000, 'mime' => 'application/pdf']);
+        $this->storageService->expects(self::once())->method('deleteFile')->with('new.pdf')->willReturn(true);
+        $asked = [];
+        $quota = $this->createStub(StorageQuotaService::class);
+        $quota->method('checkStorageLimit')->willReturnCallback(static function (User $user, int $size, int $freed = 0) use (&$asked): void {
+            unset($user);
+            $asked[] = $freed;
+            0 === $freed && throw new \RuntimeException('Storage limit exceeded.');
+        });
+        $tmp = (string) tempnam(sys_get_temp_dir(), 'copy_');
+
+        try {
+            $batch = $this->makeService($quota, $files)->uploadBatch([new UploadedFile($tmp, 'Plan.pdf', 'application/pdf', null, true)], $this->makeUser(), null, 'store', new UploadOptions('nextcloud', sourceId: '77', overwrite: true));
+        } finally {
+            @unlink($tmp);
+        }
+
+        self::assertSame([900, 0], $asked);
+        self::assertSame([[], UploadRefusal::STORAGE_FULL], [$batch['files'], $batch['errors'][0]['code']]);
+        self::assertSame('old.pdf', $copy->getFilePath());
+    }
+
+    /** Whoever reads the file after it was changed in the office editor waits for that. */
+    public function testAFileThatIsReadToIndexItAgainSaysSo(): void
+    {
+        $file = (new File())->setUserId(1)->setFilePath('a.docx')->setFileName('a.docx')->setFileType('docx')->setStatus('uploaded')->setFileText('');
+        $path = (string) tempnam(sys_get_temp_dir(), 'again_');
+        $this->storageService->method('getAbsolutePath')->willReturn($path);
+        $status = null;
+        $this->fileProcessor->method('extractText')->willReturnCallback(static function () use ($file, &$status): array {
+            $status = $file->getStatus();
+
+            return ['', []];
+        });
+
+        try {
+            $this->makeService()->reVectorize($file, $this->makeUser(), 'offers');
+        } finally {
+            unlink($path);
+        }
+
+        self::assertSame(['extracting', 'error'], [$status, $file->getStatus()]);
     }
 
     public function testProcessFileMarksErrorWhenExtractThrows(): void

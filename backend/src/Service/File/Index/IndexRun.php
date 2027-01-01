@@ -26,6 +26,8 @@ final class IndexRun implements \JsonSerializable
     public string $store = '';
     /** The version of a cloud file the text is of. */
     public ?string $version = null;
+    /** {@see IndexCompletion::stampOf()} the file whose text it is. */
+    public ?string $stamp = null;
 
     public function __construct(
         public readonly string $token,
@@ -82,8 +84,9 @@ final class IndexRun implements \JsonSerializable
             foreach (['step', 'offset', 'next', 'stored', 'failed', 'attempts', 'nudges', 'waits', 'store'] as $field) {
                 $run->{$field} = $data[$field];
             }
-            // A run put aside before this was kept has none.
+            // A run put aside before these were kept has none.
             $run->version = $data['version'] ?? null;
+            $run->stamp = $data['stamp'] ?? null;
 
             return $run;
         } catch (\JsonException|\TypeError|\ErrorException) {

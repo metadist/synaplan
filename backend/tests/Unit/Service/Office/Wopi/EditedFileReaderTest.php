@@ -10,6 +10,7 @@ use App\MessageHandler\ReadEditedFileMessageHandler;
 use App\Model\EditedFileMark;
 use App\Repository\FileRepository;
 use App\Service\File\FileFailure;
+use App\Service\File\FileHelper;
 use App\Service\File\FileProcessor;
 use App\Service\File\Index\FileIndexer;
 use App\Service\File\Index\IndexOutcome;
@@ -41,6 +42,7 @@ final class EditedFileReaderTest extends TestCase
     private const ABANDONED = 1860;
 
     private File $file;
+    private string $dir;
     private WopiLockStore $locks;
     private EditedFileMarks $marks;
 
@@ -50,6 +52,7 @@ final class EditedFileReaderTest extends TestCase
     /** @var array{string, array<string, mixed>}|\Throwable what the readers say */
     private array|\Throwable $content = ['What it says now', []];
     private bool $isIndexed = true;
+    private bool $areEntriesStuck = false;
     private bool $isPending = false;
     private bool $isQueueDown = false;
 
@@ -61,7 +64,7 @@ final class EditedFileReaderTest extends TestCase
 
     protected function setUp(): void
     {
-        $dir = sys_get_temp_dir().'/edited-'.bin2hex(random_bytes(6));
+        $this->dir = $dir = sys_get_temp_dir().'/edited-'.bin2hex(random_bytes(6));
         mkdir($dir);
         file_put_contents($dir.'/notes.docx', 'bytes');
         $this->file = (new File())->setUserId(4)->setFileName('notes.docx')->setFileType('docx')->setFilePath('notes.docx')->setStatus('uploaded')->setFileText('')->setGroupKey('offers');
@@ -124,9 +127,10 @@ final class EditedFileReaderTest extends TestCase
     {
         $this->saved(isSearchable: true);
         $this->whileRead = function (): void {
-            (new StoredDocumentWrite($this->locks, $this->marks, new EditedFileQueue($this->bus(), new NullLogger())))->run($this->file, function (): void {
+            $this->write()->run($this->file, $this->dir.'/notes.docx', static fn (): bool => true, function (): File {
                 $this->done[] = 'written';
-                $this->file->setFileText('What the chat wrote');
+
+                return $this->file->setFileText('What the chat wrote');
             });
         };
         $this->read();
@@ -138,13 +142,43 @@ final class EditedFileReaderTest extends TestCase
 
     public function testAFileThatWaitsForNoReaderIsJustWritten(): void
     {
-        $write = new StoredDocumentWrite($this->locks, $this->marks, new EditedFileQueue($this->bus(), new NullLogger()));
-        $write->run($this->file, function (): void {
-            $this->done[] = 'written';
-        });
+        $written = $this->write()->run($this->file, $this->dir.'/notes.docx', static fn (): bool => true, $this->written(...));
 
+        $this->assertSame($this->file, $written);
         $this->assertSame(['written'], $this->done);
         $this->assertNull($this->marks->of('notes.docx'));
+    }
+
+    public function testAFileThatIsAnotherOneByNowIsNotWritten(): void
+    {
+        $this->saved(isSearchable: true);
+        $before = $this->marks->of('notes.docx');
+
+        $this->assertNull($this->write()->run($this->file, $this->dir.'/notes.docx', static fn (): bool => false, $this->written(...)));
+        $this->assertSame([], $this->done);
+        $this->assertEquals($before, $this->marks->of('notes.docx'), 'Whoever reads the file goes on.');
+    }
+
+    /** Else the one that reads the version before takes its text for that of the new one. */
+    public function testAFileIsNotWrittenWithoutItsMark(): void
+    {
+        $this->fileWhoseMarkStaysAsItIs(isSearchable: true);
+
+        try {
+            $this->write()->run($this->file, $this->dir.'/notes.docx', static fn (): bool => true, $this->written(...));
+            $this->fail('The storage did not take the mark.');
+        } catch (\RuntimeException) {
+            $this->assertSame([], $this->done);
+        }
+    }
+
+    public function testAFileThatIsSearchableNowIsNotReadWhenNobodyCanSaySo(): void
+    {
+        $this->fileWhoseMarkStaysAsItIs(isSearchable: false);
+        $this->file->setVectorState(File::VECTOR_STATE_VECTORIZED)->setChunkCount(2);
+
+        $this->expectException(\RuntimeException::class);
+        $this->read();
     }
 
     public function testAMarkThatCannotBeWrittenLeavesTheOneBefore(): void
@@ -254,6 +288,18 @@ final class EditedFileReaderTest extends TestCase
         $this->assertNull($this->marks->of('notes.docx'));
     }
 
+    /** The entries of the version before would stay beside the new ones, with text that was deleted. */
+    public function testEntriesThatCannotBeDeletedAreNotMixedWithNewOnes(): void
+    {
+        $this->saved(isSearchable: true);
+        $this->file->setFileText('');
+        $this->areEntriesStuck = true;
+        $this->assertFailedReading();
+
+        $this->assertSame(['read', 'drop entries'], $this->done);
+        $this->assertSame('', $this->file->getFileText());
+    }
+
     public function testAnIndexThatIsDownIsAskedAgain(): void
     {
         $this->saved(isSearchable: true);
@@ -311,8 +357,33 @@ final class EditedFileReaderTest extends TestCase
         $this->read();
 
         $this->assertSame(['read', 'drop entries'], $this->done);
-        $this->assertSame([File::VECTOR_STATE_NONE, 0], [$this->file->getVectorState(), $this->file->getChunkCount()]);
+        $this->assertSame([File::VECTOR_STATE_FAILED, FileFailure::NO_TEXT, 0], [$this->file->getVectorState(), $this->file->getFailure(), $this->file->getChunkCount()]);
         $this->assertNull($this->marks->of('notes.docx'));
+        $this->assertTrue(WopiFileUpdate::isSearchable($this->file), 'With the next version that has a text it is found again.');
+    }
+
+    public function testAnEmptyDocumentNobodySearchesIsNoFailure(): void
+    {
+        $this->saved(isSearchable: false);
+        $this->content = ['', []];
+        $this->read();
+
+        $this->assertSame([File::VECTOR_STATE_NONE, false], [$this->file->getVectorState(), WopiFileUpdate::isSearchable($this->file)]);
+    }
+
+    /** The stored name of an upload can be as long as the storage allows. */
+    public function testAFileWithALongNameIsMarkedAndWritten(): void
+    {
+        foreach ([200, 237, 241, 255] as $length) {
+            $name = str_repeat('a', $length - 5).'.docx';
+            $this->assertTrue($this->marks->set($name, new EditedFileMark('b', true, false)), (string) $length);
+            $this->assertSame('b', $this->marks->of($name)?->revision);
+            $this->assertTrue(FileHelper::replaceFile($this->dir.'/'.$name, 'new bytes'));
+            $this->assertSame('new bytes', file_get_contents($this->dir.'/'.$name));
+            $this->marks->clear($name);
+            $this->assertNull($this->marks->of($name));
+        }
+        $this->assertSame([], glob($this->dir.'/.{new,old}-*', \GLOB_BRACE));
     }
 
     private function saved(bool $isSearchable): void
@@ -343,10 +414,10 @@ final class EditedFileReaderTest extends TestCase
             return \is_array($this->content) ? $this->content : throw $this->content;
         });
         $entries = $this->createStub(VectorStorageFacade::class);
-        $entries->method('deleteByFile')->willReturnCallback(function (): int {
+        $entries->method('deleteByFile')->willReturnCallback(function (int $userId, int $fileId, bool $orFail = false): int {
             $this->done[] = 'drop entries';
 
-            return 3;
+            return !$this->areEntriesStuck ? 3 : ($orFail ? throw new \RuntimeException('the index is away') : 0);
         });
         $indexer = $this->createStub(FileIndexer::class);
         $indexer->method('index')->willReturnCallback(function (File $file, IndexRequest $request): IndexOutcome {
@@ -371,6 +442,31 @@ final class EditedFileReaderTest extends TestCase
         );
 
         (new ReadEditedFileMessageHandler(new EditedFileReader($files, $this->locks, $updates, $this->marks, $queue, $processor, $entries, $indexer)))(new ReadEditedFileMessage(9));
+    }
+
+    /** The path of the mark is as long as the system allows, and the name a new one has first is longer. */
+    private function fileWhoseMarkStaysAsItIs(bool $isSearchable): void
+    {
+        $rest = 4094 - \strlen($this->dir.'/'.EditedFileMarks::relativePath('n.docx'));
+        $folders = str_repeat(str_repeat('a', 199).'/', intdiv($rest, 200) - 1);
+        $folders .= str_repeat('b', intdiv($rest - \strlen($folders), 2) - 1).'/';
+        $folders .= str_repeat('c', $rest - \strlen($folders) - 1).'/';
+        mkdir($this->dir.'/'.$folders, recursive: true);
+        $this->file->setFilePath($folders.'n.docx');
+        file_put_contents($this->dir.'/'.EditedFileMarks::relativePath($this->file->getFilePath()), (new EditedFileMark('before', $isSearchable, true))->toJson());
+        $this->assertNotNull($this->marks->of($this->file->getFilePath()));
+    }
+
+    private function write(): StoredDocumentWrite
+    {
+        return new StoredDocumentWrite($this->locks, $this->marks, new EditedFileQueue($this->bus(), new NullLogger()), $this->createStub(EntityManagerInterface::class));
+    }
+
+    private function written(): File
+    {
+        $this->done[] = 'written';
+
+        return $this->file;
     }
 
     private function bus(): MessageBusInterface

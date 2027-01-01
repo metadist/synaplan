@@ -8,7 +8,9 @@ use App\Entity\File;
 use App\Entity\User;
 use App\Repository\UserRepository;
 use App\Service\File\CloudFileVersion;
+use App\Service\File\FileHelper;
 use App\Service\File\FileStorageService;
+use App\Service\File\Office\EditedFileMarks;
 use App\Service\RAG\VectorStorage\VectorStorageFacade;
 use App\Service\RateLimitService;
 use Doctrine\ORM\EntityManagerInterface;
@@ -28,6 +30,7 @@ final readonly class IndexCompletion
         private FileStorageService $files,
         private VectorStorageFacade $storage,
         private IndexSpool $spool,
+        private EditedFileMarks $marks,
         private RateLimitService $rates,
         private UserRepository $users,
         private LockFactory $locks,
@@ -39,18 +42,23 @@ final readonly class IndexCompletion
     /**
      * @param string      $path    where the file was stored when its text was read
      * @param string|null $version the version of a cloud file that was read, when each one is counted
+     * @param string|null $stamp   {@see stampOf()} the file whose text it is
      *
      * @return bool false when the file holds another version or was moved by now; it is left as it is
      */
-    public function succeed(File $file, int $chunks, IndexRequest|IndexRun $of, string $path, ?string $version): bool
+    public function succeed(File $file, int $chunks, IndexRequest|IndexRun $of, string $path, ?string $version, ?string $stamp): bool
     {
-        if (!CloudFileVersion::publish($this->em, $file, $chunks, $path)) {
+        // A run put aside before there was a stamp has none, and neither has a file without a stored source.
+        if (!CloudFileVersion::publish($this->em, $file, $chunks, $path, fn (): bool => null === $stamp || $stamp === $this->stampOf($path))) {
             return false;
         }
-        $this->spool->discard($file->getFilePath());
+        // A request has put nothing aside when it ends here: what is there is of a newer one.
+        if ($of instanceof IndexRun && $of->token === $this->spool->load($file->getFilePath(), $of->fileId)?->token) {
+            $this->spool->discard($file->getFilePath());
+        }
 
-        if (!$of->retainSource && '' !== $file->getFilePath()) {
-            $this->files->deleteFile($file->getFilePath());
+        if (!$of->retainSource && '' !== $path) {
+            $this->dropSource($file, $path);
         }
         $reader = null === $of->usageSource || null === $of->readerId ? null : $this->users->find($of->readerId);
         if ($reader instanceof User) {
@@ -79,8 +87,51 @@ final readonly class IndexCompletion
         $this->em->flush();
     }
 
+    /** Not when somebody has changed the file in the office editor: the text in the index is then the one before. */
+    private function dropSource(File $file, string $path): void
+    {
+        CloudFileVersion::locked($this->em, $file, function () use ($file, $path): void {
+            if ($path === $file->getFilePath() && null === $this->marks->of($path)) {
+                $this->files->deleteFile($path);
+            }
+        });
+    }
+
+    /**
+     * One at a time begins with a file, or puts aside what is left of it. Two
+     * that read different versions would else take each other's place.
+     *
+     * @template T
+     *
+     * @param callable(): T $work
+     *
+     * @return T
+     */
+    public function alone(int $fileId, callable $work): mixed
+    {
+        $lock = $this->locks->createLock('file-index-begin-'.$fileId, self::LOCK_SECONDS);
+        $lock->acquire(true);
+        try {
+            return $work();
+        } finally {
+            $lock->release();
+        }
+    }
+
     public function lock(int $fileId): LockInterface
     {
         return $this->locks->createLock('file-index-'.$fileId, self::LOCK_SECONDS);
+    }
+
+    /** Changes with every save in the office editor and every version a chat makes of the file. */
+    public function stampOf(string $path): ?string
+    {
+        return '' === $path ? null : FileHelper::versionStamp($this->files->getAbsolutePath($path));
+    }
+
+    /** It was changed in the office editor, and is not read again yet. */
+    public function isEdited(string $path): bool
+    {
+        return null !== $this->marks->of($path);
     }
 }
