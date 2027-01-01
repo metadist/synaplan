@@ -23,7 +23,7 @@ final class AddParagraphsTool extends TextInFileTool
             'paragraph' => ['type' => 'integer', 'description' => 'Number of the paragraph they go next to. The end of the document is the last paragraph of Body, not one of a footer or a footnote.'],
             'texts' => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => 'One entry for each new paragraph, plain text.'],
             'like' => ['type' => 'integer', 'description' => 'Number of the paragraph whose look they take, often the one they go next to.'],
-            'place' => ['type' => 'string', 'enum' => OfficeText::PLACES, 'description' => 'after, before, or after_table: below the table the paragraph stands in, only in a Word file. Next to a table cell, after and before stay inside the cell.'],
+            'place' => ['type' => 'string', 'enum' => OfficeText::PLACES, 'description' => 'after, before, or after_table: below the table the paragraph stands in, only in a Word file. Next to a table cell, after and before stay inside that cell; the empty cell beside it is filled with write_paragraphs.'],
         ], ['paragraph', 'texts', 'like', 'place']);
     }
 
@@ -48,11 +48,28 @@ final class AddParagraphsTool extends TextInFileTool
         if (self::isTable($texts)) {
             return self::refused('This would be a table written as text. A table needs rebuild_document. Nothing was changed.');
         }
+        $empty = OfficeText::AFTER_TABLE === $place ? [] : $text->emptyBeside($number);
         $added = $text->add($number, $place, $texts, $like);
 
         return null === $added
             ? self::refused('That paragraph stands in no table. Nothing was changed.')
-            : DocumentToolResult::ok(sprintf('Added %d %s, number %s', \count($added), 1 === \count($added) ? 'paragraph' : 'paragraphs', implode(', ', $added)).self::now($text, [$number, ...$added]), 'processing.documentStepInsertBlock', ['type' => 'paragraph']);
+            : DocumentToolResult::ok(sprintf('Added %d %s, number %s', \count($added), 1 === \count($added) ? 'paragraph' : 'paragraphs', implode(', ', $added)).self::now($text, [$number, ...$added]).self::inTheSameCell($added, $number, $empty), 'processing.documentStepInsertBlock', ['type' => 'paragraph']);
+    }
+
+    /**
+     * A price for "Oars" often belongs into the cell beside it and not below the word.
+     *
+     * @param list<int> $added
+     * @param list<int> $empty cells of the same row without text
+     */
+    private static function inTheSameCell(array $added, int $number, array $empty): string
+    {
+        return [] === $empty ? '' : sprintf(
+            "\nThis stands in the same cell as [%d], and the row has an empty cell: [%s]. If the text belongs there, take it out with remove_paragraphs (%s) and give it to the empty cell with write_paragraphs.",
+            $number,
+            implode('], [', $empty),
+            implode(', ', $added),
+        );
     }
 
     /**
