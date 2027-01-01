@@ -136,7 +136,7 @@ final readonly class PdfPageReader
         if (null === $total && $this->stoppedEarly($images, $seen)) {
             $meta['pages_incomplete'] = true;
         }
-        if ('' === trim(implode('', $readable + $seen)) && ($providerDown || \count($seen) < \count($images))) {
+        if ('' === trim(implode('', $readable + $seen)) && ($providerDown || \count($seen) < \count($images) || $read < (int) $total)) {
             // Nobody has seen every page, so nothing says that the file has no text.
             $meta[ReaderOutage::KEY] = true;
         }
@@ -192,8 +192,8 @@ final readonly class PdfPageReader
 
     /**
      * Pictures of the pages that need a look: the ones without text of their
-     * own, up to the page cap. A PDF whose text layer is unknown gets its
-     * first pages, as before.
+     * own, up to the page cap, and the empty ones before them. A PDF whose
+     * text layer is unknown gets its first pages, as before.
      *
      * @param array<int, string>|null $layer
      * @param array<int, string>      $readable
@@ -208,9 +208,18 @@ final readonly class PdfPageReader
             return [] === $images ? [] : array_combine(range(1, \count($images)), $images);
         }
 
-        $pictures = array_keys(array_diff_key($layer, $readable));
+        $images = [];
+        $deadline = $this->now() + self::VISION_BUDGET_SECONDS;
+        foreach (array_chunk(array_keys(array_diff_key($layer, $readable)), $this->rasterizer->pageCap()) as $pages) {
+            $rendered = $this->rasterizer->pagesToPng($absolutePath, $pages);
+            $images += $rendered;
+            // The cap is for the model. Empty pages need none, so what comes after them is not left out.
+            if ([] === $rendered || $this->now() > $deadline || !array_all($images, BlankPage::is(...))) {
+                break;
+            }
+        }
 
-        return $this->rasterizer->pagesToPng($absolutePath, \array_slice($pictures, 0, $this->rasterizer->pageCap()));
+        return $images;
     }
 
     /**
