@@ -52,6 +52,26 @@ final class IssuedToolCallsTest extends TestCase
         self::assertFalse($this->calls->takeReturn(7, 'chatcmpl-'));
     }
 
+    /** The client sends one spelling; a caller who sends both must not get twice as many steps. */
+    public function testBothSpellingsOfAnIdShareOneCount(): void
+    {
+        $this->calls->issued(7, ['chatcmpl-tool-4f0c9d']);
+
+        $taken = array_map(fn (int $n): bool => $this->calls->takeReturn(7, 0 === $n % 2 ? 'chatcmpl-tool-4f0c9d' : 'chatcmplt'), range(1, 8));
+
+        self::assertSame([true, true, true, true, true, true, false, false], $taken);
+    }
+
+    /** An id that is its own short form leads to itself. */
+    public function testAnIdOfNineLettersIsKnown(): void
+    {
+        $this->calls->issued(7, ['a1b2c3d4e']);
+
+        $taken = array_map(fn (): bool => $this->calls->takeReturn(7, 'a1b2c3d4e'), range(1, 7));
+
+        self::assertSame([true, true, true, true, true, true, false], $taken);
+    }
+
     public function testACallIsKeptForADay(): void
     {
         $this->calls->issued(7, ['call_1']);

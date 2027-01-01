@@ -6,16 +6,21 @@ namespace App\Tests\Support;
 
 use App\AI\OpenAI\OpenAiGatewayToolLoop;
 use App\AI\Service\AiFacade;
+use App\Entity\ModelPriceHistory;
+use App\Repository\ModelPriceHistoryRepository;
 use App\Repository\ModelRepository;
 use App\Service\Api\IssuedToolCalls;
 use App\Service\Api\OpenAiChatRunner;
 use App\Service\Api\OpenAiGatewayModels;
 use App\Service\Api\OpenAiModelList;
 use App\Service\Api\OpenAiToolCallingGate;
+use App\Service\Api\OpenAiTurnMeter;
 use App\Service\Http\ConnectionHeartbeat;
 use App\Service\Iam\Policy\GroupPolicyService;
 use App\Service\Iam\Policy\ModelAllowListGuard;
 use App\Service\ModelConfigService;
+use App\Service\RateLimitService;
+use App\Service\Usage\PriceSnapshots;
 use Psr\Log\NullLogger;
 use Symfony\Component\Clock\MockClock;
 
@@ -26,6 +31,8 @@ use Symfony\Component\Clock\MockClock;
 trait OpenAiGatewayDoubles
 {
     use ClockedRedis;
+
+    private ?IssuedToolCalls $issuedToolCalls = null;
 
     private function openAllowList(): ModelAllowListGuard
     {
@@ -51,13 +58,26 @@ trait OpenAiGatewayDoubles
         return new OpenAiChatRunner($facade, $toolLoop, new ConnectionHeartbeat(new MockClock(), new NullLogger()), $this->issuedToolCalls());
     }
 
-    /** @param list<string> $ids tool calls user 7 was given before */
+    /** @param ModelPriceHistory|null $price a price entered later than the one on the row of the model */
+    private function turnMeter(RateLimitService $limits, ?ModelPriceHistory $price = null): OpenAiTurnMeter
+    {
+        $history = $this->createStub(ModelPriceHistoryRepository::class);
+        $history->method('findPriceAtTimestamp')->willReturn($price);
+
+        return new OpenAiTurnMeter($limits, $this->issuedToolCalls(), new PriceSnapshots($history), new NullLogger());
+    }
+
+    /**
+     * The same for the runner that gives calls out and the meter that takes their results.
+     *
+     * @param list<string> $ids tool calls user 7 was given before
+     */
     private function issuedToolCalls(array $ids = []): IssuedToolCalls
     {
-        $issued = new IssuedToolCalls($this->clockedRedis(new MockClock()));
-        $issued->issued(7, $ids);
+        $this->issuedToolCalls ??= new IssuedToolCalls($this->clockedRedis(new MockClock()));
+        $this->issuedToolCalls->issued(7, $ids);
 
-        return $issued;
+        return $this->issuedToolCalls;
     }
 
     private function modelList(ModelRepository $models, OpenAiToolCallingGate $gate): OpenAiModelList

@@ -19,7 +19,7 @@ final readonly class OpenAiChatTurn
      * @param list<array<string, mixed>> $messages
      * @param array<string, mixed>       $options   provider options
      * @param string                     $model     the model id the client sees
-     * @param bool                       $isStep    a step of a turn that was counted before ({@see OpenAiGatewayAdmission::admitTurn()})
+     * @param bool                       $isStep    a step of a turn that was counted before ({@see OpenAiTurnMeter})
      * @param bool                       $incognito nothing is noted in a session chat
      */
     public function __construct(

@@ -25,10 +25,10 @@ use App\Service\Api\OpenAiGatewayAdmission;
 use App\Service\Api\OpenAiGatewayException;
 use App\Service\Api\OpenAiGatewayModels;
 use App\Service\Api\OpenAiModelList;
+use App\Service\Api\OpenAiTurnMeter;
 use App\Service\CodingClient\CodingModels;
 use App\Service\MessagesGateway\ApiSessionSummaryService;
 use App\Service\MessagesGateway\MessagesGatewayConfig;
-use App\Service\RateLimitService;
 use App\Service\Usage\FacadeMeteredChat;
 use OpenApi\Attributes as OA;
 use Psr\Log\LoggerInterface;
@@ -56,7 +56,7 @@ class OpenAICompatibleController extends AbstractController
         private OpenAiChatRunner $chatRunner,
         private OpenAiGatewayModels $gatewayModels,
         private OpenAiModelList $modelList,
-        private RateLimitService $rateLimitService,
+        private OpenAiTurnMeter $meter,
         private MessagesGatewayConfig $messagesGatewayConfig,
         private MessageBusInterface $messageBus,
         private LoggerInterface $logger,
@@ -198,7 +198,7 @@ class OpenAICompatibleController extends AbstractController
             $parsed = OpenAiChatCompletionRequest::fromJson($request->getContent());
             OpenAiGatewayAdmission::assertCovered($request, $parsed);
             $caller = OpenAiChatCaller::of($request, $parsed->messages);
-            $isStep = OpenAiGatewayAdmission::admitTurn($this->rateLimitService, $this->chatRunner->issuedToolCalls, $user, $caller, $parsed->flags->serverTools);
+            $isStep = $this->meter->admit($user, $caller, $parsed->flags->serverTools);
 
             return $this->dispatchChatCompletion($user, $parsed, $caller, $isStep);
         } catch (OpenAiChatCompletionRequestException $e) {
@@ -331,7 +331,7 @@ class OpenAICompatibleController extends AbstractController
             'tools' => count($parsed->tools),
         ]);
 
-        $turn = new OpenAiChatTurn($user, $messages, $options, $resolvedModel['displayModel'], $resolvedModel['model_id'], $caller, $isStep && OpenAiGatewayAdmission::admitStep($this->rateLimitService, $user, $resolvedModel['entity']), $parsed->flags->incognito);
+        $turn = new OpenAiChatTurn($user, $messages, $options, $resolvedModel['displayModel'], $resolvedModel['model_id'], $caller, $isStep && $this->meter->isStepOn($user, $resolvedModel['entity']), $parsed->flags->incognito);
 
         return $parsed->stream ? $this->handleStream($turn) : $this->handleNonStream($turn);
     }
@@ -413,7 +413,7 @@ class OpenAICompatibleController extends AbstractController
             $answer = trim($answer."\n".implode("\n", $loopNotes));
         }
 
-        $this->recordChatUsage($turn, FacadeMeteredChat::messages($result, 'OPENAI_API', $this->lastUserText($turn->messages), $answer, [
+        $this->meter->record($turn, FacadeMeteredChat::messages($result, 'OPENAI_API', $this->lastUserText($turn->messages), $answer, [
             'model_id' => $turn->modelId,
         ]));
         $this->dispatchSessionSummary($turn, $text, $interrupted);
@@ -475,33 +475,6 @@ class OpenAICompatibleController extends AbstractController
             $this->logger->warning('OpenAI-compatible: session summary dispatch failed', [
                 'error' => $e->getMessage(),
                 'user_id' => $userId,
-            ]);
-        }
-    }
-
-    /**
-     * Meter a completed chat call against the same `MESSAGES` action the
-     * request was gated on. Metering runs after the answer is produced
-     * (and, when streaming, after it has already been written to the wire), so
-     * a bookkeeping failure must never turn a successful completion into a 500.
-     *
-     * The facade has written the tokens and the cost of a metered call to a
-     * row of its own; the `MESSAGES` row then only counts a message. A step of
-     * a turn that was counted before needs none.
-     *
-     * @param array<string, mixed> $metadata
-     */
-    private function recordChatUsage(OpenAiChatTurn $turn, array $metadata): void
-    {
-        if ($turn->isStep && FacadeMeteredChat::isMetered($metadata)) {
-            return;
-        }
-        try {
-            \App\Service\Usage\LegacyUsageWriter::record($this->rateLimitService, $turn->user, 'MESSAGES', $metadata);
-        } catch (\Throwable $e) {
-            $this->logger->error('OpenAI-compatible: recordUsage failed', [
-                'error' => $e->getMessage(),
-                'user_id' => $turn->user->getId(),
             ]);
         }
     }

@@ -13,16 +13,21 @@ use App\Service\Infrastructure\RedisService;
  * A coding client answers a tool call with the whole conversation and the
  * result at its end. Synaplan keeps no conversations for it, and a caller can
  * write any history. The id of the call is what shows that an earlier, counted
- * request led here ({@see OpenAiGatewayAdmission::admitTurn()}).
+ * request led here ({@see OpenAiTurnMeter::admit()}).
+ *
+ * Some clients send an id back in a shorter spelling. Both spellings lead to
+ * the same call and share its count.
  *
  * Redis layout:
- *   openai_tool_call:{userId}:{hash of the id} -> how often its result may still come back
+ *   openai_tool_call:{userId}:{hash of the id}             -> how often its result may still come back
+ *   openai_tool_call_short:{userId}:{hash of the short id} -> the hash of the id it stands for
  *
  * Without Redis no id is known, and every request counts as a message.
  */
 final readonly class IssuedToolCalls
 {
     private const PREFIX = 'openai_tool_call:';
+    private const SHORT_PREFIX = 'openai_tool_call_short:';
     /** A person may leave a tool call open overnight before they allow it. */
     private const KEPT_SECONDS = 86_400;
     /** A client sends the same step again when the provider failed or was busy. */
@@ -44,17 +49,24 @@ final readonly class IssuedToolCalls
      */
     public function issued(int $userId, array $ids): void
     {
-        foreach (array_unique([...$ids, ...array_map(self::shortened(...), $ids)]) as $id) {
-            $this->redis->set(self::key($userId, $id), (string) self::RETURNS, self::KEPT_SECONDS);
+        foreach ($ids as $id) {
+            $call = self::hash($id);
+            $this->redis->set(self::PREFIX.$userId.':'.$call, (string) self::RETURNS, self::KEPT_SECONDS);
+            $this->redis->set(self::SHORT_PREFIX.$userId.':'.self::hash(self::shortened($id)), $call, self::KEPT_SECONDS);
         }
     }
 
     /** Takes one return of a call. False for a call this account was not given, and for one that came back too often. */
     public function takeReturn(int $userId, string $id): bool
     {
-        $key = self::key($userId, $id);
+        $call = self::hash($id);
+        $key = self::PREFIX.$userId.':'.$call;
         if (null === $this->redis->get($key)) {
-            return false;
+            $call = $this->redis->get(self::SHORT_PREFIX.$userId.':'.$call);
+            if (null === $call) {
+                return false;
+            }
+            $key = self::PREFIX.$userId.':'.$call;
         }
 
         return ($this->redis->increment($key, -1) ?? -1) >= 0;
@@ -65,8 +77,8 @@ final readonly class IssuedToolCalls
         return str_pad(substr((string) preg_replace('/[^a-zA-Z0-9]/', '', $id), 0, self::SHORT_LENGTH), self::SHORT_LENGTH, '0');
     }
 
-    private static function key(int $userId, string $id): string
+    private static function hash(string $id): string
     {
-        return self::PREFIX.$userId.':'.hash('sha256', $id);
+        return hash('sha256', $id);
     }
 }

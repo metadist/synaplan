@@ -64,7 +64,7 @@ class OpenAICompatibleControllerTest extends TestCase
             $this->chatRunner($this->aiFacade, $this->toolLoop),
             $this->gatewayModels($this->modelRepository, $this->modelConfigService),
             $this->modelList($this->modelRepository, $this->toolCallingGate),
-            $this->rateLimitService,
+            $this->turnMeter($this->rateLimitService),
             $this->messagesGatewayConfig,
             $this->messageBus,
             $this->logger,
@@ -712,6 +712,8 @@ class OpenAICompatibleControllerTest extends TestCase
     {
         $model = $this->modelStub(9, 'echo', 'chat', $service);
         $model->method('getPriceIn')->willReturn($metered ? 1.75 : 0.0);
+        $model->method('getInUnit')->willReturn('per1M');
+        $model->method('getOutUnit')->willReturn('per1M');
         $this->rateLimitService->method('checkLimit')->willReturn(['allowed' => true]);
         $this->rateLimitService->method('checkCostBudget')->willReturn(['allowed' => true, 'budget' => $budget]);
         $this->modelRepository->method('findActiveByTagAndIdentity')->willReturn($model);

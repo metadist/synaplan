@@ -198,7 +198,7 @@ final class OpenAICompatibleControllerMultimodalTest extends TestCase
             $this->chatRunner($aiFacade, $this->createMock(OpenAiGatewayToolLoop::class)),
             $this->gatewayModels($this->createMock(ModelRepository::class), $this->createMock(ModelConfigService::class)),
             $this->modelList($this->createMock(ModelRepository::class), $this->createMock(OpenAiToolCallingGate::class)),
-            $rateLimits,
+            $this->turnMeter($rateLimits),
             $this->createConfiguredMock(MessagesGatewayConfig::class, ['isSessionSummaryEnabled' => false]),
             $this->createMock(MessageBusInterface::class),
             new NullLogger(),

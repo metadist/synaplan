@@ -73,6 +73,7 @@ use App\Service\Api\OpenAiImageGenerationRequest;
 use App\Service\Api\OpenAiImageGenerationService;
 use App\Service\Api\OpenAiModelList;
 use App\Service\Api\OpenAiToolCallingGate;
+use App\Service\Api\OpenAiTurnMeter;
 use App\Service\Billing\BillingService;
 use App\Service\Billing\PlanLimitEnforcement;
 use App\Service\Billing\PremiumFeatureGate;
@@ -133,6 +134,7 @@ use App\Service\Usage\AiChatUsageMeter;
 use App\Service\Usage\AiPipelineMeter;
 use App\Service\Usage\CostCalculationService;
 use App\Service\Usage\LegacyUsageWriter;
+use App\Service\Usage\PriceSnapshots;
 use App\Service\Usage\TranscriptionUsageRecorder;
 use App\Service\Usage\TurnUsageLedger;
 use App\Service\Usage\UsageFailureLogger;
@@ -1829,11 +1831,13 @@ final class AiPathHarness
         $policy = $this->createStub(GroupPolicyService::class);
         $policy->method('filterModelsByAllowList')->willReturnArgument(1);
 
+        $issued = new IssuedToolCalls($this->createStub(RedisService::class));
+
         return new OpenAICompatibleController(
-            new OpenAiChatRunner($facade, $this->createStub(OpenAiGatewayToolLoop::class), new ConnectionHeartbeat(new MockClock(), new NullLogger()), new IssuedToolCalls($this->createStub(RedisService::class))),
+            new OpenAiChatRunner($facade, $this->createStub(OpenAiGatewayToolLoop::class), new ConnectionHeartbeat(new MockClock(), new NullLogger()), $issued),
             new OpenAiGatewayModels($modelRepo, $modelConfig, $this->openAllowList()),
             new OpenAiModelList($modelRepo, new ModelAllowListGuard($policy, $modelConfig), $gate),
-            $limits,
+            new OpenAiTurnMeter($limits, $issued, new PriceSnapshots($this->createStub(ModelPriceHistoryRepository::class)), new NullLogger()),
             $gwConfig,
             $bus,
             new NullLogger(),

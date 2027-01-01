@@ -23,7 +23,7 @@ final readonly class OpenAiChatRunner
         private AiFacade $facade,
         private OpenAiGatewayToolLoop $toolLoop,
         private ConnectionHeartbeat $connections,
-        public IssuedToolCalls $issuedToolCalls,
+        private IssuedToolCalls $issuedToolCalls,
         private ?AiPipelineMeter $meter = null,
     ) {
     }

@@ -49,7 +49,7 @@ final class OpenAICompatibleControllerAliasTest extends TestCase
             $this->chatRunner($this->createMock(AiFacade::class), $this->createMock(OpenAiGatewayToolLoop::class)),
             $this->gatewayModels($models, $this->createMock(ModelConfigService::class)),
             $this->modelList($models, $this->createMock(OpenAiToolCallingGate::class)),
-            $this->createMock(RateLimitService::class),
+            $this->turnMeter($this->createMock(RateLimitService::class)),
             $this->createMock(MessagesGatewayConfig::class),
             $this->createMock(MessageBusInterface::class),
             $this->createMock(LoggerInterface::class),
