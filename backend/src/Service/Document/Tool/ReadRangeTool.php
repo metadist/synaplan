@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Service\Document\Tool;
 
 use App\Service\Document\DocumentKind;
+use App\Service\Document\Model\SheetDate;
 
 final class ReadRangeTool extends AbstractDocumentTool
 {
@@ -45,7 +46,7 @@ final class ReadRangeTool extends AbstractDocumentTool
         foreach ($addresses as $address) {
             $cell = $sheet->getCell($address);
             $rows[$address] = null === $cell ? null : [
-                'value' => $cell->value,
+                'value' => SheetDate::text($cell->value, $cell->numberFormat) ?? $cell->value,
                 'formula' => $cell->formula,
                 'numberFormat' => $cell->numberFormat,
             ];

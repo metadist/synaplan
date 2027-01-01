@@ -9,7 +9,9 @@ use App\Entity\Message;
 use App\Entity\Model;
 use App\Repository\FileRepository;
 use App\Service\Document\Import\DocumentImporter;
+use App\Service\Document\InFile\NotInFileException;
 use App\Service\Document\InFile\OfficeText;
+use App\Service\Document\InFile\Workbook;
 use App\Service\Document\Model\DeckModel;
 use App\Service\Document\Model\SpreadsheetModel;
 use App\Service\Document\Model\WordBlock;
@@ -227,11 +229,31 @@ final readonly class DocumentEditCoordinator
         $result = $this->loop->run([...$messages, ...$shown], $session, $options, Message::personOf($message), $onStep);
         $again = $session->needsRebuild && null !== $file ? $this->rebuilt($file) : null;
         if (null === $again) {
-            return [$result, $session, $isLossy];
+            return [$result, $session, $isLossy && !$this->isInFile($session)];
         }
         [$rebuilt, $session, $isLossy] = $this->change($again, $file, $messages, $message, $options, $onStep);
 
         return [$rebuilt->including($result), $session, $isLossy];
+    }
+
+    /** Puts the change of an uploaded workbook into the file itself, where that is possible. */
+    private function isInFile(DocumentSession $session): bool
+    {
+        if (null === $session->workbook || !$session->model instanceof SpreadsheetModel) {
+            return false;
+        }
+        try {
+            if ($session->hasMutations()) {
+                $session->workbook->take($session->model);
+            }
+
+            return true;
+        } catch (NotInFileException $e) {
+            $this->logger->info('DocumentEditCoordinator: the workbook has to be built anew', ['file_id' => $session->fileId, 'reason' => $e->getMessage()]);
+            $session->workbook = null;
+
+            return false;
+        }
     }
 
     /** @return array{role: 'user', content: string} */
@@ -344,19 +366,22 @@ final readonly class DocumentEditCoordinator
 
     /**
      * The file as our own model reads it. What the model does not know is
-     * lost, so the result is always a copy.
+     * lost, except for a workbook whose cells can be changed in the file
+     * ({@see isInFile()}). The result is always a copy.
      *
      * @return array{0: DocumentSession, 1: bool}|null
      */
     private function rebuilt(File $attached): ?array
     {
         $ext = $attached->getFileType() ?: pathinfo($attached->getFileName(), PATHINFO_EXTENSION);
-        $imported = $this->importer->import($this->uploadDir.'/'.ltrim($attached->getFilePath(), '/'), $ext);
+        $path = $this->uploadDir.'/'.ltrim($attached->getFilePath(), '/');
+        $imported = $this->importer->import($path, $ext);
         if (null === $imported) {
             return null;
         }
         $session = new DocumentSession($imported['model'], $attached->getId(), $attached->getFileName());
         $session->isCopy = true;
+        $session->workbook = $imported['model'] instanceof SpreadsheetModel ? Workbook::open($path, $imported['model']) : null;
 
         return [$session, $imported['report']->lossy];
     }
@@ -430,7 +455,7 @@ final readonly class DocumentEditCoordinator
     /** The version in the history of our model. A file changed in place is not one of its files. */
     private function versionOf(File $file, DocumentSession $session, string $summary): ?int
     {
-        return null === $session->text ? $this->revisions->append($file, $session->model, $summary)->getVersion() : null;
+        return !$session->isInFile() ? $this->revisions->append($file, $session->model, $summary)->getVersion() : null;
     }
 
     /**

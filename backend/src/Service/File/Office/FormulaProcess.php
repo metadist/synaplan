@@ -64,6 +64,24 @@ final readonly class FormulaProcess
     }
 
     /**
+     * The results of the formulas that are not the same in both files.
+     *
+     * @return array<string, array<string, string|float|int|bool>>|null by sheet and address, null when they could not be calculated
+     */
+    public function changedResults(string $before, string $after): ?array
+    {
+        try {
+            $results = json_decode($this->run(['results', $before, $after]) ?? '', true, flags: \JSON_THROW_ON_ERROR);
+        } catch (\Throwable $e) {
+            $this->logger->warning('FormulaProcess: the results of a changed workbook are missing', ['error' => $e->getMessage()]);
+
+            return null;
+        }
+
+        return \is_array($results) ? $results : null;
+    }
+
+    /**
      * @param list<string> $arguments
      *
      * @return string|null what the process printed; null when it exceeded a limit or did not start

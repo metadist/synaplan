@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Service\Document\Persist;
 
 use App\Service\Document\Model\DeckModel;
+use App\Service\Document\Model\SheetDate;
 use App\Service\Document\Model\SpreadsheetModel;
 use App\Service\Document\Model\WordBlock;
 use App\Service\Document\Model\WordModel;
@@ -32,7 +33,7 @@ final class DocumentTextProjector
         foreach ($model->sheets as $sheet) {
             $parts[] = '## '.$sheet->name;
             foreach ($sheet->cells as $address => $cell) {
-                $parts[] = $address.': '.($cell->formula ?? (string) $cell->value);
+                $parts[] = $address.': '.($cell->formula ?? SheetDate::text($cell->value, $cell->numberFormat) ?? (string) $cell->value);
             }
         }
 

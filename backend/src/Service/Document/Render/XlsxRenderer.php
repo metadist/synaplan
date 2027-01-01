@@ -6,6 +6,7 @@ namespace App\Service\Document\Render;
 
 use App\Service\Document\Model\CellModel;
 use App\Service\Document\Model\ChartModel;
+use App\Service\Document\Model\SheetDate;
 use App\Service\Document\Model\SpreadsheetModel;
 use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
 use PhpOffice\PhpSpreadsheet\Cell\DataType;
@@ -71,6 +72,8 @@ final class XlsxRenderer
         if (null !== $cell->formula && '' !== $cell->formula) {
             $formula = str_starts_with($cell->formula, '=') ? $cell->formula : '='.$cell->formula;
             $worksheet->setCellValue($address, $formula);
+        } elseif (null !== ($day = SheetDate::number($cell->value, $cell->numberFormat))) {
+            $worksheet->setCellValueExplicit($address, $day, DataType::TYPE_NUMERIC);
         } elseif ('number' === $cell->type) {
             $worksheet->setCellValueExplicit($address, (float) $cell->value, DataType::TYPE_NUMERIC);
         } elseif ('bool' === $cell->type) {
@@ -87,8 +90,12 @@ final class XlsxRenderer
 
         if (null !== $cell->style) {
             $style = $worksheet->getStyle($address);
-            $style->getFont()->setBold($cell->style->bold);
-            $style->getFont()->setItalic($cell->style->italic);
+            if (null !== $cell->style->bold) {
+                $style->getFont()->setBold($cell->style->bold);
+            }
+            if (null !== $cell->style->italic) {
+                $style->getFont()->setItalic($cell->style->italic);
+            }
             if (null !== $cell->style->color) {
                 $style->getFont()->getColor()->setRGB(ltrim($cell->style->color, '#'));
             }
@@ -100,6 +107,8 @@ final class XlsxRenderer
                 $style->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
             } elseif ('center' === $cell->style->align) {
                 $style->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+            } elseif ('left' === $cell->style->align) {
+                $style->getAlignment()->setHorizontal(Alignment::HORIZONTAL_LEFT);
             }
         }
     }

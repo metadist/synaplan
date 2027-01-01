@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Service\Document\Tool;
 
 use App\Service\Document\DocumentKind;
+use App\Service\Document\Model\CellInsertion;
 
 final class AddColumnTool extends AbstractDocumentTool
 {
@@ -28,26 +29,16 @@ final class AddColumnTool extends AbstractDocumentTool
 
     public function execute(DocumentSession $session, array $input): DocumentToolResult
     {
-        $sheet = $session->spreadsheet()?->sheet((string) ($input['sheet'] ?? ''));
-        if (null === $sheet) {
+        $book = $session->spreadsheet();
+        $sheet = $book?->sheet((string) ($input['sheet'] ?? ''));
+        if (null === $book || null === $sheet) {
             return DocumentToolResult::error('Unknown sheet', 'processing.documentStepUnknownSheet', ['sheet' => (string) ($input['sheet'] ?? '')]);
         }
         $col = strtoupper(preg_replace('/[^A-Z]/', '', (string) ($input['column'] ?? '')) ?? '');
         if ('' === $col) {
             return DocumentToolResult::error('Invalid column', 'processing.documentStepInvalidRange');
         }
-        $at = A1Helper::columnIndex($col);
-        $moved = [];
-        foreach ($sheet->cells as $address => $cell) {
-            $parts = A1Helper::split($address);
-            if (null === $parts) {
-                continue;
-            }
-            $idx = A1Helper::columnIndex($parts[0]);
-            $letter = $idx >= $at ? A1Helper::columnLetter($idx + 1) : $parts[0];
-            $moved[$letter.$parts[1]] = $cell;
-        }
-        $sheet->cells = $moved;
+        $book->insert(CellInsertion::column($sheet->name, A1Helper::columnIndex($col)));
 
         return DocumentToolResult::ok('Column inserted', 'processing.documentStepAddColumn', ['column' => $col]);
     }

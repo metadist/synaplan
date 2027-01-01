@@ -8,6 +8,7 @@ use App\Service\Document\Model\SpreadsheetModel;
 use App\Service\Document\Render\XlsxRenderer;
 use PhpOffice\PhpSpreadsheet\Cell\Cell;
 use PhpOffice\PhpSpreadsheet\Cell\DataType;
+use PhpOffice\PhpSpreadsheet\IOFactory;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use Psr\Log\NullLogger;
 
@@ -35,6 +36,46 @@ final readonly class FormulaEngine
     public function render(SpreadsheetModel $model, string $path): void
     {
         (new XlsxRenderer())->render($model, $path, withResults: true);
+    }
+
+    /**
+     * What the formulas of an .xlsx show now that they did not show before.
+     * Both files are calculated: where this library and the program that wrote
+     * the file do not agree, the result of that program stays.
+     *
+     * @return array<string, array<string, string|float|int|bool>> by sheet and address
+     */
+    public function changedResults(string $before, string $after): array
+    {
+        $old = $this->results($before);
+        $changed = [];
+        foreach ($this->results($after) as $sheet => $results) {
+            foreach ($results as $address => $result) {
+                if ($result !== ($old[$sheet][$address] ?? null)) {
+                    $changed[$sheet][$address] = $result;
+                }
+            }
+        }
+
+        return $changed;
+    }
+
+    /** @return array<string, array<string, string|float|int|bool>> */
+    private function results(string $path): array
+    {
+        $workbook = IOFactory::createReader(IOFactory::READER_XLSX)->load($path);
+        $this->calculate($workbook);
+        $results = [];
+        foreach (self::formulaCells($workbook) as $cell) {
+            $result = $cell->getOldCalculatedValue();
+            // A function the library does not know: the program that opens the file may know it.
+            if (\is_scalar($result) && '#NAME?' !== $result && $result !== $cell->getValue() && (!\is_float($result) || is_finite($result))) {
+                $results[$cell->getWorksheet()->getTitle()][$cell->getCoordinate()] = $result;
+            }
+        }
+        $workbook->disconnectWorksheets();
+
+        return $results;
     }
 
     /**

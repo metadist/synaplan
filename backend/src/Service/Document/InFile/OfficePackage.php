@@ -170,10 +170,11 @@ final class OfficePackage
         return array_values(array_unique([...array_intersect($ordered, $slides), ...$slides]));
     }
 
-    private static function read(\ZipArchive $zip, string $name): ?\DOMDocument
+    /** One part of an office file, or null when it is not there, too big or no XML. */
+    public static function read(\ZipArchive $zip, string $name, int $maxBytes = self::MAX_TEXT_BYTES): ?\DOMDocument
     {
         $stat = $zip->statName($name);
-        if (false === $stat || $stat['size'] > self::MAX_TEXT_BYTES) {
+        if (false === $stat || $stat['size'] > $maxBytes) {
             return null;
         }
         $xml = $zip->getFromName($name);

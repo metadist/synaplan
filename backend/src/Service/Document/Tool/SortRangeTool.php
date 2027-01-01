@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Service\Document\Tool;
 
 use App\Service\Document\DocumentKind;
+use App\Service\Document\Model\CellModel;
+use App\Service\Document\Model\FormulaText;
 
 final class SortRangeTool extends AbstractDocumentTool
 {
@@ -74,7 +76,8 @@ final class SortRangeTool extends AbstractDocumentTool
                 $letter = A1Helper::columnLetter($c);
                 $cell = $byRow[$srcRow][$letter] ?? null;
                 if (null !== $cell) {
-                    $sheet->setCell($letter.$destRow, $cell);
+                    $formula = null === $cell->formula ? null : FormulaText::at($cell->formula, 0, $destRow - $srcRow);
+                    $sheet->setCell($letter.$destRow, new CellModel($cell->value, $cell->type, $formula, $cell->numberFormat, $cell->style));
                 }
             }
             ++$destRow;

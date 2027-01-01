@@ -6,6 +6,7 @@ namespace App\Service\Document\Tool;
 
 use App\Service\Document\DocumentKind;
 use App\Service\Document\Model\CellModel;
+use App\Service\Document\Model\FormulaText;
 
 final class SetFormulaTool extends AbstractDocumentTool
 {
@@ -16,7 +17,7 @@ final class SetFormulaTool extends AbstractDocumentTool
 
     public function declaration(): array
     {
-        return $this->fn($this->name(), 'Set a formula on one cell.', [
+        return $this->fn($this->name(), 'Set a formula on one cell. Use English function names and commas, such as =ROUND(B2*0.19,2).', [
             'sheet' => ['type' => 'string'],
             'address' => ['type' => 'string'],
             'formula' => ['type' => 'string'],
@@ -38,9 +39,13 @@ final class SetFormulaTool extends AbstractDocumentTool
         if (null === A1Helper::split($address)) {
             return DocumentToolResult::error('Invalid address', 'processing.documentStepInvalidRange');
         }
+        $problem = FormulaText::problem((string) ($input['formula'] ?? ''));
+        if (null !== $problem) {
+            return DocumentToolResult::error($problem, 'processing.documentStepInvalidCells');
+        }
         $existing = $sheet->getCell($address);
         $sheet->setCell($address, new CellModel(
-            $existing?->value,
+            null,
             'number',
             (string) ($input['formula'] ?? ''),
             $existing?->numberFormat,

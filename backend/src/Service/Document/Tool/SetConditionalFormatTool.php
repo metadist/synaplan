@@ -42,6 +42,6 @@ final class SetConditionalFormatTool extends AbstractDocumentTool
             'rule' => (string) ($input['rule'] ?? ''),
         ];
 
-        return DocumentToolResult::ok('Conditional format stored', 'processing.documentStepSetConditionalFormat', ['range' => $range]);
+        return DocumentToolResult::ok('Conditional format stored. The file itself does not show it: colour the cells with set_cell_style when the person wants to see it', 'processing.documentStepSetConditionalFormat', ['range' => $range]);
     }
 }

@@ -7,6 +7,7 @@ namespace App\Service\Document\Tool;
 use App\Entity\Message;
 use App\Service\Document\DocumentKind;
 use App\Service\Document\InFile\OfficeText;
+use App\Service\Document\InFile\Workbook;
 use App\Service\Document\Model\DeckModel;
 use App\Service\Document\Model\SpreadsheetModel;
 use App\Service\Document\Model\WordModel;
@@ -31,6 +32,9 @@ final class DocumentSession
     /** Set by {@see inFile()}; the model is empty then and not used. */
     public private(set) ?OfficeText $text = null;
 
+    /** An uploaded workbook: the tools change the model, and the difference goes into the file. */
+    public ?Workbook $workbook = null;
+
     /** The change needs more than text: the file has to be built anew ({@see RebuildDocumentTool}). */
     public bool $needsRebuild = false;
 
@@ -49,6 +53,12 @@ final class DocumentSession
         $session->isCopy = true;
 
         return $session;
+    }
+
+    /** The result is the file itself with changes in it, not one that our model built. */
+    public function isInFile(): bool
+    {
+        return null !== $this->text || null !== $this->workbook;
     }
 
     public function kind(): string

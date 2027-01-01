@@ -13,6 +13,9 @@ final class SpreadsheetModel
 {
     public const SCHEMA_VERSION = 1;
 
+    /** @var list<CellInsertion> the rows and columns this turn pushed in, for a change in the file itself; not stored */
+    public private(set) array $insertions = [];
+
     /**
      * @param list<SheetModel> $sheets
      */
@@ -66,6 +69,12 @@ final class SpreadsheetModel
         }
 
         return false;
+    }
+
+    public function insert(CellInsertion $insertion): void
+    {
+        $insertion->applyTo($this);
+        $this->insertions[] = $insertion;
     }
 
     public function addSheet(string $name): SheetModel

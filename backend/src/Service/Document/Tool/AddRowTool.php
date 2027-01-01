@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Service\Document\Tool;
 
 use App\Service\Document\DocumentKind;
+use App\Service\Document\Model\CellInsertion;
 
 final class AddRowTool extends AbstractDocumentTool
 {
@@ -28,27 +29,16 @@ final class AddRowTool extends AbstractDocumentTool
 
     public function execute(DocumentSession $session, array $input): DocumentToolResult
     {
-        $sheet = $session->spreadsheet()?->sheet((string) ($input['sheet'] ?? ''));
-        if (null === $sheet) {
+        $book = $session->spreadsheet();
+        $sheet = $book?->sheet((string) ($input['sheet'] ?? ''));
+        if (null === $book || null === $sheet) {
             return DocumentToolResult::error('Unknown sheet', 'processing.documentStepUnknownSheet', ['sheet' => (string) ($input['sheet'] ?? '')]);
         }
         $row = (int) ($input['row'] ?? 0);
         if ($row < 1) {
             return DocumentToolResult::error('row must be >= 1', 'processing.documentStepInvalidRange');
         }
-        $moved = [];
-        foreach ($sheet->cells as $address => $cell) {
-            $parts = A1Helper::split($address);
-            if (null === $parts) {
-                continue;
-            }
-            if ($parts[1] >= $row) {
-                $moved[A1Helper::columnLetter(A1Helper::columnIndex($parts[0])).($parts[1] + 1)] = $cell;
-            } else {
-                $moved[$address] = $cell;
-            }
-        }
-        $sheet->cells = $moved;
+        $book->insert(CellInsertion::row($sheet->name, $row));
 
         return DocumentToolResult::ok('Row inserted', 'processing.documentStepAddRow', ['row' => $row]);
     }
