@@ -7,6 +7,7 @@ namespace App\Tests\Unit\Service\Office\Assistant;
 use App\Service\Api\OpenAiChatCaller;
 use App\Service\Api\OpenAiChatCompletionRequest;
 use App\Service\Api\OpenAiImageGenerationRequest;
+use App\Service\Office\Assistant\EditorInstruction;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpFoundation\Request;
@@ -53,6 +54,26 @@ final class EditorRequestsTest extends TestCase
         yield 'a question' => ['writer-question.json'];
         yield 'the text of the document' => ['writer-tool-result.json'];
         yield 'a changed cell' => ['calc-second-tool-result.json'];
+    }
+
+    /** A small model answers a short question at times without having read the document. */
+    public function testTheModelIsToldThatItHasNotReadTheDocumentYet(): void
+    {
+        $parsed = OpenAiChatCompletionRequest::fromJson(self::body('writer-question.json'));
+        $messages = EditorInstruction::addTo($parsed->messages, $parsed->tools, self::caller('writer-question.json'));
+
+        self::assertSame(['system', 'user'], array_column($messages, 'role'), 'not every model takes a second system message');
+        self::assertStringStartsWith((string) $parsed->messages[0]['content'], $messages[0]['content']);
+        self::assertStringContainsString('until you have read it with a tool', $messages[0]['content']);
+        self::assertSame($parsed->messages[1], $messages[1]);
+
+        $withoutOne = EditorInstruction::addTo([$parsed->messages[1]], $parsed->tools, self::caller('writer-question.json'));
+        self::assertSame(['system', 'user'], array_column($withoutOne, 'role'));
+
+        // Who cannot read the document, and who is another client, gets what was sent.
+        self::assertSame($parsed->messages, EditorInstruction::addTo($parsed->messages, [], self::caller('writer-question.json')));
+        $other = OpenAiChatCaller::of(Request::create('/v1/chat/completions', 'POST'), $parsed->messages);
+        self::assertSame($parsed->messages, EditorInstruction::addTo($parsed->messages, $parsed->tools, $other));
     }
 
     /** The editor shows a picture only when its bytes are in the answer, and does not ask for them. */

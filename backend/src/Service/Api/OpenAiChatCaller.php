@@ -160,6 +160,11 @@ final readonly class OpenAiChatCaller
      */
     public function keepsNoChat(): bool
     {
+        return $this->isOfficeEditor();
+    }
+
+    public function isOfficeEditor(): bool
+    {
         return ApiSessionClient::COLLABORA === $this->client;
     }
 

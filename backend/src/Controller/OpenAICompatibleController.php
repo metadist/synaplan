@@ -31,6 +31,7 @@ use App\Service\Api\OpenAiTurnMeter;
 use App\Service\CodingClient\CodingModels;
 use App\Service\MessagesGateway\ApiSessionSummaryService;
 use App\Service\MessagesGateway\MessagesGatewayConfig;
+use App\Service\Office\Assistant\EditorInstruction;
 use App\Service\Usage\FacadeMeteredChat;
 use OpenApi\Attributes as OA;
 use Psr\Log\LoggerInterface;
@@ -269,7 +270,7 @@ class OpenAICompatibleController extends AbstractController
 
     private function dispatchChatCompletion(User $user, OpenAiChatCompletionRequest $parsed, OpenAiChatCaller $caller, bool $isStep): Response
     {
-        $messages = $parsed->messages;
+        $messages = EditorInstruction::addTo($parsed->messages, $parsed->tools, $caller);
         $optionsProfile = null;
         if ($this->assistantAliases?->isAlias($parsed->model)) {
             $alias = $this->assistantAliases->resolveAlias($user, (string) $parsed->model);
