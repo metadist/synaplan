@@ -1,9 +1,9 @@
 # Collabora integration (Synaplan inside the editor)
 
 **Status:** Epic 0 (WOPI host and editor view) is built, and the chart
-editor URLs are on `main`. Next: Epic 1.2, Collabora's AI Assistant with
-Synaplan's models. Epics 1.3–4 planned. Checked 2027-01-01 against CODE
-26.04.7.1.
+editor URLs are on `main`. Collabora's AI Assistant with Synaplan's models
+(Epic 1.2) is built and off by default. Next: Epic 1.3. Epics 2–4 planned.
+Checked 2027-01-01 against CODE 26.04.7.1.
 **Sibling:** [`../2026-archive/20260902-office-docs/`](../2026-archive/20260902-office-docs) — create,
 analyse, convert, merge and edit office files *inside Synaplan*.
 
