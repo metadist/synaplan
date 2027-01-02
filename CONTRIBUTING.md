@@ -26,6 +26,14 @@ Run `make ci-local` before you push. That is the unit and lint check CI runs, si
 
 CI sizes its run the same way. A pull request that changes only `docs/`, a Markdown file in the repository root, or `LICENSE` runs the guards, lint, Semgrep, the template checks, and the tooling tests, and skips the backend, frontend, image, and E2E jobs. One path outside those places, or Markdown in any other directory, gets the full run. **All Checks Passed** is the required check in both cases.
 
+## Integrating your own service
+
+You are welcome to add your own service, such as a web search API or a model or media provider. Open an issue first and wait for the go. Such an issue gets `enhancement` and `prio:3`: we get to it ourselves when the roadmap has room, and your own pull request is the fast way.
+
+The pull request is yours to write and the integration is yours to maintain after the merge. The rules are in [`AGENTS.md`](AGENTS.md), "A service integration from outside", and the places a provider is named are in [`docs/PROVIDERS.md`](docs/PROVIDERS.md). In short: nothing changes without a key, the key is set from the environment and in the Helm chart, prices are machine-readable, tests never call your API, and no key is ever posted in an issue, a pull request, or a commit.
+
+A maintainer starts CI on a pull request from a fork, so run `make ci-local` before every push.
+
 ## Translations
 
 Locales are German, English, Spanish, French, and Turkish, under `frontend/src/i18n/locales/`. English is the source. A missing translation is shown in English, so the screen does not tell you anything is missing.
