@@ -19,6 +19,7 @@ final readonly class ChatRunCodec implements RunStateCodec
     private const KIND = 'chat';
     /** Files of one run the state keeps track of; a run that makes more forgets the later ones. */
     private const MAX_FILES = 200;
+    private const NAME_CHARS = 255;
     private const VERSION = 1;
     /**
      * The reads that worked. An earlier release kept failed and declined ones
@@ -54,6 +55,8 @@ final readonly class ChatRunCodec implements RunStateCodec
             'startedAt' => $state->startedAt,
             'media' => $state->media,
             'changed' => (object) $state->changed,
+            'rebuilt' => $state->rebuilt,
+            'built_anew' => (object) $state->builtAnew,
             'head' => $state->head,
             'window' => $state->window,
             'maxOutput' => $state->maxOutput,
@@ -191,6 +194,8 @@ final readonly class ChatRunCodec implements RunStateCodec
         $state->shown = null === $state->incognito ? [] : self::fileIds($data['shown'] ?? []);
         $state->media = ChatRunMediaBook::decode($data['media'] ?? []);
         $state->changed = self::changed($data['changed'] ?? []);
+        $state->rebuilt = self::names($data['rebuilt'] ?? []);
+        $state->builtAnew = self::builtAnew($data['built_anew'] ?? []);
         $head = $data['head'] ?? 0;
         $state->head = \is_int($head) ? min(max(0, $head), \count($state->messages)) : 0;
         $state->window = self::positiveInt($data['window'] ?? null) ? (int) $data['window'] : null;
@@ -351,6 +356,27 @@ final readonly class ChatRunCodec implements RunStateCodec
         }
 
         return $out;
+    }
+
+    /** @return array<int, string> */
+    private static function builtAnew(mixed $raw): array
+    {
+        $out = [];
+        foreach (\is_array($raw) ? $raw : [] as $copy => $name) {
+            foreach ((int) $copy > 0 && \count($out) < self::MAX_FILES ? self::names([$name]) : [] as $plain) {
+                $out[(int) $copy] = $plain;
+            }
+        }
+
+        return $out;
+    }
+
+    /** @return list<string> */
+    private static function names(mixed $raw): array
+    {
+        $names = array_filter(\is_array($raw) ? $raw : [], static fn (mixed $name): bool => \is_string($name) && '' !== $name);
+
+        return array_map(static fn (string $name): string => mb_substr($name, 0, self::NAME_CHARS), \array_slice(array_values($names), 0, self::MAX_FILES));
     }
 
     /**

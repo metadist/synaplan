@@ -78,6 +78,7 @@ final readonly class ChatRunDocuments
                     .'To place a picture of this chat in a docx or pptx (one you made with create_image too), write {{IMAGE:file:<file_id>}} on its own line where it goes. '
                     .'A picture the person gave as a web address goes into a docx as ![name](address), never as {{IMAGE:…}}. '
                     .'The file is attached to your answer by itself: do not paste the whole file there, but still answer a question the person asked in a few sentences. Returns the file_id, which other tools take. '
+                    .'Not for a changed or translated version of a Word, Excel or PowerPoint file of this chat: edit_document, when it is listed, makes that copy and keeps how the file looks. '
                     .'When you write a file of this same answer anew, name the earlier one in "replaces_file_ids": it is removed and only the new one shows.',
                 'parameters' => [
                     'type' => 'object',

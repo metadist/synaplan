@@ -127,6 +127,8 @@ final readonly class ChatToolLoop
                 new ToolCaller($userId, 'chat', document: $session),
                 decision: $actor instanceof User ? new GateRequest($actor, PolicyContext::Interactive, 'chat:0') : null,
                 user: $actor instanceof User ? $actor : null,
+                // The gate looks the tool up by itself, and only the kind says which tools there are.
+                registryContext: ['documentKind' => $session->kind()],
             ),
         );
 

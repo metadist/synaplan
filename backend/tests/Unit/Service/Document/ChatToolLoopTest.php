@@ -13,7 +13,11 @@ use App\Service\Document\Tool\DocumentSession;
 use App\Service\Document\Tool\DocumentToolRegistry;
 use App\Service\Document\Tool\SetCellsTool;
 use App\Service\Tool\Exception\ToolNotRegisteredException;
+use App\Service\Tool\Execution\ToolInvocation;
+use App\Service\Tool\Execution\ToolInvoker;
 use App\Service\Tool\Execution\ToolLimits;
+use App\Service\Tool\Execution\ToolOutcome;
+use App\Service\Tool\Execution\ToolOutcomeKind;
 use App\Service\Tool\Source\DocumentToolSource;
 use App\Service\Tool\ToolRegistry;
 use App\Service\Tool\ToolsConfig;
@@ -220,6 +224,26 @@ final class ChatToolLoopTest extends TestCase
         );
         $this->expectException(ToolNotRegisteredException::class);
         $loop->run([['role' => 'user', 'content' => 'x']], DocumentSession::empty('xlsx'), [], 1);
+    }
+
+    /** The gate looks each call up by itself, and tools for one kind of document are not among the others. */
+    public function testTheGateHearsWhichKindOfDocumentIsOpen(): void
+    {
+        $config = $this->createStub(DocumentToolsConfig::class);
+        $config->method('maxIterations')->willReturn(2);
+        $config->method('maxOpsPerTurn')->willReturn(8);
+        $facade = $this->createStub(AiFacade::class);
+        $facade->method('chat')->willReturnOnConsecutiveCalls(
+            ['content' => '', 'tool_calls' => [['id' => 'call_1', 'function' => ['name' => 'set_cells', 'arguments' => '{}']]]],
+            ['content' => 'Done.', 'tool_calls' => []],
+        );
+        $invoker = $this->createMock(ToolInvoker::class);
+        $invoker->expects(self::once())->method('invoke')
+            ->with(self::anything(), self::callback(static fn (ToolInvocation $call): bool => ['documentKind' => 'xlsx'] === $call->registryContext))
+            ->willReturn(new ToolOutcome(ToolOutcomeKind::Done, 'ok'));
+
+        (new ChatToolLoop($facade, new DocumentToolRegistry([new SetCellsTool()]), $config, $invoker))
+            ->run([['role' => 'user', 'content' => 'Write Hi']], DocumentSession::empty('xlsx'), ['provider' => 'test', 'model' => 'test'], 1);
     }
 
     /**

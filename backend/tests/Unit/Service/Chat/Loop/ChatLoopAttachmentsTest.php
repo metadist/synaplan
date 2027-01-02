@@ -83,6 +83,15 @@ final class ChatLoopAttachmentsTest extends TestCase
         self::assertStringNotContainsString('To compare pictures', (string) ChatLoopAttachments::block($message, true));
     }
 
+    /** A model that has the text in front of it writes the file anew, and its layout is gone. */
+    public function testAnOfficeFileComesWithTheHintToChangeItAndNotToWriteItAnew(): void
+    {
+        $block = (string) ChatLoopAttachments::block($this->message($this->file(8, 'Offer.DOCX', 'text'), $this->file(9, 'deck.pptx', 'text'), $this->file(10, 'scan.pdf', 'text')), false);
+
+        self::assertStringContainsString('version of file_id 8 or 9: call edit_document', $block);
+        self::assertStringNotContainsString('edit_document', (string) ChatLoopAttachments::block($this->message($this->file(10, 'scan.pdf', 'text')), false));
+    }
+
     public function testAFileWithoutTextSaysSo(): void
     {
         $block = (string) ChatLoopAttachments::block($this->message($this->file(4, 'scan.pdf', '  ')), false);
