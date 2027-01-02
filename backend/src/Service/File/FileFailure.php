@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service\File;
 
+use App\Entity\File;
 use App\Service\File\Mail\ParsedMail;
 
 /**
@@ -54,6 +55,15 @@ final class FileFailure
     public static function of(?string $reason, bool $media): string
     {
         return self::MAIL[$reason ?? ''] ?? ($media ? self::NO_SPEECH : self::NO_TEXT);
+    }
+
+    /**
+     * The file waits for its first text. Whatever a chat did to its status
+     * since, there is nothing to read in it and nothing went wrong.
+     */
+    public static function isEmptyDocument(File $file): bool
+    {
+        return File::VECTOR_STATE_FAILED === $file->getVectorState() && self::EMPTY_DOCUMENT === $file->getFailure();
     }
 
     public static function ofError(\Throwable $e): string

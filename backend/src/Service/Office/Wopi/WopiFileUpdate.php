@@ -10,6 +10,7 @@ use App\Model\EditedFileMark;
 use App\Model\FileIndexingRow;
 use App\Service\File\CloudFileVersion;
 use App\Service\File\FileBefore;
+use App\Service\File\FileFailure;
 use App\Service\File\FileHelper;
 use App\Service\File\FileStorageService;
 use App\Service\File\Office\DocumentExportService;
@@ -236,11 +237,12 @@ final readonly class WopiFileUpdate
      * Whether the search finds the file, or is about to. `stale` alone does not
      * say it: a copy nobody made searchable is that, too, once its source changed.
      * One that was read and is not in the index for a reason should be there: it
-     * had no text, or the index did not take it.
+     * had no text, or the index did not take it. A document that waits for its
+     * first text stays one when a chat it was attached to changed its status.
      */
     public static function isSearchable(File $file): bool
     {
-        return self::hasEntries($file) || self::isBeingIndexed($file)
+        return self::hasEntries($file) || self::isBeingIndexed($file) || FileFailure::isEmptyDocument($file)
             || ('extracted' === $file->getStatus() && File::VECTOR_STATE_FAILED === $file->getVectorState());
     }
 

@@ -9,6 +9,7 @@ use App\Entity\User;
 use App\Repository\ConfigRepository;
 use App\Service\Billing\PlanLimitEnforcement;
 use App\Service\File\FileFailure;
+use App\Service\Office\Wopi\WopiFileUpdate;
 use App\Tests\Trait\AuthenticatedTestTrait;
 use App\Tests\Trait\ProjectFixturesTrait;
 use Doctrine\ORM\EntityManagerInterface;
@@ -87,6 +88,33 @@ final class OfficeDocumentControllerTest extends WebTestCase
             [$file->getUserId(), $file->getGroupKey(), $file->getSource(), $file->getStatus(), $file->getVectorState(), $file->getFailure()],
         );
         self::assertSame($answer['file_size'], $file->getFileSize());
+    }
+
+    /**
+     * "Make searchable" on a document nothing is written in: no reader is
+     * asked, and the file keeps the state that makes its first text searchable.
+     * A read that found nothing turned it into a file that could not be read.
+     */
+    #[TestWith(['describe'])]
+    #[TestWith(['re-vectorize'])]
+    #[TestWith(['index-prompt'])]
+    public function testAnEmptyDocumentIsNotReadAgainAndStillWaitsForItsFirstText(string $action): void
+    {
+        $this->signedIn();
+        $id = $this->post(['kind' => 'docx', 'name' => 'Offer'])['id'];
+
+        $this->client->request('POST', '/api/v1/files/'.$id.'/'.$action, server: ['CONTENT_TYPE' => 'application/json'], content: '{}');
+
+        self::assertSame(Response::HTTP_UNPROCESSABLE_ENTITY, $this->client->getResponse()->getStatusCode(), $this->body());
+        self::assertSame(FileFailure::EMPTY_DOCUMENT, json_decode($this->body(), true)['code'] ?? null, $this->body());
+        $this->em->clear();
+        $file = $this->em->getRepository(File::class)->find($id);
+        self::assertInstanceOf(File::class, $file);
+        self::assertSame(
+            ['extracted', File::VECTOR_STATE_FAILED, FileFailure::EMPTY_DOCUMENT],
+            [$file->getStatus(), $file->getVectorState(), $file->getFailure()],
+        );
+        self::assertTrue(WopiFileUpdate::isSearchable($file), 'The first text saved in the editor is searchable.');
     }
 
     public function testAFullStorageIsSaidWithItsCode(): void

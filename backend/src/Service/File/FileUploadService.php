@@ -342,10 +342,6 @@ final readonly class FileUploadService
 
     private const EMPTY_DOCUMENT_EXTRACT = 'Unable to extract information from this file.';
     private const NOT_INDEXED = 'The text of the file could not be made searchable.';
-    /** @var array{success: false, error: string, errorType: string, code: string} */
-    private const ALREADY_READING = ['success' => false, 'error' => 'The file is still being read.', 'errorType' => 'already_reading', 'code' => 'already_reading'];
-    private const NOT_EXTRACTABLE = ['success' => false, 'error' => 'This file type is stored as-is and cannot be extracted.', 'errorType' => 'not_extractable'];
-    private const FILE_MISSING = ['success' => false, 'error' => 'File not found on disk', 'errorType' => 'not_found', 'code' => FileFailure::FILE_MISSING];
 
     /**
      * Empty extract is a terminal failure: never mark the file vectorized with
@@ -670,7 +666,10 @@ final readonly class FileUploadService
             return ['success' => true, 'pending' => true, 'status' => $file->getStatus(), 'groupKey' => $groupKey, 'chunksCreated' => $file->getChunkCount()];
         }
         if ('extracting' === $file->getStatus()) {
-            return self::ALREADY_READING;
+            return ReadingRefusal::ALREADY_READING;
+        }
+        if (FileFailure::isEmptyDocument($file)) {
+            return ReadingRefusal::NOTHING_WRITTEN;
         }
 
         $this->vectorStorageFacade->deleteByFile($file->getUserId(), (int) $file->getId());
@@ -678,20 +677,20 @@ final readonly class FileUploadService
         $extractedText = $file->getFileText();
         $fileExtension = FileTypeResolver::resolveExtension($file->getFileType(), $file->getFileName(), $file->getFilePath());
         if (FileStorageService::skipsExtraction($fileExtension)) {
-            return self::NOT_EXTRACTABLE;
+            return ReadingRefusal::NOT_EXTRACTABLE;
         }
 
         $extractMeta = [];
 
         if ('' === trim($extractedText)) {
             if (!FileHelper::fileExistsNfs($this->storageService->getAbsolutePath($file->getFilePath()))) {
-                return self::FILE_MISSING;
+                return ReadingRefusal::FILE_MISSING;
             }
 
             try {
                 $read = $this->texts->store($file, $user, $fileExtension, 'vectorize');
                 if (null === $read) {
-                    return self::ALREADY_READING;
+                    return ReadingRefusal::ALREADY_READING;
                 }
                 [$extractedText, $extractMeta] = $read;
             } catch (\Throwable $e) {
@@ -755,7 +754,7 @@ final readonly class FileUploadService
     public function describeVectorizeAndSort(File $file, User $user): array
     {
         if (in_array($file->getStatus(), ['extracting', FileIndexingRow::STATUS], true)) {
-            return self::ALREADY_READING;
+            return ReadingRefusal::ALREADY_READING;
         }
         $refusal = FileReadingLimit::refusal($this->rateLimitService, $user);
         if (null !== $refusal) {
@@ -763,7 +762,10 @@ final readonly class FileUploadService
         }
 
         if (!FileHelper::fileExistsNfs($this->storageService->getAbsolutePath($file->getFilePath()))) {
-            return self::FILE_MISSING;
+            return ReadingRefusal::FILE_MISSING;
+        }
+        if (FileFailure::isEmptyDocument($file)) {
+            return ReadingRefusal::NOTHING_WRITTEN;
         }
 
         // #1251: generated TTS/media stores BFILETYPE as a GENERIC kind ("audio"),
@@ -772,7 +774,7 @@ final readonly class FileUploadService
         // via FileTypeResolver (same as MessageClassifier / FileAnalysisHandler).
         $fileExtension = FileTypeResolver::resolveExtension($file->getFileType(), $file->getFileName(), $file->getFilePath());
         if (FileStorageService::skipsExtraction($fileExtension)) {
-            return self::NOT_EXTRACTABLE;
+            return ReadingRefusal::NOT_EXTRACTABLE;
         }
 
         $category = FileTypeResolver::resolveCategory($file->getFileType(), $file->getFileName(), $file->getFilePath());
@@ -789,7 +791,7 @@ final readonly class FileUploadService
             try {
                 $read = $this->texts->store($file, $user, $fileExtension, 'vectorize', null, $file->isMedia());
                 if (null === $read) {
-                    return self::ALREADY_READING;
+                    return ReadingRefusal::ALREADY_READING;
                 }
                 [$extractedText, $extractMeta] = $read;
                 $markdown = $this->markdownFromMeta($extractMeta);
