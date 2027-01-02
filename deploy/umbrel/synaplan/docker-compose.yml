@@ -24,7 +24,7 @@ x-app-environment: &app-environment
   # (together with the image pin below and umbrel-app.yml) to the version whose
   # image was just published. Do not edit by hand —
   # scripts/set-release-version.mjs owns these three lines.
-  APP_VERSION: "6.5.0"
+  APP_VERSION: "6.5.1"
 
   # umbrelOS serves apps over plain HTTP on the device's .local domain. Synaplan
   # derives the auth cookies' Secure flag from this scheme, so the session
@@ -90,7 +90,7 @@ x-app-environment: &app-environment
 # then hands over to Caddy/FrankenPHP, which binds port 80 inside the container.
 # Tag and digest are maintained by CI together with APP_VERSION above —
 # scripts/set-release-version.mjs owns this line.
-x-app-image: &app-image ghcr.io/metadist/synaplan:6.5.0@sha256:91e6e5652b469ff036e4cad6b7e5733c5da67b539bdc5fcd69de635769bd462a
+x-app-image: &app-image ghcr.io/metadist/synaplan:6.5.1@sha256:08937229c5e62b3fdd2d395a008d559952f5d1ea1d90d33c1ca5b60c125f8762
 
 # Uploaded and generated files. The web role writes them, the worker reads them
 # back while processing a job, so all three app roles share the directory.
