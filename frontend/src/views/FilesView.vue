@@ -76,7 +76,7 @@
           </div>
 
           <!-- Action row: smart button + target breadcrumb -->
-          <div class="flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4">
+          <div class="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-3 sm:gap-4">
             <!-- Smart Upload Button -->
             <button
               :disabled="isUploading"
@@ -131,7 +131,10 @@
               <Icon icon="heroicons:folder-plus" class="w-5 h-5" />
               {{ $t('files.newFolder') }}
             </button>
-            <NewDocumentButton v-model:open="newDocumentOpen" :disabled="isUploading" />
+            <NewDocumentButton
+              v-model:open="newDocumentOpen"
+              :disabled="isUploading || isCreatingDocument"
+            />
 
             <!-- Upload target breadcrumb -->
             <div class="flex items-center gap-2 text-xs flex-wrap min-w-0">
@@ -209,6 +212,7 @@
 
           <NewDocumentRow
             v-if="newDocumentOpen"
+            v-model:busy="isCreatingDocument"
             :folder="activeUploadFolder"
             @close="newDocumentOpen = false"
           />
@@ -1689,6 +1693,7 @@ watch(
 // Inline "New folder" input in the upload toolbar
 const newFolderInputOpen = ref(false)
 const newDocumentOpen = ref(false)
+const isCreatingDocument = ref(false)
 const newFolderName = ref('')
 const newFolderInputRef = ref<HTMLInputElement | null>(null)
 

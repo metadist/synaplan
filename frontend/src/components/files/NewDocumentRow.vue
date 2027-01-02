@@ -43,7 +43,7 @@
         class="min-w-0 flex-1 px-3 py-2 rounded-xl surface-card border border-light-border/30 dark:border-dark-border/20 txt-primary text-sm focus:ring-2 focus:ring-[var(--brand)] focus:outline-none disabled:opacity-50"
         data-testid="input-new-document-name"
         @keyup.enter="create"
-        @keyup.esc="emit('close')"
+        @keyup.esc="close"
       />
       <div class="flex items-center gap-2 sm:shrink-0">
         <button
@@ -65,7 +65,7 @@
           :disabled="busy"
           class="btn-secondary px-4 py-2.5 text-sm font-medium disabled:opacity-50"
           data-testid="btn-new-document-cancel"
-          @click="emit('close')"
+          @click="close"
         >
           {{ $t('common.cancel') }}
         </button>
@@ -79,7 +79,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { Icon } from '@iconify/vue'
@@ -112,13 +112,20 @@ const { t } = useI18n()
 const router = useRouter()
 const { sayRequest } = useFileRefusal()
 
+/** True while the file is being made. The toolbar keeps the row open until then. */
+const busy = defineModel<boolean>('busy', { default: false })
 const kind = ref<OfficeDocumentKind>('docx')
 const name = ref('')
-const busy = ref(false)
+let isGone = false
 const nameInput = ref<HTMLInputElement>()
 const defaultName = computed(() => t(`files.newDocument.defaultName.${kind.value}`))
 
 onMounted(() => nextTick(() => nameInput.value?.focus()))
+// Before it is gone: an event after that reaches nobody.
+onBeforeUnmount(() => {
+  isGone = true
+  busy.value = false
+})
 
 /** As in every group of radio buttons: Tab reaches the chosen one, the arrows choose. */
 function onKindKey(event: KeyboardEvent): void {
@@ -134,6 +141,10 @@ function onKindKey(event: KeyboardEvent): void {
   radios[next]?.focus()
 }
 
+function close(): void {
+  if (!busy.value) emit('close')
+}
+
 async function create(): Promise<void> {
   if (busy.value) return
   busy.value = true
@@ -143,10 +154,12 @@ async function create(): Promise<void> {
       name.value.trim() || defaultName.value,
       props.folder
     )
+    // The person left the library meanwhile: the file is there, and they are not taken away from where they are.
+    if (isGone) return
     emit('close')
     await router.push({ name: 'file-edit', params: { id: file.id } })
   } catch (error) {
-    sayRequest(error, 'files.newDocument.failed')
+    if (!isGone) sayRequest(error, 'files.newDocument.failed')
   } finally {
     busy.value = false
   }

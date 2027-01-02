@@ -204,4 +204,44 @@ describe('NewDocumentRow', () => {
     expect(createOfficeDocument).toHaveBeenCalledTimes(1)
     expect(push).toHaveBeenCalledTimes(1)
   })
+
+  it('tells the toolbar while it makes the document, and stays open until then', async () => {
+    let finish: (file: { id: number }) => void = () => {}
+    createOfficeDocument.mockReturnValue(new Promise((resolve) => (finish = resolve)))
+    const wrapper = row()
+
+    await create(wrapper)
+    expect(wrapper.emitted('update:busy')).toEqual([[true]])
+
+    // The field is disabled by now; a key event that still arrives must not close the row.
+    await nameOf(wrapper).trigger('keyup.esc')
+    await wrapper.get('[data-testid="btn-new-document-cancel"]').trigger('click')
+    expect(wrapper.emitted('close')).toBeUndefined()
+
+    finish({ id: 815 })
+    await flushPromises()
+
+    expect(wrapper.emitted('update:busy')).toEqual([[true], [false]])
+    expect(wrapper.emitted('close')).toHaveLength(1)
+    expect(push).toHaveBeenCalledTimes(1)
+  })
+
+  it('takes nobody to the editor who has left the library meanwhile', async () => {
+    let finish: (file: { id: number }) => void = () => {}
+    createOfficeDocument.mockReturnValue(new Promise((resolve) => (finish = resolve)))
+    const onBusy = vi.fn()
+    const wrapper = mount(NewDocumentRow, {
+      props: { folder: '', 'onUpdate:busy': onBusy },
+      global,
+    })
+
+    await create(wrapper)
+    wrapper.unmount()
+    finish({ id: 816 })
+    await flushPromises()
+
+    expect(push).not.toHaveBeenCalled()
+    expect(sayRequest).not.toHaveBeenCalled()
+    expect(onBusy.mock.calls).toEqual([[true], [false]])
+  })
 })

@@ -117,7 +117,7 @@ final readonly class EditedFileReader
         $isEmpty = '' === trim($text);
         self::require(!$isEmpty || !ReaderOutage::in($meta));
 
-        $mark = $this->alone($file, $fileId, fn (): ?EditedFileMark => $this->publish($file, $mark, $text));
+        $mark = $this->alone($file, $fileId, fn (): ?EditedFileMark => $this->publish($file, $mark, $text, ReaderOutage::refused($meta)));
         if (null === $mark) {
             return false;
         }
@@ -143,7 +143,7 @@ final readonly class EditedFileReader
      *
      * @return EditedFileMark|null what is left to do, or null when the file was saved again meanwhile
      */
-    private function publish(File $file, EditedFileMark $mark, string $text): ?EditedFileMark
+    private function publish(File $file, EditedFileMark $mark, string $text, bool $wasRefused): ?EditedFileMark
     {
         if (!$this->isStillAbout($file, $mark)) {
             return null;
@@ -151,8 +151,8 @@ final readonly class EditedFileReader
         $mark = $this->withSearch($file, $mark);
         $file->setFileText($text)->setStatus('extracted')->setChunkCount(0);
         if ($mark->isSearchable && '' === trim($text)) {
-            // Nothing is written in it, or it has a password now. The next version with a text is searchable again.
-            $file->setVectorState(File::VECTOR_STATE_FAILED, FileFailure::NO_TEXT);
+            // Nothing is written in it, or nobody can open it any more (a password). The next version with a text is searchable again.
+            $file->setVectorState(File::VECTOR_STATE_FAILED, $wasRefused ? FileFailure::NO_TEXT : FileFailure::EMPTY_DOCUMENT);
         } else {
             $file->setVectorState(File::VECTOR_STATE_NONE);
         }
