@@ -368,6 +368,7 @@ final class FileProcessorConfiguredChainTest extends TestCase
             file_put_contents($png, 'png');
             $rasterizer = $this->createStub(PdfRasterizer::class);
             $rasterizer->method('pdfToPng')->willReturn($opens ? [$png] : []);
+            $rasterizer->method('pageCap')->willReturn(10);
             $rasterizer->method('getLastEngine')->willReturn('pdftoppm');
             $ai = $this->createStub(AiFacade::class);
             $ai->method('analyzeImage')->willReturn(['content' => '', 'provider' => 'groq']);
