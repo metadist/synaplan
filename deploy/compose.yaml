@@ -188,6 +188,13 @@ x-app-environment: &app-environment
   # Empty until the `office` profile sets it in x-app-command.
   OFFICE_CONVERT_URL: "${OFFICE_CONVERT_URL:-}"
   OFFICE_CONVERT_TIMEOUT_MS: "${OFFICE_CONVERT_TIMEOUT_MS:-60000}"
+  # The office editor: a Collabora that browsers reach over https, set in
+  # .env. Empty keeps "Edit document" hidden. The collabora service of the
+  # office profile has no public address, so it converts files and does not
+  # serve the editor (docs/OFFICE_EDITOR.md).
+  OFFICE_PUBLIC_URL: "${OFFICE_PUBLIC_URL:-}"
+  OFFICE_WOPI_URL: "${OFFICE_WOPI_URL:-}"
+  OFFICE_DISCOVERY_URL: "${OFFICE_DISCOVERY_URL:-}"
   SYNAPLAN_TTS_URL: "${SYNAPLAN_TTS_URL:-http://tts:10200}"
   COMPUTE_URL: "${COMPUTE_URL:-}"
   COMPUTE_TOKEN: "${COMPUTE_TOKEN:-}"

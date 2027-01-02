@@ -16,9 +16,11 @@ parameters:
     app_version_default: 'dev'
 
     # Office editor (WOPI). Empty keeps "Open in editor" off. The browser URL
-    # and the callback URL differ in Docker; see OfficeEditorConfig.
+    # and the callback URL differ in Docker; see OfficeEditorConfig. The
+    # discovery URL is only for a backend that cannot reach the browser URL.
     env(OFFICE_PUBLIC_URL): ''
     env(OFFICE_WOPI_URL): ''
+    env(OFFICE_DISCOVERY_URL): ''
 
     # The capacity watchdog runs unless SYNAPLAN_WATCHDOG is set to 0.
     synaplan_watchdog_default: '1'
@@ -1515,18 +1517,13 @@ services:
         arguments:
             $baseUrl: '%env(OFFICE_CONVERT_URL)%'
 
-    App\Module\Sidecar\OfficeEditorModule:
-        arguments:
-            $publicUrl: '%env(OFFICE_PUBLIC_URL)%'
-            $wopiUrl: '%env(OFFICE_WOPI_URL)%'
-            $convertUrl: '%env(OFFICE_CONVERT_URL)%'
-
     App\Service\Office\Wopi\OfficeEditorConfig:
         arguments:
             $publicUrl: '%env(OFFICE_PUBLIC_URL)%'
             $wopiUrl: '%env(OFFICE_WOPI_URL)%'
             $convertUrl: '%env(OFFICE_CONVERT_URL)%'
             $frontendUrl: '%env(default:synaplan_url:FRONTEND_URL)%'
+            $discoveryUrl: '%env(OFFICE_DISCOVERY_URL)%'
 
     App\Service\Office\Wopi\WopiTokenService:
         arguments:

@@ -81,6 +81,7 @@ Start here to understand what Synaplan ships with, choose the right deployment t
 | **1.2** | **[Installation & Deployment](INSTALLATION.md)** | How to deploy via one-file Quickstart, production `deploy/compose.yaml`, free Helm charts ([synaplan-charts](https://github.com/metadist/synaplan-charts), Apache-2.0), closed-network TLS, or local development (`make up`). |
 | **1.3** | **[Configuration & AI Providers](CONFIGURATION.md)** | Where settings live (`backend/.env` vs. Admin UI vs. `BCONFIG`), first-run wizard, OIDC/SSO login, and connecting cloud or local AI providers. |
 | | **[Settings of a Self-Hosted Install](CONFIGURATION_SELFHOST.md)** | Every variable the Compose stack in `deploy/` reads from `deploy/.env` and what it does: single sign-on, the lines a reverse proxy needs, how to set a variable the stack does not pass on, and how to switch coding clients on. |
+| | **[Edit Office Files in the Browser](OFFICE_EDITOR.md)** | How to switch on **Edit document** with Collabora: already on in the standard checkout, three lines in the small stack, two lines for a Collabora you already run beside Nextcloud or OpenCloud, two values on Kubernetes. With the settings on Collabora's side and what to check when the editor does not open. |
 | **1.4** | **[Feature Flags & Module Gates](FEATURE_FLAGS.md)** | How every platform feature flag resolves (`FEATURE_*` env pin → user → group → global `BCONFIG`) and how to close the API of unconfigured modules. |
 | **1.5** | **[Runtime & Outbound Options](RUNTIME_OPTIONS.md)** | Quick reference for FrankenPHP `api` and `streams` worker pools, the capacity watchdog, usage hook, and outbound HTTP switches. Sizing a server or a cluster from those pools is in **[Capacity and Sizing](CAPACITY.md)** (draft, dev-stack numbers). |
 | | **[Upgrade Path & Long-Term Compatibility](UPGRADE_PATH.md)** | The rule every release is held to: any release since 2.6.4 moves to any later one in one step, the data migrates itself, and a retired model gets its successor. With the limits. |
@@ -185,6 +186,7 @@ Everything you need to develop, test, and ship changes to Synaplan while keeping
 | Set up OIDC / Enterprise SSO | [Configuration — SSO-Only Instances](CONFIGURATION.md#sso-only-instances-no-local-accounts) |
 | Connect Microsoft 365, Dropbox, or Nextcloud | [External Connections](CONNECTIONS.md) |
 | Make OpenCloud, Nextcloud, or ownCloud.online files searchable, and keep them current | [External Connections — File apps](CONNECTIONS.md#file-apps-opencloud-nextcloud-owncloudonline) · [Knowledge Base & RAG](RAG.md) |
+| Edit Word, Excel and PowerPoint files in the browser | [Edit Office Files in the Browser](OFFICE_EDITOR.md) |
 | Install on Kubernetes with the free charts | [synaplan-charts](https://github.com/metadist/synaplan-charts) · [Installation](INSTALLATION.md#kubernetes) |
 | See how a Python or Node program is sandboxed | [File Work](COMPUTE.md#how-a-run-starts) |
 | Call every connected MCP server through Synaplan | [Hub](HUB.md) |
