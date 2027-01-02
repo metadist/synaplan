@@ -196,25 +196,23 @@ final class GoogleChat
     /**
      * Read the SSE stream: text, reasoning and tool-call deltas go to the
      * callback as they arrive and the finish reason after the last chunk;
-     * the usage of the final chunk is returned.
+     * the usage the chunks counted is returned ({@see GoogleStreamUsage}).
      *
      * @return array<string, int>
      */
     private function readStream(ResponseInterface $response, callable $callback, string $model): array
     {
-        $usage = GoogleUsage::fromMetadata([]);
+        $usage = new GoogleStreamUsage();
+        $counts = static fn (): array => $usage->counts($model);
 
-        return UsageAtStop::carriedOutOf(function () use ($response, $callback, $model, &$usage): array {
-            $this->readChunks($response, $callback, $model, $usage);
+        return UsageAtStop::carriedOutOf(function () use ($response, $callback, $usage, $counts): array {
+            $this->readChunks($response, $callback, $usage);
 
-            return $usage;
-        }, static function () use (&$usage): array {
-            return $usage;
-        });
+            return $counts();
+        }, $counts);
     }
 
-    /** @param array<string, int> $usage the counts of the last chunk that named some */
-    private function readChunks(ResponseInterface $response, callable $callback, string $model, array &$usage): void
+    private function readChunks(ResponseInterface $response, callable $callback, GoogleStreamUsage $usage): void
     {
         $finishReason = null;
         $sawFunctionCall = false;
@@ -235,9 +233,7 @@ final class GoogleChat
                 }
                 $this->api->checkFinishReason($data);
 
-                if (isset($data['usageMetadata']) && \is_array($data['usageMetadata'])) {
-                    $usage = GoogleUsage::fromMetadata($data['usageMetadata'], $model);
-                }
+                $usage->read($data['usageMetadata'] ?? null);
 
                 $candidate = \is_array($data['candidates'][0] ?? null) ? $data['candidates'][0] : [];
                 $eventCandidateSig = GoogleThoughtSignature::fromPart($candidate);

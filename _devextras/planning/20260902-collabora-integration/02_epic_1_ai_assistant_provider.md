@@ -1,6 +1,7 @@
 # Epic 1 — Synaplan as the provider of Collabora's built-in AI Assistant
 
-Status: 1.1 done (#1685). 1.2 and 1.3 planned, after Epic 0.2.
+Status: 1.1 done (#1685). 1.2 built on `feat/collabora-ai-provisioning`
+(2027-01-01), off by default. 1.3 planned.
 Depends on: Epic 0.2 (for the WOPI-provisioned path and as test bed); the
 `coolwsd.xml` path can be tested without Epic 0.2 against any document.
 Shared work: tool calling in the chat providers landed as office-docs Phase T.
@@ -11,9 +12,10 @@ images, summarise). Pointing it at Synaplan makes Synaplan the AI of every
 Writer, Calc and Impress session — with our memories, knowledge (RAG), file
 context, rate limits and metering — without installing anything in Collabora.
 
-As of CODE 26.04.7.1 the assistant reads the document and inserts new
-content. It does not rewrite existing body text in place, and it does not
-change page layout. Image generation uses `/v1/images/generations`. A
+As of CODE 26.04.7.1 the assistant reads the document, inserts new content,
+and replaces text in place (`transform_document_structure` with
+`ReplaceText`; seen in the walk of 2027-01-01). It does not change page
+layout. Image generation uses `/v1/images/generations`. A
 document larger than about 60 KiB is worked on by section or cell range.
 
 ## Step 1.1 — Tool-calling-transparent `/v1/chat/completions`
@@ -49,6 +51,35 @@ The contract Phase T already meets, kept here so Epic 1.2 can test against it:
 ## Step 1.2 — Provisioning the sidebar
 
 Branch: `feat/collabora-ai-provisioning`
+
+**Built.** What came out differently from the plan below:
+
+- **Only way 1 needed code.** Way 2 would book everything on a technical
+  account. Way 3 is described in `docs/CONFIGURATION.md` ("AI in the
+  editor"); File > Options shows the AI part only when the WOPI host keeps
+  personal settings, which Synaplan does not.
+- **Collabora still needs two settings** (`ai.enabled`, `ai.api_url`).
+  `ai.api_url` also allows the address, so `net.lok_allow` stays as it is.
+- **The switch** is `DOCUMENT_TOOLS.EDITOR_ASSISTANT_ENABLED`
+  (`FEATURE_DOCUMENT_TOOLS_EDITOR_ASSISTANT_ENABLED`), default off, in
+  Features > Office documents. What the sidebar reads goes to the provider of
+  the model, so an operator decides.
+- **No admin card with a test button.** There is nothing to paste, and
+  Collabora does not say whether its own AI switch is on.
+- **The key** has its own scope, `office:assistant` (chat completions,
+  pictures, models). It is made with the first document opened in a signed-in
+  browser, never for one opened with an API key: that would turn a narrow key
+  into one that spends. A paused key turns the sidebar off.
+- **The model** is the person's default model, then the one of the
+  installation, then the best one that takes tool calls.
+- **No session chats.** Coding clients get a chat per session. The sidebar
+  does not, because its requests hold the text of the document.
+- **Steps.** Collabora sends no session id. Requests with tool results count
+  as steps of one message where a cost budget is enforced.
+- **Pictures** are answered as `b64_json`. Collabora asks for no format and
+  reads no address.
+
+The plan as it was written:
 
 Three ways to hand Collabora the endpoint, key and model; support all three,
 most specific wins (Collabora's own precedence: user settings > WOPI >
@@ -86,9 +117,8 @@ Small, flag-gated improvements, each its own PR:
   inject RAG context for the user's message the same way the Anthropic
   gateway does (`MessagesContextInjector`). Default off.
 - **Memories**: same, for user memories.
-- **Metering and limits**: already applied by the gateway; add a
-  `source=collabora` tag (from the `User-Agent` or a header we set via
-  `UserPrivateInfo` model alias) so admins can see editor usage separately.
+- **Metering and limits** (done with 1.2): usage of the sidebar has the
+  channel `COLLABORA` in the statistics, "Document editor" on the page.
 
 ## Acceptance
 
@@ -96,8 +126,8 @@ Small, flag-gated improvements, each its own PR:
   user setup → "Draft a more formal version of this paragraph" offers text
   to insert at the cursor; "Sanity check this data" in Calc answers with
   cell references; "Turn these notes into 5 slides" adds slides. Usage
-  appears in the user's Synaplan metering. Do not require an in-place
-  rewrite of existing body text: Collabora's assistant does not do that.
+  appears in the user's Synaplan metering. Walked on 2027-01-01 with a
+  document, a spreadsheet, a presentation and a picture.
 - Any Collabora 26.04 with a pasted Synaplan key: chat works; document tools
   work with a tool-capable model; a non-tool model degrades to chat-only
   with Collabora's own notice.

@@ -137,9 +137,11 @@ Same HF router, different pin. `inferenceProviderMapping` on `moonshotai/Kimi-K3
 
 | Provider | K3.1 Pro | Notes |
 | -------- | -------- | ----- |
-| **Together (PINNED)** | $2.00 / $10.00 | cache-read $0.20; only live HF partner |
+| **Together (PINNED)** | $1.00 / $5.00 through the router since 2027-01-01 | cache-read $0.10; $2.00 / $10.00 and $0.20 until then. Together's own page still prints $2.00 / $10.00 for its direct customers |
 | Moonshot first-party | $2.00 / $10.00 | `kimi-k3.1-pro`; highspeed is $4.00 / $20.00 and is not offered |
 | DeepInfra (own API, not on HF router) | $1.90 / $9.50 shown beside $2.00 / $10.00 | do not pin until the HF mapping lists it |
+
+**Price since 2027-01-01 (#4439).** The [router's list](https://router.huggingface.co/v1/models) names 23 live partners for this model on 2027-01-02, and the `together` entry reads $1.00 / $5.00 with $0.10 cached input. [Together's own page](https://www.together.ai/pricing) still says $2.00 / $10.00 / $0.20. Two official figures that disagree by half are settled by the bill, not by either page: four one-sentence requests to the pin on 2027-01-02 were charged $1.00 and $5.00 per 1M, and the cached part of a repeated prompt $0.10 (`usage.cost_details` of the router's answer, served by `Together`). A call through the router is billed at the router's figure. Read the charge of a real request again before you follow the other page.
 
 ### Kimi K2.5 and K2.7 Code retired (2026-12-10)
 
@@ -476,7 +478,7 @@ Per-provider blocks in `ModelCatalog.php`. Status:
 
 | Provider | Status | Source |
 | -------- | ------ | ------ |
-| Kimi/HuggingFace | ✅ done — pinned DeepInfra (see above); K2.5 and K2.7 Code retired 2026-12-10; standard billing tier requested since 2026-12-10; K2.6 and K3 prices verified 2026-12-22 (cached-input rates added) | deepinfra.com · https://api.deepinfra.com/models/moonshotai/Kimi-K2.6 · https://api.deepinfra.com/models/moonshotai/Kimi-K3 |
+| Kimi/HuggingFace | ✅ done — pinned DeepInfra (see above); K2.5 and K2.7 Code retired 2026-12-10; standard billing tier requested since 2026-12-10; K2.6 and K3 prices verified 2026-12-22 (cached-input rates added); K3.1 Pro `:together` lowered to the charged $1.00 / $5.00 on 2027-01-02 | https://router.huggingface.co/v1/models · deepinfra.com · https://api.deepinfra.com/models/moonshotai/Kimi-K2.6 · https://api.deepinfra.com/models/moonshotai/Kimi-K3 |
 | **TheHive** | ⚠️ NOT publicly verifiable since 2026-12-24 — the values of 2026-07-13 are kept as approximate, see below | dashboard only (https://thehive.ai/pricing redirects to https://deploy.com/pricing, which lists no image generation model) |
 | Higgsfield | ⚠️ NOT publicly verifiable — see below | dashboard only |
 | **loopling** | ✅ verified 2026-12-23; a finished clip is billed at the charged amount (`usd_payg_charged`), the row is the estimate | https://loopling.ai/v1/models |
@@ -816,6 +818,8 @@ Since the check is daily, the *absence* of a Discord post is itself a signal: th
 Two traps that already cost a broken run: the report file is written under `backend/` (the check step's `working-directory`), so any step reading it must set the same `working-directory` or use the explicit `backend/` prefix — otherwise `cat drift-report.txt` fails with `No such file or directory` and the step dies under `bash -e`. And the drift step sets `COLUMNS: 120` because Symfony's `Terminal` reads that variable while `SymfonyStyle` caps a block at its own `MAX_LINE_LENGTH` of 120: without it the report wraps at the CI default of 80 and the counter block breaks mid-sentence. 120 is the ceiling — the counter line is longer than that and will always occupy two lines, which is why the workflow extracts it as a block instead of grepping for one line.
 
 You can run the same check locally: `docker compose exec -T backend php bin/console app:sync-model-prices --dry-run --fail-on-drift; echo $?` (0 = no drift, 2 = drift).
+
+> Resolved drift (2027-01-02, #4439): the daily check flagged the two Kimi K3.1 Pro rows on in/out and on cache read. **HuggingFace Kimi K3.1 Pro `:together` (BIDs 402 / 403, in 2.00 → 1.00, out 10.00 → 5.00, cache read 0.20 → 0.10 per 1M) — the router lowered the price of the pin, and the catalog was high.** The [HuggingFace router](https://router.huggingface.co/v1/models) (read 2027-01-02) lists the partner `together` at `input` 1, `output` 5, `input_cache_read` 0.1. [Together's own page](https://www.together.ai/pricing) still prints $2.00 / $10.00 / $0.20, so the charge of real requests decided: 4,093 prompt tokens cost $0.004093 and 41 completion tokens $0.000205 on the first request, and the three repeats cost $0.000637 for the prompt with 3,840 of its tokens cached (`usage.cost_details`). Direction: overcharge, 2× on every call, since the router moved between the checks of 2026-12-31 and 2027-01-01. Rolled out by `Version20270102110000`, which finds the rows by service and provider id, not by BID, and leaves an administrator's price interval as it is. The same report of 2027-01-01 also named the Gemini 3.6 / 3.8 Flash and Gemini 3.8 TTS rows: that was LiteLLM still holding the prices from before the dated step of that day. It caught up by 2027-01-02, and the catalog needed no change.
 
 > Resolved drift (2026-12-22, #4047): same defect as the Kimi K3 entry below. **HuggingFace Kimi K2.6 `:deepinfra` (BIDs 202 / 203, cache read 0.375 → 0.15 per 1M; in/out unchanged at 0.75 / 3.50) — the rows authored no cached-input rate.** DeepInfra's [model API](https://api.deepinfra.com/models/moonshotai/Kimi-K2.6) (read 2026-12-22) lists `rate_per_input_token_cached` 0.2 on an input rate of $0.75, and the [HuggingFace router](https://router.huggingface.co/v1/models) lists `input_cache_read` 0.15 for the same pin. Direction: overcharge, 2.5× on cached input since 2026-12-14 (#3715). Rolled out by `Version20261222180000`, which also writes the rows an install seeded before 2026-07-13: `Version20260713190000` had pinned them without refreshing the fingerprint, so the seeder has skipped them since.
 

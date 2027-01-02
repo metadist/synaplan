@@ -30,7 +30,7 @@ final readonly class WopiTokenService
     ) {
     }
 
-    public function issue(int $fileId, int $userId, ?int $now = null): string
+    public function issue(int $fileId, int $userId, ?int $now = null, bool $withAssistant = false): string
     {
         if ($fileId <= 0 || $userId <= 0) {
             throw new \InvalidArgumentException('A WOPI token needs a saved file and user');
@@ -41,6 +41,7 @@ final readonly class WopiTokenService
             'uid' => $userId,
             'purpose' => self::PURPOSE,
             'exp' => $issuedAt + self::TTL_SECONDS,
+            'ai' => $withAssistant,
         ], JSON_THROW_ON_ERROR);
 
         return $this->encode($json).'.'.$this->sign($json);
@@ -80,7 +81,7 @@ final readonly class WopiTokenService
             return null;
         }
 
-        return new WopiAccess($fileId, $userId, $exp);
+        return new WopiAccess($fileId, $userId, $exp, true === ($payload['ai'] ?? null));
     }
 
     private function encode(string $json): string

@@ -764,6 +764,7 @@
         "COMPUTE_POLICY_UNATTENDED": "Kayıtlı bir görev dosya çalışmasını kendi başına çalıştırdığında: önce sor (varsayılan), otomatik çalıştır veya hiç çalıştırma. Bir ajan bunu gevşetemez.",
         "COMPUTE_WORKSPACE_TTL_DAYS": "Bir dosya çalışması klasörünün temizlik onu kaldırmadan önce kaç gün kullanılmadan durabileceği. Varsayılan 90.",
         "FEATURE_DESKTOP_AGENT_ENABLED": "Synaplan Desktop, Uygulamalar › Synaplan Desktop altında. Eşleşmiş bir bilgisayar uygulamada sohbet edebilir ve bekleyen görevleri alabilir. Bu kapalıyken sayfa gizlenir, eşleştirme durur, uygulama sohbet edemez ve siz yeniden açana kadar bekleyen görevler alınmaz. Henüz bir yükleyici yok — uygulama kaynak deposundan derlenir.",
+        "FEATURE_DOCUMENT_TOOLS_EDITOR_ASSISTANT_ENABLED": "Belge düzenleyicisinde yapay zekâ: Collabora’nın yapay zekâ kenar çubuğu, belgeyi açan kişinin varsayılan sohbet modeliyle yanıt verir ve kimsenin bir şey ayarlaması gerekmez. Her kişi, yalnızca modellere erişen “Collabora editor” adlı bir API anahtarı alır; anahtarı duraklatan kişi kenar çubuğunu kendisi için kapatır. Collabora’nın da yapay zekâya izin vermesi gerekir (yapılandırmasında ai.enabled). Sorular mesaj olarak sayılır ve kenar çubuğunun belgeden okudukları o modelin sağlayıcısına gider.",
         "FEATURE_SEARCH_AI_ENABLED": "Arama paletinde AI yardımı (Ctrl/Cmd+K): Günlük dilde sorulan bir soruda araç modeli en uygun sonucu seçer ve nedenini tek cümleyle söyler. Kendi başına hiçbir şeyi değiştirmez. Her kullanım kısa bir AI çağrısıdır. Kapalıyken anahtar kelime ve anlam araması çalışmaya devam eder."
       },
       "fieldNames": {
@@ -782,7 +783,8 @@
         "COMPUTE_MAX_TIMEOUT_SEC": "En uzun süre (saniye)",
         "COMPUTE_POLICY_INTERACTIVE": "Sahip oradayken dosya çalışması",
         "COMPUTE_POLICY_UNATTENDED": "Kayıtlı görevlerde dosya çalışması",
-        "COMPUTE_WORKSPACE_TTL_DAYS": "Kullanılmayan çalışma alanı saklama süresi (gün)"
+        "COMPUTE_WORKSPACE_TTL_DAYS": "Kullanılmayan çalışma alanı saklama süresi (gün)",
+        "FEATURE_DOCUMENT_TOOLS_EDITOR_ASSISTANT_ENABLED": "Belge düzenleyicisinde yapay zekâ"
       },
       "fieldOptions": {
         "REGISTRATION_MODE": {

@@ -7,6 +7,7 @@ namespace App\AI\Messages;
 use App\Entity\ApiKey;
 use App\Entity\User;
 use App\Security\ApiKeyScope;
+use App\Security\ModelsOnlyKey;
 use Symfony\Component\HttpFoundation\Request;
 
 /**
@@ -22,7 +23,11 @@ final class ApiSessionClient
     public const DESKTOP = 'synaplan-desktop';
     public const KILO_CODE = 'kilo-code';
     public const OPENCODE = 'opencode';
+    public const COLLABORA = 'collabora';
     public const OPENAI_API = 'openai-api';
+
+    private const USAGE_OPENAI_API = 'OPENAI_API';
+    private const USAGE_OFFICE_EDITOR = 'COLLABORA';
 
     /** The client of a `/v1/messages` request. */
     public static function fromRequest(Request $request): string
@@ -50,10 +55,20 @@ final class ApiSessionClient
         return self::CLAUDE_CODE;
     }
 
-    /** The client of a `/v1/chat/completions` request. */
-    public static function ofChatCompletion(Request $request): string
+    /** The client of a request to an OpenAI compatible route. */
+    public static function ofOpenAiRequest(Request $request): string
     {
+        if (ModelsOnlyKey::sentByEditor($request)) {
+            return self::COLLABORA;
+        }
+
         return self::namedInHeaders($request) ?? self::OPENAI_API;
+    }
+
+    /** What the usage statistics call the channel of a request to an OpenAI compatible route. */
+    public static function usageSource(string $client): string
+    {
+        return self::COLLABORA === $client ? self::USAGE_OFFICE_EDITOR : self::USAGE_OPENAI_API;
     }
 
     public static function isCodingClient(string $client): bool
@@ -70,6 +85,11 @@ final class ApiSessionClient
         $agent = strtolower((string) $request->headers->get('User-Agent', ''));
         if (str_starts_with($agent, 'kilo-code/') || 'kilo code' === strtolower(trim((string) $request->headers->get('X-Title', '')))) {
             return self::KILO_CODE;
+        }
+
+        // The editor's server sends the requests, not the browser: "COOLWSD HTTP Agent 26.04.7.1".
+        if (str_starts_with($agent, 'coolwsd ')) {
+            return self::COLLABORA;
         }
 
         return str_starts_with($agent, 'opencode/') ? self::OPENCODE : null;
@@ -96,6 +116,7 @@ final class ApiSessionClient
             self::DESKTOP => 'Synaplan Desktop',
             self::KILO_CODE => 'Kilo Code',
             self::OPENCODE => 'OpenCode',
+            self::COLLABORA => 'Collabora',
             self::OPENAI_API => 'API client (OpenAI-compatible)',
             default => 'API client',
         };

@@ -60,6 +60,9 @@ final class ApiKeyScope
     /** Chat models without assistants and Synaplan's tools ({@see ModelsOnlyKey}). */
     public const MODELS = 'models';
 
+    /** The same and pictures, for the assistant in the office editor ({@see ModelsOnlyKey}). */
+    public const OFFICE_ASSISTANT = 'office:assistant';
+
     /** Inbound webhooks: `webhooks:*` reaches every `/api/v1/webhooks` route. */
     public const WEBHOOKS_ALL = 'webhooks:*';
     public const WEBHOOKS_EMAIL = 'webhooks:email';
@@ -398,6 +401,8 @@ final class ApiKeyScope
      *   /v1/messages, /v1/messages/count_tokens,
      *   /v1/coding/config        → api OR desktop:messages
      *   /v1/chat/completions, /v1/models, /v1/coding/config → also models
+     *   /v1/chat/completions, /v1/models, /v1/images/generations
+     *                            → also office:assistant
      *   /v1/                     → desktop:messages
      *   /mcp                     → desktop:mcp OR hub:read OR hub:write
      *   /api/v1/hub              → hub:read OR hub:write (not /sharing: session only)
@@ -434,8 +439,8 @@ final class ApiKeyScope
      *   /api/v1/cloud/watches (not from-message), POST /api/v1/cloud/trials → cloud:watch
      *   POST /api/v1/cloud/watches/from-message → no key (session only)
      *   GET /api/v1/config/memory-service/check → chat OR memories
-     *   /api/v1/auth/me          → any key except one naming `freeapi`, or `models` alone
-     *                              (self-service identity, see SELF_SERVICE_PATHS)
+     *   /api/v1/auth/me          → any key except one naming `freeapi`, and one naming only `models`,
+     *                              `office:assistant` or both (self-service identity, see SELF_SERVICE_PATHS)
      *   /api/health              → any key except one naming `freeapi` (public
      *                              health probe; a restricted key must not 403 it)
      *   everything else          → denied for a restricted key (a scoped key
@@ -453,8 +458,8 @@ final class ApiKeyScope
 
         // A Demo key belongs to the shared Demo account; "who am I" would hand
         // that account's identity to every install holding a key. A coding
-        // client was allowed the models, not the person's profile.
-        $hidesOwner = [self::MODELS] === $normalized && self::HEALTH_PATH !== $path;
+        // client and the editor were allowed the models, not the person's profile.
+        $hidesOwner = ModelsOnlyKey::namesNothingElse($normalized) && self::HEALTH_PATH !== $path;
         if (\in_array($path, self::SELF_SERVICE_PATHS, true) && !$hidesOwner && !\in_array(self::FREEAPI, $normalized, true)) {
             return true;
         }
@@ -492,10 +497,7 @@ final class ApiKeyScope
     public static function requiredScopesForPath(string $path, string $method = ''): array
     {
         $scopes = self::prefixScopes($path, $method);
-        $route = self::PLATFORM_ROUTES[strtoupper($method).' '.$path] ?? [];
-        if (\in_array($path, ModelsOnlyKey::PATHS, true)) {
-            $route[] = self::MODELS;
-        }
+        $route = [...self::PLATFORM_ROUTES[strtoupper($method).' '.$path] ?? [], ...ModelsOnlyKey::scopesThatReach($path)];
 
         return [] === $route ? $scopes : array_values(array_unique([...$scopes, ...$route]));
     }

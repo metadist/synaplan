@@ -1,67 +1,55 @@
-# Epic 3 — Collabora's MCP endpoint driven by Synaplan tasks and agents
+# Epic 3 — Uploaded office files are changed without losing their formatting
 
-Status: planned, scoped after a short verification spike
-Depends on: Synaplan MCP connector layer, Epic 0 for file access;
-independent of Epics 1–2
+Status: step 3.1 done (no-go for Collabora's MCP endpoint); 3.2 next, 3.3
+planned
+Depends on: nothing in the other epics
 
-CODE 26.04.7.1 (released 2026-12-28) ships a **Model Context Protocol**
-endpoint at `/cool/mcp`. It is off unless `ai.mcp.enable` is on and
-`ai.mcp.api_key` is set. Clients POST JSON-RPC with the key as a bearer
-token. The tools named in the release notes convert, extract structure,
-transform and build documents. That is document processing without an open
-editor session. It is not a remote control of Writer, Calc and Impress.
+## Why
 
-For Synaplan this may still be the server-side path for saved tasks and
-agents, if a document can be opened, changed and saved with LibreOffice
-fidelity. The spike decides that. Do not assume the September tool list
-(text insert, cell fill, slide outline).
+The document tools of the chat rebuild a file from our own model. That is
+right for files Synaplan made. An uploaded file loses what the model does not
+know: in Word images, header and footer, footnotes and most styles, in
+PowerPoint the whole layout. The import reports that as `lossy`, the chat
+tells the person, and they get a file that looks different.
 
-## Step 3.1 — Verification spike (time-boxed)
+The plan of September wanted to solve this with Collabora's MCP endpoint. The
+spike (`STATUS.md`, "Spike 3.1") says no: it damages slides, leaves out
+spreadsheets, and needs a key and a switch on every installation.
 
-Record in `STATUS.md`:
+## Step 3.1 — Verification spike (done)
 
-- Confirm path `/cool/mcp`, POST-only JSON-RPC, bearer key, and how a
-  document is addressed (inline base64, `file_id` after upload, or a WOPI
-  source).
-- The tool list the pinned image actually exposes, per document type, and
-  whether a WOPI document from **our** host (Epic 0 tokens) can be opened,
-  changed and saved back.
-- Concurrency: does an MCP call share state with a live editing session?
+Recorded in `STATUS.md`. The name of this file stays, other notes link to it.
 
-Go/no-go: proceed only if a document can be opened, changed and saved
-through MCP. If the tools only convert and transform structure, record a
-narrower Epic 3 (PDF export, content-control fill, slide extract) or a
-no-go, and leave live editing to Epic 1 and the office-docs tools.
+## Step 3.2 — Text changes inside the Word or PowerPoint file
 
-## Step 3.2 — Connector
+Most requests are about text: a price, a name, a date, one more paragraph, a
+bullet. For those the file is not rebuilt. Its XML is opened, the text of the
+paragraph is changed, and the rest is written back as it was.
 
-- Register Collabora as an MCP connector in Synaplan's connector layer
-  (system-level, admin-configured; URL is the node-local `collabora:9980`
-  `/cool/mcp`, never public). Auth is the MCP bearer key; per-request
-  document access uses whatever the spike found, scoped so the connector
-  can never touch a file the user cannot.
-- Expose a small, curated capability set to the planner rather than the raw
-  tool list. The September names (`office.applyInstructions`,
-  `office.insertSection`, `office.fillRange`, `office.addSlides`,
-  `office.exportPdf`) stay candidates. Keep only those the spike proved.
+- New tools for a file our own model does not know (no stored version of it):
+  replace text, add a paragraph after another one, remove a paragraph. They
+  work in the body, tables, headers, footers and notes of a Word file, and on
+  the slides of a presentation. A new paragraph looks like the one it follows.
+- The model sees the paragraphs with a number each, so "the second price" has
+  one meaning.
+- A replacement that matched nothing is told to the model as an error.
+- When the change needs more than text (a new table, a picture, another
+  style), the model says so with a tool of its own, and the file is rebuilt as
+  today, with today's warning.
+- The result is a copy beside the original, as today. So a file somebody has
+  open in the editor is never changed from outside.
+- It needs no switch: the edit is offered today, it only loses less.
 
-## Step 3.3 — Tasks and multitask
+## Step 3.3 — Spreadsheets and saved tasks
 
-- `Capability::DocumentEdit` runner in the multitask executor that prefers
-  the office-docs Phase B structured tools when the file has a model, and
-  the Collabora MCP connector otherwise (uploaded files with formatting we
-  must not lose).
-- Saved task example to ship as a template: "Every Monday 08:00 update the
-  KPI sheet in `<file>` from `<data source>` and export a PDF to the team
-  channel" — ties together connectors (data), MCP (edit), engine (PDF) and
-  channels (delivery).
-- Provenance: a task-driven edit writes a revision with `source=binary`
-  (office-docs Phase B rule) and refreshes thumbnail and PDF cache.
+- The same for cells: set values and formulas in the workbook the person
+  uploaded, with styles, merged cells and charts left alone.
+- The document step of a saved task uses both. No new capability in the
+  planner.
 
 ## Acceptance
 
-Only after the spike is a go: a saved task changes a formatted uploaded
-`.xlsx` (styles, merged cells, charts intact) through Collabora MCP, the
-file's thumbnail updates, and a user who has the file open in the editor
-sees the change arrive. If the spike is a no-go or a narrower go, replace
-this acceptance with the tools the spike actually proved.
+A person uploads a Word file with a header, a footnote, a picture, a content
+control and a shaded table, and asks the chat to change a price. The new file
+has the new price everywhere, and every other part of the file is byte for
+byte as it was. The same for the title of a slide.

@@ -91,6 +91,7 @@ final class OfficeEditorModule implements FeatureModuleInterface
             'App\Service\Office\Wopi\WopiDiscovery',
             'App\Service\Office\Wopi\WopiLockStore',
             'App\Service\Office\Wopi\WopiDocumentService',
+            'App\Service\Office\Assistant\EditorAssistant',
             'App\Service\Office\NewOfficeDocument',
         ];
     }

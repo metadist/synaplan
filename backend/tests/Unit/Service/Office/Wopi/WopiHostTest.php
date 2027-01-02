@@ -13,6 +13,7 @@ use App\Repository\UserRepository;
 use App\Service\File\Office\DocumentThumbnailDispatcher;
 use App\Service\File\Office\EditedFileMarks;
 use App\Service\File\Office\OfficeConverterClient;
+use App\Service\Office\Assistant\EditorAssistant;
 use App\Service\Office\Wopi\EditedFileQueue;
 use App\Service\Office\Wopi\OfficeEditorConfig;
 use App\Service\Office\Wopi\WopiAccess;
@@ -56,6 +57,8 @@ final class WopiHostTest extends TestCase
 
     /** @var list<array{int, int}> the files that are to be read again, and after how many seconds */
     private array $asked = [];
+
+    private bool $assistantOffered = true;
 
     public function testTokenIsScopedToOneFileAndExpires(): void
     {
@@ -548,6 +551,29 @@ final class WopiHostTest extends TestCase
         $this->assertSame(Response::HTTP_NOT_FOUND, $hidden->status);
     }
 
+    /**
+     * The answer about the file carries a key that opens the models of the
+     * account. Whoever asks for the session with an API key could read it
+     * there, and would reach more than that key was made for.
+     */
+    public function testOnlyADocumentOpenedInTheBrowserComesWithTheAssistant(): void
+    {
+        $dir = $this->tempDir();
+        file_put_contents($dir.'/notes.docx', 'before');
+        $told = function (bool $inBrowser, bool $offered) use ($dir): bool {
+            $this->assistantOffered = $offered;
+            $service = $this->service($dir, discoveryXml: (string) file_get_contents(dirname(__DIR__, 4).'/Fixtures/wopi/discovery.xml'));
+            $access = $this->tokens()->verify((string) $service->editSession($this->user(4), 9, $inBrowser)->json['accessToken']);
+            $this->assertNotNull($access);
+
+            return \array_key_exists('UserPrivateInfo', $service->checkFileInfo($access)->json);
+        };
+
+        $this->assertTrue($told(inBrowser: true, offered: true));
+        $this->assertFalse($told(inBrowser: false, offered: true));
+        $this->assertFalse($told(inBrowser: true, offered: false));
+    }
+
     public function testACopyThatFollowsACloudIsNotOpenedForEditing(): void
     {
         $dir = $this->tempDir();
@@ -638,8 +664,18 @@ final class WopiHostTest extends TestCase
             $this->locks,
             new WopiFileUpdate($em, new DocumentThumbnailDispatcher($bus, $converter), $quota, $this->marks, new EditedFileQueue($queue ?? $this->queue(), new NullLogger()), new NullLogger(), $dir),
             $config ?? $this->config(),
+            $this->assistant(),
             $dir,
         );
+    }
+
+    private function assistant(): EditorAssistant
+    {
+        $assistant = $this->createStub(EditorAssistant::class);
+        $assistant->method('open')->willReturnCallback(fn (): bool => $this->assistantOffered);
+        $assistant->method('settings')->willReturn(['UserPrivateInfo' => ['AIProviderAPIKey' => 'sk_editor']]);
+
+        return $assistant;
     }
 
     private function queue(): MessageBusInterface

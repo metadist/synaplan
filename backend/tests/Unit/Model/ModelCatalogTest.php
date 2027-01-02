@@ -1775,7 +1775,8 @@ class ModelCatalogTest extends TestCase
     /**
      * Kimi K3.1 Pro via the HF router. Unlike earlier Kimi rows, DeepInfra was
      * not on the HF inference mapping on 2026-11-05 (only Together was live),
-     * so the pin is `:together` at Together's $2.00/$10.00 rate.
+     * so the pin is `:together`, at the $1.00/$5.00 the router charges for it
+     * since 2027-01-01 (#4439).
      */
     public function testKimiK31ProModelsAreAvailableWithExpectedApiIds(): void
     {
@@ -1790,9 +1791,9 @@ class ModelCatalogTest extends TestCase
             $this->assertSame('HuggingFace', $variant['service']);
             $this->assertSame('moonshotai/Kimi-K3.1-Pro:together', $variant['providerId']);
             $this->assertSame('moonshotai/Kimi-K3.1-Pro:together', $variant['json']['params']['model'] ?? null);
-            $this->assertEqualsWithDelta(2.0, (float) $variant['priceIn'], 1e-9);
-            $this->assertEqualsWithDelta(10.0, (float) $variant['priceOut'], 1e-9);
-            $this->assertEqualsWithDelta(0.20, (float) ($variant['json']['cache_read_price_per_1M'] ?? 0.0), 1e-9);
+            $this->assertEqualsWithDelta(1.0, (float) $variant['priceIn'], 1e-9);
+            $this->assertEqualsWithDelta(5.0, (float) $variant['priceOut'], 1e-9);
+            $this->assertEqualsWithDelta(0.10, (float) ($variant['json']['cache_read_price_per_1M'] ?? 0.0), 1e-9);
             $this->assertTrue($variant['json']['meta']['forced_thinking'] ?? false, 'K3.1 Pro always thinks — sampling is forced for the Kimi-K3 fragment');
         }
 

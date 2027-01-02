@@ -768,6 +768,7 @@
         "COMPUTE_POLICY_UNATTENDED": "When a saved task runs file work on its own: ask the owner first (default), run automatically, or never run it. An agent cannot loosen this.",
         "COMPUTE_WORKSPACE_TTL_DAYS": "How many days a file-work folder may sit unused before cleanup can remove it. Default 90.",
         "FEATURE_DESKTOP_AGENT_ENABLED": "Synaplan Desktop, under Apps › Synaplan Desktop. A paired computer can chat in the app and pick up waiting tasks. When this is off, that page is hidden, pairing stops, the app cannot chat, and waiting tasks are not picked up until you turn it on. There is no installer yet — the app is built from the source repository.",
+        "FEATURE_DOCUMENT_TOOLS_EDITOR_ASSISTANT_ENABLED": "AI in the office editor: the AI sidebar of Collabora answers with the default chat model of the person who opened the document, and nobody has to set anything up. Each person gets an API key named \"Collabora editor\" that reaches the models and nothing else; pausing it turns the sidebar off for them. Collabora has to allow AI as well (ai.enabled in its configuration). Questions count as messages, and what the sidebar reads of the document goes to the provider of that model.",
         "FEATURE_SEARCH_AI_ENABLED": "AI help in the search palette (Ctrl/Cmd+K): for a question in plain words, the tools model picks the best matching result and says why in one sentence. It never changes anything by itself. Each use is one short AI call. Off keeps keyword and meaning search."
       },
       "fieldNames": {
@@ -786,7 +787,8 @@
         "COMPUTE_MAX_TIMEOUT_SEC": "Maximum run time (seconds)",
         "COMPUTE_POLICY_INTERACTIVE": "File work while the owner is present",
         "COMPUTE_POLICY_UNATTENDED": "File work in saved tasks",
-        "COMPUTE_WORKSPACE_TTL_DAYS": "Days an unused workspace is kept"
+        "COMPUTE_WORKSPACE_TTL_DAYS": "Days an unused workspace is kept",
+        "FEATURE_DOCUMENT_TOOLS_EDITOR_ASSISTANT_ENABLED": "AI in the office editor"
       },
       "fieldOptions": {
         "REGISTRATION_MODE": {

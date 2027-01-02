@@ -503,6 +503,19 @@ class OpenAICompatibleControllerTest extends TestCase
         $this->assertSame(200, $response->getStatusCode());
     }
 
+    /** What the assistant in the office editor reads of a document does not end up in the chats of the person. */
+    public function testTheOfficeEditorDoesNotEnqueueASessionSummary(): void
+    {
+        $user = $this->createMockUser();
+        $this->allowChat();
+        $this->messagesGatewayConfig->method('isSessionSummaryEnabled')->willReturn(true);
+        $this->messageBus->expects($this->never())->method('dispatch');
+        $request = $this->completionRequest(['model' => 'echo', 'messages' => [['role' => 'user', 'content' => 'summarize this contract']]]);
+        $request->headers->set('User-Agent', 'COOLWSD HTTP Agent 26.04.7.1');
+
+        $this->assertSame(200, $this->controller->chatCompletions($request, $user)->getStatusCode());
+    }
+
     public function testCompletionWithoutIncognitoStillEnqueuesSessionSummary(): void
     {
         $user = $this->createMockUser();
