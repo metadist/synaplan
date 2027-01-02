@@ -9,6 +9,7 @@ use App\AI\Messages\MessagesUsage;
 use App\AI\Messages\Tools\AnthropicServerTools;
 use App\AI\Provider\Google\Gemini4Models;
 use App\AI\Provider\Google\GoogleApiClient;
+use App\AI\Provider\Google\GoogleStreamUsage;
 use App\AI\Provider\Google\GoogleThoughtSignature;
 use App\AI\Provider\Google\GoogleUsage;
 use App\AI\Tool\OpenAiToolShapes;
@@ -533,9 +534,7 @@ final readonly class GeminiMessagesTranslator implements MessagesTranslatorInter
         $textIndex = 0;
         $nextIndex = 0;
         $stopReason = 'end_turn';
-        $inputTokens = 0;
-        $outputTokens = 0;
-        $cacheRead = 0;
+        $counted = new GoogleStreamUsage();
         $buffer = '';
         $toolIndex = 0;
         $carrySig = null;
@@ -559,7 +558,7 @@ final readonly class GeminiMessagesTranslator implements MessagesTranslatorInter
                     continue;
                 }
 
-                [$inputTokens, $outputTokens, $cacheRead] = GoogleUsage::running($decoded['usageMetadata'] ?? null, $inputTokens, $outputTokens, $cacheRead);
+                $counted->read($decoded['usageMetadata'] ?? null);
 
                 $candidate = $decoded['candidates'][0] ?? [];
                 if (\is_array($candidate)) {
@@ -660,8 +659,8 @@ final readonly class GeminiMessagesTranslator implements MessagesTranslatorInter
             ]);
         }
 
-        $written = GoogleUsage::writtenTokens($this->modelName($requestBody) ?? '', $inputTokens, $cacheRead);
-        $usage = MessagesUsage::fromInclusivePrompt($inputTokens, $outputTokens, $cacheRead, $stopReason, $written);
+        $written = GoogleUsage::writtenTokens($this->modelName($requestBody) ?? '', $counted->promptTokens(), $counted->cachedTokens());
+        $usage = MessagesUsage::fromInclusivePrompt($counted->promptTokens(), $counted->completionTokens(), $counted->cachedTokens(), $stopReason, $written);
         $emit([
             'event' => 'message_delta',
             'data' => [

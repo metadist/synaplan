@@ -64,20 +64,4 @@ final class GoogleUsageTest extends TestCase
 
         self::assertSame(0, $usage['cache_creation_tokens']);
     }
-
-    public function testAChunkWithoutUsageKeepsTheRunningTotals(): void
-    {
-        self::assertSame(
-            [10, 4, 2],
-            GoogleUsage::running(null, 10, 4, 2),
-        );
-    }
-
-    public function testThoughtsWithoutAFreshCandidateCountAddToThePreviousOutput(): void
-    {
-        self::assertSame(
-            [10, 9, 2],
-            GoogleUsage::running(['thoughtsTokenCount' => 5], 10, 4, 2),
-        );
-    }
 }
