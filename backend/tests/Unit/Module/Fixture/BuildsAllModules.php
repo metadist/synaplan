@@ -49,6 +49,7 @@ use App\Service\Iap\AppleReceiptVerifierInterface;
 use App\Service\Iap\GooglePlayVerifierInterface;
 use App\Service\Iap\IapPricingService;
 use App\Service\Observability\CapacityService;
+use App\Service\Office\Wopi\OfficeEditorConfig;
 use App\Service\Project\ProjectsConfig;
 use App\Service\Referral\DubClient;
 use App\Service\Research\Run\ResearchConfig;
@@ -89,7 +90,7 @@ trait BuildsAllModules
             new DoclingModule($probe, ''),
             new C2paSignerModule($probe, ''),
             new OfficeConvertModule($probe, ''),
-            new OfficeEditorModule($probe, '', '', ''),
+            new OfficeEditorModule($probe, new OfficeEditorConfig('', '', '', '')),
             new SearxngModule($probe, ''),
             new PiperTtsModule($probe, ''),
             new LocalAiModule($probe, ''),

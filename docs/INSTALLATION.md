@@ -283,7 +283,10 @@ work without it. `make up` starts Collabora with the standard compose file
 uses about 2 GB of RAM. Stop it with `docker compose stop collabora`.
 The standard compose file also publishes the editor on `127.0.0.1:9981`
 (`OFFICE_PUBLIC_URL` / `OFFICE_WOPI_URL`). Conversion does not need that
-port. Leave either URL empty to hide the editor.
+port. Leave either URL empty to hide the editor. The small stack, a
+Collabora you already run beside Nextcloud or OpenCloud, Kubernetes and a
+self-hosted server are in
+**[Edit Office Files in the Browser](OFFICE_EDITOR.md)**.
 
 The lean file, `deploy/compose.yaml`, Umbrel, AWS Marketplace and Elestio
 stay off unless you opt in, so the official 8 GB Cloud-AI floor stays valid.

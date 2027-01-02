@@ -147,6 +147,8 @@ Which model answers is chosen in the app, under Admin → AI infrastructure. Old
 | `WHISPER_DEFAULT_MODEL` | `tiny` | With `local-ai`: the Whisper model for transcription |
 | `OFFICE_CONVERT_URL` | empty | Address of a Collabora server you already run. The `office` profile sets the bundled one by itself |
 | `OFFICE_CONVERT_TIMEOUT_MS` | `60000` | Longest wait for one office conversion, in milliseconds |
+| `OFFICE_PUBLIC_URL`, `OFFICE_WOPI_URL` | empty | Switch on **Edit document** for Word, Excel and PowerPoint files. The first is the `https` address browsers load Collabora's editor from, the second an address of Synaplan that Collabora can reach. Both set, or the editor stays hidden. The `office` profile does not serve the editor. [Edit Office Files in the Browser](OFFICE_EDITOR.md#self-hosted-server) |
+| `OFFICE_DISCOVERY_URL` | empty | Where the backend reads the editor's description, when it cannot reach `OFFICE_PUBLIC_URL`. Empty means `OFFICE_PUBLIC_URL` |
 | `SYNAPLAN_TTS_URL` | `http://tts:10200` | Address of the speech service for spoken answers. The default is the bundled one |
 | `COMPUTE_URL`, `COMPUTE_TOKEN` | empty | Address and token of a file-work sidecar you run yourself. The `compute` profile sets the address, and `prepare.sh` writes the token to `deploy/data/compute.token`. [File work](../deploy/README.md#file-work-secure-compute) |
 | `COMPUTE_EGRESS_ENABLED` | `false` | `true`: the bundled sidecar can let a run reach a short list of public websites. The switch in the admin pages still decides whether it does |

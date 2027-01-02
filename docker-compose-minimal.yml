@@ -27,6 +27,14 @@
 #   office  Collabora CODE (office files, ~2 GB RAM)
 #   tts     Piper text-to-speech
 #   -> docker compose -f docker-compose-minimal.yml --profile office up -d
+# The office profile gives previews, thumbnails and PDF export. To also edit
+# Word, Excel and PowerPoint files in the browser, put these lines into .env
+# (next to this file) before the start:
+#   COMPOSE_PROFILES=office
+#   OFFICE_PUBLIC_URL=http://localhost:9981
+#   OFFICE_WOPI_URL=http://backend:80
+# A Collabora you already run (Nextcloud, OpenCloud, your own server) needs
+# no profile: only the two URLs. docs/OFFICE_EDITOR.md has every case.
 # On-by-default blocks (centrifugo, tika) can be stopped with
 #   docker compose -f docker-compose-minimal.yml stop <name>
 # Synaplan keeps running; the matching feature simply stays hidden.
@@ -277,6 +285,13 @@ services:
       TIKA_BASE_URL: http://tika:9998
       OFFICE_CONVERT_URL: ${OFFICE_CONVERT_URL:-http://collabora:9980}
       OFFICE_CONVERT_TIMEOUT_MS: ${OFFICE_CONVERT_TIMEOUT_MS:-60000}
+      # The office editor. Empty = "Edit document" stays hidden. With
+      # --profile office, set the first two in .env to the values in the
+      # header of this file; or point them at a Collabora you already run
+      # (docs/OFFICE_EDITOR.md).
+      OFFICE_PUBLIC_URL: ${OFFICE_PUBLIC_URL:-}
+      OFFICE_WOPI_URL: ${OFFICE_WOPI_URL:-}
+      OFFICE_DISCOVERY_URL: ${OFFICE_DISCOVERY_URL:-}
       # Default to Groq (free tier available) - user should set GROQ_API_KEY in backend/.env
       AI_DEFAULT_PROVIDER: groq
       # Token Configuration
@@ -449,6 +464,13 @@ services:
       TIKA_BASE_URL: http://tika:9998
       OFFICE_CONVERT_URL: ${OFFICE_CONVERT_URL:-http://collabora:9980}
       OFFICE_CONVERT_TIMEOUT_MS: ${OFFICE_CONVERT_TIMEOUT_MS:-60000}
+      # The office editor. Empty = "Edit document" stays hidden. With
+      # --profile office, set the first two in .env to the values in the
+      # header of this file; or point them at a Collabora you already run
+      # (docs/OFFICE_EDITOR.md).
+      OFFICE_PUBLIC_URL: ${OFFICE_PUBLIC_URL:-}
+      OFFICE_WOPI_URL: ${OFFICE_WOPI_URL:-}
+      OFFICE_DISCOVERY_URL: ${OFFICE_DISCOVERY_URL:-}
       AI_DEFAULT_PROVIDER: groq
       TOKEN_SECRET: 'change_me_in_production_use_openssl_rand_hex_32'
       LOCK_DSN: ${LOCK_DSN:-redis://redis:6379}
@@ -656,8 +678,15 @@ services:
     networks:
       - synaplan-network
 
-  # Optional Collabora CODE — LibreOffice convert-to over HTTP.
+  # Optional Collabora CODE — LibreOffice convert-to over HTTP, and the
+  # office editor.
   #   docker compose -f docker-compose-minimal.yml --profile office up -d
+  # Convert-to stays on the compose network (collabora:9980). The editor is
+  # published on 127.0.0.1 only, so a browser on this machine can load it;
+  # the app offers it once OFFICE_PUBLIC_URL and OFFICE_WOPI_URL are set (see
+  # the header). aliasgroup1 is the address Collabora may fetch files from.
+  # net.frame_ancestors is the address the app is opened at, and it takes ONE
+  # address: open the app as http://localhost:<port>.
   collabora:
     image: collabora/code:26.04.7.1.1@sha256:4bd55e0ce1d019bd491c661136c69eac51d8e2d0b273ce3d3da33f54f2fc798d
     container_name: synaplan-collabora
@@ -667,8 +696,17 @@ services:
     profiles: [office]
     restart: unless-stopped
     mem_limit: 2g
+    ports:
+      - "127.0.0.1:${COLLABORA_PUBLIC_PORT:-9981}:9980"
     environment:
-      extra_params: --o:ssl.enable=false --o:ssl.termination=false --o:num_prespawn_children=2
+      aliasgroup1: http://backend:80
+      server_name: localhost:${COLLABORA_PUBLIC_PORT:-9981}
+      extra_params: >-
+        --o:ssl.enable=false
+        --o:ssl.termination=false
+        --o:num_prespawn_children=2
+        --o:net.frame_ancestors=http://localhost:${SYNAPLAN_FRONTEND_PORT:-5173}
+        --o:welcome.enable=false
     # CODE 26.04 is distroless: no bash, so the /dev/tcp probe of 25.04 cannot
     # run here. coolwsd --probe is the upstream check (it is what the image's
     # own HEALTHCHECK runs) and needs the exec form — a plain string would go

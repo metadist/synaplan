@@ -136,9 +136,12 @@ Collabora on `127.0.0.1:9981` and sets `OFFICE_PUBLIC_URL` plus
 `OFFICE_WOPI_URL`, so runtime config reports `features.officeEditorEnabled`
 and a Word file in the Library has an **Edit document** button.
 Leave either URL empty (or `disabled`) and the editor stays hidden;
-conversion keeps working. Self-host does not publish the editor until you
-set both URLs and an `aliasgroup1` that names the WOPI host Collabora is
-allowed to call.
+conversion keeps working. The small stack gets the editor with three lines
+in `.env`, and a Collabora you already run (Nextcloud, OpenCloud, your own
+server) with two:
+**[Edit Office Files in the Browser](OFFICE_EDITOR.md)**. Self-host does not
+publish the editor until you set both URLs and an `aliasgroup1` that names
+the WOPI host Collabora is allowed to call.
 Admin **Settings → Features** (`/api/v1/config/features`) pings
 `/hosting/capabilities`. Umbrel / AWS Marketplace / Elestio stay off unless
 the operator opts in the same way.
