@@ -97,13 +97,27 @@ final class Version20270102110000Test extends KernelTestCase
     }
 
     /**
+     * @return iterable<string, array{?string}>
+     */
+    public static function rowsUnderAnotherId(): iterable
+    {
+        yield 'with its catalog key' => [null];
+        yield 'before catalog keys, marked as the entry' => ["BCATALOGKEY = NULL, BJSON = JSON_SET(BJSON, '$.__catalog_id', 402)"];
+        yield 'before catalog keys and before marks' => ['BCATALOGKEY = NULL'];
+    }
+
+    /**
      * The two earlier Kimi price migrations named BIDs. An installation that
      * holds the row under another id was not reached by them.
      */
-    public function testARowUnderAnotherIdMoves(): void
+    #[DataProvider('rowsUnderAnotherId')]
+    public function testARowUnderAnotherIdMoves(?string $asAnEarlierReleaseLeftIt): void
     {
         $this->connection->executeStatement('DELETE FROM BUSELOG WHERE BMODEL_ID = 402');
         $this->connection->executeStatement('UPDATE BMODELS SET BID = :other WHERE BID = 402', ['other' => self::OTHER_BID]);
+        if (null !== $asAnEarlierReleaseLeftIt) {
+            $this->connection->executeStatement('UPDATE BMODELS SET '.$asAnEarlierReleaseLeftIt.' WHERE BID = :other', ['other' => self::OTHER_BID]);
+        }
 
         $this->runMigration();
 
@@ -126,6 +140,27 @@ final class Version20270102110000Test extends KernelTestCase
     }
 
     /**
+     * Before catalog keys the seeder gives the key to the row marked as the
+     * entry, also when an administrator holds an unmarked copy under a lower
+     * id. The migration moves the same row and leaves the copy.
+     */
+    public function testBeforeCatalogKeysTheMarkedRowIsTheCatalogsAndACopyIsNot(): void
+    {
+        $this->connection->executeStatement('DELETE FROM BUSELOG WHERE BMODEL_ID = 402');
+        $this->connection->executeStatement(
+            "UPDATE BMODELS SET BID = :marked, BCATALOGKEY = NULL, BJSON = JSON_SET(BJSON, '$.__catalog_id', 402) WHERE BID = 402",
+            ['marked' => self::OTHER_BID + 1],
+        );
+        $this->givenAModelAnAdministratorAdded('chat', "JSON_REMOVE(BJSON, '$.__catalog_id')", from: self::OTHER_BID + 1);
+        $copy = $this->row(self::OTHER_BID);
+
+        $this->runMigration();
+
+        self::assertSame($copy, $this->row(self::OTHER_BID));
+        $this->assertRowPrice(self::OTHER_BID + 1, 1.0, 5.0, 0.10);
+    }
+
+    /**
      * @return iterable<string, array{string, string, bool}>
      */
     public static function modelsAnAdministratorAdded(): iterable
@@ -133,6 +168,7 @@ final class Version20270102110000Test extends KernelTestCase
         yield 'the same task, written by hand' => ['chat', "JSON_REMOVE(BJSON, '$.__catalog_fingerprint')", false];
         yield 'the same task, written by hand, before catalog keys' => ['chat', "JSON_REMOVE(BJSON, '$.__catalog_fingerprint')", true];
         yield 'the same task, copied from the catalog row' => ['chat', 'BJSON', false];
+        yield 'the same task, copied from the catalog row, before catalog keys' => ['chat', 'BJSON', true];
         yield 'another task, copied from the catalog row' => ['analyze', 'BJSON', false];
         yield 'another task, copied from the catalog row, before catalog keys' => ['analyze', 'BJSON', true];
     }
@@ -202,6 +238,17 @@ final class Version20270102110000Test extends KernelTestCase
         $this->runMigration();
 
         $this->assertRowPrice(self::CHAT_BID, $in, $out, 0.20);
+    }
+
+    /** Billing casts the rate to a number, so the previous rate stored as text is billed at $0.20 too. */
+    public function testThePreviousCacheRateStoredAsTextMoves(): void
+    {
+        $this->edit(self::RENAME.", BJSON = JSON_SET(BJSON, '$.cache_read_price_per_1M', '0.20')");
+
+        $this->runMigration();
+
+        $this->assertRowPrice(self::CHAT_BID, 1.0, 5.0, 0.10);
+        self::assertSame(0.1, $this->json(self::CHAT_BID)['cache_read_price_per_1M'], 'The rate is stored as a number.');
     }
 
     public function testAnOperatorCacheRateIsKept(): void
@@ -275,7 +322,7 @@ final class Version20270102110000Test extends KernelTestCase
             $this->edit($edit);
         }
         $this->givenInterval('litellm', 2.0, 10.0);
-        $this->givenInterval('manual', 2.0, 10.0, unit: 'per1Mtokens', validTo: '2099-01-01 00:00:00');
+        $this->givenInterval('manual', 2.0, 10.0, unit: 'per1Mtokens', cache: 0.20);
         $this->givenInterval('litellm', 2.5, 11.0, validTo: '2026-12-01 00:00:00');
         $ended = $this->intervals()[2];
         $this->assertBills('history', self::PREVIOUS_TOTAL);
@@ -295,26 +342,29 @@ final class Version20270102110000Test extends KernelTestCase
     }
 
     /**
-     * @return iterable<string, array{string, float, float, string}>
+     * @return iterable<string, array{string, float, float, string, ?float, ?string}>
      */
     public static function otherPricesInForce(): iterable
     {
-        yield 'another price' => ['litellm', 3.0, 12.0, 'per1M'];
-        yield 'another output price' => ['litellm', 2.0, 12.0, 'per1M'];
-        yield 'another unit' => ['litellm', 2.0, 10.0, 'per1K'];
-        yield 'an administrator, in another spelling' => ['Admin', 2.0, 10.0, 'per1M'];
+        yield 'another price' => ['litellm', 3.0, 12.0, 'per1M', null, null];
+        yield 'another output price' => ['litellm', 2.0, 12.0, 'per1M', null, null];
+        yield 'another unit' => ['litellm', 2.0, 10.0, 'per1K', null, null];
+        yield 'another cached-input rate' => ['litellm', 2.0, 10.0, 'per1M', 0.5, null];
+        yield 'an end date of its own' => ['litellm', 2.0, 10.0, 'per1M', null, '2099-01-01 00:00:00'];
+        yield 'an administrator' => ['admin', 2.0, 10.0, 'per1M', null, null];
+        yield 'an administrator, in another spelling' => ['Admin', 2.0, 10.0, 'per1M', null, null];
     }
 
     /**
      * A renamed row that is billed at another price than the previous one is
-     * not the catalog's to correct: the row and the interval stay.
+     * not the catalog's to correct: the row and every interval stay.
      */
     #[DataProvider('otherPricesInForce')]
-    public function testARenamedRowBilledAtAnotherPriceStays(string $source, float $in, float $out, string $unit): void
+    public function testARenamedRowBilledAtAnotherPriceStays(string $source, float $in, float $out, string $unit, ?float $cache, ?string $validTo): void
     {
         $this->edit(self::RENAME);
         $this->givenInterval('litellm', 2.0, 10.0);
-        $this->givenInterval($source, $in, $out, unit: $unit, validFrom: '2026-11-20 00:00:00');
+        $this->givenInterval($source, $in, $out, unit: $unit, cache: $cache, validFrom: '2026-11-20 00:00:00', validTo: $validTo);
         $row = $this->row(self::CHAT_BID);
         $intervals = $this->intervals();
 
@@ -328,10 +378,49 @@ final class Version20270102110000Test extends KernelTestCase
     /**
      * @return iterable<string, array{string}>
      */
+    public static function historyChangesAfterTheRead(): iterable
+    {
+        yield 'an administrator set the same price' => [
+            'INSERT INTO BMODEL_PRICE_HISTORY (BMODEL_ID, BPRICEIN, BINUNIT, BPRICEOUT, BOUTUNIT, BSOURCE, BVALID_FROM, BCREATED_AT) '
+            ."VALUES (402, 2, 'per1M', 10, 'per1M', 'admin', '2026-12-30 00:00:00', '2026-12-30 00:00:00')",
+        ];
+        yield 'the open interval got another price' => ['UPDATE BMODEL_PRICE_HISTORY SET BPRICEOUT = 12 WHERE BMODEL_ID = 402'];
+        yield 'the open interval got another cached-input rate' => ['UPDATE BMODEL_PRICE_HISTORY SET BCACHEPRICEIN = 0.5 WHERE BMODEL_ID = 402'];
+        yield 'the open interval became an administrator\'s' => ["UPDATE BMODEL_PRICE_HISTORY SET BSOURCE = 'admin' WHERE BMODEL_ID = 402"];
+    }
+
+    /**
+     * The price history is asked again when the statement runs. A price that
+     * came into force after up() read the row keeps the row as it is, and
+     * the history as that change left it.
+     */
+    #[DataProvider('historyChangesAfterTheRead')]
+    public function testAChangeOfThePriceHistoryAfterTheReadKeepsTheRow(string $change): void
+    {
+        $this->edit(self::RENAME);
+        $this->givenInterval('litellm', 2.0, 10.0);
+        $migration = $this->loadMigration();
+        $migration->up(new Schema());
+        $this->connection->executeStatement($change);
+        $row = $this->row(self::CHAT_BID);
+        $intervals = $this->intervals();
+
+        $this->executeQueued($migration);
+
+        self::assertSame($row, $this->row(self::CHAT_BID));
+        self::assertSame($intervals, $this->intervals());
+        $this->assertRowPrice(self::VISION_BID, 1.0, 5.0, 0.10);
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
     public static function editsAfterTheRead(): iterable
     {
         yield 'input price' => ['BPRICEIN = 3'];
         yield 'output price' => ['BPRICEOUT = 12'];
+        yield 'the charged price, in another unit' => ["BPRICEIN = 1, BPRICEOUT = 5, BINUNIT = 'per1K', BOUTUNIT = 'per1K'"];
+        yield 'the charged price, for another partner' => ["BPRICEIN = 1, BPRICEOUT = 5, BPROVID = 'moonshotai/Kimi-K3.1-Pro:baseten'"];
         yield 'input unit' => ["BINUNIT = 'per1K'"];
         yield 'output unit' => ["BOUTUNIT = 'per1Mtokens'"];
         yield 'provider' => ["BSERVICE = 'OpenRouter'"];
@@ -368,29 +457,28 @@ final class Version20270102110000Test extends KernelTestCase
     }
 
     /**
-     * Only the prices and the fingerprint are written. Every other value of
-     * BJSON is stored as it was, an empty object as an object.
+     * In BJSON only the cached-input rate and the fingerprint are set. Every
+     * other value is stored as it was: an empty object as an object, and a
+     * number PHP cannot hold digit for digit.
      */
     #[DataProvider('managedAndRenamed')]
     public function testEveryOtherValueOfTheJsonStaysAsItIsStored(?string $edit): void
     {
-        $this->edit("BJSON = JSON_SET(BJSON, '$.meta', JSON_OBJECT(), '$.voices', JSON_ARRAY(), '$.limits', JSON_OBJECT('rpm', 1.0, 'note', 'a/b ü'))");
+        $this->edit("BJSON = JSON_SET(BJSON, '$.meta', JSON_OBJECT('external_id', 9223372036854775809, 'empty', JSON_OBJECT()), '$.voices', JSON_ARRAY(), '$.limits', JSON_OBJECT('rpm', 1.0, 'note', 'a/b ü'))");
         if (null === $edit) {
-            $row = $this->row(self::CHAT_BID);
-            $this->edit('BJSON = :json', ['json' => json_encode(['__catalog_fingerprint' => $this->fingerprintOf($row)] + $this->json(self::CHAT_BID))]);
-            $this->edit("BJSON = JSON_SET(BJSON, '$.meta', JSON_OBJECT())");
+            // Managed: the fingerprint of the row as it stands now.
+            $this->edit("BJSON = JSON_SET(BJSON, '$.__catalog_fingerprint', :fingerprint)", ['fingerprint' => $this->fingerprintOf($this->row(self::CHAT_BID))]);
         } else {
             $this->edit($edit);
         }
-        $before = json_decode((string) $this->row(self::CHAT_BID)['BJSON'], false);
-        self::assertInstanceOf(\stdClass::class, $before);
+        $before = self::exact($this->row(self::CHAT_BID));
+        self::assertSame('9223372036854775809', $before->meta->external_id);
 
         $this->runMigration();
 
         $this->assertRowPrice(self::CHAT_BID, 1.0, 5.0, 0.10);
-        $after = json_decode((string) $this->row(self::CHAT_BID)['BJSON'], false);
-        self::assertInstanceOf(\stdClass::class, $after);
-        self::assertInstanceOf(\stdClass::class, $after->meta);
+        $after = self::exact($this->row(self::CHAT_BID));
+        self::assertInstanceOf(\stdClass::class, $after->meta->empty);
         self::assertSame([], $after->voices);
         self::assertSame(array_keys(get_object_vars($before)), array_keys(get_object_vars($after)));
         $before->cache_read_price_per_1M = 0.10;
@@ -432,24 +520,37 @@ final class Version20270102110000Test extends KernelTestCase
      *
      * @param string $json the SQL expression its BJSON is taken from the catalog row with
      */
-    private function givenAModelAnAdministratorAdded(string $tag, string $json): void
+    private function givenAModelAnAdministratorAdded(string $tag, string $json, int $from = self::CHAT_BID): void
     {
         $this->connection->executeStatement(
             'INSERT INTO BMODELS (BID, BSERVICE, BNAME, BTAG, BSELECTABLE, BACTIVE, BPROVID, BPRICEIN, BINUNIT, BPRICEOUT, BOUTUNIT, BQUALITY, BRATING, BISDEFAULT, BSHOWWHENFREE, BJSON) '
             ."SELECT :other, BSERVICE, 'Our own Kimi', :tag, BSELECTABLE, BACTIVE, BPROVID, BPRICEIN, BINUNIT, BPRICEOUT, BOUTUNIT, BQUALITY, BRATING, 0, BSHOWWHENFREE, ".$json
-            .' FROM BMODELS WHERE BID = 402',
-            ['other' => self::OTHER_BID, 'tag' => $tag],
+            .' FROM BMODELS WHERE BID = :from',
+            ['other' => self::OTHER_BID, 'tag' => $tag, 'from' => $from],
         );
         self::assertNull($this->row(self::OTHER_BID)['BCATALOGKEY']);
     }
 
-    private function givenInterval(string $source, float $in, float $out, string $unit = 'per1M', string $validFrom = '2026-11-15 00:00:00', ?string $validTo = null): void
+    private function givenInterval(string $source, float $in, float $out, string $unit = 'per1M', ?float $cache = null, string $validFrom = '2026-11-15 00:00:00', ?string $validTo = null): void
     {
         $this->connection->executeStatement(
             'INSERT INTO BMODEL_PRICE_HISTORY (BMODEL_ID, BPRICEIN, BINUNIT, BPRICEOUT, BOUTUNIT, BCACHEPRICEIN, BSOURCE, BVALID_FROM, BVALID_TO, BCREATED_AT) '
-            .'VALUES (402, :in, :unit, :out, :unit, NULL, :source, :validFrom, :validTo, :validFrom)',
-            ['in' => $in, 'out' => $out, 'unit' => $unit, 'source' => $source, 'validFrom' => $validFrom, 'validTo' => $validTo],
+            .'VALUES (402, :in, :unit, :out, :unit, :cache, :source, :validFrom, :validTo, :validFrom)',
+            ['in' => $in, 'out' => $out, 'unit' => $unit, 'cache' => $cache, 'source' => $source, 'validFrom' => $validFrom, 'validTo' => $validTo],
         );
+    }
+
+    /**
+     * BJSON decoded with a large integer as its digits, so a lost digit shows.
+     *
+     * @param array<string, mixed> $row raw BMODELS row
+     */
+    private static function exact(array $row): \stdClass
+    {
+        $decoded = json_decode((string) $row['BJSON'], false, 512, \JSON_BIGINT_AS_STRING | \JSON_THROW_ON_ERROR);
+        self::assertInstanceOf(\stdClass::class, $decoded);
+
+        return $decoded;
     }
 
     /**

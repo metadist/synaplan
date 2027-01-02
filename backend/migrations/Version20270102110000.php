@@ -20,10 +20,12 @@ use Doctrine\Migrations\AbstractMigration;
  *
  * Only the two rows the catalog wrote are moved: the chat and the vision row.
  * A row is the catalog's when BMODELS.BCATALOGKEY says so, on any BID and
- * under any name. While no row holds that key yet (the seeder gives it on the
- * seed after the release that added the column), a row is the catalog's when
- * it carries the seeder's fingerprint and the task of that key. A model an
- * administrator added for the same provider id is theirs and stays.
+ * under any name. While no row holds a key yet (the seeder gives it on the
+ * seed after the release that added the column), the row the seeder will give
+ * the key to is the catalog's, by the seeder's own order: the row at the
+ * catalog's BID, then a row marked as that entry, then a seeded row of the
+ * same model. Every other row of this provider id is a model an
+ * administrator added, also a copy of the catalog row, and stays.
  *
  * A row moves only when the previous price is the one it is billed at:
  *
@@ -32,28 +34,33 @@ use Doctrine\Migrations\AbstractMigration;
  *     only while it is the previous one.
  *   - No price-history interval says otherwise. Billing reads an interval
  *     before the row. An administrator's interval is the price they set, and
- *     an interval at another price is not the catalog's: the row then stays
- *     as it is, so it goes on showing what is billed. ModelSeeder still
- *     writes the catalog price into a row it manages, as for every catalog
- *     change.
+ *     an interval at another price, with another cached-input rate or with
+ *     an end date of its own is not the catalog's: the row then stays as it
+ *     is, so it goes on showing what is billed. ModelSeeder still writes the
+ *     catalog price into a row it manages, as for every catalog change.
  *
  * An open interval that only repeats the previous price and is not an
  * administrator's ends with the move. The row is the price from then on. For
  * a renamed row nothing else would end it: ModelSeeder leaves such a row and
  * its intervals alone.
  *
+ * The row and its intervals change in one statement, and the statement asks
+ * for all of this again when it runs: addSql runs after up() has read the
+ * rows, and neither an edit of the row nor a new interval in between is
+ * written over.
+ *
  * A row whose stored fingerprint matches it gets the fingerprint of the moved
  * row, so ModelSeeder keeps managing it. A row an administrator edited in
  * another field keeps that field and its stale fingerprint; ModelSeeder leaves
  * such a row alone, so without this migration it would keep the old price for
- * good. Only the two prices, the cached-input rate and the fingerprint are
- * written: every other value of BJSON stays as it is stored, an empty object
- * included.
+ * good. In BJSON only the cached-input rate and the fingerprint are set, each
+ * at its own path: every other value stays as it is stored.
  *
  * Idempotent and Galera-safe: raw addSql, no Schema API access (see AGENTS.md —
  * the DBAL comparator throws on that cluster).
  *
  * @see \App\Model\ModelCatalog
+ * @see \App\Seed\ModelSeeder::adopt()
  */
 final class Version20270102110000 extends AbstractMigration
 {
@@ -62,8 +69,11 @@ final class Version20270102110000 extends AbstractMigration
 
     private const FINGERPRINT_KEY = '__catalog_fingerprint';
 
-    /** Not part of a fingerprint: the fingerprint itself and the mark older releases wrote next to the key. */
-    private const UNHASHED_KEYS = [self::FINGERPRINT_KEY, '__catalog_id'];
+    /** The mark of the catalog id a row was seeded under, when it is not at that id (ModelCatalog::ORIGIN_KEY). */
+    private const ORIGIN_KEY = '__catalog_id';
+
+    /** Not part of a fingerprint. */
+    private const UNHASHED_KEYS = [self::FINGERPRINT_KEY, self::ORIGIN_KEY];
 
     private const CACHE_RATE_KEY = 'cache_read_price_per_1M';
 
@@ -71,14 +81,14 @@ final class Version20270102110000 extends AbstractMigration
     private const PROVIDER_ID = 'moonshotai/Kimi-K3.1-Pro:together';
 
     /**
-     * The task (BTAG, lower case) of each of the two rows => its
-     * BMODELS.BCATALOGKEY: `service:providerId:tag` in lower case, the colon
-     * of the provider id written as `-` (ModelCatalog::key() at authoring
-     * time).
+     * The two catalog rows, by task (BTAG, lower case): the BMODELS.BCATALOGKEY
+     * of the row (`service:providerId:tag` in lower case, the colon of the
+     * provider id written as `-`) and the BID the catalog gives it
+     * (ModelCatalog at authoring time).
      */
-    private const CATALOG_KEYS = [
-        'chat' => 'huggingface:moonshotai/kimi-k3.1-pro-together:chat',
-        'pic2text' => 'huggingface:moonshotai/kimi-k3.1-pro-together:pic2text',
+    private const ENTRIES = [
+        'chat' => ['key' => 'huggingface:moonshotai/kimi-k3.1-pro-together:chat', 'id' => 402],
+        'pic2text' => ['key' => 'huggingface:moonshotai/kimi-k3.1-pro-together:pic2text', 'id' => 403],
     ];
 
     private const PREVIOUS = ['priceIn' => 2.0, 'priceOut' => 10.0, 'cacheRead' => 0.20];
@@ -105,25 +115,19 @@ final class Version20270102110000 extends AbstractMigration
             .'WHERE LOWER(BSERVICE) = :service AND BINARY BPROVID = :providerId ORDER BY BID',
             ['service' => self::SERVICE, 'providerId' => self::PROVIDER_ID],
         );
-        $keysInUse = $this->connection->fetchFirstColumn(
-            'SELECT BCATALOGKEY FROM BMODELS WHERE BCATALOGKEY IN (:chat, :vision)',
-            ['chat' => self::CATALOG_KEYS['chat'], 'vision' => self::CATALOG_KEYS['pic2text']],
-        );
+        $adopted = $this->rowsTheSeederWillGiveAKey();
         // The clock the app writes and bills price history with.
         $now = date('Y-m-d H:i:s');
         foreach ($rows as $row) {
-            $stored = json_decode((string) $row['BJSON'], false);
-            if (!$stored instanceof \stdClass) {
+            if (!json_decode((string) $row['BJSON'], false) instanceof \stdClass) {
                 continue;
             }
-            $json = (array) json_decode((string) $row['BJSON'], true);
-            if (!$this->isCatalogRow($row, $json, $keysInUse)
-                || !$this->holdsPreviousPrice($row)
-                || !$this->previousPriceIsBilled((int) $row['BID'], $now)) {
-                continue;
+            $isCatalogRow = null !== $row['BCATALOGKEY']
+                ? \in_array((string) $row['BCATALOGKEY'], array_column(self::ENTRIES, 'key'), true)
+                : isset($adopted[(int) $row['BID']]);
+            if ($isCatalogRow && $this->holdsPreviousPrice($row)) {
+                $this->queueMove($row, (array) json_decode((string) $row['BJSON'], true), $now);
             }
-            $this->queueMove($row, $stored, $json);
-            $this->queueEndOfTheRepeatedPrice((int) $row['BID'], $now);
         }
     }
 
@@ -133,111 +137,204 @@ final class Version20270102110000 extends AbstractMigration
     }
 
     /**
-     * Whether the catalog wrote the row. Its key says so. A row without a key
-     * is the catalog's only while no row holds the key of its task: it was
-     * seeded before the key column existed when it carries the seeder's
-     * fingerprint, and ModelSeeder gives it the key on the seed that follows
-     * the migrations. A model an administrator added has no key, and no
-     * fingerprint unless it is a copy of the catalog row; the copy stays
-     * theirs once the catalog row holds the key.
+     * The rows without a key that ModelSeeder gives one of the two keys on
+     * the seed that follows the migrations: ModelSeeder::legacyRowOf() at
+     * authoring time, for these two entries. A key a row already holds is
+     * given to no other row.
      *
-     * @param array<string, mixed> $row       raw BMODELS row
-     * @param array<string, mixed> $json      its BJSON, decoded
-     * @param array<mixed>         $keysInUse the two catalog keys a row holds, on whatever row
+     * One difference: the seeder also passes over a row at the own BID of
+     * any other catalog entry. Those ids are not known here, so only the
+     * other entry of this model is passed over.
+     *
+     * @return array<int, true> indexed by BID
      */
-    private function isCatalogRow(array $row, array $json, array $keysInUse): bool
+    private function rowsTheSeederWillGiveAKey(): array
     {
-        if (null !== $row['BCATALOGKEY']) {
-            return in_array((string) $row['BCATALOGKEY'], self::CATALOG_KEYS, true);
+        $ownIds = array_column(self::ENTRIES, 'id');
+        $keysInUse = $this->connection->fetchFirstColumn(
+            'SELECT BCATALOGKEY FROM BMODELS WHERE BCATALOGKEY IN (:chat, :vision)',
+            ['chat' => self::ENTRIES['chat']['key'], 'vision' => self::ENTRIES['pic2text']['key']],
+        );
+        $rows = [];
+        $read = $this->connection->fetchAllAssociative(
+            'SELECT BID, BSERVICE, BTAG, BPROVID, BJSON FROM BMODELS WHERE BCATALOGKEY IS NULL AND ('
+            .'BID IN (:chatId, :visionId) '
+            .'OR (LOWER(BSERVICE) = :service AND LOWER(BPROVID) = LOWER(:providerId)) '
+            ."OR JSON_VALUE(BJSON, '$.".self::ORIGIN_KEY."') IN (:chatId, :visionId)"
+            .') ORDER BY BID',
+            ['chatId' => $ownIds[0], 'visionId' => $ownIds[1], 'service' => self::SERVICE, 'providerId' => self::PROVIDER_ID],
+        );
+        foreach ($read as $row) {
+            $json = json_decode((string) $row['BJSON'], true);
+            $rows[(int) $row['BID']] = ['json' => \is_array($json) ? $json : []] + $row;
         }
-        $key = self::CATALOG_KEYS[strtolower((string) $row['BTAG'])] ?? null;
 
-        return null !== $key
-            && !in_array($key, $keysInUse, true)
-            && is_string($json[self::FINGERPRINT_KEY] ?? null);
+        $adopted = [];
+        foreach (self::ENTRIES as $task => $entry) {
+            $id = \in_array($entry['key'], $keysInUse, true) ? null : $this->legacyRowOf($task, $entry['id'], $rows, $ownIds);
+            if (null !== $id) {
+                $adopted[$id] = true;
+                unset($rows[$id]);
+            }
+        }
+
+        return $adopted;
     }
 
     /**
-     * @param array<string, mixed> $row a BMODELS row or a price-history interval: the price columns have the same names
+     * In the seeder's order: the row at the entry's own BID when it carries
+     * no mark and is the model or was seeded; then the first row marked as
+     * the entry; then the first seeded row of the model without a mark that
+     * is at neither entry's own BID.
+     *
+     * @param array<int, array<string, mixed>> $rows   the rows without a key, indexed by BID, in BID order
+     * @param list<int>                        $ownIds the own BID of both entries
+     */
+    private function legacyRowOf(string $task, int $own, array $rows, array $ownIds): ?int
+    {
+        $atOwn = $rows[$own] ?? null;
+        if (null !== $atOwn && 0 === $this->mark($atOwn) && ($this->isTheModel($atOwn, $task) || $this->wasSeeded($atOwn))) {
+            return $own;
+        }
+
+        $copy = null;
+        foreach ($rows as $id => $row) {
+            $mark = $this->mark($row);
+            if ($own === $mark) {
+                return $id;
+            }
+            if (null === $copy && 0 === $mark && !\in_array($id, $ownIds, true) && $this->wasSeeded($row) && $this->isTheModel($row, $task)) {
+                $copy = $id;
+            }
+        }
+
+        return $copy;
+    }
+
+    /**
+     * @param array<string, mixed> $row
+     */
+    private function mark(array $row): int
+    {
+        return (int) ($row['json'][self::ORIGIN_KEY] ?? 0);
+    }
+
+    /**
+     * @param array<string, mixed> $row
+     */
+    private function wasSeeded(array $row): bool
+    {
+        return \is_string($row['json'][self::FINGERPRINT_KEY] ?? null);
+    }
+
+    /**
+     * @param array<string, mixed> $row
+     */
+    private function isTheModel(array $row, string $task): bool
+    {
+        return self::SERVICE === strtolower((string) $row['BSERVICE'])
+            && strtolower(self::PROVIDER_ID) === strtolower((string) $row['BPROVID'])
+            && $task === strtolower((string) $row['BTAG']);
+    }
+
+    /**
+     * @param array<string, mixed> $row raw BMODELS row
      */
     private function holdsPreviousPrice(array $row): bool
     {
-        return $this->isPerMillion($row['BINUNIT'])
-            && $this->isPerMillion($row['BOUTUNIT'])
+        return \in_array(strtolower((string) $row['BINUNIT']), self::PER_MILLION, true)
+            && \in_array(strtolower((string) $row['BOUTUNIT']), self::PER_MILLION, true)
             && $this->same($row['BPRICEIN'], self::PREVIOUS['priceIn'])
             && $this->same($row['BPRICEOUT'], self::PREVIOUS['priceOut']);
     }
 
     /**
-     * Billing reads a price-history interval before the row. The previous
-     * price is what the row is billed at when no interval is in force or yet
-     * to come, or when each one only repeats it and is not an administrator's.
-     */
-    private function previousPriceIsBilled(int $id, string $now): bool
-    {
-        $intervals = $this->connection->fetchAllAssociative(
-            'SELECT BSOURCE, BPRICEIN, BINUNIT, BPRICEOUT, BOUTUNIT FROM BMODEL_PRICE_HISTORY '
-            .'WHERE BMODEL_ID = :id AND (BVALID_TO IS NULL OR BVALID_TO > :now)',
-            ['id' => $id, 'now' => $now],
-        );
-        foreach ($intervals as $interval) {
-            if (self::ADMIN === strtolower((string) $interval['BSOURCE']) || !$this->holdsPreviousPrice($interval)) {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-    /**
+     * One statement for the row and its price history.
+     *
      * BSELECTABLE / BACTIVE / BISDEFAULT / BSHOWWHENFREE are operator-owned and
-     * stay out of the statement, as does every column that is not a price.
+     * stay out of it, as does every column that is not a price. In BJSON only
+     * the cached-input rate and the fingerprint are set, each at its path, so
+     * nothing else of the stored text is read and written back.
      *
-     * The UPDATE matches every column of the row that was read and that the
-     * migration decides by or derives the fingerprint from. addSql runs after
-     * up() returns, so a narrower WHERE would write this price over an edit
-     * that landed in between: another unit, another provider, another name.
-     * The text columns and BJSON are compared byte for byte: a collation can
-     * ignore case, and the fingerprint does not.
+     * The statement matches every column of the row that was read and that
+     * the migration decides by or derives the fingerprint from: it runs after
+     * up() returns, and a narrower WHERE would write this price over an edit
+     * that landed in between. The text columns and BJSON are compared byte
+     * for byte: a collation can ignore case, and the fingerprint does not.
      *
-     * @param array<string, mixed> $row    raw BMODELS row
-     * @param \stdClass            $stored its BJSON as it is written back: an empty object stays an object
-     * @param array<string, mixed> $json   its BJSON as the fingerprint reads it
+     * `other` is an interval in force, or yet to come, that does not simply
+     * repeat the previous price: an administrator's, one at another price or
+     * cached-input rate, one in another unit, one with an end date. With one
+     * of those the row stays. `repeated` is then every open interval there
+     * is, and it ends where the row moves, and only there.
+     *
+     * @param array<string, mixed> $row  raw BMODELS row
+     * @param array<string, mixed> $json its BJSON as the fingerprint reads it
      */
-    private function queueMove(array $row, \stdClass $stored, array $json): void
+    private function queueMove(array $row, array $json, string $now): void
     {
         $managed = ($json[self::FINGERPRINT_KEY] ?? null) === $this->fingerprint($row, $json);
+        $set = [];
+        $parameters = [];
 
-        $cacheRead = $json[self::CACHE_RATE_KEY] ?? null;
-        if ((is_int($cacheRead) || is_float($cacheRead)) && $this->same($cacheRead, self::PREVIOUS['cacheRead'])) {
-            $stored->{self::CACHE_RATE_KEY} = self::CHARGED['cacheRead'];
+        // Billing casts the rate to a number, so a rate stored as text is the previous one too.
+        if ($this->same($json[self::CACHE_RATE_KEY] ?? null, self::PREVIOUS['cacheRead'])) {
+            $json[self::CACHE_RATE_KEY] = self::CHARGED['cacheRead'];
+            $set[] = "'$.".self::CACHE_RATE_KEY."', CAST(:cacheRead AS DECIMAL(10,2))";
+            $parameters['cacheRead'] = self::CHARGED['cacheRead'];
         }
         if ($managed) {
             $moved = ['BPRICEIN' => self::CHARGED['priceIn'], 'BPRICEOUT' => self::CHARGED['priceOut']] + $row;
-            $stored->{self::FINGERPRINT_KEY} = $this->fingerprint($moved, (array) json_decode($this->encode($stored), true, 512, \JSON_THROW_ON_ERROR));
+            $set[] = "'$.".self::FINGERPRINT_KEY."', :fingerprint";
+            $parameters['fingerprint'] = $this->fingerprint($moved, $json);
         }
+        $writtenJson = [] === $set ? 'model.BJSON' : 'JSON_SET(model.BJSON, '.implode(', ', $set).')';
 
-        $this->addSql(<<<'SQL'
-            UPDATE BMODELS
-               SET BPRICEIN = :priceIn,
-                   BPRICEOUT = :priceOut,
-                   BJSON = :json
-             WHERE BID = :id
-               AND BINARY BSERVICE = :service
-               AND BINARY BNAME = :name
-               AND BINARY BTAG = :tag
-               AND BINARY BPROVID = :providerId
-               AND BINARY BINUNIT = :inUnit
-               AND BINARY BOUTUNIT = :outUnit
-               AND ABS(BPRICEIN - :previousIn) < 0.000000001
-               AND ABS(BPRICEOUT - :previousOut) < 0.000000001
-               AND ROUND(BQUALITY, 6) = ROUND(:quality, 6)
-               AND ROUND(BRATING, 6) = ROUND(:rating, 6)
-               AND BINARY BJSON = :prevJson
-            SQL, [
+        $this->addSql(<<<SQL
+            UPDATE BMODELS model
+              LEFT JOIN BMODEL_PRICE_HISTORY other
+                     ON other.BMODEL_ID = model.BID
+                    AND (other.BVALID_TO IS NULL OR other.BVALID_TO > :now)
+                    AND NOT COALESCE(
+                            other.BVALID_TO IS NULL
+                        AND LOWER(other.BSOURCE) <> :admin
+                        AND LOWER(other.BINUNIT) IN (:unit, :unitLong)
+                        AND LOWER(other.BOUTUNIT) IN (:unit, :unitLong)
+                        AND ABS(other.BPRICEIN - :previousIn) < 0.000000001
+                        AND ABS(other.BPRICEOUT - :previousOut) < 0.000000001
+                        AND (other.BCACHEPRICEIN IS NULL OR ABS(other.BCACHEPRICEIN - :previousCacheRead) < 0.000000001),
+                        FALSE
+                    )
+              LEFT JOIN BMODEL_PRICE_HISTORY repeated
+                     ON repeated.BMODEL_ID = model.BID
+                    AND repeated.BVALID_TO IS NULL
+               SET model.BPRICEIN = :priceIn,
+                   model.BPRICEOUT = :priceOut,
+                   model.BJSON = {$writtenJson},
+                   repeated.BVALID_TO = :now
+             WHERE model.BID = :id
+               AND other.BID IS NULL
+               AND BINARY model.BSERVICE = :service
+               AND BINARY model.BNAME = :name
+               AND BINARY model.BTAG = :tag
+               AND BINARY model.BPROVID = :providerId
+               AND BINARY model.BINUNIT = :inUnit
+               AND BINARY model.BOUTUNIT = :outUnit
+               AND ABS(model.BPRICEIN - :previousIn) < 0.000000001
+               AND ABS(model.BPRICEOUT - :previousOut) < 0.000000001
+               AND ROUND(model.BQUALITY, 6) = ROUND(:quality, 6)
+               AND ROUND(model.BRATING, 6) = ROUND(:rating, 6)
+               AND BINARY model.BJSON = :prevJson
+            SQL, $parameters + [
+            'now' => $now,
+            'admin' => self::ADMIN,
+            'unit' => self::PER_MILLION[0],
+            'unitLong' => self::PER_MILLION[1],
+            'previousIn' => self::PREVIOUS['priceIn'],
+            'previousOut' => self::PREVIOUS['priceOut'],
+            'previousCacheRead' => self::PREVIOUS['cacheRead'],
             'priceIn' => self::CHARGED['priceIn'],
             'priceOut' => self::CHARGED['priceOut'],
-            'json' => $this->encode($stored),
             'id' => (int) $row['BID'],
             'service' => (string) $row['BSERVICE'],
             'name' => (string) $row['BNAME'],
@@ -245,68 +342,15 @@ final class Version20270102110000 extends AbstractMigration
             'providerId' => (string) $row['BPROVID'],
             'inUnit' => (string) $row['BINUNIT'],
             'outUnit' => (string) $row['BOUTUNIT'],
-            'previousIn' => self::PREVIOUS['priceIn'],
-            'previousOut' => self::PREVIOUS['priceOut'],
             'quality' => (float) $row['BQUALITY'],
             'rating' => (float) $row['BRATING'],
             'prevJson' => (string) $row['BJSON'],
         ]);
     }
 
-    /**
-     * Ends an interval in force that repeats the previous price and is not an
-     * administrator's, and only where the row moved: the statement runs after
-     * the row's own, and a row an edit kept from moving keeps its interval.
-     * Intervals that ended stay: they are what earlier requests cost.
-     */
-    private function queueEndOfTheRepeatedPrice(int $id, string $now): void
-    {
-        $this->addSql(<<<'SQL'
-            UPDATE BMODEL_PRICE_HISTORY
-               SET BVALID_TO = :now
-             WHERE BMODEL_ID = :id
-               AND (BVALID_TO IS NULL OR BVALID_TO > :now)
-               AND LOWER(BSOURCE) <> :admin
-               AND LOWER(BINUNIT) IN (:unit, :unitLong)
-               AND LOWER(BOUTUNIT) IN (:unit, :unitLong)
-               AND ABS(BPRICEIN - :previousIn) < 0.000000001
-               AND ABS(BPRICEOUT - :previousOut) < 0.000000001
-               AND EXISTS (
-                   SELECT 1 FROM BMODELS
-                    WHERE BMODELS.BID = :id
-                      AND ABS(BMODELS.BPRICEIN - :chargedIn) < 0.000000001
-                      AND ABS(BMODELS.BPRICEOUT - :chargedOut) < 0.000000001
-               )
-            SQL, [
-            'now' => $now,
-            'id' => $id,
-            'admin' => self::ADMIN,
-            'unit' => self::PER_MILLION[0],
-            'unitLong' => self::PER_MILLION[1],
-            'previousIn' => self::PREVIOUS['priceIn'],
-            'previousOut' => self::PREVIOUS['priceOut'],
-            'chargedIn' => self::CHARGED['priceIn'],
-            'chargedOut' => self::CHARGED['priceOut'],
-        ]);
-    }
-
-    private function isPerMillion(mixed $unit): bool
-    {
-        return in_array(strtolower((string) $unit), self::PER_MILLION, true);
-    }
-
     private function same(mixed $value, float $price): bool
     {
         return is_numeric($value) && abs((float) $value - $price) < self::PRICE_EPSILON;
-    }
-
-    /**
-     * BJSON as it is stored next: the keys keep their order and an empty
-     * object stays an object.
-     */
-    private function encode(\stdClass $json): string
-    {
-        return json_encode($json, \JSON_UNESCAPED_SLASHES | \JSON_UNESCAPED_UNICODE | \JSON_THROW_ON_ERROR);
     }
 
     /**
