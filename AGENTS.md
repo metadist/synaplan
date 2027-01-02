@@ -309,7 +309,8 @@ is for glyphs Heroicons lack. File rows use `FileRowActions.vue`.
 ## Ask first
 
 Database schema, a new dependency, Docker / CI / build config, a new AI
-provider.
+provider, and any other outside service (see "A service integration from
+outside").
 
 Never commit a secret or an env file (see "No secrets in git"). Never
 edit `vendor/` or `node_modules/`. Never commit `dist/`. Never call a
@@ -360,6 +361,70 @@ also on a pull request outside those paths when the change alters what
 the app is for. The reviewer who merges checks the label like the code.
 The release reads the labels from every merged pull request: one
 undecided pull request sends the whole release through a store review.
+
+## A service integration from outside
+
+This section is for a person, or their agent, outside the team who wants
+their own service in Synaplan: a web search API, a model or media
+provider, a channel. Every rule above holds for it as well. The team gets
+to such an enhancement when the roadmap has room, and that can take a
+long time. Your own pull request is the fast way.
+
+- **Ask first, in an issue.** Say what the service does, how its key is
+  set, and what the pull request will touch. Wait for the go. The issue
+  gets `enhancement` and `prio:3`.
+- **You write it, and you maintain it.** Say so in the issue and in the
+  pull request body, and name someone who answers. When your API changes,
+  a price moves, or a test of your integration breaks, the fix comes from
+  you. An integration that nobody maintains is removed.
+- **One pull request from a fork, one topic.** The Loop holds, except for
+  what only a member can do. A maintainer starts CI on every pull request
+  from outside, so a red run costs a day: run the quick checks in "Gate"
+  before each push. Copilot may not review a fork; a maintainer's review
+  takes its place, and every thread gets a reply. You cannot set a label:
+  put the reason under "Mobile delivery" in the body when that check asks
+  for one, and a maintainer sets it. A maintainer merges.
+- **Stay inside the integration.** A change to shared code (the media
+  job, billing, the sorter, a shared component) is a pull request of its
+  own, merged first. Do not reformat or "tidy" files you pass through.
+- **Nothing changes without a key.** The integration is off until an
+  operator stores one. No default provider, model binding, or plan moves,
+  on a new installation or an existing one.
+- **The key comes from the environment.** One named variable
+  (`ACME_API_KEY`), empty in `backend/.env.example`, with a row in
+  `docs/CONFIGURATION.md` and a field in the admin page. Open the pull
+  request that adds it to the Helm chart (`metadist/synaplan-charts`) and
+  link it. The key goes to your API host over HTTPS and to no other host,
+  also when a finished file is fetched from somewhere else.
+- **A request sends what the call needs.** A fixed client name such as
+  `synaplan` in a header is fine. Nothing identifies the installation, the
+  account, or the person. No referral link, no tracking, and no marketing
+  copy in the interface or the docs. Say where the service is hosted as it
+  is, and link your privacy policy instead of making claims about data
+  handling.
+- **Prices keep themselves right.** A paid call reports what it cost, or
+  your price list is public and machine-readable without a key. A catalog
+  row names its source and the date (`docs/PRICING_MAINTENANCE.md`). A
+  price that only a person can look up is not accepted.
+- **Tests never call your API.** A mocked HTTP client, a recorded reply as
+  a fixture, an obvious fake key. Cover the request, the mapping of the
+  reply, every option, a missing key, and a `401`, a `429`, a `5xx`, a
+  timeout, and a reply that is not what the docs promise. No error shown
+  to a person or written to a log holds the key.
+- **Name the service in every place that lists its siblings.** Take the
+  newest sibling, find each file that names it (`git grep -il <sibling>`),
+  and give your service its row there: the key store, the capabilities,
+  the outbound allowlist, the contract and parity tests, the five locales,
+  the docs pages. `docs/PROVIDERS.md` lists these places for a model
+  provider and for a web search provider.
+- **A maintainer runs it with a real key before the merge.** Offer a
+  temporary key in the pull request and send it in private when asked.
+  Never post a key in an issue, a pull request, a commit, or a log.
+
+The body of the pull request says what the service is, who maintains it,
+which variable holds the key, what was tested and how, and links the
+issue and the chart pull request. A pull request that skips one of these
+points is sent back before anyone reads the code.
 
 ## Docs
 

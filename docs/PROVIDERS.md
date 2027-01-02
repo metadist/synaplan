@@ -134,6 +134,44 @@ of every described provider. A provider you add is allowed in `enforce`
 mode the moment its class exists; nothing is edited in the egress code. See
 [`EGRESS.md`](EGRESS.md).
 
+## A web search provider
+
+A web search provider is not an AI provider: it has no `ProviderDescriptor`
+and no scaffold. It is an adapter under `App\Plug\WebSearch\`, and several
+lists name it. The reliable way to find them all is to take the newest
+adapter and look for its name:
+
+```bash
+git grep -il specstream -- backend frontend docs ':!backend/migrations'
+```
+
+Every file in that output gets a row for the new provider. Today these are:
+
+| Place | What goes there |
+| ----- | --------------- |
+| `backend/src/Plug/WebSearch/Adapter/<Name>Adapter.php` | Implements `WebSearchProviderInterface`, and `WebSearchLiveProbeInterface` for the check on the admin page. `health()` reads the configuration only: no request, no cost, no exception. |
+| `backend/src/Plug/WebSearch/Client/<Name>Client.php` | The HTTP calls. Only this class knows the API's URL and sends the key. |
+| `WebSearchCapabilities` | One static constructor for the provider. Set an option to `true` only when the API takes it as a parameter; the interface shows the rest as not supported. |
+| `WebSearchHosting::PROVIDERS` | The country the service is hosted in, as an ISO code. |
+| `PlugKeyStore`, `PlugConfigService`, `backend/config/services.yaml`, `backend/.env.example`, `backend/phpunit.xml.dist` | The key: its name in the store, the provider in the list, the `env(<NAME>_API_KEY): ''` default and the entry in the key map, the empty placeholder, and the empty value the tests run with. |
+| `EgressBuiltinDestinations::INTEGRATIONS` | The API host, so the call passes in `enforce` mode ([`EGRESS.md`](EGRESS.md)). |
+| `AdminPlugsWebSearchController`, `WebSearchPlugTab.vue` | The OpenAPI text of the key endpoint and the set of providers that take a key. New interface text goes into all five locales. |
+| `backend/tests/Unit/Plug/WebSearchAdapterContractTest.php` and `backend/tests/Fixtures/web_search/<name>/` | The contract every adapter meets, against a recorded reply. |
+| `backend/tests/Unit/Plug/<Name>AdapterTest.php` | The adapter's own tests: the request, each option, a missing key, a refused key, a rate limit, a server error. |
+| `PlugBoundaryTest`, `ModuleOwnershipTest`, `PlugConfigServiceTest`, `WebSearchHostingTest`, `AdminPlugsWebSearchControllerTest`, `ProviderCatalogParityTest`, `WebSearchPlugTab.spec.ts` | Tests that name every provider: the client is imported only inside the plug boundary, the variable has an owner, the host is in the allowlist, the key can be stored and the tab shows its field. Some fail until the provider has its row; the others leave it unchecked until then. |
+| `docs/ADMIN.md`, `docs/CONFIGURATION.md`, `docs/EGRESS.md`, `docs/FEATURES.md` | The pages that list the web search providers and their variables. |
+
+The default provider does not change, and a provider without a key is
+shown as not configured.
+
+## A provider from outside the team
+
+When the service is your own, read "A service integration from outside" in
+[`AGENTS.md`](../AGENTS.md) before you start: ask in an issue first, keep
+the integration off until a key is stored, set the key from the
+environment and in the Helm chart, keep prices machine-readable, test
+without calling your API, and stay its maintainer after the merge.
+
 ---
 
 > **[Main README](../README.md)** · **[Documentation Index](README.md)** · **Track 5: Developer & Contributor Guide (3/11)**  
