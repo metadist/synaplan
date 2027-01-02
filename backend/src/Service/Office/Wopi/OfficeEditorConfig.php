@@ -106,9 +106,21 @@ final readonly class OfficeEditorConfig
         return $origin;
     }
 
+    /**
+     * The address of the editor page for a path taken from discovery.
+     *
+     * A Collabora behind a path prefix (`https://cloud.example.com/collabora`)
+     * names that prefix in its own discovery already; a sidecar asked under
+     * its service name does not. Either way the prefix stands once.
+     */
     public function editorUrl(string $path, string $wopiSrc): string
     {
-        $url = $this->publicUrl().$path;
+        $base = $this->publicUrl();
+        $basePath = rtrim((string) parse_url($base, PHP_URL_PATH), '/');
+        if ('' !== $basePath && str_starts_with($path, $basePath.'/')) {
+            $path = substr($path, strlen($basePath));
+        }
+        $url = $base.$path;
         if (!str_ends_with($url, '?') && !str_ends_with($url, '&')) {
             $url .= str_contains($url, '?') ? '&' : '?';
         }

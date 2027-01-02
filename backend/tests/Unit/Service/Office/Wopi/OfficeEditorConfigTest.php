@@ -6,6 +6,7 @@ namespace App\Tests\Unit\Service\Office\Wopi;
 
 use App\Module\Sidecar\OfficeEditorModule;
 use App\Service\Office\Wopi\OfficeEditorConfig;
+use App\Service\Office\Wopi\WopiDiscoveryParser;
 use App\Tests\Unit\Module\Fixture\FakeSidecarHealthProbe;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -99,5 +100,56 @@ final class OfficeEditorConfigTest extends TestCase
         $this->assertFalse($module->isConfigured());
         $this->assertSame('absent', $module->status()->state());
         $this->assertSame([], $probe->reachableCalls);
+    }
+
+    /**
+     * @return iterable<string, array{string, string, string}>
+     */
+    public static function editorPages(): iterable
+    {
+        yield 'a server of its own' => [
+            'https://office.example.com', '/browser/abc/cool.html?', 'https://office.example.com/browser/abc/cool.html?',
+        ];
+        yield 'behind a path prefix, asked under its public address: the prefix is in the path already' => [
+            'https://cloud.example.com/collabora/', '/collabora/browser/abc/cool.html?', 'https://cloud.example.com/collabora/browser/abc/cool.html?',
+        ];
+        yield 'behind a path prefix, asked under its service name: the path has no prefix' => [
+            'https://cloud.example.com/collabora', '/browser/abc/cool.html?', 'https://cloud.example.com/collabora/browser/abc/cool.html?',
+        ];
+        yield 'a path that only starts like the prefix keeps it' => [
+            'https://cloud.example.com/collabora', '/collabora2/browser/abc/cool.html?', 'https://cloud.example.com/collabora/collabora2/browser/abc/cool.html?',
+        ];
+    }
+
+    #[DataProvider('editorPages')]
+    public function testEditorPageCarriesThePublicPrefixOnce(string $publicUrl, string $path, string $expected): void
+    {
+        $config = new OfficeEditorConfig($publicUrl, 'http://backend:80', '', 'https://app.example.com');
+
+        $this->assertSame(
+            $expected.'WOPISrc='.rawurlencode('http://backend:80/api/v1/wopi/files/9'),
+            $config->editorUrl($path, $config->wopiSrc(9)),
+        );
+    }
+
+    public function testDiscoveryOfAPrefixedEditorLeadsToOnePrefix(): void
+    {
+        $discovery = <<<'XML'
+            <wopi-discovery>
+              <net-zone name="external-https">
+                <app name="writer">
+                  <action default="true" ext="docx" name="edit" urlsrc="https://cloud.example.com/collabora/browser/abc/cool.html?"/>
+                </app>
+              </net-zone>
+            </wopi-discovery>
+            XML;
+        $config = new OfficeEditorConfig('https://cloud.example.com/collabora', 'https://app.example.com', '', 'https://app.example.com');
+
+        $action = WopiDiscoveryParser::parse($discovery)['docx'];
+
+        $this->assertSame(
+            'https://cloud.example.com/collabora/browser/abc/cool.html?WOPISrc='.rawurlencode('https://app.example.com/api/v1/wopi/files/4'),
+            $config->editorUrl($action['path'], $config->wopiSrc(4)),
+        );
     }
 }

@@ -114,6 +114,9 @@ OFFICE_PUBLIC_URL=https://office.example.com
 OFFICE_WOPI_URL=https://synaplan.example.com
 ```
 
+A Collabora that answers under a path works the same way: give the address
+with the path (`OFFICE_PUBLIC_URL=https://cloud.example.com/collabora`).
+
 In the standard checkout the bundled Collabora keeps converting files
 (`OFFICE_CONVERT_URL`); only the editor moves to yours. To free its memory,
 point `OFFICE_CONVERT_URL` at your server as well, or set it to `disabled`,
