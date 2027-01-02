@@ -1,0 +1,118 @@
+{
+    "recorded": "2027-01-02",
+    "endpoint": "v1beta/models/gemini-3.5-flash:streamGenerateContent?alt=sse",
+    "model": "gemini-3.5-flash",
+    "generationConfig": {
+        "maxOutputTokens": 3000,
+        "thinkingConfig": {
+            "includeThoughts": true
+        }
+    },
+    "note": "One entry per chunk, in order: the kind of its part and its usageMetadata as Google sent it. promptTokensDetails and serviceTier are left out.",
+    "chunks": [
+        {
+            "part": "thought",
+            "usageMetadata": {
+                "promptTokenCount": 67,
+                "totalTokenCount": 245,
+                "thoughtsTokenCount": 178
+            }
+        },
+        {
+            "part": "thought",
+            "usageMetadata": {
+                "promptTokenCount": 67,
+                "totalTokenCount": 888,
+                "thoughtsTokenCount": 821
+            }
+        },
+        {
+            "part": "thought",
+            "usageMetadata": {
+                "promptTokenCount": 67,
+                "totalTokenCount": 1491,
+                "thoughtsTokenCount": 1424
+            }
+        },
+        {
+            "part": "thought",
+            "usageMetadata": {
+                "promptTokenCount": 67,
+                "totalTokenCount": 2007,
+                "thoughtsTokenCount": 1940
+            }
+        },
+        {
+            "part": "thought",
+            "usageMetadata": {
+                "promptTokenCount": 67,
+                "totalTokenCount": 2599,
+                "thoughtsTokenCount": 2532
+            }
+        },
+        {
+            "part": "text",
+            "usageMetadata": {
+                "promptTokenCount": 67,
+                "candidatesTokenCount": 7,
+                "totalTokenCount": 2952,
+                "thoughtsTokenCount": 2878
+            }
+        },
+        {
+            "part": "text",
+            "usageMetadata": {
+                "promptTokenCount": 67,
+                "candidatesTokenCount": 31,
+                "totalTokenCount": 2976,
+                "thoughtsTokenCount": 2878
+            }
+        },
+        {
+            "part": "text",
+            "usageMetadata": {
+                "promptTokenCount": 67,
+                "candidatesTokenCount": 56,
+                "totalTokenCount": 3001,
+                "thoughtsTokenCount": 2878
+            }
+        },
+        {
+            "part": "text",
+            "usageMetadata": {
+                "promptTokenCount": 67,
+                "candidatesTokenCount": 84,
+                "totalTokenCount": 3029,
+                "thoughtsTokenCount": 2878
+            }
+        },
+        {
+            "part": "text",
+            "usageMetadata": {
+                "promptTokenCount": 67,
+                "candidatesTokenCount": 112,
+                "totalTokenCount": 3057,
+                "thoughtsTokenCount": 2878
+            }
+        },
+        {
+            "part": "text",
+            "usageMetadata": {
+                "promptTokenCount": 67,
+                "candidatesTokenCount": 118,
+                "totalTokenCount": 3063,
+                "thoughtsTokenCount": 2878
+            }
+        },
+        {
+            "part": "text",
+            "finishReason": "MAX_TOKENS",
+            "usageMetadata": {
+                "promptTokenCount": 67,
+                "candidatesTokenCount": 118,
+                "totalTokenCount": 3063,
+                "thoughtsTokenCount": 2878
+            }
+        }
+    ]
+}
