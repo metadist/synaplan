@@ -1,12 +1,16 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
+import { nextTick, ref } from 'vue'
 import { createI18n } from 'vue-i18n'
 
 import NewDocumentButton from '@/components/files/NewDocumentButton.vue'
 import NewDocumentRow from '@/components/files/NewDocumentRow.vue'
 
+/** What the configuration says about the office editor; it can change while the page is open. */
+const editorIsSetUp = ref(true)
+
 const { canEditInOffice, createOfficeDocument, push, sayRequest } = vi.hoisted(() => ({
-  canEditInOffice: vi.fn(() => true),
+  canEditInOffice: vi.fn(),
   createOfficeDocument: vi.fn(),
   push: vi.fn(),
   sayRequest: vi.fn(),
@@ -51,10 +55,12 @@ const i18n = createI18n({
 const wrappers: VueWrapper[] = []
 const global = { plugins: [i18n], stubs: { Icon: true, DocumentPlusIcon: true } }
 
+canEditInOffice.mockImplementation(() => editorIsSetUp.value)
+
 afterEach(() => {
   while (wrappers.length > 0) wrappers.pop()?.unmount()
   vi.clearAllMocks()
-  canEditInOffice.mockReturnValue(true)
+  editorIsSetUp.value = true
 })
 
 describe('NewDocumentButton', () => {
@@ -65,9 +71,30 @@ describe('NewDocumentButton', () => {
   }
 
   it('is absent where the office editor is not set up', () => {
-    canEditInOffice.mockReturnValue(false)
+    editorIsSetUp.value = false
 
     expect(button().find('[data-testid="btn-new-document"]').exists()).toBe(false)
+  })
+
+  it('follows the configuration while the page stays open', async () => {
+    editorIsSetUp.value = false
+    const wrapper = button()
+    expect(wrapper.find('[data-testid="btn-new-document"]').exists()).toBe(false)
+
+    editorIsSetUp.value = true
+    await nextTick()
+    expect(wrapper.find('[data-testid="btn-new-document"]').exists()).toBe(true)
+    expect(wrapper.emitted('update:open')).toBeUndefined()
+  })
+
+  it('closes the row when the editor is switched off under it', async () => {
+    const wrapper = button(true)
+
+    editorIsSetUp.value = false
+    await nextTick()
+
+    expect(wrapper.find('[data-testid="btn-new-document"]').exists()).toBe(false)
+    expect(wrapper.emitted('update:open')).toEqual([[false]])
   })
 
   it('opens and closes the row, and says which it is', async () => {

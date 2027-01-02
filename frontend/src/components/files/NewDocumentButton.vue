@@ -15,6 +15,7 @@
 </template>
 
 <script setup lang="ts">
+import { computed, watch } from 'vue'
 import { DocumentPlusIcon } from '@heroicons/vue/24/outline'
 import { canEditInOffice } from '@/composables/useOfficeEditorFeature'
 
@@ -23,7 +24,7 @@ import { canEditInOffice } from '@/composables/useOfficeEditorFeature'
  * Absent where the office editor is not set up: there would be nothing to
  * open the file with.
  */
-defineProps<{
+const props = defineProps<{
   open: boolean
   disabled?: boolean
 }>()
@@ -32,5 +33,11 @@ const emit = defineEmits<{
   'update:open': [open: boolean]
 }>()
 
-const available = canEditInOffice('new.docx')
+/** Follows the configuration as it is now, like Edit document does ({@link FileOfficeActions}). */
+const available = computed(() => canEditInOffice('new.docx'))
+
+// The editor was switched off while the row was open: the row goes with the button.
+watch(available, (isAvailable) => {
+  if (!isAvailable && props.open) emit('update:open', false)
+})
 </script>
