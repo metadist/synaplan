@@ -111,6 +111,9 @@ cd your-project
 kilo
 ```
 
+If the script found a Kilo Desktop copy that is not on `PATH`, start that
+copy with the command the script printed at the end.
+
 `/models` opens the list. Type `synaplan` and a part of the name, for
 example `synaplan glm`. Choose the entry under **Synaplan**. A model of
 Kilo's own service can have the same name and will ask you to sign in with

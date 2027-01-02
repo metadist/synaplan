@@ -48,7 +48,13 @@ function Check-Discovery {
     if ($body -match '<!doctype html>' -or $body -match '<!DOCTYPE html>') {
         Fail "$url returned a web page, not the Kilo login document. Restart the Synaplan backend so the reverse proxy passes /.well-known/opencode through, then run this script again."
     }
-    if ($body -notmatch '"auth"' -or $body -notmatch '/v1/coding/config') {
+    try {
+        $doc = $body | ConvertFrom-Json
+    } catch {
+        Fail "$url did not return the Kilo login document."
+    }
+    $configUrl = [string]$doc.remote_config.url
+    if (-not $doc.auth -or -not $configUrl.EndsWith('/v1/coding/config')) {
         Fail "$url did not return the Kilo login document."
     }
 }
@@ -106,6 +112,9 @@ try {
 
 Write-Host ''
 Write-Host 'Next:'
-Write-Host '  kilo                 start in a project'
+Write-Host "  & '$kilo'                 start in a project"
 Write-Host '  /models              pick another Synaplan model'
 Write-Host '  Restart Kilo Desktop, or type /reload in the editor, so the app reads the login.'
+if (-not (Get-Command kilo -ErrorAction SilentlyContinue)) {
+    Write-Host '  kilo is not on PATH in this window. Use the command above, or open a new PowerShell window after the CLI installer has added it.'
+}

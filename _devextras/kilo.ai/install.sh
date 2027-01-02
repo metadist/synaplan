@@ -52,7 +52,13 @@ check_discovery() {
   if [[ "$body" == *'<!doctype html>'* || "$body" == *'<!DOCTYPE html>'* ]]; then
     fail "$url returned a web page, not the Kilo login document. Restart the Synaplan backend so the reverse proxy passes /.well-known/opencode through, then run this script again."
   fi
-  if [[ "$body" != *'"auth"'* || "$body" != *'/v1/coding/config'* ]]; then
+  if command -v python3 >/dev/null 2>&1; then
+    printf '%s' "$body" | python3 -c 'import json,sys
+doc=json.load(sys.stdin)
+url=str((doc.get("remote_config") or {}).get("url") or "")
+sys.exit(0 if isinstance(doc.get("auth"), dict) and url.endswith("/v1/coding/config") else 1)
+' || fail "$url did not return the Kilo login document."
+  elif [[ "$body" != *'"auth"'* || ( "$body" != *'/v1/coding/config'* && "$body" != *'\/v1\/coding\/config'* ) ]]; then
     fail "$url did not return the Kilo login document."
   fi
 }
@@ -98,6 +104,9 @@ fi
 rm -f "$models_file"
 say
 say "Next:"
-say "  kilo                 start in a project"
+say "  $(printf '%q' "$KILO")                 start in a project"
 say "  /models              pick another Synaplan model"
 say "  Restart Kilo Desktop, or type /reload in the editor, so the app reads the login."
+if ! command -v kilo >/dev/null 2>&1; then
+  say "  kilo is not on PATH in this shell. Use the command above, or open a new terminal after the CLI installer has added it."
+fi
