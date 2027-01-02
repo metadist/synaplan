@@ -5049,6 +5049,12 @@ class ModelCatalog
             // serves the weights on its own API but was not on the HF router, so
             // a :deepinfra pin would not route. Together list price $2.00/$10.00
             // per 1M, cache-read $0.20 (Moonshot / Together).
+            // Price 2027-01-02 (#4439): the router lists the Together pin at
+            // $1.00 / $5.00 per 1M, cache-read $0.10
+            // (https://router.huggingface.co/v1/models), and four requests of
+            // that day were charged exactly that (`usage.cost_details`).
+            // Together's own page still prints $2.00 / $10.00 for its direct
+            // customers; a call through the router is not billed at it.
             'id' => 402,
             'service' => 'HuggingFace',
             'name' => 'Kimi K3.1 Pro',
@@ -5056,9 +5062,9 @@ class ModelCatalog
             'selectable' => 1,
             'active' => 1,
             'providerId' => 'moonshotai/Kimi-K3.1-Pro:together',
-            'priceIn' => 2.00,
+            'priceIn' => 1.00,
             'inUnit' => 'per1M',
-            'priceOut' => 10.00,
+            'priceOut' => 5.00,
             'outUnit' => 'per1M',
             'quality' => 10,
             'rating' => 1,
@@ -5067,7 +5073,7 @@ class ModelCatalog
                 'max_tokens' => 32768,
                 'params' => ['model' => 'moonshotai/Kimi-K3.1-Pro:together'],
                 'features' => ['vision', 'reasoning', 'tool_use'],
-                'cache_read_price_per_1M' => 0.20,
+                'cache_read_price_per_1M' => 0.10,
                 'meta' => ['context_window' => '1048576', 'max_output' => '32768', 'routed_via' => 'huggingface', 'forced_thinking' => true],
             ],
         ],
@@ -5079,9 +5085,9 @@ class ModelCatalog
             'selectable' => 1,
             'active' => 1,
             'providerId' => 'moonshotai/Kimi-K3.1-Pro:together',
-            'priceIn' => 2.00,
+            'priceIn' => 1.00,
             'inUnit' => 'per1M',
-            'priceOut' => 10.00,
+            'priceOut' => 5.00,
             'outUnit' => 'per1M',
             'quality' => 10,
             'rating' => 1,
@@ -5090,7 +5096,7 @@ class ModelCatalog
                 'prompt' => 'Describe the image in detail. Extract any text you see.',
                 'params' => ['model' => 'moonshotai/Kimi-K3.1-Pro:together'],
                 'features' => ['vision'],
-                'cache_read_price_per_1M' => 0.20,
+                'cache_read_price_per_1M' => 0.10,
                 'meta' => ['supports_images' => true, 'routed_via' => 'huggingface', 'forced_thinking' => true],
             ],
         ],
