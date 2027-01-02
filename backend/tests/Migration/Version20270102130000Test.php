@@ -123,6 +123,9 @@ final class Version20270102130000Test extends KernelTestCase
         yield 'admin changed the description of an image row' => [self::REVE, "BJSON = JSON_SET(BJSON, '$.description', 'Ours')"];
         yield 'admin set the per-image rate' => [self::SOUL, "BJSON = JSON_SET(BJSON, '$.mode_prices', JSON_OBJECT('output_cost_per_image', 0.07))"];
         yield 'admin set the per-image rate a fraction above the July price' => [self::SOUL, "BJSON = JSON_SET(BJSON, '$.mode_prices', JSON_OBJECT('output_cost_per_image', 0.0500007))"];
+        // The same number for billing, another value for the fingerprint: the row is the administrator's.
+        yield 'admin set the per-image rate as text with more digits' => [self::SOUL, "BJSON = JSON_SET(BJSON, '$.mode_prices', JSON_OBJECT('output_cost_per_image', '0.050000000000000001'))"];
+        yield 'admin set the per-image rate as text in another spelling' => [self::REVE, "BJSON = JSON_SET(BJSON, '$.mode_prices', JSON_OBJECT('output_cost_per_image', '0.050'))"];
         yield 'admin added a second rate to mode_prices' => [self::REVE, "BJSON = JSON_SET(BJSON, '$.mode_prices.input_cost_per_image', 0.01)"];
         yield 'admin set the image price' => [self::REVE, 'BPRICEOUT = 0.08'];
         yield 'admin set the price of a clip' => [self::DOP_STANDARD, 'BPRICEOUT = 3'];
@@ -239,26 +242,29 @@ final class Version20270102130000Test extends KernelTestCase
 
     /**
      * The fingerprint is the only value written. An empty object in BJSON is
-     * stored as an object again, and the keys keep their order.
+     * still an object, a number PHP cannot hold digit for digit keeps its
+     * digits, and the keys keep their order.
      */
     #[DataProvider('frozenRowOfEachKind')]
     public function testTheRestOfTheJsonStaysAsItIsStored(int $bid): void
     {
         $seeded = $this->seededBeforeJuly($bid);
-        $seeded['json'] = ['limits' => ['rpm' => 1.0, 'note' => 'a/b ü'], 'voices' => []] + $seeded['json'];
+        $seeded['json'] = ['limits' => ['rpm' => 1.0, 'note' => 'a/b ü'], 'voices' => [], 'external_id' => 2.0 ** 63] + $seeded['json'];
         ModelCatalog::upsert($this->connection, $seeded);
-        // An empty object hashes like an empty list, so the stored fingerprint still is the row's.
-        $this->connection->executeStatement("UPDATE BMODELS SET BJSON = JSON_SET(BJSON, '$.voices', JSON_OBJECT()) WHERE BID = :id", ['id' => $bid]);
+        // An empty object hashes like an empty list and 2^63 + 1 like 2^63, so the stored fingerprint still is the row's.
+        $this->connection->executeStatement(
+            "UPDATE BMODELS SET BJSON = JSON_SET(BJSON, '$.voices', JSON_OBJECT(), '$.external_id', 9223372036854775809) WHERE BID = :id",
+            ['id' => $bid],
+        );
         $this->runTheJulyMigration($bid);
-        $frozen = json_decode($this->rawJson($bid), false);
-        self::assertInstanceOf(\stdClass::class, $frozen);
+        $frozen = $this->exactJson($bid);
+        self::assertSame('9223372036854775809', $frozen->external_id);
 
         $this->runMigration();
 
         $row = $this->readRow($bid);
         self::assertSame(ModelCatalog::fingerprint($row), $row['json']['__catalog_fingerprint']);
-        $stamped = json_decode($this->rawJson($bid), false);
-        self::assertInstanceOf(\stdClass::class, $stamped);
+        $stamped = $this->exactJson($bid);
         self::assertInstanceOf(\stdClass::class, $stamped->voices);
         self::assertSame(array_keys(get_object_vars($frozen)), array_keys(get_object_vars($stamped)));
         unset($frozen->__catalog_fingerprint, $stamped->__catalog_fingerprint);
@@ -355,9 +361,14 @@ final class Version20270102130000Test extends KernelTestCase
         self::assertNotSame(ModelCatalog::fingerprint($row), $row['json']['__catalog_fingerprint'], 'The July migration froze the row.');
     }
 
-    private function rawJson(int $bid): string
+    /** BJSON as it is stored, with a large integer as its digits, so a lost digit shows. */
+    private function exactJson(int $bid): \stdClass
     {
-        return (string) $this->connection->fetchOne('SELECT BJSON FROM BMODELS WHERE BID = :id', ['id' => $bid]);
+        $raw = (string) $this->connection->fetchOne('SELECT BJSON FROM BMODELS WHERE BID = :id', ['id' => $bid]);
+        $decoded = json_decode($raw, false, 512, \JSON_BIGINT_AS_STRING | \JSON_THROW_ON_ERROR);
+        self::assertInstanceOf(\stdClass::class, $decoded);
+
+        return $decoded;
     }
 
     /**

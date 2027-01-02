@@ -35,7 +35,8 @@ use Doctrine\Migrations\AbstractMigration;
  *
  * Any other difference is an operator's edit and keeps the row frozen as
  * before: no edit is overwritten. No price changes here: the fingerprint is
- * the only value written, and the rest of BJSON stays as it is stored.
+ * the only value written, at its own path, and the rest of BJSON is not read
+ * and written back.
  *
  * Only rows of the service Higgsfield are repaired. The catalog holds these
  * provider ids there and nowhere else, so a row of another service with one
@@ -120,12 +121,9 @@ final class Version20270102130000 extends AbstractMigration
             ['providerId' => $providerId],
         );
         foreach ($rows as $row) {
-            // Decoded twice: as arrays for the fingerprint, and as objects for
-            // the write, where an empty object has to stay an object.
-            $written = json_decode((string) $row['BJSON'], false);
             $json = json_decode((string) $row['BJSON'], true);
             $stored = is_array($json) ? ($json[self::FINGERPRINT_KEY] ?? null) : null;
-            if (self::SERVICE !== $row['BSERVICE'] || !$written instanceof \stdClass || !is_array($json) || !is_string($stored)) {
+            if (self::SERVICE !== $row['BSERVICE'] || !is_array($json) || !is_string($stored)) {
                 continue;
             }
             $current = $this->fingerprint($row, $json);
@@ -136,8 +134,7 @@ final class Version20270102130000 extends AbstractMigration
             if (null === $seeded || $stored !== $this->fingerprint($seeded[0], $seeded[1])) {
                 continue;
             }
-            $written->{self::FINGERPRINT_KEY} = $current;
-            $this->queueRestamp($row, json_encode($written, \JSON_UNESCAPED_SLASHES | \JSON_UNESCAPED_UNICODE | \JSON_THROW_ON_ERROR));
+            $this->queueRestamp($row, $current);
         }
     }
 
@@ -205,31 +202,40 @@ final class Version20270102130000 extends AbstractMigration
     }
 
     /**
-     * Whether a BJSON value is the price. BJSON is hashed as it is written,
-     * without rounding, so only the same number is the price the July
-     * migration wrote. The driver may have bound it as text.
+     * Whether a BJSON value is the price the July migration wrote. BJSON is
+     * hashed as it is stored, so only the same value is that price: the
+     * number, or the text the driver bound it as. Text that merely reads as
+     * the same number ("0.050000000000000001") has another fingerprint: it
+     * is an operator's, and the rewind must not take it out of sight.
      */
     private function isJsonPrice(mixed $value, float $price): bool
     {
-        return (is_int($value) || is_float($value) || (is_string($value) && is_numeric($value)))
-            && (float) $value === $price;
+        if (is_string($value)) {
+            return $value === (string) $price;
+        }
+
+        return (is_int($value) || is_float($value)) && (float) $value === $price;
     }
 
     /**
-     * Only the fingerprint changes. The UPDATE matches every catalog-owned
-     * column of the row that was read, because addSql runs after up() returns
-     * and an edit in between must not be stamped as the catalog's. The text
-     * columns and BJSON are compared byte for byte: a collation can ignore
-     * case, and the fingerprint does not. The numbers are compared as the
-     * fingerprint reads them, rounded to six decimals.
+     * Only the fingerprint changes, set at its own path: no other value of
+     * BJSON is read and written back, so an empty object stays an object and
+     * a large number keeps its digits.
+     *
+     * The UPDATE matches every catalog-owned column of the row that was read,
+     * because addSql runs after up() returns and an edit in between must not
+     * be stamped as the catalog's. The text columns and BJSON are compared
+     * byte for byte: a collation can ignore case, and the fingerprint does
+     * not. The numbers are compared as the fingerprint reads them, rounded to
+     * six decimals.
      *
      * @param array<string, mixed> $read raw BMODELS row
      */
-    private function queueRestamp(array $read, string $json): void
+    private function queueRestamp(array $read, string $fingerprint): void
     {
         $this->addSql(<<<'SQL'
             UPDATE BMODELS
-               SET BJSON = :json
+               SET BJSON = JSON_SET(BJSON, '$.__catalog_fingerprint', :fingerprint)
              WHERE BID = :id
                AND BINARY BSERVICE = :service
                AND BINARY BNAME = :name
@@ -243,7 +249,7 @@ final class Version20270102130000 extends AbstractMigration
                AND ROUND(BRATING, 6) = ROUND(:rating, 6)
                AND BINARY BJSON = :prevJson
             SQL, [
-            'json' => $json,
+            'fingerprint' => $fingerprint,
             'id' => (int) $read['BID'],
             'service' => (string) $read['BSERVICE'],
             'name' => (string) $read['BNAME'],
