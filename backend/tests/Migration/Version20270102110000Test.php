@@ -163,6 +163,34 @@ final class Version20270102110000Test extends KernelTestCase
     }
 
     /**
+     * The seeder reads "Hugging Face" as the same provider. Before catalog
+     * keys it gives the key to the seeded row under that spelling, not to a
+     * later copy of it, and the migration moves the same row.
+     */
+    public function testBeforeCatalogKeysARowUnderTheOtherSpellingOfTheProviderIsTheCatalogs(): void
+    {
+        $original = self::OTHER_BID - 1;
+        $this->connection->executeStatement('DELETE FROM BUSELOG WHERE BMODEL_ID = 402');
+        $this->connection->executeStatement(
+            "UPDATE BMODELS SET BID = :original, BCATALOGKEY = NULL, BSERVICE = 'Hugging Face' WHERE BID = 402",
+            ['original' => $original],
+        );
+        $this->givenAModelAnAdministratorAdded('chat', 'BJSON', from: $original);
+        $this->connection->executeStatement("UPDATE BMODELS SET BSERVICE = 'HuggingFace' WHERE BID = :copy", ['copy' => self::OTHER_BID]);
+        $copy = $this->row(self::OTHER_BID);
+
+        $this->runMigration();
+
+        $this->assertRowPrice($original, 1.0, 5.0, 0.10);
+        self::assertSame($copy, $this->row(self::OTHER_BID));
+
+        self::getContainer()->get(ModelSeeder::class)->seed();
+
+        self::assertSame(self::CHAT_KEY, $this->row($original)['BCATALOGKEY'], 'The seeder gives the key to the row the migration moved.');
+        self::assertNull($this->row(self::OTHER_BID)['BCATALOGKEY']);
+    }
+
+    /**
      * @return iterable<string, array{string, string, bool}>
      */
     public static function modelsAnAdministratorAdded(): iterable
@@ -419,15 +447,27 @@ final class Version20270102110000Test extends KernelTestCase
     }
 
     /**
-     * A non-admin interval that is yet to start was scheduled by someone. It
-     * is not ended before it begins: the row moves, and the interval comes
-     * into force on its day.
+     * @return iterable<string, array{string, float, float, ?string}>
      */
-    public function testAnIntervalThatIsYetToStartStaysAsScheduled(): void
+    public static function pricesYetToStart(): iterable
+    {
+        yield 'the previous price again' => ['litellm', 2.0, 10.0, null];
+        yield 'another price' => ['litellm', 3.0, 12.0, null];
+        yield 'an administrator\'s price' => ['admin', 3.0, 12.0, null];
+        yield 'an administrator\'s price with an end date' => ['admin', 2.0, 10.0, '2099-06-01 00:00:00'];
+    }
+
+    /**
+     * An interval that is yet to start was scheduled by someone and bills
+     * nothing today. It does not keep the row, and it is not ended before it
+     * begins: the row moves, and the interval comes into force on its day.
+     */
+    #[DataProvider('pricesYetToStart')]
+    public function testAnIntervalThatIsYetToStartStaysAsScheduled(string $source, float $in, float $out, ?string $validTo): void
     {
         $this->edit(self::RENAME);
         $this->givenInterval('litellm', 2.0, 10.0);
-        $this->givenInterval('litellm', 2.0, 10.0, validFrom: '2099-01-01 00:00:00');
+        $this->givenInterval($source, $in, $out, validFrom: '2099-01-01 00:00:00', validTo: $validTo);
         $scheduled = $this->intervals()[1];
 
         $this->runMigration();

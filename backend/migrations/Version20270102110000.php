@@ -32,8 +32,8 @@ use Doctrine\Migrations\AbstractMigration;
  *   - It holds exactly the previous input and output price per 1M tokens. Any
  *     other price is an operator's and stays. The cached-input rate moves
  *     only while it is the previous one.
- *   - No price-history interval says otherwise. Billing reads an interval
- *     before the row. An administrator's interval is the price they set, and
+ *   - No price-history interval in force says otherwise. Billing reads an
+ *     interval before the row. An administrator's interval is the price they set, and
  *     an interval at another price, with another cached-input rate or with
  *     an end date of its own is not the catalog's: the row then stays as it
  *     is, so it goes on showing what is billed. ModelSeeder still writes the
@@ -48,7 +48,8 @@ use Doctrine\Migrations\AbstractMigration;
  * for all of this again when it runs, also whether the row is still the
  * catalog's: addSql runs after up() has read the rows, and neither an edit
  * of the row nor a new interval in between is written over. An interval that
- * is yet to start stays as it was scheduled. The moment an interval ends is
+ * is yet to start bills nothing today: it does not keep the row, and it
+ * stays as it was scheduled. The moment an interval ends is
  * the moment the statement runs, on the clock the app writes and bills price
  * history with.
  *
@@ -80,7 +81,8 @@ final class Version20270102110000 extends AbstractMigration
 
     private const CACHE_RATE_KEY = 'cache_read_price_per_1M';
 
-    private const SERVICE = 'huggingface';
+    /** The spellings ModelCatalog::normalizeProvider() reads as this provider, at authoring time. */
+    private const SERVICE = ['huggingface', 'hugging face'];
     private const PROVIDER_ID = 'moonshotai/Kimi-K3.1-Pro:together';
 
     /**
@@ -115,8 +117,8 @@ final class Version20270102110000 extends AbstractMigration
     {
         $rows = $this->connection->fetchAllAssociative(
             'SELECT BID, BCATALOGKEY, BSERVICE, BNAME, BTAG, BPROVID, BPRICEIN, BINUNIT, BPRICEOUT, BOUTUNIT, BQUALITY, BRATING, BJSON FROM BMODELS '
-            .'WHERE LOWER(BSERVICE) = :service AND BINARY BPROVID = :providerId ORDER BY BID',
-            ['service' => self::SERVICE, 'providerId' => self::PROVIDER_ID],
+            .'WHERE LOWER(TRIM(BSERVICE)) IN (:service, :alias) AND BINARY BPROVID = :providerId ORDER BY BID',
+            ['service' => self::SERVICE[0], 'alias' => self::SERVICE[1], 'providerId' => self::PROVIDER_ID],
         );
         $adopted = $this->rowsTheSeederWillGiveAKey();
         $appClockAhead = $this->secondsTheAppClockIsAhead();
@@ -173,10 +175,10 @@ final class Version20270102110000 extends AbstractMigration
         $read = $this->connection->fetchAllAssociative(
             'SELECT BID, BSERVICE, BTAG, BPROVID, BJSON FROM BMODELS WHERE BCATALOGKEY IS NULL AND ('
             .'BID IN (:chatId, :visionId) '
-            .'OR (LOWER(BSERVICE) = :service AND LOWER(BPROVID) = LOWER(:providerId)) '
+            .'OR (LOWER(TRIM(BSERVICE)) IN (:service, :alias) AND LOWER(BPROVID) = LOWER(:providerId)) '
             ."OR JSON_VALUE(BJSON, '$.".self::ORIGIN_KEY."') IN (:chatId, :visionId)"
             .') ORDER BY BID',
-            ['chatId' => $ownIds[0], 'visionId' => $ownIds[1], 'service' => self::SERVICE, 'providerId' => self::PROVIDER_ID],
+            ['chatId' => $ownIds[0], 'visionId' => $ownIds[1], 'service' => self::SERVICE[0], 'alias' => self::SERVICE[1], 'providerId' => self::PROVIDER_ID],
         );
         foreach ($read as $row) {
             $json = json_decode((string) $row['BJSON'], true);
@@ -246,7 +248,7 @@ final class Version20270102110000 extends AbstractMigration
      */
     private function isTheModel(array $row, string $task): bool
     {
-        return self::SERVICE === strtolower((string) $row['BSERVICE'])
+        return \in_array(strtolower(trim((string) $row['BSERVICE'])), self::SERVICE, true)
             && strtolower(self::PROVIDER_ID) === strtolower((string) $row['BPROVID'])
             && $task === strtolower((string) $row['BTAG']);
     }
@@ -276,11 +278,12 @@ final class Version20270102110000 extends AbstractMigration
      * that landed in between. The text columns and BJSON are compared byte
      * for byte: a collation can ignore case, and the fingerprint does not.
      *
-     * `other` is an interval in force, or yet to come, that does not simply
-     * repeat the previous price: an administrator's, one at another price or
+     * `other` is an interval in force that does not simply repeat the
+     * previous price: an administrator's, one at another price or
      * cached-input rate, one in another unit, one with an end date. With one
      * of those the row stays. `repeated` is then every open interval that
-     * has started, and it ends where the row moves, and only there.
+     * has started, and it ends where the row moves, and only there. An
+     * interval that is yet to start is neither.
      *
      * The row is still the catalog's when it holds the key of its entry, or
      * still holds none, as it was read, and no other row holds that key
@@ -316,6 +319,7 @@ final class Version20270102110000 extends AbstractMigration
             UPDATE BMODELS model
               LEFT JOIN BMODEL_PRICE_HISTORY other
                      ON other.BMODEL_ID = model.BID
+                    AND other.BVALID_FROM <= {$now}
                     AND (other.BVALID_TO IS NULL OR other.BVALID_TO > {$now})
                     AND NOT COALESCE(
                             other.BVALID_TO IS NULL
