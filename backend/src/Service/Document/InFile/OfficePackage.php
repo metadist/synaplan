@@ -41,11 +41,24 @@ final class OfficePackage
     ) {
     }
 
+    public function __destruct()
+    {
+        if (is_file($this->path)) {
+            unlink($this->path);
+        }
+    }
+
     /** Null for any other file, and for one whose text cannot be read completely. */
     public static function open(string $absolutePath): ?self
     {
+        $snapshot = self::snapshot($absolutePath);
+        if (null === $snapshot) {
+            return null;
+        }
         $zip = new \ZipArchive();
-        if (!is_file($absolutePath) || true !== $zip->open($absolutePath, \ZipArchive::RDONLY)) {
+        if (true !== $zip->open($snapshot, \ZipArchive::RDONLY)) {
+            unlink($snapshot);
+
             return null;
         }
         try {
@@ -55,15 +68,36 @@ final class OfficePackage
                 $bytes += $zip->statName($name)['size'] ?? 0;
                 $document = $bytes > self::MAX_TEXT_BYTES ? null : self::read($zip, $name);
                 if (null === $document) {
+                    unlink($snapshot);
+
                     return null;
                 }
                 $parts[$name] = ['area' => $area, 'document' => $document];
             }
+            if ([] === $parts) {
+                unlink($snapshot);
 
-            return [] === $parts ? null : new self($absolutePath, $parts);
+                return null;
+            }
+
+            return new self($snapshot, $parts);
         } finally {
             $zip->close();
         }
+    }
+
+    /** A copy of the bytes as they were opened, so a later save of the source cannot mix with the edited text. */
+    private static function snapshot(string $absolutePath): ?string
+    {
+        if (!is_file($absolutePath)) {
+            return null;
+        }
+        $snapshot = sys_get_temp_dir().'/office-snap-'.bin2hex(random_bytes(8));
+        if (!copy($absolutePath, $snapshot)) {
+            return null;
+        }
+
+        return $snapshot;
     }
 
     /** @return array<string, array{area: string, document: \DOMDocument}> */

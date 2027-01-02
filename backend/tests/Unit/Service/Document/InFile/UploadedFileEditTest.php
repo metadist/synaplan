@@ -120,6 +120,33 @@ final class UploadedFileEditTest extends TestCase
         self::assertSame($this->original, file_get_contents($this->dir.'/offer.docx'), 'What is lost in the copy is still in the uploaded file.');
     }
 
+    /** A later edit of a copy that has to be built anew still stores another copy. */
+    public function testARebuildOfACopyDoesNotOverwriteTheCopyItWasMadeFrom(): void
+    {
+        $this->model = [
+            static function (DocumentSession $session): string {
+                $session->record((new RebuildDocumentTool())->execute($session, ['why' => 'a table']));
+
+                return 'ok';
+            },
+            static function (DocumentSession $session): string {
+                $session->record((new InsertBlockTool())->execute($session, ['type' => 'paragraph', 'text' => 'As of today']));
+
+                return 'Added a table.';
+            },
+        ];
+        $file = (new File())->setUserId(2)->setFileName('offer.docx')->setFileType('docx')->setFilePath('offer.docx')->setSource('generated');
+        (new \ReflectionProperty(File::class, 'id'))->setValue($file, 7);
+        $message = new Message();
+        $message->setUserId(2);
+        $message->addFile($file);
+        $result = $this->coordinator()->editCopy($file, $message, [['role' => 'user', 'content' => 'Add a table.']], []);
+
+        self::assertNotNull($result?->file);
+        self::assertNotSame('offer.docx', $result->file->getFilePath());
+        self::assertSame($this->original, file_get_contents($this->dir.'/offer.docx'));
+    }
+
     /** A file the chat made has a history of versions, and our model knows all of it. */
     public function testAFileOfOurOwnModelIsChangedAsBefore(): void
     {

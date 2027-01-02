@@ -235,6 +235,8 @@ final readonly class DocumentEditCoordinator
             return [$result, $session, $isLossy];
         }
         $again = $this->rebuilt($file) ?? throw new \RuntimeException('The file could not be built anew, and its text alone is not what was asked for');
+        // A copy stays a copy, also when the file it was made from is one the chat generated.
+        $again[0]->isCopy = $again[0]->isCopy || $session->isCopy;
         [$rebuilt, $session, $isLossy] = $this->change($again, $file, $messages, $message, $options, $onStep);
 
         return [$rebuilt->including($result), $session, $isLossy];

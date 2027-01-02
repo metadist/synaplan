@@ -362,6 +362,19 @@ final class OfficeTextTest extends TestCase
         $this->assertStringContainsString($line('Three new models').$line('From April on'), $after['ppt/slides/slide2.xml'], 'The one it looks like keeps its look.');
     }
 
+    /** The copy is made from the bytes that were opened, not from a later save of the same path. */
+    public function testACopyKeepsTheBytesThatWereOpenedWhenTheSourceIsSavedMeanwhile(): void
+    {
+        $path = OfficeFileFixture::word($this->dir);
+        $text = $this->open($path);
+        $text->replace('1200 EUR', '1350 EUR');
+        file_put_contents($path, 'saved meanwhile');
+        $text->saveAs($this->dir.'/copy.docx');
+
+        self::assertStringContainsString('1350 EUR', (string) OfficeText::open($this->dir.'/copy.docx')?->plain());
+        self::assertSame("\x89PNG\r\n\x1a\nnot really", $this->parts($this->dir.'/copy.docx')['word/media/image1.png']);
+    }
+
     public function testAnotherKindOfFileIsNotOpened(): void
     {
         file_put_contents($this->dir.'/plain.docx', 'no zip');
