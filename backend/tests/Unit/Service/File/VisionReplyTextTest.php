@@ -32,4 +32,26 @@ final class VisionReplyTextTest extends TestCase
         yield 'other tags that start the same' => ['<think-cell> chart, <thinking-cap>', '<think-cell> chart, <thinking-cap>'];
         yield 'test provider prefix after a block' => ['<think>hm</think>Test image description: a dog', 'a dog'];
     }
+
+    #[DataProvider('pictures')]
+    public function testAReplyThatOnlySaysThereIsNoTextIsNotText(string $reply, bool $saysNoText): void
+    {
+        self::assertSame($saysNoText, VisionReplyText::saysNoText($reply));
+    }
+
+    /**
+     * @return iterable<string, array{string, bool}>
+     */
+    public static function pictures(): iterable
+    {
+        yield 'a sentence' => ['There is no visible text in the image.', true];
+        yield 'the words for an empty string' => ['<empty_string>', true];
+        yield 'the words in brackets' => ['(empty string)', true];
+        yield 'the words with a full stop' => ['An empty string.', true];
+        yield 'two quotes' => ['""', true];
+        yield 'nothing' => ['', false];
+        yield 'a sign that says so' => ['EMPTY', false];
+        yield 'a page about strings' => ['An empty string has the length 0.', false];
+        yield 'one quote' => ['"', false];
+    }
 }

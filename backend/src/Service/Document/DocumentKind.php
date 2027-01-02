@@ -13,6 +13,8 @@ final class DocumentKind
     public const DOCX = 'docx';
     public const PPTX = 'pptx';
 
+    /** A Word or PowerPoint file whose text is changed in the file itself ({@see InFile\OfficeText}). */
+    public const TEXT_IN_FILE = 'text_in_file';
     public const ALL = [self::XLSX, self::DOCX, self::PPTX];
 
     private function __construct()

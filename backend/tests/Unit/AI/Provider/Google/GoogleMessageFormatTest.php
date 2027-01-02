@@ -24,7 +24,7 @@ final class GoogleMessageFormatTest extends TestCase
 
         self::assertSame([
             ['role' => 'user', 'parts' => [['text' => 'Be brief.'], ['text' => 'Weather?']]],
-            ['role' => 'model', 'parts' => [['functionCall' => ['name' => 'get_weather', 'args' => ['city' => 'Berlin']]]]],
+            ['role' => 'model', 'parts' => [['functionCall' => ['name' => 'get_weather', 'args' => ['city' => 'Berlin']], 'thoughtSignature' => 'skip_thought_signature_validator']]],
             ['role' => 'user', 'parts' => [
                 ['functionResponse' => ['name' => 'get_weather', 'response' => ['content' => '{"temp":18}']]],
                 ['inline_data' => ['mime_type' => 'image/png', 'data' => 'AAAA']],

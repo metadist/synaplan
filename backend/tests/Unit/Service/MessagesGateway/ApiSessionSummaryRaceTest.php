@@ -18,6 +18,7 @@ use App\Service\ModelConfigService;
 use App\Service\RateLimitService;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\TestCase;
+use Psr\Cache\CacheItemInterface;
 use Psr\Log\NullLogger;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\Cache\Adapter\TraceableAdapter;
@@ -156,6 +157,7 @@ final class ApiSessionSummaryRaceTest extends TestCase
         $this->cache->clear();
 
         $this->record('First task', 1);
+        self::assertEqualsWithDelta(time(), $this->state()['chatMadeAt'], 5, 'another database node may not have the chat yet');
         $this->record('Second task', 2);
 
         self::assertSame(['First task', 'Second task'], $this->requests());
@@ -255,6 +257,30 @@ final class ApiSessionSummaryRaceTest extends TestCase
         self::assertSame([[], []], [$this->chats, $this->messages]);
     }
 
+    /** Redis does not take the time of the deletion. Whoever deletes the chats finds out, and their text is gone all the same. */
+    public function testADeletionRedisDidNotTakeLeavesNoTextAndIsReported(): void
+    {
+        $cache = new class extends ArrayAdapter {
+            public function save(CacheItemInterface $item): bool
+            {
+                return !str_ends_with($item->getKey(), '.deleted') && parent::save($item);
+            }
+        };
+        $states = new ApiSessionStates($cache, new LockFactory(new InMemoryStore()));
+        $states->write('api_session_summary.a', ['summary' => 'The secret plan.', 'chatId' => 7] + ApiSessionStates::EMPTY);
+        $states->write('api_session_summary.b', ['summary' => 'Another one.', 'chatId' => 8] + ApiSessionStates::EMPTY);
+
+        $reported = null;
+        try {
+            $states->forgetChats([7, 8]);
+        } catch (\RuntimeException $e) {
+            $reported = $e->getMessage();
+        }
+
+        self::assertSame('Redis did not take the deletion of a session chat.', $reported);
+        self::assertSame([], array_filter($cache->getValues()));
+    }
+
     /** A request that failed waits until somebody hands it out again, and the state is long gone then. */
     public function testTheTimeOfADeletionOutlivesTheState(): void
     {
@@ -284,11 +310,13 @@ final class ApiSessionSummaryRaceTest extends TestCase
     public function testARequestTheDatabaseDidNotTakeIsForTheQueueToHandOutAgain(): void
     {
         $this->onFlush = static fn () => throw new \RuntimeException('database down');
+        $thrown = null;
         try {
             $this->record('First task', 1);
-            self::fail('The queue has to know.');
-        } catch (\RuntimeException) {
+        } catch (\RuntimeException $e) {
+            $thrown = $e->getMessage();
         }
+        self::assertSame('database down', $thrown, 'The queue has to know.');
         self::assertSame([], array_filter($this->cache->getValues()));
 
         $this->onFlush = null;

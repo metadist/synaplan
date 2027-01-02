@@ -121,12 +121,13 @@ final readonly class ChatRunDelivery
             return ChatRunEnd::ChatShared->sentence($state->locale);
         }
         $text = self::answered($state);
-        $note = $state->note ?? '';
-        if ('' === trim($note)) {
-            return $text;
+        foreach ([$state->note ?? '', ChatRunRebuilt::note($state)] as $note) {
+            if ('' !== trim($note)) {
+                $text .= self::gap($text).$note;
+            }
         }
 
-        return $text.self::gap($text).$note;
+        return $text;
     }
 
     /** The part of {@see text()} a stream that showed everything the run said has not shown yet. */

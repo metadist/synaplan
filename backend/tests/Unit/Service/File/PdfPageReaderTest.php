@@ -479,6 +479,91 @@ final class PdfPageReaderTest extends TestCase
         return PdfPageReaderFactory::create($rasterizer, $textLayer, $ai, $this->dir, $clock);
     }
 
+    public function testAnEmptyPageIsEmptyWithoutAskingTheModel(): void
+    {
+        $rasterizer = $this->createStub(PdfRasterizer::class);
+        $rasterizer->method('pageCap')->willReturn(10);
+        $rasterizer->method('pagesToPng')->willReturn([1 => $this->page('p1'), 2 => $this->page('p2')]);
+        $ai = $this->createMock(AiFacade::class);
+        $ai->expects(self::never())->method('analyzeImage');
+
+        [$text, $meta] = $this->reader($rasterizer, ['', ''], $ai)->read($this->dir.'/doc.pdf', 1, []);
+
+        self::assertSame('', $text);
+        self::assertFalse(ReaderOutage::in($meta), 'An empty document passes for one that could not be read.');
+    }
+
+    public function testAnEmptyPageBetweenPicturesCountsAsRead(): void
+    {
+        $rasterizer = $this->createStub(PdfRasterizer::class);
+        $rasterizer->method('pageCap')->willReturn(10);
+        $rasterizer->method('pagesToPng')->willReturn([1 => $this->page('p1', [40, 60]), 2 => $this->page('p2'), 3 => $this->page('p3', [0, 0])]);
+        $ai = $this->createMock(AiFacade::class);
+        $ai->expects(self::exactly(2))->method('analyzeImage')->willReturnCallback(static fn (string $image): array => ['content' => 'Read '.$image]);
+
+        [$text, $meta] = $this->reader($rasterizer, ['', '', ''], $ai)->read($this->dir.'/doc.pdf', 1, []);
+
+        self::assertSame("Read p1.png\n\nRead p3.png", $text);
+        self::assertSame([3, 3], [$meta['pages_total'], $meta['pages_read']]);
+    }
+
+    /** The cap is there for the cost of the model, and an empty page costs nothing. */
+    public function testWhatComesAfterManyEmptyPagesIsRead(): void
+    {
+        $rasterizer = $this->createMock(PdfRasterizer::class);
+        $rasterizer->method('pageCap')->willReturn(2);
+        $rasterizer->expects(self::exactly(2))->method('pagesToPng')->willReturnCallback(
+            fn (string $path, array $pages): array => [1, 2] === $pages ? [1 => $this->page('p1'), 2 => $this->page('p2')] : [3 => $this->page('p3', [5, 5]), 4 => $this->page('p4', [5, 5])],
+        );
+        $ai = $this->createMock(AiFacade::class);
+        $ai->expects(self::exactly(2))->method('analyzeImage')->willReturn(['content' => 'Scan']);
+
+        [$text, $meta] = $this->reader($rasterizer, array_fill(0, 6, ''), $ai)->read($this->dir.'/doc.pdf', 1, []);
+
+        self::assertSame("Scan\n\nScan", $text);
+        self::assertSame([6, 4], [$meta['pages_total'], $meta['pages_read']]);
+        self::assertSame([], glob($this->dir.'/*.png'));
+    }
+
+    public function testPagesNobodyHasSeenAreNoProofOfAnEmptyDocument(): void
+    {
+        $rasterizer = $this->createStub(PdfRasterizer::class);
+        $rasterizer->method('pageCap')->willReturn(1);
+        $rasterizer->method('pagesToPng')->willReturnCallback(fn (string $path, array $pages): array => [1] === $pages ? [1 => $this->page('p1')] : []);
+
+        [$text, $meta] = $this->reader($rasterizer, ['', ''], $this->createStub(AiFacade::class))->read($this->dir.'/doc.pdf', 1, []);
+
+        self::assertSame('', $text);
+        self::assertTrue(ReaderOutage::in($meta));
+    }
+
+    /** Nothing tells how many pages there are, and as many as the cap allows were empty. */
+    public function testAnUnknownNumberOfPagesIsNoProofOfAnEmptyDocument(): void
+    {
+        $rasterizer = $this->createStub(PdfRasterizer::class);
+        $rasterizer->method('pageCap')->willReturn(2);
+        $rasterizer->method('pdfToPng')->willReturn([$this->page('p1'), $this->page('p2')]);
+
+        [$text, $meta] = $this->reader($rasterizer, null, $this->createStub(AiFacade::class))->read($this->dir.'/doc.pdf', 1, []);
+
+        self::assertSame('', $text);
+        self::assertTrue(ReaderOutage::in($meta));
+    }
+
+    /** @param array{int, int}|null $dot where something is on the page, hardly darker than the page */
+    private function page(string $name, ?array $dot = null): string
+    {
+        $picture = imagecreatetruecolor(80, 110);
+        imagefill($picture, 0, 0, 0xFFFFFF);
+        if (null !== $dot) {
+            imagesetpixel($picture, $dot[0], $dot[1], 0xFEFEFE);
+        }
+        $path = $this->dir.'/'.$name.'.png';
+        imagepng($picture, $path);
+
+        return $path;
+    }
+
     private function png(string $name): string
     {
         $path = $this->dir.'/'.$name.'.png';

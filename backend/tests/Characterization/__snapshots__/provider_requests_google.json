@@ -23,7 +23,8 @@
                                             "city": "Berlin"
                                         },
                                         "name": "get_weather"
-                                    }
+                                    },
+                                    "thoughtSignature": "skip_thought_signature_validator"
                                 }
                             ],
                             "role": "model"
@@ -87,10 +88,10 @@
                         }
                     ]
                 },
-                "body_sha1": "19da0c7a39eebaaf845ca178d0e2b7f40d356ef5",
+                "body_sha1": "5a8d819b5163673913925037832225d81a13f421",
                 "headers": [
                     "Accept: */*",
-                    "Content-Length: 851",
+                    "Content-Length: 905",
                     "Content-Type: application/json",
                     "x-goog-api-key: <secret>"
                 ],
@@ -1287,6 +1288,19 @@
         ]
     },
     "stream.http_error": {
+        "error": {
+            "class": "ProviderException",
+            "context": {
+                "error_code": null,
+                "error_type": null,
+                "stage": "chat_stream",
+                "status_code": 429
+            },
+            "message": "Google streaming error: HTTP 429 returned for \"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:streamGenerateContent?alt=sse\". — {\"error\":{\"code\":429,\"message\":\"Quota exceeded.\",\"status\":\"RESOURCE_EXHAUSTED\"}}",
+            "previous": "ClientException",
+            "provider": "google",
+            "upstream_status": 429
+        },
         "requests": [
             {
                 "body": {
@@ -1318,16 +1332,7 @@
                 "timeout": 120,
                 "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:streamGenerateContent?alt=sse"
             }
-        ],
-        "result": {
-            "usage": {
-                "cache_creation_tokens": 0,
-                "cached_tokens": 0,
-                "completion_tokens": 0,
-                "prompt_tokens": 0,
-                "total_tokens": 0
-            }
-        }
+        ]
     },
     "stream.legacy_reasoning_flag": {
         "events": [
@@ -1396,6 +1401,19 @@
         }
     },
     "stream.overloaded": {
+        "error": {
+            "class": "ProviderException",
+            "context": {
+                "error_code": null,
+                "error_type": null,
+                "stage": "chat_stream",
+                "status_code": 503
+            },
+            "message": "Google AI model \"gemini-2.5-flash\" is currently overloaded. Please retry in a few seconds, or switch to another model.",
+            "previous": "ServerException",
+            "provider": "google",
+            "upstream_status": 503
+        },
         "requests": [
             {
                 "body": {
@@ -1457,16 +1475,7 @@
                 "timeout": 120,
                 "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:streamGenerateContent?alt=sse"
             }
-        ],
-        "result": {
-            "usage": {
-                "cache_creation_tokens": 0,
-                "cached_tokens": 0,
-                "completion_tokens": 0,
-                "prompt_tokens": 0,
-                "total_tokens": 0
-            }
-        }
+        ]
     },
     "stream.pro_thinking_off_structured_max_tokens": {
         "events": [
@@ -1750,7 +1759,8 @@
                                             "city": "Berlin"
                                         },
                                         "name": "get_weather"
-                                    }
+                                    },
+                                    "thoughtSignature": "skip_thought_signature_validator"
                                 }
                             ],
                             "role": "model"
@@ -1814,10 +1824,10 @@
                         }
                     ]
                 },
-                "body_sha1": "824e09e64a15f303f7e2667416ec9bc925cbef98",
+                "body_sha1": "8ab3113409ce5ba4d1f7cf097c25eda13c00631d",
                 "headers": [
                     "Accept: */*",
-                    "Content-Length: 850",
+                    "Content-Length: 904",
                     "Content-Type: application/json",
                     "x-goog-api-key: <secret>"
                 ],

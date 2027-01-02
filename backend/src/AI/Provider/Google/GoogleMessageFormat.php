@@ -73,7 +73,7 @@ final class GoogleMessageFormat
                 $parts[] = $part;
             }
 
-            $parts = array_merge($parts, self::contentParts($content));
+            $parts = array_merge(GoogleThoughtSignature::completed($parts), self::contentParts($content));
 
             // Drop turns that produced no usable parts — an empty `parts` array
             // is itself a 400 on Gemini.

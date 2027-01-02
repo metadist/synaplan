@@ -154,6 +154,40 @@ final class ChatRunDeliveryTest extends TestCase
         self::assertSame("\n\n---\n\nNot backed:\n\n- One.", ChatRunDelivery::rest($state));
     }
 
+    /** The model is not asked to say it, so the sentence comes whatever the answer says. */
+    public function testAFileThatWasBuiltAnewIsNamedUnderTheAnswer(): void
+    {
+        $state = $this->finished();
+        $state->said = 'The answer.';
+        $state->changed = [
+            5 => ['to' => 12, 'step' => 4],
+            6 => ['to' => 7, 'step' => 2],
+            8 => ['to' => 9, 'step' => 3],
+            10 => ['to' => 11, 'step' => 3],
+        ];
+        // File 5 was changed twice: first into 6, which was built anew and is 7 now, then into 12.
+        $state->builtAnew = [6 => "My_*offer*\n.docx", 9 => 'thrown-away.docx'];
+        $state->made = [7, 11, 12];
+
+        $rest = ChatRunDelivery::rest($state);
+
+        self::assertStringStartsWith("\n\nNote: “My\\_\\*offer\\* .docx” had to be built anew for this change.", $rest);
+        self::assertSame(1, substr_count($rest, 'Note:'), 'neither a copy nobody gets nor one that kept everything');
+    }
+
+    public function testARunThatGoesOnStillNamesTheFileBuiltAnewBefore(): void
+    {
+        $old = $this->finished();
+        $old->changed = [5 => ['to' => 6, 'step' => 1]];
+        $old->builtAnew = [6 => 'Offer.docx'];
+        $old->made = [6];
+        $next = new ChatRunState(self::NEXT_RUN_ID, self::OWNER, self::CHAT_ID, null, 'anthropic', 'm', 'de', '', [], 1);
+        ChatRunContinuation::carry($next, $old);
+        $next->finish(ChatRunEnd::Finished, 'Fertig.');
+
+        self::assertStringContainsString('„Offer.docx“ musste für diese Änderung neu aufgebaut werden.', ChatRunDelivery::text($next));
+    }
+
     public function testARunStoppedAfterItSpokeKeepsItsTextAndAddsNothing(): void
     {
         $state = new ChatRunState(self::RUN_ID, self::OWNER, self::CHAT_ID, null, 'anthropic', 'm', 'en', '', [], 1);

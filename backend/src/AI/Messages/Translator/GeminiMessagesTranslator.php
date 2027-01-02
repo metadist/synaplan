@@ -371,7 +371,7 @@ final readonly class GeminiMessagesTranslator implements MessagesTranslatorInter
             return null;
         }
 
-        return ['role' => $geminiRole, 'parts' => $parts];
+        return ['role' => $geminiRole, 'parts' => GoogleThoughtSignature::completed($parts)];
     }
 
     /**

@@ -32,7 +32,8 @@ final readonly class ChatRunDocumentEdits
     public const FOREIGN = 'The instructions hold blocks that are not part of a document (tags such as <system_…> or <user_…>). Pass only what to change. Nothing was changed.';
     public const FAILED = 'The file could not be changed. Nothing was changed; tell the person so.';
     public const NOT_SHOWN = 'The changed file could not be put into this chat. Tell the person so.';
-    public const LOSSY = 'The copy keeps the text and headings only: images, headers, footers and most styles of the original are not in it. Tell the person so; never say the copy keeps them.';
+    public const LOSSY = 'The copy keeps the text and headings only: images, headers, footers and most styles of the original are not in it. A note under your answer tells the person so by itself; never say the copy keeps them.';
+    public const UNFINISHED = 'The change is not complete: it took more steps than one call allows, and the copy holds what was done so far. Call this tool again for the copy, file_id %d, with what is still missing. If you do not, tell the person that a part is missing.';
 
     private const SYSTEM = <<<'PROMPT'
         You change one office document for another assistant. The document is open: use the listed document tools to make exactly the changes asked for, and leave everything else as it is. Do not return a file envelope and do not paste the document.
@@ -62,7 +63,8 @@ final readonly class ChatRunDocumentEdits
             'type' => 'function',
             'function' => [
                 'name' => self::NAME,
-                'description' => 'Change an existing Word, Excel or PowerPoint file of this chat: edit text, cells, sheets, slides, add a chart. '
+                'description' => 'Change an existing Word, Excel or PowerPoint file of this chat: edit or translate text, cells, sheets, slides, add a table or a chart. '
+                    .'Use it, and not create_document, whenever the person wants a file of theirs changed: a Word or PowerPoint file keeps its pictures, headers and layout here, and a newly written one has none of them. '
                     .'The result is a new file attached to your answer; the original stays as it was. Describe every change in "changes" in full: the editor sees the file and your instructions, not this conversation. '
                     .'To correct a file you wrote yourself earlier in this same answer, set "replaces_draft": the draft is removed and only the corrected file shows. '
                     .'Returns the new file_id.',
@@ -127,11 +129,14 @@ final readonly class ChatRunDocumentEdits
         $this->projectFiles?->made($result->file, $incoming->getId());
         $state->made[] = (int) $result->file->getId();
         $state->changed[$id] = ['to' => (int) $result->file->getId(), 'step' => $state->steps];
+        if ($result->fidelityLossy) {
+            $state->builtAnew[(int) $result->file->getId()] = $file->getFileName();
+        }
         $replaced = true === ($args['replaces_draft'] ?? false) ? $this->drafts->giveWay($state, $file) : null;
 
-        $lossy = $result->fidelityLossy ? "\n".self::LOSSY : '';
+        $notes = [$replaced, $result->fidelityLossy ? self::LOSSY : null, $result->isComplete ? null : sprintf(self::UNFINISHED, (int) $result->file->getId())];
 
-        return ChatToolResult::text("Changed copy in this chat:\n".ChatRunReplyFiles::line($result->file)."\n".trim($result->content).(null === $replaced ? '' : "\n".$replaced).$lossy)
+        return ChatToolResult::text(implode("\n", ['Changed copy in this chat:', ChatRunReplyFiles::line($result->file), trim($result->content), ...array_filter($notes)]))
             ->named($result->file->getFileName(), 'document');
     }
 }

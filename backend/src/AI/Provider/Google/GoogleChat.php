@@ -384,6 +384,8 @@ final class GoogleChat
      *
      * @param array<string, mixed> $payload
      * @param array<string, mixed> $httpOptions
+     *
+     * @throws HttpExceptionInterface when Google refuses the request
      */
     private function requestWithSingleRetryOn503(string $url, array $payload, string $key, string $model, int $timeout, array $httpOptions = []): ResponseInterface
     {
@@ -403,6 +405,9 @@ final class GoogleChat
             }
 
             if (503 !== $status || $attempt >= $maxAttempts) {
+                // Whoever asks for the status is not told of an error again: the stream would just be empty.
+                $response->getHeaders();
+
                 return $response;
             }
 

@@ -121,11 +121,17 @@ final readonly class ApiSessionStates
         return \is_float($at) ? $at : 0.0;
     }
 
-    /** The chat of the session is deleted. Inside {@see locked()}. */
-    public function forget(string $key): void
+    /**
+     * The chat of the session is deleted. Inside {@see locked()}.
+     *
+     * @return bool false when Redis did not take all of it
+     */
+    public function forget(string $key): bool
     {
-        $this->save($key.self::DELETED_SUFFIX, microtime(true), self::TRACE_TTL_SECONDS);
-        $this->cache->deleteItem($key);
+        $isStored = $this->save($key.self::DELETED_SUFFIX, microtime(true), self::TRACE_TTL_SECONDS);
+
+        // No word of the chat stays, whatever became of the time.
+        return $this->cache->deleteItem($key) && $isStored;
     }
 
     /**
@@ -134,6 +140,8 @@ final readonly class ApiSessionStates
      * looks for the chat afterwards.
      *
      * @param list<int> $chatIds
+     *
+     * @throws \RuntimeException when Redis did not take all of it; every session was tried
      */
     public function forgetChats(array $chatIds): void
     {
@@ -141,21 +149,23 @@ final readonly class ApiSessionStates
             return;
         }
         $names = array_map(static fn (int $chatId): string => self::CHAT_PREFIX.$chatId, $chatIds);
+        $isDone = true;
         foreach ($this->cache->getItems($names) as $item) {
             $key = $item->get();
             if (!\is_string($key) || !str_starts_with($key, self::PREFIX)) {
                 continue;
             }
-            $this->locked($key, function () use ($key, $chatIds): void {
+            $isDone = $this->locked($key, function () use ($key, $chatIds): bool {
                 // A session can have gone on in another chat, which keeps it. None
                 // is named when the state expired, or its worker died before it was written.
                 $chatId = $this->read($key)['chatId'];
-                if (null === $chatId || \in_array($chatId, $chatIds, true)) {
-                    $this->forget($key);
-                }
-            });
+
+                return (null !== $chatId && !\in_array($chatId, $chatIds, true)) || $this->forget($key);
+            }) && $isDone;
         }
-        $this->cache->deleteItems($names);
+        if (!$this->cache->deleteItems($names) || !$isDone) {
+            throw new \RuntimeException('Redis did not take the deletion of a session chat.');
+        }
     }
 
     /**
@@ -187,11 +197,12 @@ final readonly class ApiSessionStates
         return ['request' => $turn['request'], 'token' => $turn['token'], 'until' => $turn['until']];
     }
 
-    private function save(string $key, mixed $value, int $seconds): void
+    private function save(string $key, mixed $value, int $seconds): bool
     {
         $item = $this->cache->getItem($key);
         $item->set($value);
         $item->expiresAfter($seconds);
-        $this->cache->save($item);
+
+        return $this->cache->save($item);
     }
 }

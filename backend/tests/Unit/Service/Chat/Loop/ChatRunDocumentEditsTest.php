@@ -15,6 +15,7 @@ use App\Service\Chat\Loop\ChatLoopModels;
 use App\Service\Chat\Loop\ChatRunDocumentEdits;
 use App\Service\Chat\Loop\ChatRunDrafts;
 use App\Service\Chat\Loop\ChatRunEditorModel;
+use App\Service\Chat\Loop\ChatRunRebuilt;
 use App\Service\Chat\Loop\ChatRunReplyFiles;
 use App\Service\Chat\Loop\ChatRunScope;
 use App\Service\Chat\Loop\ChatRunState;
@@ -99,11 +100,22 @@ final class ChatRunDocumentEditsTest extends TestCase
         $editor = $this->createStub(DocumentEditCoordinator::class);
         $editor->method('editCopy')->willReturn(new DocumentEditResult('Renamed the title.', $copy, [], [], null, true, true, '0'));
 
-        $result = $this->tool($editor)->run($this->scope(), $this->state(), ['file_id' => 55, 'changes' => 'Rename the title.']);
+        $state = $this->state();
+        $result = $this->tool($editor)->run($this->scope(), $state, ['file_id' => 55, 'changes' => 'Rename the title.']);
         $exact = $this->tool($this->editorReturning($this->edited($this->file(81, 'Concept.docx', 'docx'), 'Renamed.', '0')))->run($this->scope(), $this->state(), ['file_id' => 55, 'changes' => 'Rename the title.']);
 
         self::assertStringContainsString(ChatRunDocumentEdits::LOSSY, $result->text);
         self::assertStringNotContainsString(ChatRunDocumentEdits::LOSSY, $exact->text);
+        self::assertSame(['Concept.docx'], ChatRunRebuilt::names($state));
+    }
+
+    public function testAnUnfinishedChangeIsGoneOnWithInTheCopy(): void
+    {
+        $result = $this->tool($this->editorReturning(new DocumentEditResult('Translated.', $this->file(80, 'Concept.docx', 'docx'), [], isComplete: false)))
+            ->run($this->scope(), $this->state(), ['file_id' => 55, 'changes' => 'Translate it.']);
+
+        self::assertStringContainsString('The change is not complete', $result->text);
+        self::assertStringContainsString('file_id 80, with what is still missing', $result->text);
     }
 
     public function testAFileOfAnotherChatOrAnotherKindIsNeverOpened(): void

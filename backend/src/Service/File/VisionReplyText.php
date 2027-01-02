@@ -20,6 +20,9 @@ final class VisionReplyText
         '/does\s+not\s+contain\s+(any\s+)?(visible\s+)?text/i',
         '/return(ing)?\s+an?\s+empty\s+string/i',
         '/empty\s+string\s+as\s+requested/i',
+        // The words for an empty string in place of one: `<empty_string>`, `(empty string)`, `""`.
+        '/^\W*(an?\s+)?empty[\s_-]*string\W*$/i',
+        '/^["\'`]{2,6}$/',
         '/(cannot|could\s+not|unable\s+to)\s+(find|detect|see|identify)\s+any\s+text/i',
     ];
 
