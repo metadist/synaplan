@@ -1,6 +1,6 @@
 # Epic 0 — Synaplan WOPI host and "Open in editor"
 
-Status: 0.1 done on `main` (#2944, #3175). 0.2 planned — next code step.
+Status: done. 0.1 is on `main` (#2944, #3175), 0.2 is `feat/office-editor-view`.
 Depends on: office-docs A0 (`collabora/code` sidecar, `OFFICE_CONVERT_URL`)
 Prerequisite from ops: a public HTTPS hostname per cluster for the editor
 (e.g. `office.<domain>`) terminated at the existing edge and proxied to the
@@ -46,13 +46,36 @@ the bearer-header follow-up [#3175](https://github.com/metadist/synaplan/pull/31
 
 ## Step 0.2 — Editor view (frontend)
 
-Status: planned. The backend already answers `GET /api/v1/files/{id}/edit-session`.
-The frontend has no route, no iframe, and no "Open in editor" entry.
-`docs/FEATURES.md` already mentions browser editing; the UI does not.
+Status: done on `feat/office-editor-view` (2027-01-01). What was built differs
+from the list below in these points:
 
-Branch: `feat/office-editor-view`
+- The editor answers nothing before it got `Host_PostmessageReady`, so that is
+  sent on `Frame_Ready`, not after `Document_Loaded`.
+- The entry shows for a fixed list of endings (`useOfficeEditorFeature.ts`).
+  The discovery map stays on the server, which answers 422 for the rest.
+- The texts are `files.editor.*`. There is no text for a save conflict:
+  Collabora asks the person itself.
+- Closing saves first, and asks when that did not work. Download and Download
+  as PDF save first as well.
+- The access lasts an hour and is renewed from the page.
+- New: an edited file is read again once the last editor is closed. A mark next
+  to the stored file (`EditedFileMarks`) says so until its last version was
+  read, also when the editor, the reader, or the queue breaks off.
+- `LastModifiedTime` and `Version` are the time the bytes were written, not
+  `BUPDATEDAT`: a chat that uses the file changes the row, not the document.
+  The digits behind the second come from a hash of the bytes, so a write from
+  elsewhere in the same second is seen, too.
+- A document counts as saved on `Doc_LastModifiedTime`. `Action_Save_Resp`
+  comes before the server has the bytes, and `Doc_ModifiedStatus` says "not
+  modified" before that as well.
+- The editor's own "Close" is stopped with `Disable_Default_UIAction`, so the
+  page can save first.
+- New: a copy that is kept up to date from a connected cloud is not opened. Any
+  other copy from there loses its link to the cloud with the first save, so no
+  version of the cloud passes for it or replaces the changes.
 
-- Route `/files/:id/edit` → `views/DocumentEditView.vue`: Synaplan header
+- Route `/files/:id/edit` → `views/DocumentEditView.vue` (the editor itself is
+  `components/files/DocumentEditor.vue`, one per file): Synaplan header
   (back, filename, Download / Download as PDF from office-docs A2), then a
   full-height `<iframe>`; the editor is opened by POSTing a hidden form with
   `access_token` (and `access_token_ttl`) to `editorUrl?WOPISrc=…` — the

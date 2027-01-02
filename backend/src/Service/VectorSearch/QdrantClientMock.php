@@ -197,7 +197,7 @@ final class QdrantClientMock implements QdrantClientInterface
         $this->logger->info('QdrantClientMock: deleteDocument', ['point_id' => $pointId]);
     }
 
-    public function deleteDocumentsByFile(int $userId, int $fileId): int
+    public function deleteDocumentsByFile(int $userId, int $fileId, bool $orFail = false): int
     {
         $this->logger->info('QdrantClientMock: deleteDocumentsByFile', ['user_id' => $userId, 'file_id' => $fileId]);
 

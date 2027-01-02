@@ -11,6 +11,7 @@ use App\Model\FileTypes;
 use App\Repository\FileRepository;
 use App\Repository\UserRepository;
 use App\Service\File\FileProcessor;
+use App\Service\Office\Wopi\StoredDocumentReading;
 use App\Service\RateLimitService;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
@@ -30,6 +31,7 @@ final readonly class InputFileText
         private FileRepository $files,
         private UserRepository $users,
         private FileProcessor $processor,
+        private StoredDocumentReading $readings,
         private RateLimitService $rateLimits,
         private EntityManagerInterface $em,
         private LoggerInterface $logger,
@@ -120,34 +122,45 @@ final readonly class InputFileText
         if ('' !== trim($stored)) {
             return $stored;
         }
-        $path = $file->getFilePath();
-        if ('' === $path) {
+        if ('' === $file->getFilePath()) {
             return '';
         }
+        $isRead = false;
+        $this->readings->run($file, fn (): ?string => $this->extract($file), function (?string $text) use ($file, &$isRead): void {
+            if (null === $text) {
+                return;
+            }
+            if (File::STATUS_UNREAD === $file->getStatus()) {
+                $file->setStatus('extracted');
+            }
+            if ('' !== trim($text)) {
+                $file->setFileText($text);
+                $isRead = true;
+            }
+            $this->em->flush();
+        });
+        if ($isRead) {
+            $this->bill($file);
+        }
+
+        return '' === trim($file->getFileText()) ? '' : $file->getFileText();
+    }
+
+    /** @return string|null null when it could not be read */
+    private function extract(File $file): ?string
+    {
+        $path = $file->getFilePath();
         $extension = strtolower(pathinfo('' !== $file->getFileName() ? $file->getFileName() : $path, PATHINFO_EXTENSION));
         try {
-            [$text] = $this->processor->extractText($path, $extension, $file->getUserId());
+            return $this->processor->extractText($path, $extension, $file->getUserId())[0];
         } catch (\Throwable $e) {
             $this->logger->warning('InputFileText: extraction failed', [
                 'file_id' => $file->getId(),
                 'error' => $e->getMessage(),
             ]);
 
-            return '';
+            return null;
         }
-        if (File::STATUS_UNREAD === $file->getStatus()) {
-            $file->setStatus('extracted');
-        }
-        if ('' === trim($text)) {
-            $this->em->flush();
-
-            return '';
-        }
-        $file->setFileText($text);
-        $this->em->flush();
-        $this->bill($file);
-
-        return $text;
     }
 
     private static function isImage(File $file): bool

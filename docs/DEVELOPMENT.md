@@ -133,7 +133,8 @@ COMPOSE_PROFILES=office docker compose -f deploy/compose.yaml up -d
 `GET /api/v1/config/runtime` then reports `features.officeConvertEnabled: true`.
 The same sidecar can also open files in the editor. Dev compose publishes
 Collabora on `127.0.0.1:9981` and sets `OFFICE_PUBLIC_URL` plus
-`OFFICE_WOPI_URL`, so runtime config reports `features.officeEditorEnabled`.
+`OFFICE_WOPI_URL`, so runtime config reports `features.officeEditorEnabled`
+and a Word file in the Library has an **Edit document** button.
 Leave either URL empty (or `disabled`) and the editor stays hidden;
 conversion keeps working. Self-host does not publish the editor until you
 set both URLs and an `aliasgroup1` that names the WOPI host Collabora is

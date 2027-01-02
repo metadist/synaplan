@@ -33,7 +33,7 @@
       <ArrowPathIcon class="h-4 w-4" />
     </button>
     <FileOfficeActions
-      v-if="file.id && showOfficeActions(file)"
+      v-if="file.id && showOfficeActions(file, guestSessionId)"
       :file-id="file.id"
       :filename="file.filename"
       :guest-session-id="guestSessionId"

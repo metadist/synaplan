@@ -14,6 +14,8 @@ use App\Service\Message\MessagePreProcessor;
 use App\Service\Message\SpokenInput;
 use App\Service\RateLimitService;
 use App\Service\Stt\WhisperService;
+use App\Tests\Support\StoredDocumentReadings;
+use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\MockObject\MockObject;
@@ -22,6 +24,8 @@ use Psr\Log\LoggerInterface;
 
 class MessagePreProcessorTest extends TestCase
 {
+    use StoredDocumentReadings;
+
     private MessageRepository&MockObject $messageRepository;
     private TikaClient&MockObject $tikaClient;
     private WhisperService&MockObject $whisperService;
@@ -52,7 +56,7 @@ class MessagePreProcessorTest extends TestCase
             '/var/www/backend/uploads',
             $this->rateLimitService,
             $this->userRepository,
-            $this->fileProcessor,
+            $this->storedFileText($this->fileProcessor),
         );
     }
 
@@ -178,7 +182,7 @@ class MessagePreProcessorTest extends TestCase
                 $tempDir,
                 $this->rateLimitService,
                 $this->userRepository,
-                $this->fileProcessor,
+                $this->storedFileText($this->fileProcessor),
             );
 
             $message = $this->createMock(Message::class);
@@ -225,7 +229,7 @@ class MessagePreProcessorTest extends TestCase
                 $tempDir,
                 $this->rateLimitService,
                 $this->userRepository,
-                $this->fileProcessor,
+                $this->storedFileText($this->fileProcessor),
             );
 
             $message = $this->createMock(Message::class);
@@ -320,7 +324,7 @@ class MessagePreProcessorTest extends TestCase
                 $tempDir,
                 $this->rateLimitService,
                 $this->userRepository,
-                $this->fileProcessor,
+                $this->storedFileText($this->fileProcessor),
             );
 
             $this->messageRepository->method('save');
@@ -378,7 +382,7 @@ class MessagePreProcessorTest extends TestCase
                 $tempDir,
                 $this->rateLimitService,
                 $this->userRepository,
-                $this->fileProcessor,
+                $this->storedFileText($this->fileProcessor),
             );
 
             $this->messageRepository->method('save');
@@ -440,7 +444,7 @@ class MessagePreProcessorTest extends TestCase
                 $tempDir,
                 $this->rateLimitService,
                 $this->userRepository,
-                $this->fileProcessor,
+                $this->storedFileText($this->fileProcessor),
             );
 
             $this->messageRepository->method('save');
@@ -564,11 +568,26 @@ class MessagePreProcessorTest extends TestCase
             $message->method('getFiles')->willReturn($files);
             $message->method('getUserId')->willReturn(5);
 
+            // Somebody may save the file in the office editor meanwhile. Its reader waits for the one the row names.
+            $said = [];
+            $file->method('setStatus')->willReturnCallback(static function (string $status) use (&$said, $file): File {
+                $said[] = $status;
+
+                return $file;
+            });
+            $em = $this->createStub(EntityManagerInterface::class);
+            $em->method('flush')->willReturnCallback(static function () use (&$said): void {
+                $said[] = 'stored';
+            });
             $this->fileProcessor
                 ->expects($this->once())
                 ->method('extractText')
                 ->with(basename($tempFile), $extension, 5)
-                ->willReturn(['extracted body', ['strategy' => 'native_text']]);
+                ->willReturnCallback(function () use (&$said): array {
+                    $this->assertSame(['extracting', 'stored'], $said);
+
+                    return ['extracted body', ['strategy' => 'native_text']];
+                });
 
             $service = new MessagePreProcessor(
                 $this->messageRepository,
@@ -579,7 +598,7 @@ class MessagePreProcessorTest extends TestCase
                 $tempDir,
                 $this->rateLimitService,
                 $this->userRepository,
-                $this->fileProcessor,
+                $this->storedFileText($this->fileProcessor, $em),
             );
 
             $this->messageRepository->method('save');
@@ -642,7 +661,7 @@ class MessagePreProcessorTest extends TestCase
                 $tempDir,
                 $this->rateLimitService,
                 $this->userRepository,
-                $this->fileProcessor,
+                $this->storedFileText($this->fileProcessor),
             );
 
             $this->messageRepository->method('save');
@@ -719,7 +738,7 @@ class MessagePreProcessorTest extends TestCase
                 $tempDir,
                 $this->rateLimitService,
                 $this->userRepository,
-                $this->fileProcessor,
+                $this->storedFileText($this->fileProcessor),
             );
 
             $this->messageRepository->method('save');
@@ -793,7 +812,7 @@ class MessagePreProcessorTest extends TestCase
                 $tempDir,
                 $this->rateLimitService,
                 $this->userRepository,
-                $this->fileProcessor,
+                $this->storedFileText($this->fileProcessor),
             );
 
             $this->messageRepository->method('save');
@@ -863,7 +882,7 @@ class MessagePreProcessorTest extends TestCase
                 $tempDir,
                 $this->rateLimitService,
                 $this->userRepository,
-                $this->fileProcessor,
+                $this->storedFileText($this->fileProcessor),
             );
 
             $this->messageRepository->method('save');
@@ -940,7 +959,7 @@ class MessagePreProcessorTest extends TestCase
                 $tempDir,
                 $this->rateLimitService,
                 $this->userRepository,
-                $this->fileProcessor,
+                $this->storedFileText($this->fileProcessor),
             );
 
             $this->messageRepository->method('save');
@@ -995,7 +1014,7 @@ class MessagePreProcessorTest extends TestCase
                 $tempDir,
                 $this->rateLimitService,
                 $this->userRepository,
-                $this->fileProcessor,
+                $this->storedFileText($this->fileProcessor),
             );
 
             $service->process($message);

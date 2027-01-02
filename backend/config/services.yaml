@@ -1548,6 +1548,10 @@ services:
         arguments:
             $uploadDir: '%kernel.project_dir%/var/uploads'
 
+    App\Service\File\Office\EditedFileMarks:
+        arguments:
+            $uploadDir: '%kernel.project_dir%/var/uploads'
+
     App\Module\Sidecar\ComputeModule:
         arguments:
             $baseUrl: '%env(COMPUTE_URL)%'

@@ -1052,11 +1052,11 @@ final class QdrantClientDirect implements QdrantClientInterface
         }
     }
 
-    public function deleteDocumentsByFile(int $userId, int $fileId): int
+    public function deleteDocumentsByFile(int $userId, int $fileId, bool $orFail = false): int
     {
         return $this->deleteDocumentsByFilter($userId, [
             ['key' => 'file_id', 'match' => ['value' => $fileId]],
-        ]);
+        ], $orFail);
     }
 
     public function deleteDocumentsByFiles(int $userId, array $fileIds): int
@@ -1117,33 +1117,7 @@ final class QdrantClientDirect implements QdrantClientInterface
     public function getDocumentStats(int $userId): array
     {
         try {
-            $total = 0;
-            $chunksByFile = [];
-            $chunksByGroup = [];
-
-            foreach ($this->scrollAllDocumentPoints($userId, []) as $payload) {
-                ++$total;
-                $fileId = (string) ($payload['file_id'] ?? 0);
-                $groupKey = $payload['group_key'] ?? 'default';
-
-                if (!isset($chunksByFile[$fileId])) {
-                    $chunksByFile[$fileId] = ['chunks' => 0, 'group_key' => $groupKey];
-                }
-                ++$chunksByFile[$fileId]['chunks'];
-
-                if (!isset($chunksByGroup[$groupKey])) {
-                    $chunksByGroup[$groupKey] = 0;
-                }
-                ++$chunksByGroup[$groupKey];
-            }
-
-            return [
-                'total_chunks' => $total,
-                'total_files' => count($chunksByFile),
-                'total_groups' => count($chunksByGroup),
-                'chunks_by_file' => $chunksByFile,
-                'chunks_by_group' => $chunksByGroup,
-            ];
+            return $this->documentStats($userId);
         } catch (\Throwable $e) {
             $this->logger->error('Failed to get document stats', [
                 'user_id' => $userId,
@@ -1158,6 +1132,40 @@ final class QdrantClientDirect implements QdrantClientInterface
                 'chunks_by_group' => [],
             ];
         }
+    }
+
+    /**
+     * @return array{total_chunks: int, total_files: int, total_groups: int, chunks_by_file: array<array-key, array{chunks: int, group_key: string}>, chunks_by_group: array<array-key, int>}
+     */
+    private function documentStats(int $userId): array
+    {
+        $total = 0;
+        $chunksByFile = [];
+        $chunksByGroup = [];
+
+        foreach ($this->scrollAllDocumentPoints($userId, []) as $payload) {
+            ++$total;
+            $fileId = (string) ($payload['file_id'] ?? 0);
+            $groupKey = $payload['group_key'] ?? 'default';
+
+            if (!isset($chunksByFile[$fileId])) {
+                $chunksByFile[$fileId] = ['chunks' => 0, 'group_key' => $groupKey];
+            }
+            ++$chunksByFile[$fileId]['chunks'];
+
+            if (!isset($chunksByGroup[$groupKey])) {
+                $chunksByGroup[$groupKey] = 0;
+            }
+            ++$chunksByGroup[$groupKey];
+        }
+
+        return [
+            'total_chunks' => $total,
+            'total_files' => count($chunksByFile),
+            'total_groups' => count($chunksByGroup),
+            'chunks_by_file' => $chunksByFile,
+            'chunks_by_group' => $chunksByGroup,
+        ];
     }
 
     public function getDocumentGroupKeys(int $userId): array
@@ -1306,14 +1314,20 @@ final class QdrantClientDirect implements QdrantClientInterface
 
     public function getFilesWithChunks(int $userId): array
     {
-        $stats = $this->getDocumentStats($userId);
-        $chunksByFile = $stats['chunks_by_file'] ?? [];
+        try {
+            $chunksByFile = $this->documentStats($userId)['chunks_by_file'];
+        } catch (\RuntimeException $e) {
+            if (!$this->isMissingCollectionError($e)) {
+                throw $e;
+            }
+            $chunksByFile = [];
+        }
 
         $result = [];
         foreach ($chunksByFile as $fileId => $info) {
             $result[(int) $fileId] = [
-                'chunks' => (int) ($info['chunks'] ?? 0),
-                'groupKey' => $info['group_key'] ?? null,
+                'chunks' => $info['chunks'],
+                'groupKey' => $info['group_key'],
             ];
         }
 
@@ -1636,7 +1650,7 @@ final class QdrantClientDirect implements QdrantClientInterface
         ]);
     }
 
-    private function deleteDocumentsByFilter(int $userId, array $extraConditions): int
+    private function deleteDocumentsByFilter(int $userId, array $extraConditions, bool $orFail = false): int
     {
         try {
             $must = [
@@ -1660,10 +1674,17 @@ final class QdrantClientDirect implements QdrantClientInterface
 
             return $count;
         } catch (\Throwable $e) {
+            if ($this->isMissingCollectionError($e)) {
+                // Nobody has put anything into the index yet.
+                return 0;
+            }
             $this->logger->error('Failed to delete documents by filter', [
                 'user_id' => $userId,
                 'error' => $e->getMessage(),
             ]);
+            if ($orFail) {
+                throw $e;
+            }
 
             return 0;
         }

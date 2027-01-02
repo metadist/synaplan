@@ -754,14 +754,14 @@ final class CloudWatchTest extends WebTestCase
             $path = $file->getFilePath();
             $this->em->getConnection()->executeStatement('UPDATE BFILES SET '.$column.' = ? WHERE BID = ?', [$value, $file->getId()]);
 
-            self::assertFalse(CloudFileVersion::publish($this->em, $file, 3, $path));
+            self::assertFalse(CloudFileVersion::publish($this->em, $file, 3, $path, static fn (): bool => true));
             $this->em->clear();
             self::assertSame(File::VECTOR_STATE_PENDING, $this->em->find(File::class, $item->getFileId())?->getVectorState());
         }
 
         $file = $this->em->find(File::class, $item->getFileId());
         self::assertInstanceOf(File::class, $file);
-        self::assertTrue(CloudFileVersion::publish($this->em, $file, 3, $file->getFilePath()));
+        self::assertTrue(CloudFileVersion::publish($this->em, $file, 3, $file->getFilePath(), static fn (): bool => true));
         $this->em->clear();
         $file = $this->em->find(File::class, $item->getFileId());
         self::assertSame([File::VECTOR_STATE_VECTORIZED, 3], [$file?->getVectorState(), $file?->getChunkCount()]);

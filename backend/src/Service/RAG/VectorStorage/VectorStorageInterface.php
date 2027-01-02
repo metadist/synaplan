@@ -32,12 +32,15 @@ interface VectorStorageInterface
     /**
      * Delete all chunks for a specific file.
      *
-     * @param int $userId User ID (required for isolation)
-     * @param int $fileId File/Message ID
+     * @param int  $userId User ID (required for isolation)
+     * @param int  $fileId File/Message ID
+     * @param bool $orFail for a caller that stores newer chunks next: the old ones must not stay beside them
      *
      * @return int Number of chunks deleted
+     *
+     * @throws \Throwable when asked to, and the store did not delete them
      */
-    public function deleteByFile(int $userId, int $fileId): int;
+    public function deleteByFile(int $userId, int $fileId, bool $orFail = false): int;
 
     /**
      * Drop what was stored for a file after its first `$keep` chunks, so a
@@ -161,6 +164,8 @@ interface VectorStorageInterface
      * @param int $userId User ID
      *
      * @return array<int, array{chunks: int, groupKey: string|null}> Map of fileId => info
+     *
+     * @throws \Throwable when the store does not answer: that is not the same as no files
      */
     public function getFilesWithChunks(int $userId): array;
 

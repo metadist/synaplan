@@ -20,6 +20,8 @@ vi.mock('@/services/filesService', () => ({
   },
 }))
 
+const runtime = vi.hoisted(() => ({ features: {} as Record<string, boolean> }))
+
 vi.mock('@/services/api/httpClient', () => {
   class ApiError extends Error {
     constructor(
@@ -31,7 +33,7 @@ vi.mock('@/services/api/httpClient', () => {
       super(message)
     }
   }
-  return { ApiError, getApiBaseUrl: () => 'http://api.test', getConfigSync: () => ({}) }
+  return { ApiError, getApiBaseUrl: () => 'http://api.test', getConfigSync: () => runtime }
 })
 
 const notify = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }))
@@ -148,6 +150,24 @@ describe('FilesGrid kind filter', () => {
     await flushPromises()
 
     expect(listFiles).not.toHaveBeenCalled()
+  })
+})
+
+describe('FilesGrid office actions', () => {
+  it.each([
+    ['offer.docx', true],
+    ['notes.txt', false],
+  ])('offers the editor for %s without a conversion server: %s', async (filename, isOffered) => {
+    runtime.features = { officeEditorEnabled: true, officeConvertEnabled: false }
+    listFiles.mockResolvedValueOnce({
+      files: [{ id: 5, filename, file_type: '', mime: '', source: 'generated' }],
+      pagination: { page: 1, limit: 30, total: 1 },
+    } as never)
+    const wrapper = mountGrid()
+    await flushPromises()
+    runtime.features = {}
+
+    expect(wrapper.find('[data-testid="file-office-actions"]').exists()).toBe(isOffered)
   })
 })
 

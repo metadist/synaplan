@@ -501,8 +501,10 @@
                       @change="onFilterChange"
                     >
                       <option value="">{{ $t('files.filter.vectorized') }}</option>
-                      <option value="vectorized">{{ $t('files.filter.vectorizedYes') }}</option>
-                      <option value="none,pending,failed">
+                      <option value="vectorized,searchable">
+                        {{ $t('files.filter.vectorizedYes') }}
+                      </option>
+                      <option value="none,pending,failed,not_searchable">
                         {{ $t('files.filter.vectorizedNo') }}
                       </option>
                     </select>
@@ -1425,6 +1427,7 @@ import { useNotification } from '@/composables/useNotification'
 import { useUploadRefusal } from '@/composables/useFileRefusal'
 import { useFilesBeingRead } from '@/composables/useFilesBeingRead'
 import { useNotionFilePush } from '@/composables/useNotionFilePush'
+import { canEditInOffice } from '@/composables/useOfficeEditorFeature'
 import { useDialog } from '@/composables/useDialog'
 import { ApiError } from '@/services/api/httpClient'
 import { useFilePersistence } from '@/composables/useInputPersistence'
@@ -2021,7 +2024,7 @@ const onFolderDrop = async (event: DragEvent, folderName: string) => {
 // so both surfaces stay consistent (no divergent second icon map).
 const getFileIcon = (filename: string): string => previewIconForName(filename)
 
-// Canonical file-row actions (chat → preview → download → Notion → share → delete), shared by
+// Canonical file-row actions (chat → preview → edit → download → Notion → share → delete), shared by
 // the mobile card and the desktop table via FileRowActions (U9/U12).
 const notionPush = useNotionFilePush()
 
@@ -2035,20 +2038,26 @@ const rowActions = (file: FileItem): FileRowAction[] => {
       onSelect: () => openInChat(file),
     })
   }
-  actions.push(
-    {
-      id: 'preview',
-      title: t('common.view'),
-      testid: 'btn-view',
-      onSelect: () => viewFileContent(file.id),
-    },
-    {
-      id: 'download',
-      title: t('files.download'),
-      testid: 'btn-download',
-      onSelect: () => downloadFile(file.id, file.filename),
-    }
-  )
+  actions.push({
+    id: 'preview',
+    title: t('common.view'),
+    testid: 'btn-view',
+    onSelect: () => viewFileContent(file.id),
+  })
+  if (openSharedFolder.value === null && canEditInOffice(file.filename)) {
+    actions.push({
+      id: 'edit',
+      title: t('files.editor.open'),
+      testid: `btn-file-edit-${file.id}`,
+      onSelect: () => void router.push({ name: 'file-edit', params: { id: file.id } }),
+    })
+  }
+  actions.push({
+    id: 'download',
+    title: t('files.download'),
+    testid: 'btn-download',
+    onSelect: () => downloadFile(file.id, file.filename),
+  })
   if (notionPush.available.value && openSharedFolder.value === null) {
     actions.push({
       id: 'sendToNotion',

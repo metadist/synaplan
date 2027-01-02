@@ -72,7 +72,7 @@ Every tool execution across the platform passes through a single gate (`ToolInvo
 
 - **Unified Tool Registry & Approvals** — Built-in tools, connected MCP servers, and user-defined HTTP/OpenAPI tools share one policy engine. Read-only calls run immediately; write-class actions pause with an approval card in chat and in the **Approvals** inbox, and record a `tool.executed` row in the audit log.
 - **File Work (Secure Compute)** — Chat, a saved task, or an agent whose tools include `code_run` can run a short Python or Node program on *copies* of files the person picked. PHP asks the compute sidecar over HTTP and never talks to Docker. The sidecar maps the key `python` or `node` to a pinned image, starts one container (read-only root filesystem, no network on a default install, capabilities dropped, non-root), and removes it when the run ends. Results return to the chat card and to **Files**; a persistent folder is **Workspace**. See [COMPUTE.md](COMPUTE.md).
-- **Office Document Engine** — Generates and revises `.docx`, `.xlsx`, and `.pptx` files step by step. When the optional **Collabora CODE** sidecar is running, Synaplan adds thumbnails, inline preview, "Download as PDF", "Combine as PDF", and browser editing.
+- **Office Document Engine** — Generates and revises `.docx`, `.xlsx`, and `.pptx` files step by step. When the optional **Collabora CODE** sidecar is running, Synaplan adds thumbnails, inline preview, "Download as PDF", "Combine as PDF", and [**Edit document**](CONFIGURATION.md#office-conversion-collabora-code), which opens a file from the Library or a chat in an editor in the browser. The AI works on with what was edited by hand.
 
 ---
 

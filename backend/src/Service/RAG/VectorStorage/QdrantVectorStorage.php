@@ -88,9 +88,9 @@ final readonly class QdrantVectorStorage implements VectorStorageInterface
         return $payload;
     }
 
-    public function deleteByFile(int $userId, int $fileId): int
+    public function deleteByFile(int $userId, int $fileId, bool $orFail = false): int
     {
-        return $this->qdrantClient->deleteDocumentsByFile($userId, $fileId);
+        return $this->qdrantClient->deleteDocumentsByFile($userId, $fileId, $orFail);
     }
 
     /** A chunk has one ID here: storing it again replaces it. */

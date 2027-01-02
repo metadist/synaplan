@@ -163,9 +163,11 @@ interface QdrantClientInterface
     /**
      * Delete all document chunks for a specific file.
      *
+     * @param bool $orFail throws when that did not work, instead of saying it in the log only
+     *
      * @return int Number of deleted chunks
      */
-    public function deleteDocumentsByFile(int $userId, int $fileId): int;
+    public function deleteDocumentsByFile(int $userId, int $fileId, bool $orFail = false): int;
 
     /**
      * Delete all document chunks of several files in one call.
@@ -236,6 +238,8 @@ interface QdrantClientInterface
      * Get all files with chunks for a user.
      *
      * @return array<int, array{chunks: int, groupKey: string|null}>
+     *
+     * @throws \Throwable when the store does not answer: that is not the same as no files
      */
     public function getFilesWithChunks(int $userId): array;
 

@@ -94,6 +94,95 @@ final class FileHelper
     }
 
     /**
+     * The whole new content or, when something breaks off, still the old one.
+     *
+     * @param string $path Absolute path to a file in a folder that is there
+     */
+    public static function replaceFile(string $path, string $content): bool
+    {
+        return self::replaceBy($path, static fn (string $temporary): bool => strlen($content) === self::writeFile($temporary, $content));
+    }
+
+    /**
+     * As {@see replaceFile()}, for whatever writes a file itself.
+     *
+     * The time of the last change goes up with every version, also with two in
+     * one second: who reads the file tells by it whether it is still the same.
+     *
+     * Only for who holds the lock of the file: two at a time would write into
+     * the same copy.
+     *
+     * @param string                 $path  Absolute path to a file in a folder that is there
+     * @param callable(string): bool $write writes the new one to the path it gets
+     */
+    public static function replaceBy(string $path, callable $write): bool
+    {
+        if (!is_dir(dirname($path))) {
+            return false;
+        }
+        $temporary = self::besidePath($path, 'new');
+        @unlink($temporary);
+        try {
+            if (!$write($temporary)) {
+                return false;
+            }
+            $before = self::stat($path)['mtime'] ?? 0;
+            if ((self::stat($temporary)['mtime'] ?? 0) <= $before) {
+                touch($temporary, $before + 1);
+            }
+            $isReplaced = rename($temporary, $path);
+            clearstatcache(true, $path);
+
+            return $isReplaced;
+        } finally {
+            @unlink($temporary);
+        }
+    }
+
+    /**
+     * Where a copy of the file is while it is replaced. One process replaces
+     * a file at a time. What one that was killed left there, the next one
+     * overwrites, and it goes with the file ({@see dropBeside()}).
+     *
+     * @param 'new'|'old' $kind
+     */
+    public static function besidePath(string $path, string $kind): string
+    {
+        // The name of the file itself can fill what the storage takes.
+        return sprintf('%s/.%s-%s', dirname($path), $kind, sha1(basename($path)));
+    }
+
+    public static function dropBeside(string $path): void
+    {
+        @unlink(self::besidePath($path, 'new'));
+        @unlink(self::besidePath($path, 'old'));
+    }
+
+    /**
+     * Tells two versions of a stored file apart without reading them, or null
+     * when there is none. A new one is another file in the same place, so the
+     * number of the file changes with it.
+     */
+    public static function versionStamp(string $path): ?string
+    {
+        $stat = self::stat($path);
+
+        return null === $stat ? null : $stat['ino'].':'.$stat['mtime'].':'.$stat['size'];
+    }
+
+    /** @return array{ino: int, mtime: int, size: int}|null opened, not looked up: a node of a cluster may still know the version before */
+    private static function stat(string $path): ?array
+    {
+        $handle = is_file($path) ? @fopen($path, 'rb') : false;
+        $stat = false === $handle ? false : fstat($handle);
+        if (false !== $handle) {
+            fclose($handle);
+        }
+
+        return false === $stat ? null : ['ino' => $stat['ino'], 'mtime' => $stat['mtime'], 'size' => $stat['size']];
+    }
+
+    /**
      * Set proper permissions and ownership on a file.
      *
      * @param string $path Absolute path to file

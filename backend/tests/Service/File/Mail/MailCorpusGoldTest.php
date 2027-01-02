@@ -27,6 +27,7 @@ use App\Service\File\UserUploadPathBuilder;
 use App\Service\Message\MessagePreProcessor;
 use App\Service\RateLimitService;
 use App\Service\Stt\WhisperService;
+use App\Tests\Support\StoredDocumentReadings;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
@@ -44,6 +45,8 @@ use Symfony\Component\HttpFoundation\File\UploadedFile;
  */
 final class MailCorpusGoldTest extends TestCase
 {
+    use StoredDocumentReadings;
+
     private const FIXTURES = __DIR__.'/../../../Fixtures/mail';
     private const TIKA = 'http://tika.test:9998';
     private const USER_ID = 7;
@@ -284,7 +287,7 @@ final class MailCorpusGoldTest extends TestCase
             $this->root,
             $this->createStub(RateLimitService::class),
             $users,
-            $processor,
+            $this->storedFileText($processor),
             $this->intake,
         );
     }

@@ -12,6 +12,7 @@ use App\Entity\User;
 use App\Repository\CloudWatchItemRepository;
 use App\Repository\CloudWatchRepository;
 use App\Repository\FileRepository;
+use App\Service\File\CloudFileVersion;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
@@ -82,7 +83,8 @@ final readonly class WatchUpload
             throw new CloudWatchException(400, 'The file itself is missing.');
         }
         $searchable = $watch->isSearchable() ? $this->store->searchableAlready($watch, $user, $instance, $sourceId, $version) : null;
-        if ($searchable instanceof File) {
+        // The person may have added it by hand. From now on it follows the cloud.
+        if ($searchable instanceof File && CloudFileVersion::follow($this->entityManager, $searchable, $sourceId)) {
             return $this->alreadySearchable($watch, $searchable, $sourceId, $version, $now);
         }
         $claimed = $this->claim((int) $watch->getId(), $sourceId, $version, $now);
@@ -277,8 +279,6 @@ final readonly class WatchUpload
             return ['state' => 'already_handled'];
         }
         try {
-            // The person may have added it by hand. From now on it follows the cloud.
-            $file->setKeepSynced(true);
             $item->setFileId($file->getId())->mark(CloudWatchItem::STATE_DONE, null);
             $this->entityManager->flush();
         } catch (\Throwable $e) {

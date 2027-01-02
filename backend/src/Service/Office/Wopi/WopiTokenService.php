@@ -16,7 +16,11 @@ use Psr\Log\LoggerInterface;
  */
 final readonly class WopiTokenService
 {
-    public const TTL_SECONDS = 600;
+    /**
+     * Collabora warns the person 15 minutes before the end. The editor page
+     * fetches the next token at that moment, so this has to be well above it.
+     */
+    public const TTL_SECONDS = 3600;
 
     private const PURPOSE = 'wopi_file';
 
