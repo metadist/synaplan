@@ -543,7 +543,8 @@
             "configured_by": {
                 "env": [
                     "OFFICE_PUBLIC_URL",
-                    "OFFICE_WOPI_URL"
+                    "OFFICE_WOPI_URL",
+                    "OFFICE_DISCOVERY_URL"
                 ],
                 "bconfig": [],
                 "providers": [],

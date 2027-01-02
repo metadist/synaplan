@@ -5,21 +5,30 @@ declare(strict_types=1);
 namespace App\Service\Office\Wopi;
 
 /**
- * Where the browser loads Collabora, and where Collabora calls back.
+ * Where the browser loads Collabora, where Collabora calls back, and where
+ * the backend asks Collabora what it can edit (its discovery document).
  *
- * Those are different hosts in Docker: the browser uses a published port on
- * localhost, while coolwsd (inside the compose network) must call the backend
- * service. Discovery is fetched from the internal convert URL when that is
- * set, then rewritten onto the public URL — coolwsd stamps its own hostname
- * into `urlsrc`, which the browser cannot resolve.
+ * The editor and the converter are often one Collabora, but not always: a
+ * dedicated office server, or the Collabora of a Nextcloud or OpenCloud, is
+ * the editor, while thumbnails and PDF export stay with the sidecar next to
+ * the backend. Discovery describes the editor, so it comes from the editor.
+ *
+ * In Docker on one machine the browser uses a published port on localhost,
+ * which the backend's container cannot reach. There, and only there, the
+ * backend asks the sidecar instead: it is the same Collabora under its
+ * service name. Whatever the source, the result is rewritten onto the
+ * public URL, because coolwsd stamps its own hostname into `urlsrc`.
  */
 final readonly class OfficeEditorConfig
 {
+    private const array LOOPBACK_HOSTS = ['localhost', '[::1]'];
+
     public function __construct(
         private string $publicUrl,
         private string $wopiUrl,
         private string $convertUrl,
         private string $frontendUrl,
+        private string $discoveryUrl = '',
     ) {
     }
 
@@ -41,15 +50,37 @@ final readonly class OfficeEditorConfig
     }
 
     /**
-     * Base URL the backend uses to fetch `/hosting/discovery`.
+     * Base URL the backend uses to fetch `/hosting/discovery`:
+     * `OFFICE_DISCOVERY_URL` when the operator set one, the convert sidecar
+     * when the public URL is on this machine's loopback, else the public URL.
      */
     public function discoverySource(): string
     {
-        if (self::usable($this->convertUrl)) {
+        if (self::usable($this->discoveryUrl)) {
+            return rtrim(trim($this->discoveryUrl), '/');
+        }
+        if ($this->isPublicUrlOnLoopback() && self::usable($this->convertUrl)) {
             return rtrim(trim($this->convertUrl), '/');
         }
 
         return $this->publicUrl();
+    }
+
+    /**
+     * A published port of a container on the same machine: localhost, a name
+     * under `.localhost`, or an address in 127.0.0.0/8 or ::1.
+     */
+    private function isPublicUrlOnLoopback(): bool
+    {
+        $host = parse_url($this->publicUrl(), PHP_URL_HOST);
+        if (!is_string($host) || '' === $host) {
+            return false;
+        }
+        $host = strtolower($host);
+
+        return in_array($host, self::LOOPBACK_HOSTS, true)
+            || str_ends_with($host, '.localhost')
+            || 1 === preg_match('/^127(\.\d{1,3}){3}$/', $host);
     }
 
     public function wopiSrc(int $fileId): string
@@ -84,9 +115,21 @@ final readonly class OfficeEditorConfig
         return $origin;
     }
 
+    /**
+     * The address of the editor page for a path taken from discovery.
+     *
+     * A Collabora behind a path prefix (`https://cloud.example.com/collabora`)
+     * names that prefix in its own discovery already; a sidecar asked under
+     * its service name does not. Either way the prefix stands once.
+     */
     public function editorUrl(string $path, string $wopiSrc): string
     {
-        $url = $this->publicUrl().$path;
+        $base = $this->publicUrl();
+        $basePath = rtrim((string) parse_url($base, PHP_URL_PATH), '/');
+        if ('' !== $basePath && str_starts_with($path, $basePath.'/')) {
+            $path = substr($path, strlen($basePath));
+        }
+        $url = $base.$path;
         if (!str_ends_with($url, '?') && !str_ends_with($url, '&')) {
             $url .= str_contains($url, '?') ? '&' : '?';
         }

@@ -16,8 +16,8 @@ use App\Service\Office\Wopi\OfficeEditorConfig;
  * URL are set. Conversion ({@see OfficeConvertModule}) stays independent:
  * thumbnails and PDF export do not open the editor.
  *
- * `status()` probes discovery on the URL the server can reach (the convert
- * sidecar when that is configured, otherwise the public URL).
+ * `status()` probes discovery where the backend fetches it
+ * ({@see OfficeEditorConfig::discoverySource()}).
  */
 final class OfficeEditorModule implements FeatureModuleInterface
 {
@@ -25,9 +25,7 @@ final class OfficeEditorModule implements FeatureModuleInterface
 
     public function __construct(
         private readonly SidecarHealthProbeInterface $probe,
-        private readonly string $publicUrl,
-        private readonly string $wopiUrl,
-        private readonly string $convertUrl,
+        private readonly OfficeEditorConfig $config,
     ) {
     }
 
@@ -43,12 +41,12 @@ final class OfficeEditorModule implements FeatureModuleInterface
 
     public function configuredBy(): ConfiguredBy
     {
-        return ConfiguredBy::env('OFFICE_PUBLIC_URL', 'OFFICE_WOPI_URL');
+        return ConfiguredBy::env('OFFICE_PUBLIC_URL', 'OFFICE_WOPI_URL', 'OFFICE_DISCOVERY_URL');
     }
 
     public function isConfigured(): bool
     {
-        return OfficeEditorConfig::usable($this->publicUrl) && OfficeEditorConfig::usable($this->wopiUrl);
+        return $this->config->isEnabled();
     }
 
     public function status(): ModuleStatus
@@ -57,16 +55,14 @@ final class OfficeEditorModule implements FeatureModuleInterface
             return ModuleStatus::absent('OFFICE_PUBLIC_URL or OFFICE_WOPI_URL is unset or disabled');
         }
 
-        $source = OfficeEditorConfig::usable($this->convertUrl)
-            ? rtrim(trim($this->convertUrl), '/')
-            : rtrim(trim($this->publicUrl), '/');
+        $source = $this->config->discoverySource();
         $healthy = $this->probe->isReachable($source.'/hosting/discovery');
 
         return new ModuleStatus(
             configured: true,
             healthy: $healthy,
             message: $healthy ? 'Office editor is reachable' : 'Office editor discovery is not reachable',
-            details: ['url' => rtrim(trim($this->publicUrl), '/')],
+            details: ['url' => $this->config->publicUrl(), 'discovery_url' => $source],
         );
     }
 

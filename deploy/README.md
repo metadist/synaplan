@@ -239,6 +239,11 @@ stays in the app (login + file ownership). `OFFICE_CONVERT_URL=disabled` turns
 the engine off. Details:
 [Office documents](https://docs.synaplan.com/index.php/office-documents).
 
+Editing Word, Excel and PowerPoint files in the browser is separate: it
+needs a Collabora that browsers reach over `https`, and the two lines
+`OFFICE_PUBLIC_URL` and `OFFICE_WOPI_URL` in `.env`. See
+[Edit Office Files in the Browser](../docs/OFFICE_EDITOR.md#self-hosted-server).
+
 ## File work (secure compute)
 
 Spoken answers start with the stack. File work stays a one-line profile

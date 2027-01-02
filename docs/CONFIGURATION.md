@@ -1008,14 +1008,24 @@ never execs LibreOffice; it only calls `OFFICE_CONVERT_URL`. Host
 LibreOffice (Agent Skills) is a different binary on the user’s PC.
 
 Opening a file in the editor is separate from conversion. It stays off until
-both of these are set:
+both of these are set. **[Edit Office Files in the Browser](OFFICE_EDITOR.md)**
+is the guide for every way to run it: the standard checkout, the small
+stack, a Collabora you already run beside Nextcloud or OpenCloud, Kubernetes
+and a self-hosted server.
 
 ```bash
 # What the browser loads. In dev compose this is http://localhost:9981.
 OFFICE_PUBLIC_URL=https://office.example.com
 # What Collabora calls back. In dev compose this is http://backend:80.
 OFFICE_WOPI_URL=https://app.example.com
+# Optional: where the backend reads the editor's description
+# (/hosting/discovery). Empty = OFFICE_PUBLIC_URL; or OFFICE_CONVERT_URL when
+# OFFICE_PUBLIC_URL is on localhost, as in dev compose.
+OFFICE_DISCOVERY_URL=
 ```
+
+The editor and the converter may be two Collabora servers, also of different
+versions: the backend asks each for itself.
 
 With both set, **Edit document** appears in the Library and in the menu of a
 file in a chat, for Word, Excel, PowerPoint, OpenDocument and RTF files. Only
@@ -1027,8 +1037,9 @@ it. The mobile apps do not offer the editor.
 What has to be in place around it:
 
 - Collabora's `aliasgroup1` lists the WOPI host (`OFFICE_WOPI_URL`'s scheme,
-  host and port), and its `net.frame_ancestors` lists the address people open
-  Synaplan at. Dev compose does both.
+  host and port), and its `net.frame_ancestors` names the address people open
+  Synaplan at. Dev compose does both. `net.frame_ancestors` takes one
+  address; Collabora allows the host of `OFFICE_WOPI_URL` by itself.
 - `OFFICE_PUBLIC_URL` is an address every browser can reach. It uses `https`
   when Synaplan does, and the proxy in front of it passes WebSockets on.
 - `OFFICE_WOPI_URL` is an address the Collabora server can reach.
