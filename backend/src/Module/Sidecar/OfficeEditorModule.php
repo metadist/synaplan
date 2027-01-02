@@ -41,7 +41,7 @@ final class OfficeEditorModule implements FeatureModuleInterface
 
     public function configuredBy(): ConfiguredBy
     {
-        return ConfiguredBy::env('OFFICE_PUBLIC_URL', 'OFFICE_WOPI_URL');
+        return ConfiguredBy::env('OFFICE_PUBLIC_URL', 'OFFICE_WOPI_URL', 'OFFICE_DISCOVERY_URL');
     }
 
     public function isConfigured(): bool
