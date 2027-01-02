@@ -43,6 +43,21 @@ final class Version20270102130000Test extends KernelTestCase
         self::DOP_TURBO => 0.35,
     ];
 
+    /**
+     * What the migration of 2026-07-14 wrote per clip. Its own values, not
+     * the catalog's of today: the catalog may move, that migration does not.
+     */
+    private const JULY_PER_CLIP = [
+        self::DOP_STANDARD => 2.50,
+        self::KLING_PRO => 3.00,
+        self::KLING_MASTER => 4.50,
+        self::DOP_LITE => 1.25,
+        self::DOP_TURBO => 1.75,
+    ];
+
+    /** What the migration of 2026-07-12 wrote into `mode_prices` of both image rows. */
+    private const JULY_MODE_PRICES = ['output_cost_per_image' => 0.05];
+
     private Connection $connection;
 
     protected function setUp(): void
@@ -152,57 +167,102 @@ final class Version20270102130000Test extends KernelTestCase
         yield 'a video row' => [self::KLING_MASTER];
     }
 
-    #[DataProvider('frozenRowOfEachKind')]
-    public function testAChangeAfterTheReadIsNotStamped(int $bid): void
+    /**
+     * @return iterable<string, array{int, string}>
+     */
+    public static function editsAfterTheRead(): iterable
+    {
+        foreach (['an image row' => self::SOUL, 'a video row' => self::KLING_MASTER] as $kind => $bid) {
+            yield $kind.': description' => [$bid, "BJSON = JSON_SET(BJSON, '$.description', 'edited after the read')"];
+            // A price that moved by less than 0.000001 is another price for the fingerprint once its sixth decimal changes.
+            yield $kind.': output price, below one millionth' => [$bid, 'BPRICEOUT = BPRICEOUT + 0.0000007'];
+            yield $kind.': input price, below one millionth' => [$bid, 'BPRICEIN = BPRICEIN + 0.0000007'];
+            yield $kind.': quality' => [$bid, 'BQUALITY = BQUALITY + 1'];
+            yield $kind.': rating' => [$bid, 'BRATING = BRATING + 0.5'];
+            yield $kind.': task' => [$bid, "BTAG = 'ours'"];
+            yield $kind.': input unit' => [$bid, "BINUNIT = CONCAT(BINUNIT, 'x')"];
+            yield $kind.': output unit' => [$bid, "BOUTUNIT = 'per_clip'"];
+            yield $kind.': name' => [$bid, "BNAME = 'Ours'"];
+            // A collation ignores case, the fingerprint does not: the change stays the administrator's.
+            yield $kind.': name, in another case' => [$bid, 'BNAME = UPPER(BNAME)'];
+            yield $kind.': service, in another case' => [$bid, 'BSERVICE = UPPER(BSERVICE)'];
+            yield $kind.': provider id, in another case' => [$bid, 'BPROVID = UPPER(BPROVID)'];
+        }
+    }
+
+    /**
+     * The statement runs after up() has read the row. An edit that lands in
+     * between is not stamped as the catalog's: the complete row stays as the
+     * administrator left it, and the seeder goes on preserving it.
+     */
+    #[DataProvider('editsAfterTheRead')]
+    public function testAnEditAfterTheReadIsNotStamped(int $bid, string $edit): void
     {
         $this->givenFrozenInJuly($bid);
         $migration = $this->loadMigration();
         $migration->up(new Schema());
-        $this->connection->executeStatement("UPDATE BMODELS SET BJSON = JSON_SET(BJSON, '$.description', 'edited after the read') WHERE BID = :id", ['id' => $bid]);
+        self::assertCount(1, $migration->getSql());
+        $this->connection->executeStatement('UPDATE BMODELS SET '.$edit.' WHERE BID = :id', ['id' => $bid]);
+        $edited = $this->readRow($bid);
 
         $this->executeQueued($migration);
 
-        $row = $this->readRow($bid);
-        self::assertNotSame(ModelCatalog::fingerprint($row), $row['json']['__catalog_fingerprint']);
-        self::assertSame('edited after the read', $this->seedAndRead($bid)['json']['description']);
-    }
-
-    /** The name's collation ignores case, the fingerprint does not: the rename stays the administrator's. */
-    public function testACaseOnlyRenameAfterTheReadIsNotStamped(): void
-    {
-        $this->givenFrozenInJuly(self::REVE);
-        $migration = $this->loadMigration();
-        $migration->up(new Schema());
-        $this->connection->executeStatement('UPDATE BMODELS SET BNAME = UPPER(BNAME) WHERE BID = :id', ['id' => self::REVE]);
-        $renamed = $this->readRow(self::REVE);
-
-        $this->executeQueued($migration);
-
-        self::assertSame($renamed, $this->readRow(self::REVE));
-        self::assertNotSame(ModelCatalog::fingerprint($renamed), $renamed['json']['__catalog_fingerprint']);
+        self::assertSame($edited, $this->readRow($bid));
+        self::assertNotSame(ModelCatalog::fingerprint($edited), $edited['json']['__catalog_fingerprint']);
     }
 
     /**
-     * The July migration wrote Higgsfield rows only. The same values on a row
-     * of another service with that provider id are an administrator's.
+     * Only rows of the service Higgsfield are repaired. A seeded row of
+     * another service that holds what July wrote stays as it is: for a video
+     * row an administrator made that change by hand, and the image migration
+     * of July wrote such a row without asking for the service.
      */
-    public function testARowOfAnotherServiceIsNotStamped(): void
+    #[DataProvider('frozenRowOfEachKind')]
+    public function testARowOfAnotherServiceIsNotStamped(int $bid): void
     {
-        $seeded = $this->catalogRow(self::DOP_LITE);
+        $seeded = $this->seededBeforeJuly($bid);
         $seeded['service'] = 'OpenRouter';
-        $seeded['priceOut'] = self::SEEDED_PER_SECOND[self::DOP_LITE];
-        $seeded['outUnit'] = 'per_second';
-        $seeded['json']['pricing_mode'] = 'per_second';
         ModelCatalog::upsert($this->connection, $seeded);
         $this->connection->executeStatement(
-            "UPDATE BMODELS SET BPRICEOUT = :perClip, BOUTUNIT = 'per_generation', BJSON = JSON_SET(BJSON, '$.pricing_mode', 'per_generation') WHERE BID = :id",
-            ['perClip' => $this->catalogRow(self::DOP_LITE)['priceOut'], 'id' => self::DOP_LITE],
+            isset(self::JULY_PER_CLIP[$bid])
+                ? "UPDATE BMODELS SET BPRICEOUT = :price, BOUTUNIT = 'per_generation', BJSON = JSON_SET(BJSON, '$.pricing_mode', 'per_generation') WHERE BID = :id"
+                : "UPDATE BMODELS SET BJSON = JSON_SET(BJSON, '$.pricing_mode', 'per_image', '$.mode_prices', JSON_OBJECT('output_cost_per_image', :price)) WHERE BID = :id",
+            ['price' => self::JULY_PER_CLIP[$bid] ?? self::JULY_MODE_PRICES['output_cost_per_image'], 'id' => $bid],
         );
-        $before = $this->readRow(self::DOP_LITE);
+        $before = $this->readRow($bid);
+        self::assertNotSame(ModelCatalog::fingerprint($before), $before['json']['__catalog_fingerprint']);
 
         $this->runMigration();
 
-        self::assertSame($before, $this->readRow(self::DOP_LITE));
+        self::assertSame($before, $this->readRow($bid));
+    }
+
+    /**
+     * The fingerprint is the only value written. An empty object in BJSON is
+     * stored as an object again, and the keys keep their order.
+     */
+    #[DataProvider('frozenRowOfEachKind')]
+    public function testTheRestOfTheJsonStaysAsItIsStored(int $bid): void
+    {
+        $seeded = $this->seededBeforeJuly($bid);
+        $seeded['json'] = ['limits' => ['rpm' => 1.0, 'note' => 'a/b ü'], 'voices' => []] + $seeded['json'];
+        ModelCatalog::upsert($this->connection, $seeded);
+        // An empty object hashes like an empty list, so the stored fingerprint still is the row's.
+        $this->connection->executeStatement("UPDATE BMODELS SET BJSON = JSON_SET(BJSON, '$.voices', JSON_OBJECT()) WHERE BID = :id", ['id' => $bid]);
+        $this->runTheJulyMigration($bid);
+        $frozen = json_decode($this->rawJson($bid), false);
+        self::assertInstanceOf(\stdClass::class, $frozen);
+
+        $this->runMigration();
+
+        $row = $this->readRow($bid);
+        self::assertSame(ModelCatalog::fingerprint($row), $row['json']['__catalog_fingerprint']);
+        $stamped = json_decode($this->rawJson($bid), false);
+        self::assertInstanceOf(\stdClass::class, $stamped);
+        self::assertInstanceOf(\stdClass::class, $stamped->voices);
+        self::assertSame(array_keys(get_object_vars($frozen)), array_keys(get_object_vars($stamped)));
+        unset($frozen->__catalog_fingerprint, $stamped->__catalog_fingerprint);
+        self::assertEquals($frozen, $stamped);
     }
 
     public function testRowsTheCatalogAlreadyManagesAreNotWritten(): void
@@ -233,6 +293,22 @@ final class Version20270102130000Test extends KernelTestCase
      */
     private function givenFrozenInJuly(int $bid, ?string $editBeforeJuly = null): void
     {
+        ModelCatalog::upsert($this->connection, $this->seededBeforeJuly($bid));
+        if (null !== $editBeforeJuly) {
+            $this->connection->executeStatement('UPDATE BMODELS SET '.$editBeforeJuly.' WHERE BID = :id', ['id' => $bid]);
+        }
+
+        $this->runTheJulyMigration($bid);
+    }
+
+    /**
+     * The catalog row in the shape the seed before July wrote: a price per
+     * second for a video row, no pricing mode for an image row.
+     *
+     * @return array<string, mixed>
+     */
+    private function seededBeforeJuly(int $bid): array
+    {
         $seeded = $this->catalogRow($bid);
         $seeded['json']['description'] = self::FIRST_SEED_DESCRIPTION;
         if (isset(self::SEEDED_PER_SECOND[$bid])) {
@@ -242,12 +318,18 @@ final class Version20270102130000Test extends KernelTestCase
         } else {
             unset($seeded['json']['pricing_mode'], $seeded['json']['mode_prices']);
         }
-        ModelCatalog::upsert($this->connection, $seeded);
-        if (null !== $editBeforeJuly) {
-            $this->connection->executeStatement('UPDATE BMODELS SET '.$editBeforeJuly.' WHERE BID = :id', ['id' => $bid]);
-        }
 
-        if (isset(self::SEEDED_PER_SECOND[$bid])) {
+        return $seeded;
+    }
+
+    /**
+     * Runs the real migration of July over the row and checks that it wrote
+     * its own values and froze the row. The values are that migration's, not
+     * the catalog's of today.
+     */
+    private function runTheJulyMigration(int $bid): void
+    {
+        if (isset(self::JULY_PER_CLIP[$bid])) {
             require_once dirname(__DIR__, 2).'/migrations/Version20260714120000.php';
             $this->execute(new Version20260714120000($this->connection, new NullLogger()));
         } else {
@@ -256,10 +338,26 @@ final class Version20270102130000Test extends KernelTestCase
         }
 
         $row = $this->readRow($bid);
-        $catalogRow = $this->catalogRow($bid);
-        self::assertSame($catalogRow['json']['pricing_mode'], $row['json']['pricing_mode'] ?? null, 'The July migration wrote the pricing mode the catalog holds today.');
-        self::assertSame([(float) $catalogRow['priceOut'], $catalogRow['outUnit']], [$row['priceOut'], $row['outUnit']], 'The July migration wrote the price the catalog holds today.');
+        if (isset(self::JULY_PER_CLIP[$bid])) {
+            self::assertSame(
+                [self::JULY_PER_CLIP[$bid], 'per_generation', 'per_generation'],
+                [$row['priceOut'], $row['outUnit'], $row['json']['pricing_mode'] ?? null],
+                'The July migration wrote the price per clip.',
+            );
+        } else {
+            // By value: the driver binds the rate as text, and JSON_OBJECT stores it as it came.
+            self::assertEquals(
+                ['per_image', self::JULY_MODE_PRICES],
+                [$row['json']['pricing_mode'] ?? null, $row['json']['mode_prices'] ?? null],
+                'The July migration wrote the pricing mode and the per-image rate.',
+            );
+        }
         self::assertNotSame(ModelCatalog::fingerprint($row), $row['json']['__catalog_fingerprint'], 'The July migration froze the row.');
+    }
+
+    private function rawJson(int $bid): string
+    {
+        return (string) $this->connection->fetchOne('SELECT BJSON FROM BMODELS WHERE BID = :id', ['id' => $bid]);
     }
 
     /**

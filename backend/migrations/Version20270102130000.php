@@ -34,7 +34,13 @@ use Doctrine\Migrations\AbstractMigration;
  * rolls the current catalog into the row, as for every other managed row.
  *
  * Any other difference is an operator's edit and keeps the row frozen as
- * before: no edit is overwritten. No price changes here.
+ * before: no edit is overwritten. No price changes here: the fingerprint is
+ * the only value written, and the rest of BJSON stays as it is stored.
+ *
+ * Only rows of the service Higgsfield are repaired. The catalog holds these
+ * provider ids there and nowhere else, so a row of another service with one
+ * of them is not the catalog's, although the image migration of July did not
+ * ask for the service.
  *
  * Idempotent and Galera-safe: raw addSql, no Schema API access (see AGENTS.md —
  * the DBAL comparator throws on that cluster).
@@ -114,9 +120,12 @@ final class Version20270102130000 extends AbstractMigration
             ['providerId' => $providerId],
         );
         foreach ($rows as $row) {
+            // Decoded twice: as arrays for the fingerprint, and as objects for
+            // the write, where an empty object has to stay an object.
+            $written = json_decode((string) $row['BJSON'], false);
             $json = json_decode((string) $row['BJSON'], true);
             $stored = is_array($json) ? ($json[self::FINGERPRINT_KEY] ?? null) : null;
-            if (!is_array($json) || !is_string($stored)) {
+            if (self::SERVICE !== $row['BSERVICE'] || !$written instanceof \stdClass || !is_array($json) || !is_string($stored)) {
                 continue;
             }
             $current = $this->fingerprint($row, $json);
@@ -127,8 +136,8 @@ final class Version20270102130000 extends AbstractMigration
             if (null === $seeded || $stored !== $this->fingerprint($seeded[0], $seeded[1])) {
                 continue;
             }
-            $json[self::FINGERPRINT_KEY] = $current;
-            $this->queueRestamp($row, json_encode($json, \JSON_UNESCAPED_SLASHES | \JSON_UNESCAPED_UNICODE | \JSON_THROW_ON_ERROR));
+            $written->{self::FINGERPRINT_KEY} = $current;
+            $this->queueRestamp($row, json_encode($written, \JSON_UNESCAPED_SLASHES | \JSON_UNESCAPED_UNICODE | \JSON_THROW_ON_ERROR));
         }
     }
 
@@ -160,7 +169,8 @@ final class Version20270102130000 extends AbstractMigration
      * `SET BPRICEOUT = :price, BOUTUNIT = 'per_generation', BJSON =
      * JSON_SET(BJSON, '$.pricing_mode', 'per_generation') WHERE BPROVID =
      * :provid AND BSERVICE = 'Higgsfield' AND BOUTUNIT = 'per_second'`, undone.
-     * The seed before it held `pricing_mode: per_second` at that place.
+     * The seed before it held `pricing_mode: per_second` at that place. The
+     * service is checked for every row before this is asked.
      *
      * @param array<string, mixed>      $row
      * @param array<string, mixed>      $json
@@ -171,8 +181,7 @@ final class Version20270102130000 extends AbstractMigration
     private function beforeThePricePerClip(array $row, array $json, array $prices): ?array
     {
         [$perClip, $perSecond] = $prices;
-        if (self::SERVICE !== $row['BSERVICE']
-            || self::PER_GENERATION !== $row['BOUTUNIT']
+        if (self::PER_GENERATION !== $row['BOUTUNIT']
             || self::PER_GENERATION !== ($json['pricing_mode'] ?? null)
             || !$this->isPrice($row['BPRICEOUT'], $perClip)) {
             return null;
