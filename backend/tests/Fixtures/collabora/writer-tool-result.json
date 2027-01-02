@@ -1,0 +1,115 @@
+{
+    "messages": [
+        {
+            "content": "You are a helpful assistant for Collabora Office. Help users with their documents - answering questions, suggesting edit...",
+            "role": "system"
+        },
+        {
+            "content": "What does the boat cost and how long is the delivery? Answer in one sentence.",
+            "role": "user"
+        },
+        {
+            "content": null,
+            "role": "assistant",
+            "tool_calls": [
+                {
+                    "function": {
+                        "arguments": "{\"filter\":\"text\"}",
+                        "name": "extract_document_structure"
+                    },
+                    "id": "fc_0b82ef80-4f75-42c2-8b3d-dc7b90e8a1e6",
+                    "type": "function"
+                }
+            ]
+        },
+        {
+            "content": " { \"DocStructure\": { \"BodyText\": { \"format\": \"markdown\", \"truncated\": false, \"text\": \"Offer for the lighthouse project\\n\\nThe price is 4200 euros and the delivery takes three weeks. The boat Marlene is included.\\n\"}}}",
+            "role": "tool",
+            "tool_call_id": "fc_0b82ef80-4f75-42c2-8b3d-dc7b90e8a1e6"
+        }
+    ],
+    "model": "openai/gpt-oss-120b",
+    "temperature": 0.1,
+    "tool_choice": "auto",
+    "tools": [
+        {
+            "function": {
+                "description": "Generate an image based on the user's description. Call this when the user asks to crea...",
+                "name": "generate_image",
+                "parameters": {
+                    "properties": {
+                        "prompt": {
+                            "description": "A detailed description of the image to generate",
+                            "type": "string"
+                        }
+                    },
+                    "required": [
+                        "prompt"
+                    ],
+                    "type": "object"
+                }
+            },
+            "type": "function"
+        },
+        {
+            "function": {
+                "description": "Inspect the open document as JSON. With filter=\"text\" it returns the document body as m...",
+                "name": "extract_document_structure",
+                "parameters": {
+                    "properties": {
+                        "filter": {
+                            "description": "Filter results to a specific structure type. Use 'text' to read the document body as ma...",
+                            "type": "string"
+                        },
+                        "range": {
+                            "description": "Calc only, used with filter='text': limit reading to a cell range like 'A1:D100'. Omit ...",
+                            "type": "string"
+                        },
+                        "target": {
+                            "description": "Writer only, used with filter='text': read only one slice of the document instead of th...",
+                            "type": "string"
+                        }
+                    },
+                    "required": [],
+                    "type": "object"
+                }
+            },
+            "type": "function"
+        },
+        {
+            "function": {
+                "description": "Transform the currently-open document's structure using a JSON command sequence.\n\nJSON ...",
+                "name": "transform_document_structure",
+                "parameters": {
+                    "properties": {
+                        "summary": {
+                            "description": "Markdown summary of the changes for the user to review before approving. List each slid...",
+                            "type": "string"
+                        },
+                        "transform": {
+                            "description": "JSON transformation commands",
+                            "type": "string"
+                        }
+                    },
+                    "required": [
+                        "transform"
+                    ],
+                    "type": "object"
+                }
+            },
+            "type": "function"
+        },
+        {
+            "function": {
+                "description": "Extract all link targets from a document. Returns a JSON object with categories: Headin...",
+                "name": "extract_link_targets",
+                "parameters": {
+                    "properties": {},
+                    "required": [],
+                    "type": "object"
+                }
+            },
+            "type": "function"
+        }
+    ]
+}

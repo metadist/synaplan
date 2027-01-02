@@ -1072,6 +1072,7 @@
         "webhook": "Webhook",
         "messages_api": "Claude Code (API)",
         "openai_api": "API (OpenAI uyumlu)",
+        "collabora": "Belge düzenleyici",
         "api_summary": "API oturum özeti",
         "mcp": "MCP",
         "mcp_tool": "MCP Araçları",

@@ -41,7 +41,7 @@ enum AiCallSource: string
             'EMAIL', 'MAIL' => self::Email,
             'WHATSAPP' => self::WhatsApp,
             'TELEGRAM' => self::Telegram,
-            'OPENAI_API' => self::OpenAiApi,
+            'OPENAI_API', 'COLLABORA' => self::OpenAiApi,
             'MESSAGES_API' => self::MessagesApi,
             'SAVED_TASK', 'MULTITASK', 'AGENT' => self::SavedTask,
             'SORTING', 'SORTER' => self::Sorter,

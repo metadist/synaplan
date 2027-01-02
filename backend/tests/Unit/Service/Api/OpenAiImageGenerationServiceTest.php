@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Service\Api;
 
+use App\AI\Messages\ApiSessionClient;
 use App\AI\Service\AiFacade;
 use App\Entity\Model;
 use App\Entity\User;
@@ -98,6 +99,15 @@ final class OpenAiImageGenerationServiceTest extends TestCase
         self::assertSame('IMAGES', $this->recorded[0][0]);
         self::assertSame(1.0, $this->recorded[0][1]['media_usage']['images']);
         self::assertSame('1024x1024', $this->recorded[0][1]['media_usage']['size']);
+    }
+
+    public function testAPictureForTheOfficeEditorIsCountedAsOne(): void
+    {
+        $service = $this->service([['url' => 'data:image/png;base64,QUJD']]);
+        $service->create($this->user(), $this->request([]), false);
+        $service->create($this->user(), $this->request([]), false, ApiSessionClient::COLLABORA);
+
+        self::assertSame(['OPENAI_API', 'COLLABORA'], array_column(array_column($this->recorded, 1), 'source'));
     }
 
     public function testHttpsUrlIsFetchedForB64(): void

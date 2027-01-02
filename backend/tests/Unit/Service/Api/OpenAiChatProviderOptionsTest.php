@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Service\Api;
 
+use App\AI\Messages\ApiSessionClient;
+use App\AI\Pipeline\AiCallSource;
 use App\AI\Service\ProviderRegistry;
 use App\AI\StructuredOutput\StructuredOutputSchema;
 use App\Entity\Model;
@@ -33,6 +35,14 @@ final class OpenAiChatProviderOptionsTest extends TestCase
         foreach (['stop', 'seed', 'presence_penalty', 'frequency_penalty', 'end_user', 'structured_output'] as $key) {
             self::assertArrayNotHasKey($key, $options);
         }
+    }
+
+    public function testTheUsageOfTheOfficeEditorHasAChannelOfItsOwn(): void
+    {
+        self::assertSame('OPENAI_API', $this->build([])['usage_source']);
+        self::assertSame('OPENAI_API', $this->build([], client: ApiSessionClient::KILO_CODE)['usage_source']);
+        self::assertSame('COLLABORA', $this->build([], client: ApiSessionClient::COLLABORA)['usage_source']);
+        self::assertSame(AiCallSource::OpenAiApi, AiCallSource::fromChannel('COLLABORA'));
     }
 
     public function testTheUserIdIsHashedPerAccountAndNeverSentRaw(): void
@@ -151,14 +161,14 @@ final class OpenAiChatProviderOptionsTest extends TestCase
      *
      * @return array<string, mixed>
      */
-    private function build(array $body, string $provider = 'openai', int $userId = 7, bool $serverTools = false): array
+    private function build(array $body, string $provider = 'openai', int $userId = 7, bool $serverTools = false, string $client = ApiSessionClient::OPENAI_API): array
     {
         $parsed = OpenAiChatCompletionRequest::fromBody($body + ['messages' => self::HI]);
         $model = $this->createStub(Model::class);
         $model->method('getMaxOutputTokens')->willReturn(null);
         $resolved = ['provider' => $provider, 'providerModelId' => 'gpt-test', 'displayModel' => 'gpt-test', 'model_id' => 1, 'entity' => $model];
 
-        return $this->options()->build($parsed, $resolved, $parsed->messages, $userId, $serverTools);
+        return $this->options()->build($parsed, $resolved, $parsed->messages, $userId, $serverTools, $client);
     }
 
     /**

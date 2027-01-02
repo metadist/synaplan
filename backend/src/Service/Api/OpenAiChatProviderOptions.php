@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Service\Api;
 
 use App\AI\Catalog\ProviderCatalog;
+use App\AI\Messages\ApiSessionClient;
 use App\AI\Provider\ChatSamplingFields;
 use App\AI\StructuredOutput\StructuredOutputCapability;
 use App\AI\StructuredOutput\StructuredOutputSchema;
@@ -48,12 +49,13 @@ final readonly class OpenAiChatProviderOptions
     /**
      * @param array{provider: string, providerModelId: string, displayModel: string, model_id: int, entity: Model} $resolvedModel
      * @param list<array<string, mixed>>                                                                           $messages
+     * @param string                                                                                               $client        a client id of {@see ApiSessionClient}
      *
      * @return array<string, mixed>
      *
      * @throws OpenAiChatCompletionRequestException when the provider cannot honour a field
      */
-    public function build(OpenAiChatCompletionRequest $parsed, array $resolvedModel, array $messages, int $userId, bool $serverTools): array
+    public function build(OpenAiChatCompletionRequest $parsed, array $resolvedModel, array $messages, int $userId, bool $serverTools, string $client = ApiSessionClient::OPENAI_API): array
     {
         $this->refuseImageLinks($resolvedModel, $messages);
 
@@ -61,7 +63,7 @@ final readonly class OpenAiChatProviderOptions
             'model' => $resolvedModel['providerModelId'],
             'provider' => $resolvedModel['provider'],
             'include_usage' => $parsed->includeUsage,
-            'usage_source' => 'OPENAI_API',
+            'usage_source' => ApiSessionClient::usageSource($client),
         ], $parsed->providerToolOptions());
         if (null !== $parsed->temperature) {
             $options['temperature'] = $parsed->temperature;

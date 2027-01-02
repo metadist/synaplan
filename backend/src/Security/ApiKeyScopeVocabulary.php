@@ -18,6 +18,7 @@ final class ApiKeyScopeVocabulary
         ApiKeyScope::WILDCARD,
         ApiKeyScope::API,
         ApiKeyScope::MODELS,
+        ApiKeyScope::OFFICE_ASSISTANT,
         ApiKeyScope::DESKTOP_MESSAGES,
         ApiKeyScope::DESKTOP_MCP,
         ApiKeyScope::DESKTOP_FILES,

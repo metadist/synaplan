@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service\Api;
 
+use App\AI\Messages\ApiSessionClient;
 use App\AI\Service\AiFacade;
 use App\Entity\User;
 use App\Model\ImageFrame;
@@ -38,11 +39,12 @@ final readonly class OpenAiImageGenerationService
     }
 
     /**
-     * @param bool $gated the Synaplan Demo gate already applied its own limits
+     * @param bool   $gated  the Synaplan Demo gate already applied its own limits
+     * @param string $client a client id of {@see ApiSessionClient}
      *
      * @return array{created: int, data: list<array<string, string>>}
      */
-    public function create(User $user, OpenAiImageGenerationRequest $request, bool $gated): array
+    public function create(User $user, OpenAiImageGenerationRequest $request, bool $gated, string $client = ApiSessionClient::OPENAI_API): array
     {
         $userId = (int) $user->getId();
         OpenAiGatewayAdmission::check($this->rateLimitService, $user, 'IMAGES', $gated);
@@ -53,7 +55,7 @@ final readonly class OpenAiImageGenerationService
             'provider' => $provider,
             'model' => $model->getProviderId(),
             'model_id' => (int) $model->getId(),
-            'usage_source' => 'OPENAI_API',
+            'usage_source' => ApiSessionClient::usageSource($client),
             'modelConfig' => $model->getJson(),
             'n' => $request->n,
             'size' => OpenAiImageGenerationRequest::DEFAULT_SIZE,
@@ -202,7 +204,7 @@ final readonly class OpenAiImageGenerationService
                     'quality' => $options['quality'] ?? null,
                     'size' => $this->billedSize($images, $options['size'] ?? null),
                 ], static fn ($value) => null !== $value) + ImageTokenUsage::mediaUsageOf($images),
-                'source' => 'OPENAI_API',
+                'source' => $options['usage_source'] ?? null,
             ]);
         } catch (\Throwable $e) {
             $this->logger->error('OpenAI-compatible images: recordUsage failed', ['user_id' => $user->getId(), 'error' => $e->getMessage()]);

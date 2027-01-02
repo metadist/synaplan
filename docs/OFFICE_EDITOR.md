@@ -237,6 +237,29 @@ profile, which has no public port. Synaplan's own cloud is built this way:
 a public editor behind Traefik, and conversion on a private Collabora of
 another version.
 
+## The AI sidebar (optional)
+
+Collabora 26.04 has an AI sidebar that answers questions about the open
+document, rewrites text, fills cells and adds slides. It can work with the
+person's own Synaplan models, without an address or a key to enter. It is
+off until both sides are switched on:
+
+```bash
+# Synaplan: deploy/.env on a self-hosted server, backend/.env in a checkout
+FEATURE_DOCUMENT_TOOLS_EDITOR_ASSISTANT_ENABLED=true
+```
+
+```text
+# Collabora, added to its extra_params; the address is your OFFICE_WOPI_URL
+--o:ai.enabled=true --o:ai.api_url=http://backend:80
+```
+
+The sidebar works while the document is open. Switching the assistant off
+stops it in editors that are open already, at the next question.
+
+Which model it uses, the key it gets and what is counted are in
+[Configuration](CONFIGURATION.md#ai-in-the-editor).
+
 ## Switch it off
 
 ```bash

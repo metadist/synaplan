@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
+use App\AI\Messages\ApiSessionClient;
 use App\AI\Messages\ClaudeCodeTurnText;
 use App\AI\OpenAI\OpenAiGatewayToolLoop;
 use App\Entity\Model;
@@ -30,6 +31,7 @@ use App\Service\Api\OpenAiTurnMeter;
 use App\Service\CodingClient\CodingModels;
 use App\Service\MessagesGateway\ApiSessionSummaryService;
 use App\Service\MessagesGateway\MessagesGatewayConfig;
+use App\Service\Office\Assistant\EditorInstruction;
 use App\Service\Usage\FacadeMeteredChat;
 use OpenApi\Attributes as OA;
 use Psr\Log\LoggerInterface;
@@ -268,7 +270,7 @@ class OpenAICompatibleController extends AbstractController
 
     private function dispatchChatCompletion(User $user, OpenAiChatCompletionRequest $parsed, OpenAiChatCaller $caller, bool $isStep): Response
     {
-        $messages = $parsed->messages;
+        $messages = EditorInstruction::addTo($parsed->messages, $parsed->tools, $caller);
         $optionsProfile = null;
         if ($this->assistantAliases?->isAlias($parsed->model)) {
             $alias = $this->assistantAliases->resolveAlias($user, (string) $parsed->model);
@@ -311,7 +313,7 @@ class OpenAICompatibleController extends AbstractController
 
         $serverTools = $gateAllows && 'none' !== $parsed->toolChoice && [] !== $parsed->flags->serverTools;
         try {
-            $options = $this->providerOptions->build($parsed, $resolvedModel, $messages, (int) $user->getId(), $serverTools);
+            $options = $this->providerOptions->build($parsed, $resolvedModel, $messages, (int) $user->getId(), $serverTools, $caller->client);
         } catch (OpenAiChatCompletionRequestException $e) {
             return $this->openAiError($e->getMessage(), 'invalid_request_error', $e->errorCode, 400, $e->param);
         }
@@ -332,7 +334,7 @@ class OpenAICompatibleController extends AbstractController
             'tools' => count($parsed->tools),
         ]);
 
-        $turn = new OpenAiChatTurn($user, $messages, $options, $resolvedModel['displayModel'], $resolvedModel['model_id'], $caller, $isStep && $this->meter->isStepOn($user, $resolvedModel['entity']), $parsed->flags->incognito);
+        $turn = new OpenAiChatTurn($user, $messages, $options, $resolvedModel['displayModel'], $resolvedModel['model_id'], $caller, $isStep && $this->meter->isStepOn($user, $resolvedModel['entity']), $parsed->flags->incognito || $caller->keepsNoChat());
 
         return $parsed->stream ? $this->handleStream($turn) : $this->handleNonStream($turn);
     }
@@ -414,7 +416,7 @@ class OpenAICompatibleController extends AbstractController
             $answer = trim($answer."\n".implode("\n", $loopNotes));
         }
 
-        $this->meter->record($turn, FacadeMeteredChat::messages($result, 'OPENAI_API', array_last(OpenAiMessageText::ofUser($turn->messages)) ?? '', $answer, [
+        $this->meter->record($turn, FacadeMeteredChat::messages($result, ApiSessionClient::usageSource($turn->caller->client), array_last(OpenAiMessageText::ofUser($turn->messages)) ?? '', $answer, [
             'model_id' => $turn->modelId,
         ]));
         $this->dispatchSessionSummary($turn, $text, $interrupted);

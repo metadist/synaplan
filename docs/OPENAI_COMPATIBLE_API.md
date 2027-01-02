@@ -332,7 +332,8 @@ curl https://your-synaplan-instance.com/v1/chat/completions \
 
 Generates images with any active image model. `model`, `n` (1 to 4),
 `quality` and `response_format` (`url` or `b64_json`) work as in the OpenAI
-API.
+API. Without `response_format` the answer is a `url`, and for Collabora, which
+reads nothing else, `b64_json`.
 
 `size` sets the shape of the picture:
 
@@ -600,6 +601,7 @@ the same:
 | ----- | ------- |
 | `api` | `POST /v1/chat/completions`, `GET /v1/models`, `POST /v1/embeddings`, `POST /v1/images/generations`, `POST /v1/messages`, `POST /v1/messages/count_tokens` |
 | `models` | `POST /v1/chat/completions` and `GET /v1/models`, for chat models only: a request that names an assistant or asks for `synaplan_tools` gets `403 insufficient_scope`. A Claude model runs with it only where an administrator allows coding clients on the installation's own Claude key (`ALLOW_OPERATOR_KEY`, [settings](./CONFIGURATION.md#messages-gateway-messages_gateway)), else the answer is `403 model_not_allowed`. The list of models also names those of other kinds, which this key cannot run. The key of a [Kilo Code](./KILO_CODE.md) login has this scope |
+| `office:assistant` | `POST /v1/chat/completions`, `POST /v1/images/generations` and `GET /v1/models`, without assistants and `synaplan_tools` as above. Synaplan makes such a key for the [AI sidebar of the office editor](./CONFIGURATION.md#ai-in-the-editor) |
 | `webhooks:*` | every `/api/v1/webhooks/*` route (`webhooks:email` and `webhooks:whatsapp` reach only their own) |
 | `*` | the whole account, except key management (below) |
 | `legacy` | a key from before scopes: the whole account, except key management, the hub and `code_execution` (below) |
@@ -718,8 +720,8 @@ connection of a stream, no further round starts.
 - **Synaplan routes to the correct AI provider automatically.** When you request `model: "gpt-4o"`, Synaplan uses the OpenAI provider. When you request `model: "llama3.1:8b"`, it uses Ollama. This is transparent to the caller.
 - **Token usage** is not always reported (depends on the provider). The `usage` field may contain zeros. Input tokens the provider read from its cache are in `usage.prompt_tokens_details.cached_tokens`; they are part of `prompt_tokens`, and the field is left out when there are none.
 - **Keep-alive.** A streamed answer carries an SSE comment (`: keep-alive`) every 10 seconds, also while the model is still thinking. SSE clients skip comments. Models on a Triton server are the exception: their stream has none.
-- **Tool steps and the hourly message limit.** A request whose last message has `role: tool` continues a turn. When the account has a cost budget and the installation enforces it, that budget holds such a request and the hourly number of messages does not. For that, send `X-Session-Id`, and every result at the end has to answer a call of the `assistant` message before it, one this account received in an answer within the last 24 hours, in the same session and with the same `system`, `developer` and `user` messages. The same result may be sent up to six times. It counts as a message like every other request when one of this is missing, when the account has no enforced budget, when the model costs nothing, and when the request asks for `synaplan_tools`.
-- **Session chats.** Send `X-Session-Id` to keep one conversation in one session chat. Without it, the first user message identifies the conversation. For Kilo Code, OpenCode and every key with the scope `models`, the model of the request writes the summary of that chat; for other clients it is the analysis model of the account.
+- **Tool steps and the hourly message limit.** A request whose last message has `role: tool` continues a turn. When the account has a cost budget and the installation enforces it, that budget holds such a request and the hourly number of messages does not. For that, send `X-Session-Id`, and every result at the end has to answer a call of the `assistant` message before it, one this account received in an answer within the last 24 hours, in the same session and with the same `system`, `developer` and `user` messages. Collabora sends no session and needs none. The same result may be sent up to six times. It counts as a message like every other request when one of this is missing, when the account has no enforced budget, when the model costs nothing, and when the request asks for `synaplan_tools`.
+- **Session chats.** Send `X-Session-Id` to keep one conversation in one session chat. Without it, the first user message identifies the conversation. For Kilo Code, OpenCode and every key with the scope `models`, the model of the request writes the summary of that chat; for other clients it is the analysis model of the account. Requests of the assistant in Collabora are in no chat.
 - **Function calling / tools** are supported as a client-tool pass-through on models that advertise `synaplan:tool_use` on `GET /v1/models`. Synaplan does not execute those tools. A request with `tools` on an unsupported model returns `400` `tools_not_supported`.
 - **Image inputs** are `image_url` parts, on models that can see images. See the note on image links under [`POST /v1/chat/completions`](#post-v1chatcompletions).
 - **Speech-to-text** is supported at `/v1/audio/transcriptions` (one-shot) and `/v1/audio/transcriptions/sessions` (streaming, with `client_id` + `api_key_id`).

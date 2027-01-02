@@ -1338,6 +1338,7 @@
         "webhook": "Webhook",
         "messages_api": "Claude Code (API)",
         "openai_api": "API (compatible OpenAI)",
+        "collabora": "Éditeur de documents",
         "api_summary": "Résumé de session API",
         "mcp": "MCP",
         "mcp_tool": "Outils MCP",

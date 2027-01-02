@@ -1051,6 +1051,65 @@ An editor that loads for a minute and then says that it does not answer is
 most often one of the first two. A self-host that only wants thumbnails and
 PDF export leaves the two URLs empty.
 
+### AI in the editor
+
+Collabora 26.04 has an AI sidebar: it answers questions about the open
+document, writes and translates text, fills cells, adds slides and makes
+pictures. With this switch it works with the person's own Synaplan models, and
+nobody has to enter an address or a key:
+
+```bash
+# Synaplan, or Admin → System configuration → Features → Office documents
+FEATURE_DOCUMENT_TOOLS_EDITOR_ASSISTANT_ENABLED=true
+```
+
+Collabora has a switch of its own, which is off as well. Add to the
+`extra_params` of its container, with the address you set as `OFFICE_WOPI_URL`:
+
+```text
+--o:ai.enabled=true --o:ai.api_url=http://backend:80
+```
+
+`ai.api_url` also tells Collabora that it may call this address. Leave
+`ai.api_key` and `ai.model` out: Synaplan sends both with each document.
+
+How it behaves:
+
+- **Model.** The person's default chat model. When that one takes no tool
+  calls or its provider does not answer, the default model of the
+  installation, and after that the best one that does. Pictures come from
+  their default image model; the picture controls stay out while its provider
+  does not answer.
+- **Key.** The first document makes one API key for the person, named
+  "Collabora editor". It has the scope `office:assistant`, which reaches chat
+  completions, pictures and the list of models, and nothing else. Paused on
+  **Apps → API & developers**, it turns the sidebar off for that person.
+  Deleted, it stops at once, and the next document the person opens makes a
+  new one.
+- **While a document is open.** The key is answered only while its owner has a
+  document open in the editor, and for up to an hour after the last one was
+  closed. Copied out of an editor, it is of no use later. A key older than
+  twelve hours is replaced when the person starts editing again. Only the
+  person's signed-in page makes or replaces the key, never a call from
+  Collabora.
+- **Switched off.** Turning the switch off stops the keys that are already in
+  open editors: the next question is refused with `403` and the code
+  `editor_assistant_closed`.
+- **Who gets it.** Every account that may hold API keys. Where plans are sold,
+  that is a paid plan. Only a document opened in the browser carries the key,
+  never one opened with an API key.
+- **Permission.** The sidebar asks before it reads the document and before it
+  changes something. What it reads goes to the provider of the model.
+- **Usage.** Questions count as messages and cost what the model costs. Where a
+  cost budget is enforced, a question with several steps counts once. Nothing
+  of it is written into the person's chats.
+
+A Collabora that belongs to another platform can use Synaplan too. Where that
+Collabora has `ai.allow_user_settings` on and the platform keeps personal
+settings, a person enters the address of Synaplan, an API key and a model in
+the AI part of **File → Options**. The `id` of each model is on **Apps → API &
+developers**, and a key made there with **API access** is enough.
+
 ---
 
 ## WhatsApp Integration

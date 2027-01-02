@@ -995,6 +995,17 @@
                 "tab": "features",
                 "type": "boolean"
             },
+            "FEATURE_DOCUMENT_TOOLS_EDITOR_ASSISTANT_ENABLED": {
+                "dbGroup": "DOCUMENT_TOOLS",
+                "dbKey": "EDITOR_ASSISTANT_ENABLED",
+                "default": "false",
+                "description": "AI in the office editor: the AI sidebar of Collabora answers with the default chat model of the person who opened the document, and nobody has to set anything up. Each person gets an API key named \"Collabora editor\" that reaches the models and nothing else; pausing it turns the sidebar off for them. Collabora has to allow AI as well (ai.enabled in its configuration). Questions count as messages, and what the sidebar reads of the document goes to the provider of that model.",
+                "section": "documents",
+                "sensitive": false,
+                "source": "database",
+                "tab": "features",
+                "type": "boolean"
+            },
             "FEATURE_DOCUMENT_TOOLS_ENABLED": {
                 "dbGroup": "DOCUMENT_TOOLS",
                 "dbKey": "ENABLED",
@@ -2772,7 +2783,8 @@
                     },
                     {
                         "fields": [
-                            "FEATURE_DOCUMENT_TOOLS_ENABLED"
+                            "FEATURE_DOCUMENT_TOOLS_ENABLED",
+                            "FEATURE_DOCUMENT_TOOLS_EDITOR_ASSISTANT_ENABLED"
                         ],
                         "id": "documents",
                         "label": "Office documents"
@@ -3506,6 +3518,12 @@
                 "isSet": false,
                 "locked": false,
                 "value": "true"
+            },
+            "FEATURE_DOCUMENT_TOOLS_EDITOR_ASSISTANT_ENABLED": {
+                "isMasked": false,
+                "isSet": false,
+                "locked": false,
+                "value": "false"
             },
             "FEATURE_DOCUMENT_TOOLS_ENABLED": {
                 "isMasked": false,
@@ -4800,6 +4818,12 @@
                 "isSet": false,
                 "locked": false,
                 "value": "true"
+            },
+            "FEATURE_DOCUMENT_TOOLS_EDITOR_ASSISTANT_ENABLED": {
+                "isMasked": false,
+                "isSet": false,
+                "locked": false,
+                "value": "false"
             },
             "FEATURE_DOCUMENT_TOOLS_ENABLED": {
                 "isMasked": false,
@@ -6630,6 +6654,17 @@
                 "default": "true",
                 "description": "Synaplan Desktop, under Manage → Channels. A paired computer can chat in the app and pick up waiting tasks. When this is off, that page is hidden, pairing stops, the app cannot chat, and waiting tasks are not picked up until you turn it on. There is no installer yet — the app is built from the source repository.",
                 "section": "platforms",
+                "sensitive": false,
+                "source": "database",
+                "tab": "features",
+                "type": "boolean"
+            },
+            "FEATURE_DOCUMENT_TOOLS_EDITOR_ASSISTANT_ENABLED": {
+                "dbGroup": "DOCUMENT_TOOLS",
+                "dbKey": "EDITOR_ASSISTANT_ENABLED",
+                "default": "false",
+                "description": "AI in the office editor: the AI sidebar of Collabora answers with the default chat model of the person who opened the document, and nobody has to set anything up. Each person gets an API key named \"Collabora editor\" that reaches the models and nothing else; pausing it turns the sidebar off for them. Collabora has to allow AI as well (ai.enabled in its configuration). Questions count as messages, and what the sidebar reads of the document goes to the provider of that model.",
+                "section": "documents",
                 "sensitive": false,
                 "source": "database",
                 "tab": "features",
@@ -8566,7 +8601,8 @@
                     },
                     {
                         "fields": [
-                            "FEATURE_DOCUMENT_TOOLS_ENABLED"
+                            "FEATURE_DOCUMENT_TOOLS_ENABLED",
+                            "FEATURE_DOCUMENT_TOOLS_EDITOR_ASSISTANT_ENABLED"
                         ],
                         "id": "documents",
                         "label": "Office documents"
@@ -9320,6 +9356,12 @@
                 "isSet": false,
                 "locked": false,
                 "value": "true"
+            },
+            "FEATURE_DOCUMENT_TOOLS_EDITOR_ASSISTANT_ENABLED": {
+                "isMasked": false,
+                "isSet": false,
+                "locked": false,
+                "value": "false"
             },
             "FEATURE_DOCUMENT_TOOLS_ENABLED": {
                 "isMasked": false,
@@ -10693,6 +10735,12 @@
                 "locked": false,
                 "value": "true"
             },
+            "FEATURE_DOCUMENT_TOOLS_EDITOR_ASSISTANT_ENABLED": {
+                "isMasked": false,
+                "isSet": false,
+                "locked": false,
+                "value": "false"
+            },
             "FEATURE_DOCUMENT_TOOLS_ENABLED": {
                 "isMasked": false,
                 "isSet": false,
@@ -11999,6 +12047,12 @@
                 "locked": false,
                 "value": "true"
             },
+            "FEATURE_DOCUMENT_TOOLS_EDITOR_ASSISTANT_ENABLED": {
+                "isMasked": false,
+                "isSet": false,
+                "locked": false,
+                "value": "false"
+            },
             "FEATURE_DOCUMENT_TOOLS_ENABLED": {
                 "isMasked": false,
                 "isSet": false,
@@ -13286,6 +13340,12 @@
                 "isSet": false,
                 "locked": false,
                 "value": "true"
+            },
+            "FEATURE_DOCUMENT_TOOLS_EDITOR_ASSISTANT_ENABLED": {
+                "isMasked": false,
+                "isSet": false,
+                "locked": false,
+                "value": "false"
             },
             "FEATURE_DOCUMENT_TOOLS_ENABLED": {
                 "isMasked": false,
@@ -14658,6 +14718,12 @@
                 "isSet": false,
                 "locked": false,
                 "value": "true"
+            },
+            "FEATURE_DOCUMENT_TOOLS_EDITOR_ASSISTANT_ENABLED": {
+                "isMasked": false,
+                "isSet": false,
+                "locked": false,
+                "value": "false"
             },
             "FEATURE_DOCUMENT_TOOLS_ENABLED": {
                 "isMasked": false,

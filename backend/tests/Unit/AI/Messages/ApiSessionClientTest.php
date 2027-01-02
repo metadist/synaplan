@@ -62,7 +62,15 @@ final class ApiSessionClientTest extends TestCase
         $request->headers->add($headers);
 
         self::assertSame($messages, ApiSessionClient::label(ApiSessionClient::fromRequest($request)));
-        self::assertSame($chatCompletions, ApiSessionClient::label(ApiSessionClient::ofChatCompletion($request)));
+        self::assertSame($chatCompletions, ApiSessionClient::label(ApiSessionClient::ofOpenAiRequest($request)));
+    }
+
+    public function testTheKeyOfTheEditorNamesItWithoutAUserAgent(): void
+    {
+        $request = Request::create('/v1/chat/completions', 'POST');
+        $request->attributes->set('api_key', (new ApiKey())->setScopes(['office:assistant']));
+
+        self::assertSame(ApiSessionClient::COLLABORA, ApiSessionClient::ofOpenAiRequest($request));
     }
 
     /** @return iterable<string, array{array<string, string>, string, string}> */
@@ -71,6 +79,7 @@ final class ApiSessionClientTest extends TestCase
         yield 'Kilo Code by its user agent' => [['User-Agent' => 'Kilo-Code/7.11.3 ai-sdk/openai-compatible/2.0'], 'Kilo Code', 'Kilo Code'];
         yield 'Kilo Code by its title' => [['User-Agent' => 'opencode/1.2', 'X-Title' => 'Kilo Code'], 'Kilo Code', 'Kilo Code'];
         yield 'OpenCode' => [['User-Agent' => 'opencode/1.2.3'], 'OpenCode', 'OpenCode'];
+        yield 'the office editor' => [['User-Agent' => 'COOLWSD HTTP Agent 26.04.7.1'], 'Collabora', 'Collabora'];
         yield 'any other client' => [['User-Agent' => 'curl/8.5.0'], 'Claude Code', 'API client (OpenAI-compatible)'];
         yield 'no user agent' => [[], 'Claude Code', 'API client (OpenAI-compatible)'];
     }

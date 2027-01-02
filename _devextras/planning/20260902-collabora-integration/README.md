@@ -1,9 +1,9 @@
 # Collabora integration (Synaplan inside the editor)
 
 **Status:** Epic 0 (WOPI host and editor view) is built, and the chart
-editor URLs are on `main`. Next: Epic 1.2, Collabora's AI Assistant with
-Synaplan's models. Epics 1.3–4 planned. Checked 2027-01-01 against CODE
-26.04.7.1.
+editor URLs are on `main`. Collabora's AI Assistant with Synaplan's models
+(Epic 1.2) is built and off by default. Next: Epic 1.3. Epics 2–4 planned.
+Checked 2027-01-01 against CODE 26.04.7.1.
 **Sibling:** [`../2026-archive/20260902-office-docs/`](../2026-archive/20260902-office-docs) — create,
 analyse, convert, merge and edit office files *inside Synaplan*.
 
@@ -16,7 +16,7 @@ session `.plan.md` files are not authoritative.
 | [`01_epic_0_wopi_host.md`](./01_epic_0_wopi_host.md) | Synaplan WOPI host + editor view |
 | [`02_epic_1_ai_assistant_provider.md`](./02_epic_1_ai_assistant_provider.md) | Collabora 26.04 AI Assistant → Synaplan `/v1/chat/completions` (built as office-docs Phase T) |
 | [`03_epic_2_synaplan_extension.md`](./03_epic_2_synaplan_extension.md) | iframe-hosted Synaplan extension |
-| [`04_epic_3_mcp_and_tasks.md`](./04_epic_3_mcp_and_tasks.md) | Collabora MCP from Synaplan tasks |
+| [`04_epic_3_mcp_and_tasks.md`](./04_epic_3_mcp_and_tasks.md) | Uploaded office files keep their formatting when the chat changes them |
 | [`05_epic_4_partner_platforms.md`](./05_epic_4_partner_platforms.md) | Nextcloud / OpenCloud / ownCloud |
 | [`06_charts_opendesk.md`](./06_charts_opendesk.md) | openDesk delivery in `synaplan-charts` |
 | [`STATUS.md`](./STATUS.md) | Step table and decision log |

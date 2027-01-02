@@ -10,6 +10,7 @@ use App\Repository\FileRepository;
 use App\Repository\UserRepository;
 use App\Service\File\CloudFileVersion;
 use App\Service\File\Office\DocumentThumbnailGenerator;
+use App\Service\Office\Assistant\EditorAssistant;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -31,11 +32,15 @@ final readonly class WopiDocumentService
         private WopiLockStore $locks,
         private WopiFileUpdate $updates,
         private OfficeEditorConfig $config,
+        private EditorAssistant $assistant,
         private string $uploadDir,
     ) {
     }
 
-    public function editSession(User $user, int $fileId): WopiHttpResult
+    /**
+     * @param bool $inBrowser the person asks in their own signed-in session, not an API key or another app for them
+     */
+    public function editSession(User $user, int $fileId, bool $inBrowser = false): WopiHttpResult
     {
         if (!$this->config->isEnabled()) {
             return $this->error(Response::HTTP_NOT_FOUND, 'The office editor is not set up on this server.');
@@ -72,7 +77,7 @@ final readonly class WopiDocumentService
 
         return new WopiHttpResult(Response::HTTP_OK, [
             'editorUrl' => $this->config->editorUrl($action['path'], $wopiSrc),
-            'accessToken' => $this->tokens->issue($fileId, $userId, $now),
+            'accessToken' => $this->tokens->issue($fileId, $userId, $now, $inBrowser && $this->assistant->open($user)),
             'accessTokenTtl' => ($now + WopiTokenService::TTL_SECONDS) * 1000,
             'wopiSrc' => $wopiSrc,
             'fileName' => self::nameOf($file),
@@ -111,6 +116,7 @@ final readonly class WopiDocumentService
             'SupportsUpdate' => true,
             'UserCanNotWriteRelative' => true,
             'EnableInsertRemoteImage' => true,
+            ...($access->withAssistant ? $this->assistant->settings($user) : []),
         ]);
     }
 

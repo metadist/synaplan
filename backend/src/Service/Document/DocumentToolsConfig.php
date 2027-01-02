@@ -21,6 +21,7 @@ final readonly class DocumentToolsConfig
     public const KEY_MAX_OPS_PER_TURN = 'MAX_OPS_PER_TURN';
     public const KEY_KEEP_REVISIONS = 'KEEP_REVISIONS';
     public const KEY_ALLOW_UPLOAD_EDIT = 'ALLOW_UPLOAD_EDIT';
+    public const KEY_EDITOR_ASSISTANT_ENABLED = 'EDITOR_ASSISTANT_ENABLED';
 
     public function __construct(
         private ConfigRepository $configRepository,
@@ -37,6 +38,15 @@ final readonly class DocumentToolsConfig
     public function allowUploadEdit(?int $userId = null): bool
     {
         return $this->isEnabled($userId) && $this->flag(self::KEY_ALLOW_UPLOAD_EDIT, $userId, false);
+    }
+
+    /**
+     * Synaplan as the AI inside Collabora. It does not depend on
+     * {@see isEnabled()}: that one is about documents built in a chat.
+     */
+    public function isEditorAssistantEnabled(?int $userId = null): bool
+    {
+        return $this->flag(self::KEY_EDITOR_ASSISTANT_ENABLED, $userId, false);
     }
 
     public function maxIterations(): int
