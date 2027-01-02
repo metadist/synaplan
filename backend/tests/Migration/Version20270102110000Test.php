@@ -35,6 +35,8 @@ final class Version20270102110000Test extends KernelTestCase
 
     private const RENAME = "BNAME = 'Our Kimi'";
 
+    private const CHAT_KEY = 'huggingface:moonshotai/kimi-k3.1-pro-together:chat';
+
     private Connection $connection;
 
     protected function setUp(): void
@@ -376,6 +378,68 @@ final class Version20270102110000Test extends KernelTestCase
     }
 
     /**
+     * The statement runs some time after up() read the rows. Until then the
+     * interval is what a request is billed by, so it ends when the row moves
+     * and not when it was read.
+     */
+    public function testTheIntervalEndsWhenTheRowMovesNotWhenItWasRead(): void
+    {
+        $this->edit(self::RENAME);
+        $this->givenInterval('litellm', 2.0, 10.0);
+        $migration = $this->loadMigration();
+        $migration->up(new Schema());
+        sleep(2);
+        $moved = time();
+
+        $this->executeQueued($migration);
+
+        $this->assertEndedAt($moved, $this->intervals()[0]['BVALID_TO']);
+        $this->assertRowPrice(self::CHAT_BID, 1.0, 5.0, 0.10);
+    }
+
+    /**
+     * The app writes and bills price history with its own clock. A database
+     * that runs in another time zone ends the interval at the app's time.
+     */
+    public function testTheIntervalEndsAtTheAppsTimeWhateverZoneTheDatabaseRunsIn(): void
+    {
+        $this->edit(self::RENAME);
+        $this->givenInterval('litellm', 2.0, 10.0);
+        $zone = $this->connection->fetchOne('SELECT @@session.time_zone');
+        $this->connection->executeStatement("SET time_zone = '+05:00'");
+        try {
+            $moved = time();
+            $this->runMigration();
+        } finally {
+            $this->connection->executeStatement('SET time_zone = :zone', ['zone' => $zone]);
+        }
+
+        $this->assertEndedAt($moved, $this->intervals()[0]['BVALID_TO']);
+        $this->assertRowPrice(self::CHAT_BID, 1.0, 5.0, 0.10);
+    }
+
+    /**
+     * A non-admin interval that is yet to start was scheduled by someone. It
+     * is not ended before it begins: the row moves, and the interval comes
+     * into force on its day.
+     */
+    public function testAnIntervalThatIsYetToStartStaysAsScheduled(): void
+    {
+        $this->edit(self::RENAME);
+        $this->givenInterval('litellm', 2.0, 10.0);
+        $this->givenInterval('litellm', 2.0, 10.0, validFrom: '2099-01-01 00:00:00');
+        $scheduled = $this->intervals()[1];
+
+        $this->runMigration();
+
+        $this->assertRowPrice(self::CHAT_BID, 1.0, 5.0, 0.10);
+        $intervals = $this->intervals();
+        self::assertNotNull($intervals[0]['BVALID_TO']);
+        self::assertSame($scheduled, $intervals[1]);
+        $this->assertBills('model', self::CHARGED_TOTAL);
+    }
+
+    /**
      * @return iterable<string, array{string}>
      */
     public static function historyChangesAfterTheRead(): iterable
@@ -433,6 +497,8 @@ final class Version20270102110000Test extends KernelTestCase
         yield 'rating' => ['BRATING = BRATING + 0.5'];
         yield 'description' => ["BJSON = JSON_SET(BJSON, '$.description', 'Ours')"];
         yield 'cached-input rate' => ["BJSON = JSON_SET(BJSON, '$.cache_read_price_per_1M', 0.5)"];
+        yield 'no catalog key any more' => ['BCATALOGKEY = NULL'];
+        yield 'the catalog key of another model' => ["BCATALOGKEY = 'huggingface:moonshotai/kimi-k3.1-pro-baseten:chat'"];
     }
 
     /**
@@ -454,6 +520,75 @@ final class Version20270102110000Test extends KernelTestCase
         self::assertSame($row, $this->row(self::CHAT_BID));
         self::assertSame($intervals, $this->intervals());
         $this->assertRowPrice(self::VISION_BID, 1.0, 5.0, 0.10);
+    }
+
+    /**
+     * Before catalog keys the seeder gives the key of an entry to one row. A
+     * row that was going to get it is not the catalog's any more once another
+     * row holds that key.
+     */
+    public function testARowWithoutAKeyStaysWhenAnotherRowGotItsKeyAfterTheRead(): void
+    {
+        $this->connection->executeStatement('UPDATE BMODELS SET BCATALOGKEY = NULL WHERE BID IN (402, 403)');
+        $this->givenAModelAnAdministratorAdded('chat', 'BJSON');
+        $this->givenInterval('litellm', 2.0, 10.0);
+        $migration = $this->loadMigration();
+        $migration->up(new Schema());
+        $this->connection->executeStatement('UPDATE BMODELS SET BCATALOGKEY = :key WHERE BID = :other', ['key' => self::CHAT_KEY, 'other' => self::OTHER_BID]);
+        $rows = [$this->row(self::CHAT_BID), $this->row(self::OTHER_BID)];
+        $intervals = $this->intervals();
+
+        $this->executeQueued($migration);
+
+        self::assertSame($rows, [$this->row(self::CHAT_BID), $this->row(self::OTHER_BID)]);
+        self::assertSame($intervals, $this->intervals());
+        $this->assertRowPrice(self::VISION_BID, 1.0, 5.0, 0.10);
+    }
+
+    /** The seeder of another node gave the row its own key in between: it is the catalog's as before. */
+    public function testARowWithoutAKeyMovesWhenItGotItsOwnKeyAfterTheRead(): void
+    {
+        $this->connection->executeStatement('UPDATE BMODELS SET BCATALOGKEY = NULL WHERE BID IN (402, 403)');
+        $migration = $this->loadMigration();
+        $migration->up(new Schema());
+        $this->connection->executeStatement('UPDATE BMODELS SET BCATALOGKEY = :key WHERE BID = 402', ['key' => self::CHAT_KEY]);
+
+        $this->executeQueued($migration);
+
+        $this->assertRowPrice(self::CHAT_BID, 1.0, 5.0, 0.10);
+        self::assertSame(self::CHAT_KEY, $this->row(self::CHAT_BID)['BCATALOGKEY']);
+    }
+
+    /**
+     * @return iterable<string, array{string, bool, bool}>
+     */
+    public static function jsonWithoutAModelInIt(): iterable
+    {
+        yield 'an empty list' => ['[]', false, true];
+        yield 'an empty list, before catalog keys' => ['[]', true, true];
+        yield 'an empty object' => ['{}', false, true];
+        yield 'a number' => ['5', false, false];
+    }
+
+    /**
+     * An administrator who clears the JSON of the catalog row leaves an empty
+     * list behind. The seeder no longer manages that row, so only this
+     * migration corrects its price. The JSON stays as it is stored.
+     */
+    #[DataProvider('jsonWithoutAModelInIt')]
+    public function testARowWhoseJsonWasClearedMovesAndKeepsItsJson(string $json, bool $beforeCatalogKeys, bool $moves): void
+    {
+        $this->edit('BJSON = :json', ['json' => $json]);
+        if ($beforeCatalogKeys) {
+            $this->connection->executeStatement('UPDATE BMODELS SET BCATALOGKEY = NULL WHERE BID IN (402, 403)');
+        }
+
+        $this->runMigration();
+
+        $row = $this->row(self::CHAT_BID);
+        self::assertEqualsWithDelta($moves ? 1.0 : 2.0, (float) $row['BPRICEIN'], 1e-9);
+        self::assertEqualsWithDelta($moves ? 5.0 : 10.0, (float) $row['BPRICEOUT'], 1e-9);
+        self::assertSame($json, $row['BJSON']);
     }
 
     /**
@@ -598,6 +733,16 @@ final class Version20270102110000Test extends KernelTestCase
             'rating' => $row['BRATING'],
             'json' => json_decode((string) $row['BJSON'], true),
         ]);
+    }
+
+    /**
+     * Within two seconds after the moment given, on the clock the app writes price history with.
+     */
+    private function assertEndedAt(int $moment, mixed $validTo): void
+    {
+        self::assertIsString($validTo);
+        self::assertGreaterThanOrEqual(date('Y-m-d H:i:s', $moment), $validTo);
+        self::assertLessThanOrEqual(date('Y-m-d H:i:s', $moment + 2), $validTo);
     }
 
     private function assertRowPrice(int $bid, float $in, float $out, float $cache): void

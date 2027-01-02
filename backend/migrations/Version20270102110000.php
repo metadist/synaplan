@@ -45,9 +45,12 @@ use Doctrine\Migrations\AbstractMigration;
  * its intervals alone.
  *
  * The row and its intervals change in one statement, and the statement asks
- * for all of this again when it runs: addSql runs after up() has read the
- * rows, and neither an edit of the row nor a new interval in between is
- * written over.
+ * for all of this again when it runs, also whether the row is still the
+ * catalog's: addSql runs after up() has read the rows, and neither an edit
+ * of the row nor a new interval in between is written over. An interval that
+ * is yet to start stays as it was scheduled. The moment an interval ends is
+ * the moment the statement runs, on the clock the app writes and bills price
+ * history with.
  *
  * A row whose stored fingerprint matches it gets the fingerprint of the moved
  * row, so ModelSeeder keeps managing it. A row an administrator edited in
@@ -116,17 +119,13 @@ final class Version20270102110000 extends AbstractMigration
             ['service' => self::SERVICE, 'providerId' => self::PROVIDER_ID],
         );
         $adopted = $this->rowsTheSeederWillGiveAKey();
-        // The clock the app writes and bills price history with.
-        $now = date('Y-m-d H:i:s');
+        $appClockAhead = $this->secondsTheAppClockIsAhead();
         foreach ($rows as $row) {
-            if (!json_decode((string) $row['BJSON'], false) instanceof \stdClass) {
-                continue;
-            }
-            $isCatalogRow = null !== $row['BCATALOGKEY']
-                ? \in_array((string) $row['BCATALOGKEY'], array_column(self::ENTRIES, 'key'), true)
-                : isset($adopted[(int) $row['BID']]);
-            if ($isCatalogRow && $this->holdsPreviousPrice($row)) {
-                $this->queueMove($row, (array) json_decode((string) $row['BJSON'], true), $now);
+            // An object, or the empty list that is stored when an administrator clears the field.
+            $json = json_decode((string) $row['BJSON'], true);
+            $key = null !== $row['BCATALOGKEY'] ? (string) $row['BCATALOGKEY'] : ($adopted[(int) $row['BID']] ?? null);
+            if (\is_array($json) && \in_array($key, array_column(self::ENTRIES, 'key'), true) && $this->holdsPreviousPrice($row)) {
+                $this->queueMove($row, $json, $key, $appClockAhead);
             }
         }
     }
@@ -134,6 +133,21 @@ final class Version20270102110000 extends AbstractMigration
     public function down(Schema $schema): void
     {
         // Deliberately empty. The previous price is twice what a call costs.
+    }
+
+    /**
+     * The app writes and bills price history with PHP's clock, and the
+     * database's NOW() may run in another time zone. With this difference
+     * the statement tells the app's time at the moment it runs.
+     */
+    private function secondsTheAppClockIsAhead(): int
+    {
+        // Both read as wall-clock time: only their difference is used.
+        $wallClock = new \DateTimeZone('UTC');
+        $database = new \DateTimeImmutable((string) $this->connection->fetchOne('SELECT NOW()'), $wallClock);
+        $app = new \DateTimeImmutable(date('Y-m-d H:i:s'), $wallClock);
+
+        return $app->getTimestamp() - $database->getTimestamp();
     }
 
     /**
@@ -146,7 +160,7 @@ final class Version20270102110000 extends AbstractMigration
      * any other catalog entry. Those ids are not known here, so only the
      * other entry of this model is passed over.
      *
-     * @return array<int, true> indexed by BID
+     * @return array<int, string> the key, indexed by BID
      */
     private function rowsTheSeederWillGiveAKey(): array
     {
@@ -173,7 +187,7 @@ final class Version20270102110000 extends AbstractMigration
         foreach (self::ENTRIES as $task => $entry) {
             $id = \in_array($entry['key'], $keysInUse, true) ? null : $this->legacyRowOf($task, $entry['id'], $rows, $ownIds);
             if (null !== $id) {
-                $adopted[$id] = true;
+                $adopted[$id] = $entry['key'];
                 unset($rows[$id]);
             }
         }
@@ -265,14 +279,22 @@ final class Version20270102110000 extends AbstractMigration
      * `other` is an interval in force, or yet to come, that does not simply
      * repeat the previous price: an administrator's, one at another price or
      * cached-input rate, one in another unit, one with an end date. With one
-     * of those the row stays. `repeated` is then every open interval there
-     * is, and it ends where the row moves, and only there.
+     * of those the row stays. `repeated` is then every open interval that
+     * has started, and it ends where the row moves, and only there.
      *
-     * @param array<string, mixed> $row  raw BMODELS row
-     * @param array<string, mixed> $json its BJSON as the fingerprint reads it
+     * The row is still the catalog's when it holds the key of its entry, or
+     * still holds none, as it was read, and no other row holds that key
+     * (`claimant`): the seeder gives a key to one row only.
+     *
+     * @param array<string, mixed> $row           raw BMODELS row
+     * @param array<string, mixed> $json          its BJSON as the fingerprint reads it
+     * @param string               $key           the catalog key of its entry
+     * @param int                  $appClockAhead seconds PHP's clock is ahead of the database's
      */
-    private function queueMove(array $row, array $json, string $now): void
+    private function queueMove(array $row, array $json, string $key, int $appClockAhead): void
     {
+        // The app's time when the statement runs. NOW() is one value for the whole statement.
+        $now = 'TIMESTAMPADD(SECOND, :appClockAhead, NOW())';
         $managed = ($json[self::FINGERPRINT_KEY] ?? null) === $this->fingerprint($row, $json);
         $set = [];
         $parameters = [];
@@ -294,7 +316,7 @@ final class Version20270102110000 extends AbstractMigration
             UPDATE BMODELS model
               LEFT JOIN BMODEL_PRICE_HISTORY other
                      ON other.BMODEL_ID = model.BID
-                    AND (other.BVALID_TO IS NULL OR other.BVALID_TO > :now)
+                    AND (other.BVALID_TO IS NULL OR other.BVALID_TO > {$now})
                     AND NOT COALESCE(
                             other.BVALID_TO IS NULL
                         AND LOWER(other.BSOURCE) <> :admin
@@ -308,12 +330,18 @@ final class Version20270102110000 extends AbstractMigration
               LEFT JOIN BMODEL_PRICE_HISTORY repeated
                      ON repeated.BMODEL_ID = model.BID
                     AND repeated.BVALID_TO IS NULL
+                    AND repeated.BVALID_FROM <= {$now}
+              LEFT JOIN BMODELS claimant
+                     ON claimant.BCATALOGKEY = :key
+                    AND claimant.BID <> model.BID
                SET model.BPRICEIN = :priceIn,
                    model.BPRICEOUT = :priceOut,
                    model.BJSON = {$writtenJson},
-                   repeated.BVALID_TO = :now
+                   repeated.BVALID_TO = {$now}
              WHERE model.BID = :id
                AND other.BID IS NULL
+               AND claimant.BID IS NULL
+               AND COALESCE(BINARY model.BCATALOGKEY = :key, :readWithoutKey)
                AND BINARY model.BSERVICE = :service
                AND BINARY model.BNAME = :name
                AND BINARY model.BTAG = :tag
@@ -326,7 +354,7 @@ final class Version20270102110000 extends AbstractMigration
                AND ROUND(model.BRATING, 6) = ROUND(:rating, 6)
                AND BINARY model.BJSON = :prevJson
             SQL, $parameters + [
-            'now' => $now,
+            'appClockAhead' => $appClockAhead,
             'admin' => self::ADMIN,
             'unit' => self::PER_MILLION[0],
             'unitLong' => self::PER_MILLION[1],
@@ -336,6 +364,8 @@ final class Version20270102110000 extends AbstractMigration
             'priceIn' => self::CHARGED['priceIn'],
             'priceOut' => self::CHARGED['priceOut'],
             'id' => (int) $row['BID'],
+            'key' => $key,
+            'readWithoutKey' => null === $row['BCATALOGKEY'] ? 1 : 0,
             'service' => (string) $row['BSERVICE'],
             'name' => (string) $row['BNAME'],
             'tag' => (string) $row['BTAG'],
