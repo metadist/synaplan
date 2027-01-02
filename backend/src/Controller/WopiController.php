@@ -259,6 +259,10 @@ final class WopiController extends AbstractController
             return $response;
         }
 
-        return new JsonResponse($result->json, $result->status, $result->headers);
+        // The answer about a file may carry the key of the assistant, and the address it was asked at carries the access token.
+        $response = new JsonResponse($result->json, $result->status, $result->headers);
+        $response->headers->set('Cache-Control', 'private, no-store');
+
+        return $response;
     }
 }

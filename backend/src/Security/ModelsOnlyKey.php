@@ -59,9 +59,38 @@ final class ModelsOnlyKey
         return self::sent($request) && !self::names($request->attributes->get('api_key'), ApiKeyScope::MODELS);
     }
 
+    /**
+     * Whether the request is answered only because its key names the scope of
+     * the office editor: without that scope the key would not reach this path.
+     */
+    public static function reachedAsEditor(Request $request): bool
+    {
+        $key = $request->attributes->get('api_key');
+        if (!$key instanceof ApiKey || !self::names($key, ApiKeyScope::OFFICE_ASSISTANT)) {
+            return false;
+        }
+        $others = array_values(array_filter($key->getScopes(), static fn (mixed $scope): bool => !\is_string($scope) || ApiKeyScope::OFFICE_ASSISTANT !== trim($scope)));
+        if ([] === $others) {
+            return true;
+        }
+
+        return ApiKeyScope::isRestricted($others) && !ApiKeyScope::allows($others, $request->getPathInfo(), $request->getMethod());
+    }
+
     private static function names(ApiKey $key, string $wanted): bool
     {
         return array_any($key->getScopes(), static fn (mixed $scope): bool => \is_string($scope) && $wanted === trim($scope));
+    }
+
+    /**
+     * Whether the key names these scopes and no other. Such a key was allowed
+     * the models, not the profile of its owner, however many of them it names.
+     *
+     * @param list<string> $scopes trimmed, without empty entries
+     */
+    public static function namesNothingElse(array $scopes): bool
+    {
+        return [] !== $scopes && [] === array_diff($scopes, array_keys(self::PATHS));
     }
 
     /**

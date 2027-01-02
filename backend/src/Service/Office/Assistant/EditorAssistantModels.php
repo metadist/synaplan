@@ -34,8 +34,9 @@ final readonly class EditorAssistantModels
     /** The person's default chat model, else the one of the installation, else the best that takes tools. */
     public function chat(int $userId): ?string
     {
+        $availability = $this->readiness->providerAvailability();
         foreach ($this->candidates($userId) as $id) {
-            if ($this->runsTools($id, $userId)) {
+            if ($this->answers($id, $userId, $availability)) {
                 return $id;
             }
         }
@@ -43,14 +44,20 @@ final readonly class EditorAssistantModels
         return null;
     }
 
-    /** The person's default model for pictures. Null leaves the picture button out. */
+    /**
+     * The person's default model for pictures. Null leaves the picture button
+     * out: also when the default stands but its provider does not answer,
+     * because every picture would fail then.
+     */
     public function image(int $userId): ?string
     {
         try {
-            return self::idOf($this->gatewayModels->resolve('text2pic', 'TEXT2PIC', null, $userId));
+            $model = $this->gatewayModels->resolve('text2pic', 'TEXT2PIC', null, $userId);
         } catch (OpenAiGatewayException) {
             return null;
         }
+
+        return $this->isUsable($model, $this->readiness->providerAvailability()) ? self::idOf($model) : null;
     }
 
     /** @return iterable<string> */
@@ -62,23 +69,35 @@ final readonly class EditorAssistantModels
                 yield self::idOf($default);
             }
         }
-        $availability = $this->readiness->providerAvailability();
         foreach ($this->modelList->modelsForUser($userId) as ['id' => $id, 'model' => $model]) {
-            if ($this->modelList->passesTools($model)
-                && $this->readiness->modelAvailability($model->getService(), $model->getProviderId(), $availability)['available']) {
+            if ($this->modelList->passesTools($model)) {
                 yield $id;
             }
         }
     }
 
-    /** Asked with the id, as the editor will: several models may share one, and only some of them take tools. */
-    private function runsTools(string $id, int $userId): bool
+    /**
+     * Asked with the id, as the editor will: several models may share one, and
+     * the gateway picks among them. The one it picks has to take tools, and its
+     * provider has to answer. That holds for the defaults as well.
+     *
+     * @param array<string, bool> $availability
+     */
+    private function answers(string $id, int $userId, array $availability): bool
     {
         try {
-            return $this->modelList->passesTools($this->gatewayModels->ofChat($id, $userId));
+            $model = $this->gatewayModels->ofChat($id, $userId);
         } catch (OpenAiGatewayException) {
             return false;
         }
+
+        return $this->modelList->passesTools($model) && $this->isUsable($model, $availability);
+    }
+
+    /** @param array<string, bool> $availability */
+    private function isUsable(Model $model, array $availability): bool
+    {
+        return $this->readiness->modelAvailability($model->getService(), $model->getProviderId(), $availability)['available'];
     }
 
     private static function idOf(Model $model): string

@@ -439,8 +439,8 @@ final class ApiKeyScope
      *   /api/v1/cloud/watches (not from-message), POST /api/v1/cloud/trials → cloud:watch
      *   POST /api/v1/cloud/watches/from-message → no key (session only)
      *   GET /api/v1/config/memory-service/check → chat OR memories
-     *   /api/v1/auth/me          → any key except one naming `freeapi`, and `models` or
-     *                              `office:assistant` alone (self-service identity, see SELF_SERVICE_PATHS)
+     *   /api/v1/auth/me          → any key except one naming `freeapi`, and one naming only `models`,
+     *                              `office:assistant` or both (self-service identity, see SELF_SERVICE_PATHS)
      *   /api/health              → any key except one naming `freeapi` (public
      *                              health probe; a restricted key must not 403 it)
      *   everything else          → denied for a restricted key (a scoped key
@@ -459,7 +459,7 @@ final class ApiKeyScope
         // A Demo key belongs to the shared Demo account; "who am I" would hand
         // that account's identity to every install holding a key. A coding
         // client and the editor were allowed the models, not the person's profile.
-        $hidesOwner = \in_array($normalized, [[self::MODELS], [self::OFFICE_ASSISTANT]], true) && self::HEALTH_PATH !== $path;
+        $hidesOwner = ModelsOnlyKey::namesNothingElse($normalized) && self::HEALTH_PATH !== $path;
         if (\in_array($path, self::SELF_SERVICE_PATHS, true) && !$hidesOwner && !\in_array(self::FREEAPI, $normalized, true)) {
             return true;
         }

@@ -25,6 +25,7 @@ final class EditorAssistantTest extends TestCase
     public function testCollaboraIsToldTheGatewayTheKeyAndTheModels(): void
     {
         self::assertTrue($this->assistant()->isOffered($this->user()));
+        self::assertTrue($this->assistant()->open($this->user()));
         self::assertSame(['UserPrivateInfo' => [
             'AIProviderURL' => 'http://backend:80',
             'AIProviderAPIKey' => 'sk_editor',
@@ -47,6 +48,7 @@ final class EditorAssistantTest extends TestCase
     {
         $this->key = null;
 
+        self::assertFalse($this->assistant()->open($this->user()));
         self::assertSame([], $this->assistant()->settings($this->user()));
     }
 
@@ -54,27 +56,41 @@ final class EditorAssistantTest extends TestCase
     {
         $this->chatModel = null;
 
-        self::assertSame([], $this->assistant(keyAsked: false)->settings($this->user()));
+        self::assertFalse($this->assistant(keyOpened: false)->open($this->user()));
+        self::assertSame([], $this->assistant()->settings($this->user()));
+    }
+
+    /** The editor asks up to an hour after the page opened the document. It reads the key and makes none. */
+    public function testTheEditorsQuestionMakesNoKey(): void
+    {
+        $assistant = $this->assistant(keyOpened: false);
+
+        self::assertNotSame([], $assistant->settings($this->user()));
     }
 
     /** The switch counts when a document is opened and again when the editor asks, up to an hour later. */
     public function testTheSwitchTurnsItOffForEverybody(): void
     {
         $this->switchedOn = false;
-        $assistant = $this->assistant(keyAsked: false);
+        $assistant = $this->assistant(keyOpened: false, keyRead: false);
 
         self::assertFalse($assistant->isOffered($this->user()));
+        self::assertFalse($assistant->open($this->user()));
         self::assertSame([], $assistant->settings($this->user()));
     }
 
+    /** A plan change between opening the document and the editor's question takes the key back. */
     public function testAPlanWithoutApiKeysHasNoAssistant(): void
     {
         $this->planHasKeys = false;
+        $assistant = $this->assistant(keyOpened: false, keyRead: false);
 
-        self::assertFalse($this->assistant(keyAsked: false)->isOffered($this->user()));
+        self::assertFalse($assistant->isOffered($this->user()));
+        self::assertFalse($assistant->open($this->user()));
+        self::assertSame([], $assistant->settings($this->user()));
     }
 
-    private function assistant(?bool $keyAsked = null): EditorAssistant
+    private function assistant(bool $keyOpened = true, bool $keyRead = true): EditorAssistant
     {
         $switches = $this->createStub(DocumentToolsConfig::class);
         $switches->method('isEditorAssistantEnabled')->willReturn($this->switchedOn);
@@ -82,13 +98,9 @@ final class EditorAssistantTest extends TestCase
         if (!$this->planHasKeys) {
             $premium->method('assertApiKeysAllowed')->willThrowException(new ApiKeyPlanRequiredException());
         }
-        if (false === $keyAsked) {
-            $keys = $this->createMock(EditorAssistantKey::class);
-            $keys->expects($this->never())->method('of');
-        } else {
-            $keys = $this->createStub(EditorAssistantKey::class);
-            $keys->method('of')->willReturn($this->key);
-        }
+        $keys = $this->createMock(EditorAssistantKey::class);
+        $keys->expects($keyOpened ? $this->any() : $this->never())->method('open')->willReturn(null !== $this->key);
+        $keys->expects($keyRead ? $this->any() : $this->never())->method('current')->willReturn($this->key);
         $models = $this->createStub(EditorAssistantModels::class);
         $models->method('chat')->willReturn($this->chatModel);
         $models->method('image')->willReturn($this->imageModel);

@@ -1076,13 +1076,25 @@ Collabora has a switch of its own, which is off as well. Add to the
 How it behaves:
 
 - **Model.** The person's default chat model. When that one takes no tool
-  calls, the default model of the installation, and after that the best one
-  that does. Pictures come from their default image model.
+  calls or its provider does not answer, the default model of the
+  installation, and after that the best one that does. Pictures come from
+  their default image model; the picture controls stay out while its provider
+  does not answer.
 - **Key.** The first document makes one API key for the person, named
   "Collabora editor". It has the scope `office:assistant`, which reaches chat
   completions, pictures and the list of models, and nothing else. Paused on
   **Apps → API & developers**, it turns the sidebar off for that person.
-  Deleted, it is made anew with the next document.
+  Deleted, it stops at once, and the next document the person opens makes a
+  new one.
+- **While a document is open.** The key is answered only while its owner has a
+  document open in the editor, and for up to an hour after the last one was
+  closed. Copied out of an editor, it is of no use later. A key older than
+  twelve hours is replaced when the person starts editing again. Only the
+  person's signed-in page makes or replaces the key, never a call from
+  Collabora.
+- **Switched off.** Turning the switch off stops the keys that are already in
+  open editors: the next question is refused with `403` and the code
+  `editor_assistant_closed`.
 - **Who gets it.** Every account that may hold API keys. Where plans are sold,
   that is a paid plan. Only a document opened in the browser carries the key,
   never one opened with an API key.

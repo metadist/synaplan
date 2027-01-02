@@ -59,6 +59,34 @@ final class ModelsOnlyKeyTest extends TestCase
         self::assertSame([false, false, false], [ModelsOnlyKey::sent($with('api')), ModelsOnlyKey::sentByCodingClient($with('api')), ModelsOnlyKey::sentByEditor($with('api'))]);
     }
 
+    /** Each scope alone hides the owner, so both together do as well. */
+    public function testBothModelScopesTogetherStillHideTheOwner(): void
+    {
+        $both = [ApiKeyScope::MODELS, ApiKeyScope::OFFICE_ASSISTANT];
+
+        self::assertTrue(ModelsOnlyKey::isOne($both));
+        self::assertFalse(ApiKeyScope::allows($both, '/api/v1/auth/me', 'GET'));
+        self::assertFalse(ApiKeyScope::allows([' office:assistant ', 'models', 'models'], '/api/v1/auth/me', 'GET'));
+        self::assertTrue(ApiKeyScope::allows($both, '/api/health', 'GET'));
+        self::assertTrue(ApiKeyScope::allows([...$both, 'files'], '/api/v1/auth/me', 'GET'), 'another scope brings its own rights');
+        self::assertTrue(ApiKeyScope::allows([], '/api/v1/auth/me', 'GET'), 'a key from before the scopes is not one of these');
+    }
+
+    /** The editor's scope is what the switch of the assistant and the open document stand in front of. */
+    public function testARequestIsTheEditorsWhenOnlyItsScopeReachesThePath(): void
+    {
+        $asks = static fn (string $path, string ...$scopes): Request => Request::create($path, 'POST')->duplicate(attributes: ['api_key' => (new ApiKey())->setScopes(array_values($scopes))]);
+
+        self::assertTrue(ModelsOnlyKey::reachedAsEditor($asks('/v1/chat/completions', 'office:assistant')));
+        self::assertTrue(ModelsOnlyKey::reachedAsEditor($asks('/v1/images/generations', 'office:assistant')));
+        self::assertTrue(ModelsOnlyKey::reachedAsEditor($asks('/v1/chat/completions', 'office:assistant', 'files')));
+        self::assertTrue(ModelsOnlyKey::reachedAsEditor($asks('/v1/images/generations', 'office:assistant', 'models')), 'the coding scope draws no pictures');
+        self::assertFalse(ModelsOnlyKey::reachedAsEditor($asks('/v1/chat/completions', 'office:assistant', 'models')));
+        self::assertFalse(ModelsOnlyKey::reachedAsEditor($asks('/v1/chat/completions', 'office:assistant', '*')));
+        self::assertFalse(ModelsOnlyKey::reachedAsEditor($asks('/v1/chat/completions', 'models')));
+        self::assertFalse(ModelsOnlyKey::reachedAsEditor(Request::create('/v1/chat/completions', 'POST')), 'a browser session is no key');
+    }
+
     /** @param list<string> $scopes */
     #[DataProvider('lists')]
     public function testAnotherScopeThatOpensChatLiftsTheLimit(array $scopes, bool $expected): void

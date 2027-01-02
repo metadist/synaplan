@@ -245,7 +245,7 @@ person's own Synaplan models, without an address or a key to enter. It is
 off until both sides are switched on:
 
 ```bash
-# Synaplan
+# Synaplan: deploy/.env on a self-hosted server, backend/.env in a checkout
 FEATURE_DOCUMENT_TOOLS_EDITOR_ASSISTANT_ENABLED=true
 ```
 
@@ -253,6 +253,9 @@ FEATURE_DOCUMENT_TOOLS_EDITOR_ASSISTANT_ENABLED=true
 # Collabora, added to its extra_params; the address is your OFFICE_WOPI_URL
 --o:ai.enabled=true --o:ai.api_url=http://backend:80
 ```
+
+The sidebar works while the document is open. Switching the assistant off
+stops it in editors that are open already, at the next question.
 
 Which model it uses, the key it gets and what is counted are in
 [Configuration](CONFIGURATION.md#ai-in-the-editor).

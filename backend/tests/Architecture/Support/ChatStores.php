@@ -263,6 +263,7 @@ final class ChatStores
         'Service/OAuth/OAuthConsentService',
         'Service/OAuth/Server/AuthorizationRequestStore',
         'Service/Observability/CapacityService',
+        'Service/Office/Assistant/EditorAssistantSession',
         'Service/Office/Wopi/WopiDiscovery',
         'Service/Office/Wopi/WopiLockStore',
         'Service/PlatformLink/CloudDeliveryService',

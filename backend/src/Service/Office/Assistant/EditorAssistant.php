@@ -19,10 +19,12 @@ use App\Service\Office\Wopi\OfficeEditorConfig;
  * nobody has to enter anything. Collabora's own switch `ai.enabled` has to be
  * on as well; without it these values do nothing there.
  *
- * The key travels to the browser of the person, in the editor's page. So it is
- * given out only for a document that person opened in their own signed-in
- * session ({@see isOffered()}), and it opens the models and nothing else
- * ({@see \App\Security\ApiKeyScope::OFFICE_ASSISTANT}).
+ * The key travels to the browser of the person, in the editor's page. So it
+ * opens the models and nothing else
+ * ({@see \App\Security\ApiKeyScope::OFFICE_ASSISTANT}), only the person's own
+ * signed-in page makes it ({@see open()}), and it works only while that page
+ * keeps a document open and the assistant is switched on
+ * ({@see \App\Security\EditorKeyGate}).
  */
 final readonly class EditorAssistant
 {
@@ -51,17 +53,33 @@ final readonly class EditorAssistant
     }
 
     /**
+     * For the signed-in page that opens a document or fetches the editor's next
+     * access: whether the editor gets the assistant. This is the only place
+     * that makes the key, and none is made while no model fits.
+     */
+    public function open(User $user): bool
+    {
+        return $this->isOffered($user)
+            && null !== $this->models->chat((int) $user->getId())
+            && $this->keys->open($user);
+    }
+
+    /**
      * What Collabora has to know, as it stands in CheckFileInfo. Nothing when
-     * no model fits or the person paused the key: the document opens either way.
+     * the account may not have the assistant any more, when the person paused
+     * or deleted the key, or when no model fits: the document opens either way.
+     *
+     * The editor asks with an access token that is up to an hour old, so
+     * everything is checked again here, and no key is made.
      *
      * @return array{UserPrivateInfo?: array<string, string>}
      */
     public function settings(User $user): array
     {
         $userId = (int) $user->getId();
-        $model = $this->switches->isEditorAssistantEnabled($userId) ? $this->models->chat($userId) : null;
-        $key = null === $model ? null : $this->keys->of($user);
-        if (null === $key) {
+        $key = $this->isOffered($user) ? $this->keys->current($user) : null;
+        $model = null === $key ? null : $this->models->chat($userId);
+        if (null === $key || null === $model) {
             return [];
         }
         $address = $this->editor->gatewayUrl();

@@ -77,7 +77,7 @@ final readonly class WopiDocumentService
 
         return new WopiHttpResult(Response::HTTP_OK, [
             'editorUrl' => $this->config->editorUrl($action['path'], $wopiSrc),
-            'accessToken' => $this->tokens->issue($fileId, $userId, $now, $inBrowser && $this->assistant->isOffered($user)),
+            'accessToken' => $this->tokens->issue($fileId, $userId, $now, $inBrowser && $this->assistant->open($user)),
             'accessTokenTtl' => ($now + WopiTokenService::TTL_SECONDS) * 1000,
             'wopiSrc' => $wopiSrc,
             'fileName' => self::nameOf($file),

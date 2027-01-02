@@ -672,7 +672,7 @@ final class WopiHostTest extends TestCase
     private function assistant(): EditorAssistant
     {
         $assistant = $this->createStub(EditorAssistant::class);
-        $assistant->method('isOffered')->willReturnCallback(fn (): bool => $this->assistantOffered);
+        $assistant->method('open')->willReturnCallback(fn (): bool => $this->assistantOffered);
         $assistant->method('settings')->willReturn(['UserPrivateInfo' => ['AIProviderAPIKey' => 'sk_editor']]);
 
         return $assistant;

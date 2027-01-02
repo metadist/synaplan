@@ -108,10 +108,10 @@ Two related switches keep their previous defaults on purpose:
 | AI in the office editor | The AI sidebar of Collabora works with the person's own Synaplan models, without any setup ([Configuration](CONFIGURATION.md#ai-in-the-editor)). Collabora has to allow AI too | `DOCUMENT_TOOLS.EDITOR_ASSISTANT_ENABLED` | `FEATURE_DOCUMENT_TOOLS_EDITOR_ASSISTANT_ENABLED` | off |
 
 `deploy/compose.yaml` forwards the coding-client variables (all seven
-switches and the eleven `CONFIG_MESSAGES_GATEWAY_*` values), so a line in
-`deploy/.env` sets one. It does not forward the partner switch and the one
-for the office editor: the single-machine stack carries no partner settings
-and opens no editor. Set those in the Helm values or in `backend/.env`.
+switches and the eleven `CONFIG_MESSAGES_GATEWAY_*` values) and the switch
+for the office editor, so a line in `deploy/.env` sets one. It does not
+forward the partner switch: the single-machine stack carries no partner
+settings. Set that one in the Helm values or in `backend/.env`.
 
 ## Where each flag lives in the admin UI
 
