@@ -417,9 +417,10 @@ long time. Your own pull request is the fast way.
   the outbound allowlist, the contract and parity tests, the five locales,
   the docs pages. `docs/PROVIDERS.md` lists these places for a model
   provider and for a web search provider.
-- **A maintainer runs it with a real key before the merge.** Offer a
-  temporary key in the pull request and send it in private when asked.
-  Never post a key in an issue, a pull request, a commit, or a log.
+- **A maintainer runs it with a real key before the merge.** Write in the
+  pull request that a temporary key is available. Send the key itself in
+  private, and only when a maintainer asks for it. A key never appears in
+  an issue, a pull request, a commit, or a log, also not a temporary one.
 
 The body of the pull request says what the service is, who maintains it,
 which variable holds the key, what was tested and how, and links the
