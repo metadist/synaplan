@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Service\File;
 
+use App\Entity\File;
 use App\Service\File\FileFailure;
 use App\Service\File\Mail\ParsedMail;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -27,6 +28,16 @@ final class FileFailureTest extends TestCase
         self::assertSame(FileFailure::NO_TEXT, FileFailure::of(null, false));
         self::assertSame(FileFailure::NO_TEXT, FileFailure::of('Something else.', false));
         self::assertSame(FileFailure::NO_SPEECH, FileFailure::of(null, true));
+    }
+
+    /** A chat that reads the file changes its status, so the status does not say it. */
+    public function testADocumentThatWaitsForItsFirstTextIsToldByItsCode(): void
+    {
+        $file = (new File())->setStatus('processed');
+
+        self::assertTrue(FileFailure::isEmptyDocument($file->setVectorState(File::VECTOR_STATE_FAILED, FileFailure::EMPTY_DOCUMENT)));
+        self::assertFalse(FileFailure::isEmptyDocument($file->setVectorState(File::VECTOR_STATE_FAILED, FileFailure::NO_TEXT)));
+        self::assertFalse(FileFailure::isEmptyDocument($file->setVectorState(File::VECTOR_STATE_NONE)), 'Any other state drops the code.');
     }
 
     /**

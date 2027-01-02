@@ -214,6 +214,24 @@
       "failed": "El editor no pudo abrir este archivo. Inténtalo de nuevo o descarga el archivo.",
       "ended": "El editor cerró este documento. Ábrelo de nuevo para continuar."
     },
+    "newDocument": {
+      "action": "Nuevo documento",
+      "kindLabel": "Tipo de documento",
+      "kind": {
+        "docx": "Documento",
+        "xlsx": "Hoja de cálculo",
+        "pptx": "Presentación"
+      },
+      "nameLabel": "Nombre del nuevo documento",
+      "defaultName": {
+        "docx": "Documento sin título",
+        "xlsx": "Hoja de cálculo sin título",
+        "pptx": "Presentación sin título"
+      },
+      "create": "Crear y abrir",
+      "hint": "Se guarda un archivo de Word, Excel o PowerPoint en la carpeta de destino de arriba y se abre en el editor. Sin nombre, recibe el que muestra el campo.",
+      "failed": "No se pudo crear el documento. Inténtalo de nuevo en un momento."
+    },
     "combinePdf": "Combinar como PDF",
     "combineOrderHint": "Los archivos se fusionarán en el orden en que los seleccionaste.",
     "combineTooMany": "Puedes combinar como máximo {count} archivos a la vez.",
@@ -370,7 +388,8 @@
       "processing": "Leyendo…",
       "none": "No consultable",
       "notApplicable": "No aplicable",
-      "failed": "No se pudo leer"
+      "failed": "No se pudo leer",
+      "empty": "Vacío"
     },
     "filter": {
       "source": "Origen",
@@ -403,6 +422,7 @@
       "interrupted": "La lectura de este archivo se detuvo antes de terminar. Inténtalo de nuevo.",
       "too_much_text": "Este archivo contiene más texto del que se puede leer de una vez. Divídelo en archivos más pequeños.",
       "file_missing": "El archivo guardado ya no está. Súbelo de nuevo.",
+      "empty_document": "Aún no hay nada escrito en este documento. En cuanto tenga texto, la IA podrá encontrarlo.",
       "unknown": "No se pudo leer. Puedes intentarlo de nuevo."
     },
     "refusal": {

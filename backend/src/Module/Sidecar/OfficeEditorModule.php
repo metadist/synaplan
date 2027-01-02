@@ -79,6 +79,7 @@ final class OfficeEditorModule implements FeatureModuleInterface
             'api_wopi_contents_put',
             'api_wopi_lock',
             'api_files_edit_session',
+            'api_files_office_document_new',
         ];
     }
 
@@ -91,6 +92,7 @@ final class OfficeEditorModule implements FeatureModuleInterface
             'App\Service\Office\Wopi\WopiLockStore',
             'App\Service\Office\Wopi\WopiDocumentService',
             'App\Service\Office\Assistant\EditorAssistant',
+            'App\Service\Office\NewOfficeDocument',
         ];
     }
 

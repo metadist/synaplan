@@ -10,6 +10,7 @@ use App\Message\ReadEditedFileMessage;
 use App\Model\FileIndexingRow;
 use App\Repository\FileRepository;
 use App\Repository\UserRepository;
+use App\Service\File\FileFailure;
 use App\Service\File\Office\DocumentThumbnailDispatcher;
 use App\Service\File\Office\EditedFileMarks;
 use App\Service\File\Office\OfficeConverterClient;
@@ -390,6 +391,24 @@ final class WopiHostTest extends TestCase
             $service->putFile($access, 'after', '', 'held');
 
             $this->assertSame([$isSearchable, File::VECTOR_STATE_NONE], [$this->marks->of('notes.docx')?->isSearchable, $this->file->getVectorState()], $status);
+        }
+    }
+
+    /**
+     * A chat the empty document was attached to gives it another status. It
+     * still waits for its first text, which is searchable once it is saved.
+     * A file of that status that could not be read for another reason is not.
+     */
+    public function testADocumentThatWaitsForItsFirstTextIsSearchableWhateverAChatDidToItsStatus(): void
+    {
+        foreach ([FileFailure::EMPTY_DOCUMENT => true, FileFailure::NO_TEXT => false] as $failure => $isSearchable) {
+            $service = $this->service(saves: 1);
+            $this->file->setStatus('processed')->setVectorState(File::VECTOR_STATE_FAILED, $failure);
+            $access = $this->access();
+            $service->lock($access, 'LOCK', 'held', '');
+            $service->putFile($access, 'after', '', 'held');
+
+            $this->assertSame($isSearchable, $this->marks->of('notes.docx')?->isSearchable, $failure);
         }
     }
 

@@ -138,6 +138,24 @@
       "failed": "L’éditeur n’a pas pu ouvrir ce fichier. Réessayez ou téléchargez le fichier.",
       "ended": "L’éditeur a fermé ce document. Ouvrez-le à nouveau pour continuer."
     },
+    "newDocument": {
+      "action": "Nouveau document",
+      "kindLabel": "Type de document",
+      "kind": {
+        "docx": "Document",
+        "xlsx": "Feuille de calcul",
+        "pptx": "Présentation"
+      },
+      "nameLabel": "Nom du nouveau document",
+      "defaultName": {
+        "docx": "Document sans titre",
+        "xlsx": "Feuille de calcul sans titre",
+        "pptx": "Présentation sans titre"
+      },
+      "create": "Créer et ouvrir",
+      "hint": "Un fichier Word, Excel ou PowerPoint est enregistré dans le dossier cible ci-dessus et s’ouvre dans l’éditeur. Sans nom, il reçoit celui affiché dans le champ.",
+      "failed": "Le document n’a pas pu être créé. Réessayez dans un instant."
+    },
     "combinePdf": "Fusionner en PDF",
     "combineOrderHint": "Les fichiers seront fusionnés dans l’ordre où vous les avez sélectionnés.",
     "combineTooMany": "Vous pouvez fusionner au plus {count} fichiers à la fois.",
@@ -293,7 +311,8 @@
       "processing": "Lecture…",
       "none": "Non recherchable",
       "notApplicable": "Non applicable",
-      "failed": "Lecture impossible"
+      "failed": "Lecture impossible",
+      "empty": "Vide"
     },
     "filter": {
       "source": "Source",
@@ -326,6 +345,7 @@
       "interrupted": "La lecture de ce fichier s’est arrêtée avant la fin. Réessayez.",
       "too_much_text": "Ce fichier contient plus de texte qu’il n’est possible d’en lire en une fois. Divisez-le en fichiers plus petits.",
       "file_missing": "Le fichier enregistré n’est plus là. Importez-le à nouveau.",
+      "empty_document": "Rien n’est encore écrit dans ce document. Dès qu’il contient du texte, l’IA peut le trouver.",
       "unknown": "La lecture a échoué. Vous pouvez réessayer."
     },
     "refusal": {

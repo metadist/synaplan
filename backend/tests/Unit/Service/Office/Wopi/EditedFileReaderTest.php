@@ -402,9 +402,44 @@ final class EditedFileReaderTest extends TestCase
         $this->read();
 
         $this->assertSame(['read', 'clear the index'], $this->done);
-        $this->assertSame([File::VECTOR_STATE_FAILED, FileFailure::NO_TEXT, 0], [$this->file->getVectorState(), $this->file->getFailure(), $this->file->getChunkCount()]);
+        $this->assertSame([File::VECTOR_STATE_FAILED, FileFailure::EMPTY_DOCUMENT, 0], [$this->file->getVectorState(), $this->file->getFailure(), $this->file->getChunkCount()], 'It was read, and nothing is written in it: that is no failed reading.');
         $this->assertNull($this->marks->of('notes.docx'));
         $this->assertTrue(WopiFileUpdate::isSearchable($this->file), 'With the next version that has a text it is found again.');
+    }
+
+    /**
+     * A new document is empty ({@see \App\Service\Office\NewOfficeDocument}).
+     * Saved from the editor with a format or a second sheet and no word, it
+     * still is. The save after that, with a text, puts it into the search.
+     */
+    public function testANewDocumentSavedWithoutATextIsStillEmptyAndFoundOnceItHasOne(): void
+    {
+        $this->file->setStatus('extracted')->setChunkCount(0)->setVectorState(File::VECTOR_STATE_FAILED, FileFailure::EMPTY_DOCUMENT);
+
+        $this->savedFromTheEditor();
+        $this->content = ['', []];
+        $this->read();
+
+        $this->assertSame([File::VECTOR_STATE_FAILED, FileFailure::EMPTY_DOCUMENT, 0], [$this->file->getVectorState(), $this->file->getFailure(), $this->file->getChunkCount()]);
+
+        $this->savedFromTheEditor();
+        $this->content = ['Rent 1200', []];
+        $this->read();
+
+        $this->assertSame(['read', 'clear the index', 'read', 'index: Rent 1200 in offers'], $this->done);
+        $this->assertSame(['Rent 1200', null], [$this->file->getFileText(), $this->file->getFailure()]);
+    }
+
+    /** A password on a document that was empty before: now it is one nobody can read. */
+    public function testAnEmptyDocumentNobodyCanOpenAnyMoreIsAFailedReading(): void
+    {
+        $this->file->setStatus('extracted')->setChunkCount(0)->setVectorState(File::VECTOR_STATE_FAILED, FileFailure::EMPTY_DOCUMENT);
+
+        $this->savedFromTheEditor();
+        $this->content = ['', ['error' => 'encrypted', 'refused' => true]];
+        $this->read();
+
+        $this->assertSame([File::VECTOR_STATE_FAILED, FileFailure::NO_TEXT], [$this->file->getVectorState(), $this->file->getFailure()]);
     }
 
     public function testAnEmptyDocumentNobodySearchesIsNoFailure(): void
@@ -434,6 +469,14 @@ final class EditedFileReaderTest extends TestCase
     private function saved(bool $isSearchable): void
     {
         $this->file->setVectorState($isSearchable ? File::VECTOR_STATE_STALE : File::VECTOR_STATE_NONE)->setChunkCount($isSearchable ? 3 : 0);
+        $this->assertTrue($this->marks->set('notes.docx', new EditedFileMark(bin2hex(random_bytes(4)), $isSearchable, true)));
+    }
+
+    /** What a save from the editor does to the row, before anybody has read the new bytes. */
+    private function savedFromTheEditor(): void
+    {
+        $isSearchable = WopiFileUpdate::isSearchable($this->file);
+        WopiFileUpdate::outdate($this->file);
         $this->assertTrue($this->marks->set('notes.docx', new EditedFileMark(bin2hex(random_bytes(4)), $isSearchable, true)));
     }
 

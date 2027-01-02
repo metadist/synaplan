@@ -214,6 +214,24 @@
       "failed": "Düzenleyici bu dosyayı açamadı. Yeniden deneyin ya da dosyayı indirin.",
       "ended": "Düzenleyici bu belgeyi kapattı. Devam etmek için yeniden açın."
     },
+    "newDocument": {
+      "action": "Yeni belge",
+      "kindLabel": "Belge türü",
+      "kind": {
+        "docx": "Belge",
+        "xlsx": "Hesap tablosu",
+        "pptx": "Sunu"
+      },
+      "nameLabel": "Yeni belgenin adı",
+      "defaultName": {
+        "docx": "Adsız belge",
+        "xlsx": "Adsız hesap tablosu",
+        "pptx": "Adsız sunu"
+      },
+      "create": "Oluştur ve aç",
+      "hint": "Bir Word, Excel veya PowerPoint dosyası yukarıdaki hedef klasöre kaydedilir ve düzenleyicide açılır. Ad yazmazsan alanda görünen adı alır.",
+      "failed": "Belge oluşturulamadı. Birazdan tekrar dene."
+    },
     "combinePdf": "PDF olarak birleştir",
     "combineOrderHint": "Dosyalar seçtiğiniz sırayla birleştirilir.",
     "combineTooMany": "Bir seferde en fazla {count} dosya birleştirebilirsiniz.",
@@ -370,7 +388,8 @@
       "processing": "Okunuyor…",
       "none": "Aranamaz",
       "notApplicable": "Uygulanamaz",
-      "failed": "Okunamadı"
+      "failed": "Okunamadı",
+      "empty": "Boş"
     },
     "filter": {
       "source": "Kaynak",
@@ -403,6 +422,7 @@
       "interrupted": "Bu dosyanın okunması bitmeden durdu. Tekrar dene.",
       "too_much_text": "Bu dosyada tek seferde okunabilecekten fazla metin var. Daha küçük dosyalara böl.",
       "file_missing": "Kaydedilen dosya artık yok. Yeniden yükle.",
+      "empty_document": "Bu belgeye henüz bir şey yazılmadı. Metin eklenince yapay zekâ onu bulabilir.",
       "unknown": "Bu okunamadı. Tekrar deneyebilirsin."
     },
     "refusal": {

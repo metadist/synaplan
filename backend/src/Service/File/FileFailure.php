@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service\File;
 
+use App\Entity\File;
 use App\Service\File\Mail\ParsedMail;
 
 /**
@@ -31,6 +32,8 @@ final class FileFailure
     public const TOO_MUCH_TEXT = 'too_much_text';
     /** The row is there, the stored file is not: reading it again cannot help. */
     public const FILE_MISSING = 'file_missing';
+    /** A document that was read and holds no text, new or emptied in the office editor: nothing went wrong. */
+    public const EMPTY_DOCUMENT = 'empty_document';
 
     private const PAGE = [
         'login_wall' => self::PAGE_LOGIN,
@@ -52,6 +55,15 @@ final class FileFailure
     public static function of(?string $reason, bool $media): string
     {
         return self::MAIL[$reason ?? ''] ?? ($media ? self::NO_SPEECH : self::NO_TEXT);
+    }
+
+    /**
+     * The file waits for its first text. Whatever a chat did to its status
+     * since, there is nothing to read in it and nothing went wrong.
+     */
+    public static function isEmptyDocument(File $file): bool
+    {
+        return File::VECTOR_STATE_FAILED === $file->getVectorState() && self::EMPTY_DOCUMENT === $file->getFailure();
     }
 
     public static function ofError(\Throwable $e): string

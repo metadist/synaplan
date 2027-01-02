@@ -12,8 +12,14 @@ A person opens a Word, Excel, PowerPoint, OpenDocument or RTF file and picks
 opens in [Collabora Online](https://www.collaboraonline.com/) inside Synaplan,
 and saving writes it back to the same file.
 
-**The button follows the configuration by itself.** It is there when the
-editor is configured and gone when it is not; nothing is switched in the
+**New document** in the Library makes an empty Word, Excel or PowerPoint file
+in the folder uploads go to and opens it in the editor right away. The file
+counts towards the storage like an upload. Once something is written in it
+and the editor is closed, the search and the chats know its text; until then
+the Library lists it as empty.
+
+**Both buttons follow the configuration by themselves.** They are there when
+the editor is configured and gone when it is not; nothing is switched in the
 admin pages. The app reads this from the server at run time
 (`features.officeEditorEnabled` in `GET /api/v1/config/runtime`), so no
 rebuild is needed. Admin **Settings → Features** shows whether the editor

@@ -154,6 +154,7 @@ and the live-conversation waveform.
 | Only you see it (a chat, an item or a file in a shared project) | `EyeSlashIcon` |
 | Seen by everyone in the project | `UserGroupIcon` |
 | Folder / new folder | `FolderIcon` / `FolderPlusIcon` |
+| New document (an empty office file for the editor) | `DocumentPlusIcon` |
 | Move to a group | `FolderArrowDownIcon` |
 | Live conversation | `mdi:waveform` (Heroicons has no waveform; `MicrophoneIcon` stays dictation, `SpeakerWaveIcon` stays spoken replies) |
 | End a live conversation | `PhoneXMarkIcon` (`LiveEndButton.vue`; the square stays "stop the answer") |

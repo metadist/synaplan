@@ -22,6 +22,7 @@ const i18n = createI18n({
           none: 'Not searchable',
           notApplicable: 'Not applicable',
           failed: "Couldn't be read",
+          empty: 'Empty',
         },
         help: {
           vectorized: 'Its contents are in your knowledge base.',
@@ -32,6 +33,7 @@ const i18n = createI18n({
         },
         failure: {
           mail_encrypted: 'This mail is encrypted.',
+          empty_document: 'Nothing is written in this document yet.',
         },
         refusal: { storage: { ask: 'Your storage is full. Ask for more.' } },
       },
@@ -90,6 +92,14 @@ describe('FileVectorPill', () => {
   it('says why a failed file could not be read', () => {
     const wrapper = mountPill({ state: 'failed', failure: 'mail_encrypted' })
     expect(pill(wrapper).attributes('title')).toBe('This mail is encrypted.')
+  })
+
+  it('calls a new document nothing is written in empty, without an alarm', () => {
+    const wrapper = mountPill({ state: 'failed', failure: 'empty_document' })
+    expect(wrapper.text()).toBe('Empty')
+    expect(pill(wrapper).classes()).toContain('txt-secondary')
+    expect(pill(wrapper).classes().join(' ')).not.toContain('status-error')
+    expect(pill(wrapper).attributes('title')).toBe('Nothing is written in this document yet.')
   })
 
   it('names no larger plan for a full storage where none is sold', () => {
