@@ -31,6 +31,8 @@ final class FileFailure
     public const TOO_MUCH_TEXT = 'too_much_text';
     /** The row is there, the stored file is not: reading it again cannot help. */
     public const FILE_MISSING = 'file_missing';
+    /** A document made empty for the office editor: nothing is written in it yet, and nothing went wrong. */
+    public const EMPTY_DOCUMENT = 'empty_document';
 
     private const PAGE = [
         'login_wall' => self::PAGE_LOGIN,

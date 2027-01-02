@@ -138,6 +138,24 @@
       "failed": "The editor could not open this file. Try again, or download the file.",
       "ended": "The editor closed this document. Open it again to go on."
     },
+    "newDocument": {
+      "action": "New document",
+      "kindLabel": "Kind of document",
+      "kind": {
+        "docx": "Document",
+        "xlsx": "Spreadsheet",
+        "pptx": "Presentation"
+      },
+      "nameLabel": "Name of the new document",
+      "defaultName": {
+        "docx": "Untitled document",
+        "xlsx": "Untitled spreadsheet",
+        "pptx": "Untitled presentation"
+      },
+      "create": "Create and open",
+      "hint": "A Word, Excel or PowerPoint file is saved in the target folder above and opens in the editor. Without a name it gets the one shown in the field.",
+      "failed": "The document could not be created. Try again in a moment."
+    },
     "combinePdf": "Combine as PDF",
     "combineOrderHint": "Files will be merged in the order you selected them.",
     "combineTooMany": "You can combine at most {count} files at once.",
@@ -293,7 +311,8 @@
       "processing": "Reading…",
       "none": "Not searchable",
       "notApplicable": "Not applicable",
-      "failed": "Couldn't be read"
+      "failed": "Couldn't be read",
+      "empty": "Empty"
     },
     "filter": {
       "source": "Source",
@@ -326,6 +345,7 @@
       "interrupted": "Reading this file stopped before it was done. Try again.",
       "too_much_text": "This file holds more text than can be read at once. Split it into smaller files.",
       "file_missing": "The stored file is no longer there. Upload it again.",
+      "empty_document": "Nothing is written in this document yet. Once it has text, the AI can find it.",
       "unknown": "This could not be read. You can try again."
     },
     "refusal": {

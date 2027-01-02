@@ -80,7 +80,7 @@
             <!-- Smart Upload Button -->
             <button
               :disabled="isUploading"
-              class="btn-primary px-6 py-2.5 min-h-[44px] rounded-xl flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed transition-all"
+              class="btn-primary px-6 py-2.5 min-h-[44px] rounded-xl flex items-center gap-2 shrink-0 whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed transition-all"
               data-testid="btn-upload"
               @click="smartUploadAction"
             >
@@ -122,7 +122,7 @@
             <!-- New folder button (always available, no selection required) -->
             <button
               :disabled="isUploading"
-              class="btn-secondary px-6 py-2.5 min-h-[44px] rounded-xl flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+              class="btn-secondary px-6 py-2.5 min-h-[44px] rounded-xl flex items-center gap-2 shrink-0 whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed"
               data-testid="btn-new-folder"
               :aria-expanded="newFolderInputOpen"
               aria-controls="new-folder-input-row"
@@ -131,9 +131,10 @@
               <Icon icon="heroicons:folder-plus" class="w-5 h-5" />
               {{ $t('files.newFolder') }}
             </button>
+            <NewDocumentButton v-model:open="newDocumentOpen" :disabled="isUploading" />
 
             <!-- Upload target breadcrumb -->
-            <div class="flex items-center gap-2 text-xs flex-wrap">
+            <div class="flex items-center gap-2 text-xs flex-wrap min-w-0">
               <span
                 class="hidden sm:inline w-1 h-1 rounded-full bg-black/20 dark:bg-white/20"
               ></span>
@@ -205,6 +206,12 @@
               </p>
             </div>
           </Transition>
+
+          <NewDocumentRow
+            v-if="newDocumentOpen"
+            :folder="activeUploadFolder"
+            @close="newDocumentOpen = false"
+          />
 
           <!-- Upload Progress Bar -->
           <Transition name="fade">
@@ -1393,6 +1400,8 @@ import FileMakeSearchableButton from '@/components/files/FileMakeSearchableButto
 import FolderMoveMenu from '@/components/FolderMoveMenu.vue'
 import FilesTable from '@/components/files/FilesTable.vue'
 import AiCreatedShortcut from '@/components/files/AiCreatedShortcut.vue'
+import NewDocumentButton from '@/components/files/NewDocumentButton.vue'
+import NewDocumentRow from '@/components/files/NewDocumentRow.vue'
 import AiCreatedSearchHint from '@/components/files/AiCreatedSearchHint.vue'
 import FileRowActions, { type FileRowAction } from '@/components/files/FileRowActions.vue'
 import { Icon } from '@iconify/vue'
@@ -1679,6 +1688,7 @@ watch(
 
 // Inline "New folder" input in the upload toolbar
 const newFolderInputOpen = ref(false)
+const newDocumentOpen = ref(false)
 const newFolderName = ref('')
 const newFolderInputRef = ref<HTMLInputElement | null>(null)
 

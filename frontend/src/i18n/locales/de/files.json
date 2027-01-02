@@ -179,6 +179,24 @@
       "failed": "Der Editor konnte diese Datei nicht öffnen. Versuche es noch einmal, oder lade die Datei herunter.",
       "ended": "Der Editor hat dieses Dokument geschlossen. Öffne es erneut, um weiterzuarbeiten."
     },
+    "newDocument": {
+      "action": "Neues Dokument",
+      "kindLabel": "Art des Dokuments",
+      "kind": {
+        "docx": "Dokument",
+        "xlsx": "Tabelle",
+        "pptx": "Präsentation"
+      },
+      "nameLabel": "Name des neuen Dokuments",
+      "defaultName": {
+        "docx": "Unbenanntes Dokument",
+        "xlsx": "Unbenannte Tabelle",
+        "pptx": "Unbenannte Präsentation"
+      },
+      "create": "Erstellen und öffnen",
+      "hint": "Eine Word-, Excel- oder PowerPoint-Datei wird im Zielordner oben gespeichert und im Editor geöffnet. Ohne Namen bekommt sie den, der im Feld steht.",
+      "failed": "Das Dokument konnte nicht erstellt werden. Versuch es gleich noch einmal."
+    },
     "combinePdf": "Als PDF zusammenführen",
     "combineOrderHint": "Die Dateien werden in der Reihenfolge zusammengeführt, in der du sie ausgewählt hast.",
     "combineTooMany": "Du kannst höchstens {count} Dateien auf einmal zusammenführen.",
@@ -334,7 +352,8 @@
       "processing": "Wird gelesen…",
       "none": "Nicht durchsuchbar",
       "notApplicable": "Nicht zutreffend",
-      "failed": "Konnte nicht gelesen werden"
+      "failed": "Konnte nicht gelesen werden",
+      "empty": "Leer"
     },
     "filter": {
       "source": "Quelle",
@@ -367,6 +386,7 @@
       "interrupted": "Das Lesen dieser Datei wurde vorzeitig unterbrochen. Versuch es noch einmal.",
       "too_much_text": "Diese Datei enthält mehr Text, als auf einmal gelesen werden kann. Teile sie in kleinere Dateien auf.",
       "file_missing": "Die gespeicherte Datei ist nicht mehr da. Lade sie noch einmal hoch.",
+      "empty_document": "In diesem Dokument steht noch nichts. Sobald es Text enthält, kann die KI es finden.",
       "unknown": "Das konnte nicht gelesen werden. Versuch es noch einmal."
     },
     "refusal": {

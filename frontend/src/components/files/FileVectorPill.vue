@@ -48,8 +48,14 @@ const props = withDefaults(
 const { t } = useI18n()
 const refusal = useFileRefusal()
 
+/** A document made for the office editor that nothing is written in yet. Nothing went wrong, so no alarm. */
+const EMPTY_DOCUMENT = 'empty_document'
+const shown = computed(() =>
+  props.state === 'failed' && props.failure === EMPTY_DOCUMENT ? 'empty' : props.state
+)
+
 const variant = computed(() => {
-  switch (props.state) {
+  switch (shown.value) {
     case 'vectorized':
       return {
         color: 'text-[var(--status-success-text)]',
@@ -94,7 +100,9 @@ const variant = computed(() => {
 })
 
 const label = computed(() => {
-  switch (props.state) {
+  switch (shown.value) {
+    case 'empty':
+      return t('files.vectorState.empty')
     case 'vectorized':
       return t('files.vectorState.vectorized')
     case 'stale':
