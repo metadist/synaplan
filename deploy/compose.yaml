@@ -711,7 +711,7 @@ services:
     networks: [internal]
 
   centrifugo:
-    image: centrifugo/centrifugo:v6.10.6@sha256:dd6be8f36884d40c4e71196881b53afd0c10022133facb0d81acff585c4bc0fc
+    image: centrifugo/centrifugo:v6.11.0@sha256:84ba3aa47c81cfd34b09d7cd73b2b57d0ff4ae67af0ac02c929c9ec032af8ffc
     entrypoint: ["/bin/sh", "-ec"]
     command:
       - |
