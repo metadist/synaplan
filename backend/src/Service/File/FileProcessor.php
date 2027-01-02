@@ -121,15 +121,18 @@ final readonly class FileProcessor
     {
         $ext = strtolower($fileExtension);
         if (FileStorageService::skipsExtraction($ext)) {
-            $this->logger->info('FileProcessor: skipping extraction for store-only type', [
-                'ext' => $ext,
-                'file' => basename($relativePath),
-            ]);
+            $this->logger->info('FileProcessor: skipping extraction for store-only type', ['ext' => $ext, 'file' => basename($relativePath)]);
 
             return ['', ['strategy' => 'skipped_store_only', 'ext' => $ext]];
         }
+        $path = $this->resolveAbsolutePath($relativePath);
 
-        $absolutePath = $this->resolveAbsolutePath($relativePath);
+        return SettledRead::of($path, fn (): array => $this->extractStored($path, $relativePath, $fileExtension, $userId, $describe));
+    }
+
+    private function extractStored(string $absolutePath, string $relativePath, string $fileExtension, ?int $userId, bool $describe): array
+    {
+        $ext = strtolower($fileExtension);
         if ('ocnote' === $ext) {
             return OcnoteText::extract($absolutePath, $this->textCleaner, $this->logger);
         }

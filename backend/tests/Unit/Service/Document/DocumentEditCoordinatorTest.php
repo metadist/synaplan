@@ -26,6 +26,7 @@ use App\Service\Document\Model\WordModel;
 use App\Service\Document\Persist\DocumentRevisionService;
 use App\Service\Document\Persist\DocumentTextProjector;
 use App\Service\Document\Render\DocumentRenderer;
+use App\Service\Document\SavedMeanwhile;
 use App\Service\Document\Serializer\DocumentModelSerializer;
 use App\Service\Document\Tool\DocumentSession;
 use App\Service\Document\Tool\DocumentToolResult;
@@ -37,6 +38,7 @@ use App\Service\Exception\StreamCancelledException;
 use App\Service\File\UserUploadPathBuilder;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 
@@ -622,6 +624,70 @@ final class DocumentEditCoordinatorTest extends TestCase
         self::assertSame('Table cell updated', $this->storing($loop, $importer, $files)->editCopy($file, $message, [], [])?->content);
     }
 
+    /** Two sessions change one file: the revision of the other one may be there before its bytes were looked at here, or after. */
+    #[TestWith(['opened', 'From the revision'])]
+    #[TestWith(['other', 'From the file'])]
+    #[TestWith([null, 'From the file'], 'a revision that does not say which bytes it is about')]
+    public function testARevisionIsUsedOnlyForTheBytesThatWereOpened(?string $sha, string $expected): void
+    {
+        $file = (new File())->setUserId(2)->setFileName('offer.docx')->setFileType('docx')->setFilePath('offer.docx');
+        (new \ReflectionProperty(File::class, 'id'))->setValue($file, 7);
+        $message = $this->wordRequest();
+        $message->addFile($file);
+        $model = static fn (string $text): WordModel => new WordModel([new WordBlock('p1', WordBlock::TYPE_PARAGRAPH, ['text' => $text])]);
+        $importer = $this->createStub(DocumentImporter::class);
+        $importer->method('import')->willReturn(['model' => $model('From the file'), 'report' => ImportFidelityReport::lossy([])]);
+        $serializer = $this->createStub(DocumentModelSerializer::class);
+        $serializer->method('decode')->willReturn($model('From the revision'));
+        $revisions = $this->createStub(DocumentRevisionService::class);
+        $revisions->method('currentBinarySha')->willReturn('opened');
+        $revisions->method('latestFor')->willReturn((new DocumentRevision())->setVersion(1)->setBinarySha($sha));
+        $opened = null;
+        $loop = $this->createStub(ChatToolLoop::class);
+        $loop->method('run')->willReturnCallback(static function (array $messages, DocumentSession $session) use (&$opened): ChatToolLoopResult {
+            unset($messages);
+            $opened = $session->word()?->blocks[0]->payload['text'];
+
+            return new ChatToolLoopResult('Nothing to change.', $session);
+        });
+
+        $this->storing($loop, $importer, revisions: $revisions, serializer: $serializer)->run([], $message, []);
+
+        self::assertSame($expected, $opened);
+    }
+
+    public function testAChangeOfAFileThatWasSavedMeanwhileBecomesAFileOfItsOwn(): void
+    {
+        $file = (new File())->setUserId(2)->setFileName('offer.docx')->setFileType('docx')->setFilePath('offer.docx')->setSource('generated');
+        (new \ReflectionProperty(File::class, 'id'))->setValue($file, 7);
+        $message = $this->wordRequest();
+        $message->addFile($file);
+        $message->setLanguage('de');
+        $importer = $this->createStub(DocumentImporter::class);
+        $importer->method('import')->willReturn(['model' => new WordModel([]), 'report' => ImportFidelityReport::lossy([])]);
+        $files = $this->createStub(FileRepository::class);
+        $files->method('find')->willReturn($file);
+        $loop = $this->createStub(ChatToolLoop::class);
+        $loop->method('run')->willReturnCallback(static function (array $messages, DocumentSession $session): ChatToolLoopResult {
+            unset($messages);
+            self::insertTitle($session);
+
+            return new ChatToolLoopResult('Der Titel steht jetzt oben.', $session);
+        });
+        $revisions = $this->createMock(DocumentRevisionService::class);
+        $revisions->method('currentBinarySha')->willReturn('opened');
+        $revisions->expects(self::once())->method('write')->with($file, self::isInstanceOf(WordModel::class), 'Inserted title', 'opened')->willReturn(null);
+        $revisions->expects(self::once())->method('append')->willReturn((new DocumentRevision())->setVersion(1));
+
+        $result = $this->storing($loop, $importer, $files, $revisions)->run([], $message, []);
+
+        self::assertNotNull($result?->file);
+        self::assertNotSame($file, $result->file);
+        self::assertSame("__FILE_GENERATED__:offer.docx\n\nDer Titel steht jetzt oben.\n\n".SavedMeanwhile::note('de'), $result->content);
+        self::assertStringStartsWith('Hinweis:', SavedMeanwhile::note('de-AT'));
+        self::assertStringStartsWith('Note:', SavedMeanwhile::note('pl'));
+    }
+
     public function testABlockCanBePutFirst(): void
     {
         $word = new WordModel();
@@ -654,7 +720,7 @@ final class DocumentEditCoordinatorTest extends TestCase
         return $message;
     }
 
-    private function storing(ChatToolLoop $loop, ?DocumentImporter $importer = null, ?FileRepository $files = null): DocumentEditCoordinator
+    private function storing(ChatToolLoop $loop, ?DocumentImporter $importer = null, ?FileRepository $files = null, ?DocumentRevisionService $revisions = null, ?DocumentModelSerializer $serializer = null): DocumentEditCoordinator
     {
         $renderer = $this->createStub(DocumentRenderer::class);
         $renderer->method('render')->willReturnCallback(static function (SpreadsheetModel|WordModel|DeckModel $model, string $path): string {
@@ -666,15 +732,18 @@ final class DocumentEditCoordinatorTest extends TestCase
 
             return 'file';
         });
-        $revisions = $this->createStub(DocumentRevisionService::class);
-        $revisions->method('append')->willReturn((new DocumentRevision())->setVersion(1));
+        if (null === $revisions) {
+            $revisions = $this->createStub(DocumentRevisionService::class);
+            $revisions->method('append')->willReturn((new DocumentRevision())->setVersion(1));
+            $revisions->method('write')->willReturn((new DocumentRevision())->setVersion(2));
+        }
 
         return new DocumentEditCoordinator(
             $this->createStub(DocumentToolsConfig::class),
             $loop,
             $revisions,
             $importer ?? $this->createStub(DocumentImporter::class),
-            $this->createStub(DocumentModelSerializer::class),
+            $serializer ?? $this->createStub(DocumentModelSerializer::class),
             new DocumentTextProjector(),
             $files ?? $this->createStub(FileRepository::class),
             $this->copies($renderer),

@@ -8,6 +8,7 @@ use App\Entity\File;
 use App\Entity\User;
 use App\Repository\FileRepository;
 use App\Repository\UserRepository;
+use App\Service\File\CloudFileVersion;
 use App\Service\File\Office\DocumentThumbnailGenerator;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -50,6 +51,9 @@ final readonly class WopiDocumentService
         if ($file->getUserId() !== $userId) {
             return $this->error(Response::HTTP_FORBIDDEN, 'Only the owner can open this file in the editor.');
         }
+        if (CloudFileVersion::isFollowing($file)) {
+            return $this->error(Response::HTTP_CONFLICT, 'This is a copy that follows a file in a connected cloud. The next version from there would replace every change made here.');
+        }
         $absolute = $this->absolutePath($file);
         if (null === $absolute || !is_file($absolute)) {
             return $this->error(Response::HTTP_NOT_FOUND, 'File not found');
@@ -71,6 +75,8 @@ final readonly class WopiDocumentService
             'accessToken' => $this->tokens->issue($fileId, $userId, $now),
             'accessTokenTtl' => ($now + WopiTokenService::TTL_SECONDS) * 1000,
             'wopiSrc' => $wopiSrc,
+            'fileName' => self::nameOf($file),
+            'canWrite' => $action['writable'],
         ]);
     }
 
@@ -84,21 +90,21 @@ final readonly class WopiDocumentService
         $extension = DocumentThumbnailGenerator::extensionOf($file);
         $action = $this->discovery->actionFor($extension);
         $canWrite = null === $action || $action['writable'];
-        $name = basename($file->getFileName());
-        if ('' === $name || '.' === $name || '..' === $name) {
-            $name = 'document';
+        $version = $this->updates->version($file);
+        if (null === $version) {
+            return $this->error(Response::HTTP_NOT_FOUND, 'File not found');
         }
 
         return new WopiHttpResult(Response::HTTP_OK, [
-            'BaseFileName' => $name,
+            'BaseFileName' => self::nameOf($file),
             'Size' => $file->getFileSize(),
             'OwnerId' => (string) $file->getUserId(),
             'UserId' => (string) $access->userId,
             'UserFriendlyName' => $user->getDisplayName(),
             'UserCanWrite' => $canWrite,
             'ReadOnly' => !$canWrite,
-            'LastModifiedTime' => WopiTimestamp::format($file->getUpdatedAt()),
-            'Version' => (string) $file->getUpdatedAt(),
+            'LastModifiedTime' => $version,
+            'Version' => $version,
             'PostMessageOrigin' => $this->config->postMessageOrigin(),
             'SupportsLocks' => true,
             'SupportsGetLock' => true,
@@ -149,7 +155,8 @@ final readonly class WopiDocumentService
             } elseif (!hash_equals($held, $requested)) {
                 return new WopiHttpResult(Response::HTTP_CONFLICT, headers: ['X-WOPI-Lock' => $held]);
             }
-            if ('' !== trim($timestamp) && !WopiTimestamp::matches($timestamp, $file->getUpdatedAt())) {
+            $version = $this->updates->version($file);
+            if ('' !== trim($timestamp) && null !== $version && !WopiTimestamp::matches($timestamp, $version)) {
                 return new WopiHttpResult(Response::HTTP_CONFLICT, ['COOLStatusCode' => self::CONFLICT_CODE]);
             }
             $rejection = $this->updates->rejection($user, strlen($bytes), $file->getFileSize());
@@ -162,7 +169,7 @@ final readonly class WopiDocumentService
             }
 
             return new WopiHttpResult(Response::HTTP_OK, [
-                'LastModifiedTime' => WopiTimestamp::format($file->getUpdatedAt()),
+                'LastModifiedTime' => $this->updates->version($file) ?? '',
             ]);
         });
     }
@@ -191,6 +198,9 @@ final readonly class WopiDocumentService
         if (!$result['ok']) {
             return new WopiHttpResult(Response::HTTP_CONFLICT, headers: ['X-WOPI-Lock' => $result['current']]);
         }
+        if ('UNLOCK' === $verb) {
+            $this->updates->onClosed($loaded[0]);
+        }
 
         return new WopiHttpResult(Response::HTTP_OK, headers: ['X-WOPI-Lock' => $result['current']]);
     }
@@ -213,6 +223,13 @@ final readonly class WopiDocumentService
         }
 
         return [$file, $user];
+    }
+
+    private static function nameOf(File $file): string
+    {
+        $name = basename($file->getFileName());
+
+        return \in_array($name, ['', '.', '..'], true) ? 'document' : $name;
     }
 
     private function absolutePath(File $file): ?string

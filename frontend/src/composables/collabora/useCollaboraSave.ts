@@ -1,0 +1,87 @@
+import { ref, type Ref } from 'vue'
+import { useUnstoredChanges } from '@/composables/collabora/useUnstoredChanges'
+import type { CollaboraState, PostToCollabora } from '@/composables/useCollaboraFrame'
+
+const SAVE_TIMEOUT_MS = 30 * 1000
+/** Somebody who goes on typing while the document is saved needs another save, but not for ever. */
+const SAVE_ROUNDS = 5
+
+/** Saves the document in the editor, and knows when everything typed so far is in the stored file. */
+export function useCollaboraSave(state: Ref<CollaboraState>, post: PostToCollabora) {
+  const changes = useUnstoredChanges()
+  const { isUnstored } = changes
+  const isSaving = ref(false)
+
+  let isWrittenOut = false
+  let running: Promise<boolean> | null = null
+  let settle: ((success: boolean) => void) | null = null
+
+  /** Resolves with false when Collabora could not save, or does not answer. */
+  function save(): Promise<boolean> {
+    if (running) return running
+    if (!isUnstored.value) return Promise.resolve(true)
+    if (state.value !== 'ready') return Promise.resolve(false)
+    isSaving.value = true
+    running = saveAll().finally(() => {
+      running = null
+      isSaving.value = false
+    })
+    return running
+  }
+
+  async function saveAll(): Promise<boolean> {
+    for (let round = 0; round < SAVE_ROUNDS; round++) {
+      if (!(await saveOnce())) return false
+      if (!isUnstored.value) return true
+    }
+    return false
+  }
+
+  function saveOnce(): Promise<boolean> {
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => settle?.(false), SAVE_TIMEOUT_MS)
+      isWrittenOut = false
+      settle = (success) => {
+        clearTimeout(timer)
+        settle = null
+        resolve(success)
+      }
+      // Also when the editor has nothing new: only a save tells for sure that the server has it all.
+      post('Action_Save', { DontTerminateEdit: true, DontSaveIfUnmodified: false, Notify: true })
+    })
+  }
+
+  /** `Action_Save_Resp` comes when the document is written out. Only after that it goes to the server. */
+  function onAnswer(values: Record<string, unknown>): void {
+    if (values.success === true) isWrittenOut = true
+    else settle?.(false)
+  }
+
+  /** `Doc_LastModifiedTime` comes when the server has taken the document, whoever asked for that. */
+  function onStored(): void {
+    changes.onStored()
+    if (isWrittenOut) settle?.(true)
+  }
+
+  /** Nobody answers a save any more. */
+  function giveUp(): void {
+    settle?.(false)
+  }
+
+  /** Another document, or the same one opened again. */
+  function reset(): void {
+    giveUp()
+    changes.reset()
+  }
+
+  return {
+    isUnstored,
+    isSaving,
+    save,
+    onModified: changes.onModified,
+    onAnswer,
+    onStored,
+    giveUp,
+    reset,
+  }
+}

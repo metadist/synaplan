@@ -16,6 +16,9 @@ use Doctrine\Persistence\ManagerRegistry;
  */
 class FileRepository extends ServiceEntityRepository
 {
+    private const SEARCHABLE = 'searchable';
+    private const NOT_SEARCHABLE = 'not_searchable';
+
     public function __construct(ManagerRegistry $registry)
     {
         parent::__construct($registry, File::class);
@@ -586,8 +589,7 @@ class FileRepository extends ServiceEntityRepository
         if (null !== $vectorState && '' !== $vectorState) {
             $states = array_filter(array_map('trim', explode(',', $vectorState)));
             if (count($states) >= 1) {
-                $qb->andWhere(sprintf('%s.vectorState IN (:vectorStates)', $alias))
-                    ->setParameter('vectorStates', $states);
+                $this->restrictVectorStates($qb, $alias, $states);
             }
         }
 
@@ -755,5 +757,33 @@ class FileRepository extends ServiceEntityRepository
             ->setParameter('cutoff', $cutoff)
             ->getQuery()
             ->getResult();
+    }
+
+    /**
+     * Besides the states themselves, two answers to "does the search find it".
+     * `stale` alone does not say that: a file changed since it was read is
+     * found with the text before, unless it never had any entries.
+     *
+     * @param array<string> $states
+     */
+    private function restrictVectorStates(QueryBuilder $qb, string $alias, array $states): void
+    {
+        $alternatives = [];
+        foreach ($states as $state) {
+            [$named, $staleWith] = match ($state) {
+                self::SEARCHABLE => [[File::VECTOR_STATE_VECTORIZED], '> 0'],
+                self::NOT_SEARCHABLE => [[File::VECTOR_STATE_NONE, File::VECTOR_STATE_PENDING, File::VECTOR_STATE_FAILED], '= 0'],
+                default => [[$state], null],
+            };
+            $parameter = 'vectorStates'.count($alternatives);
+            $alternative = sprintf('%s.vectorState IN (:%s)', $alias, $parameter);
+            $qb->setParameter($parameter, $named);
+            if (null !== $staleWith) {
+                $alternative = sprintf('%s OR (%s.vectorState = :staleState AND %s.chunkCount %s)', $alternative, $alias, $alias, $staleWith);
+                $qb->setParameter('staleState', File::VECTOR_STATE_STALE);
+            }
+            $alternatives[] = $alternative;
+        }
+        $qb->andWhere('('.implode(') OR (', $alternatives).')');
     }
 }

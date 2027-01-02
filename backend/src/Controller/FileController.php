@@ -18,6 +18,7 @@ use App\Repository\ModelRepository;
 use App\Repository\WidgetSessionRepository;
 use App\Service\Document\DocumentKind;
 use App\Service\Document\DocumentOfficeMergeService;
+use App\Service\Document\Persist\DocumentReplacedException;
 use App\Service\Document\Persist\DocumentRevisionService;
 use App\Service\File\DocumentGeneratorService;
 use App\Service\File\DocumentImageReferenceResolver;
@@ -743,8 +744,7 @@ class FileController extends AbstractController
             $rows[] = [
                 'version' => $revision->getVersion(),
                 'summary' => $revision->getSummary(),
-                'source' => $revision->getSource(),
-                'created' => $revision->getCreated(),
+                'source' => $revision->getSource(), 'created' => $revision->getCreated(),
             ];
         }
 
@@ -764,6 +764,7 @@ class FileController extends AbstractController
             new OA\Response(response: 200, description: 'Version restored'),
             new OA\Response(response: 401, description: 'Not authenticated'),
             new OA\Response(response: 404, description: 'File or version not found'),
+            new OA\Response(response: 409, description: 'The file was replaced meanwhile; nothing was restored'),
         ]
     )]
     public function restoreRevision(int $id, int $version, #[CurrentUser] ?User $user): JsonResponse
@@ -775,16 +776,15 @@ class FileController extends AbstractController
         if (!$file || $file->getUserId() !== $user->getId()) {
             return $this->json(['error' => 'File not found'], Response::HTTP_NOT_FOUND);
         }
-        $restored = $this->documentRevisionService->restore($file, $version);
-        if (null === $restored) {
-            return $this->json(['error' => 'Version not found'], Response::HTTP_NOT_FOUND);
+        try {
+            if (null === $this->documentRevisionService->restore($file, $version)) {
+                return $this->json(['error' => 'Version not found'], Response::HTTP_NOT_FOUND);
+            }
+        } catch (DocumentReplacedException) {
+            return $this->json(['error' => 'The file was replaced meanwhile. Nothing was restored.'], Response::HTTP_CONFLICT);
         }
 
-        return $this->json([
-            'id' => $restored->getId(),
-            'filename' => $restored->getFileName(),
-            'file_size' => $restored->getFileSize(),
-        ]);
+        return $this->json(['id' => $file->getId(), 'filename' => $file->getFileName(), 'file_size' => $file->getFileSize()]);
     }
 
     #[Route('/{id}/thumb', name: 'thumb', methods: ['GET'])]
@@ -949,7 +949,7 @@ class FileController extends AbstractController
             new OA\Parameter(name: 'file_type', in: 'query', required: false, description: 'Filter by file extension(s), comma-separated for groups', schema: new OA\Schema(type: 'string', example: 'jpg,jpeg,png')),
             new OA\Parameter(name: 'source', in: 'query', required: false, description: 'Filter by provenance source(s), comma-separated', schema: new OA\Schema(type: 'string', example: 'nextcloud,outlook')),
             new OA\Parameter(name: 'exclude_source', in: 'query', required: false, description: 'Exclude provenance source(s), comma-separated. Omitted, the list is unchanged.', schema: new OA\Schema(type: 'string', example: 'generated,compute')),
-            new OA\Parameter(name: 'vector_state', in: 'query', required: false, description: 'Filter by vector state(s): none, pending, vectorized, failed, not_applicable, stale (comma-separated for groups)', schema: new OA\Schema(type: 'string', example: 'stale')),
+            new OA\Parameter(name: 'vector_state', in: 'query', required: false, description: 'Filter by vector state(s): none, pending, vectorized, failed, not_applicable, stale (comma-separated for groups). `searchable` lists what the search finds: `vectorized`, and `stale` with the entries of the version before. `not_searchable` lists `none`, `pending`, `failed`, and `stale` without entries.', schema: new OA\Schema(type: 'string', example: 'stale')),
             new OA\Parameter(name: 'origin_kind', in: 'query', required: false, description: 'Filter by origin kind: image, video, audio, calendar, document, artefact', schema: new OA\Schema(type: 'string', example: 'image')),
             new OA\Parameter(name: 'incoming', in: 'query', required: false, description: 'Filter the Incoming inbox: 1 = only incoming, 0 = exclude incoming', schema: new OA\Schema(type: 'boolean')),
             new OA\Parameter(name: 'sort', in: 'query', required: false, description: 'Sort order: date_desc (default), date_asc, name_asc, name_desc, size_asc, size_desc', schema: new OA\Schema(type: 'string', example: 'date_desc')),
@@ -1016,7 +1016,7 @@ class FileController extends AbstractController
             new OA\Parameter(name: 'file_type', in: 'query', required: false, description: 'Filter by file extension(s), comma-separated for groups', schema: new OA\Schema(type: 'string', example: 'jpg,jpeg,png')),
             new OA\Parameter(name: 'source', in: 'query', required: false, description: 'Filter by provenance source(s), comma-separated', schema: new OA\Schema(type: 'string', example: 'nextcloud,outlook')),
             new OA\Parameter(name: 'exclude_source', in: 'query', required: false, description: 'Exclude provenance source(s), comma-separated. Omitted, the counts are unchanged.', schema: new OA\Schema(type: 'string', example: 'generated,compute')),
-            new OA\Parameter(name: 'vector_state', in: 'query', required: false, description: 'Filter by vector state(s), comma-separated', schema: new OA\Schema(type: 'string', example: 'vectorized')),
+            new OA\Parameter(name: 'vector_state', in: 'query', required: false, description: 'Filter by vector state(s), comma-separated. `searchable` and `not_searchable` as for GET /api/v1/files.', schema: new OA\Schema(type: 'string', example: 'vectorized')),
             new OA\Parameter(name: 'origin_kind', in: 'query', required: false, description: 'Filter by origin kind', schema: new OA\Schema(type: 'string', example: 'image')),
             new OA\Parameter(name: 'incoming', in: 'query', required: false, description: 'Filter the Incoming inbox: 1 = only incoming, 0 = exclude incoming', schema: new OA\Schema(type: 'boolean')),
             new OA\Parameter(name: 'date_from', in: 'query', required: false, description: 'Unix timestamp lower bound', schema: new OA\Schema(type: 'integer')),

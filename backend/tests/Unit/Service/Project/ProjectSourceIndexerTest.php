@@ -13,7 +13,6 @@ use App\Service\File\FileStorageService;
 use App\Service\File\Index\FileIndexer;
 use App\Service\File\Index\IndexOutcome;
 use App\Service\Project\ProjectSourceIndexer;
-use App\Service\RAG\VectorStorage\VectorStorageFacade;
 use App\Service\RateLimitService;
 use App\Service\Usage\StorageQuotaService;
 use Doctrine\ORM\EntityManagerInterface;
@@ -101,7 +100,6 @@ final class ProjectSourceIndexerTest extends TestCase
         return new ProjectSourceIndexer(
             $storage,
             $indexer ?? $this->createStub(FileIndexer::class),
-            $this->createStub(VectorStorageFacade::class),
             $this->createStub(StorageQuotaService::class),
             $this->createStub(RateLimitService::class),
             $this->createStub(EntityManagerInterface::class),

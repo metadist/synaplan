@@ -103,8 +103,8 @@ final readonly class IndexStep
 
         $chunks = $this->spool->chunks($row->path, $run);
         if (0 === $run->next) {
-            // Nothing of this run is saved: whatever is there is of an earlier one.
-            $this->storage->deleteByFile($run->userId, $run->fileId);
+            // Nothing of this run is saved: whatever is there is of an earlier one. Without this the run is tried again.
+            $this->storage->deleteByFile($run->userId, $run->fileId, true);
         } else {
             // A worker that died after storing a window and before saving its place left that window behind.
             $this->storage->keepFirstChunks($run->userId, $run->fileId, $run->stored);
@@ -207,7 +207,7 @@ final readonly class IndexStep
             return $this->discarded($run);
         }
         if (!$row->isIndexing()) {
-            $this->spool->discard($row->path);
+            $this->completion->discard($run, $row->path);
 
             // Only a run that was done and died before it could clean up has entries that count.
             return 'vectorized' !== $row->status && $this->discarded($run);
@@ -235,7 +235,7 @@ final readonly class IndexStep
 
             return;
         }
-        if (!$this->completion->succeed($file, $run->stored, $run, $path, $run->version)) {
+        if (!$this->completion->succeed($file, $run->stored, $run, $path, $run->version, $run->stamp)) {
             // Moved or replaced at the last moment: a moved one is done after another look.
             if ($this->isCurrent($run, $this->rows->find($run->fileId)) && $this->spool->save($path, $run)) {
                 $this->bus->dispatch(new IndexFileChunks($run->userId, $run->fileId, $run->token, $run->step));
@@ -251,8 +251,8 @@ final readonly class IndexStep
     {
         $this->logger->error('IndexStep: indexing is given up', ['file_id' => $run->fileId, 'at_chunk' => $run->next, 'stored' => $run->stored]);
         $file = $this->files->find($run->fileId);
-        if ($file instanceof File) {
-            $this->completion->fail($file, $run->userId, $failure);
+        if ($file instanceof File && !$this->completion->giveUp($file, $run, $failure)) {
+            $this->discarded($run);
         }
     }
 }

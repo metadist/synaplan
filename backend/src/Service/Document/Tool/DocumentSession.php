@@ -34,6 +34,9 @@ final class DocumentSession
     /** The change needs more than text: the file has to be built anew ({@see RebuildDocumentTool}). */
     public bool $needsRebuild = false;
 
+    /** The stored bytes this was read from. When others are stored in the end, somebody changed the file meanwhile. */
+    public ?string $openedSha = null;
+
     public function __construct(
         public SpreadsheetModel|WordModel|DeckModel $model,
         public ?int $fileId = null,

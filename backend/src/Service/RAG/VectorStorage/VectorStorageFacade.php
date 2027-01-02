@@ -84,9 +84,9 @@ final readonly class VectorStorageFacade implements VectorStorageInterface
         return $stored;
     }
 
-    public function deleteByFile(int $userId, int $fileId): int
+    public function deleteByFile(int $userId, int $fileId, bool $orFail = false): int
     {
-        return $this->getActiveStorage()->deleteByFile($userId, $fileId);
+        return $this->getActiveStorage()->deleteByFile($userId, $fileId, $orFail);
     }
 
     public function keepFirstChunks(int $userId, int $fileId, int $keep): int

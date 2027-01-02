@@ -5,9 +5,15 @@ import { nextTick } from 'vue'
 
 import FileOfficeActions from '@/components/files/FileOfficeActions.vue'
 
-const { isDocumentToolsEnabled } = vi.hoisted(() => ({
+const { isDocumentToolsEnabled, canEditInOffice, push } = vi.hoisted(() => ({
   isDocumentToolsEnabled: vi.fn(() => false),
+  canEditInOffice: vi.fn(() => false),
+  push: vi.fn(),
 }))
+
+vi.mock('vue-router', () => ({ useRouter: () => ({ push }) }))
+
+vi.mock('@/composables/useOfficeEditorFeature', () => ({ canEditInOffice }))
 
 vi.mock('@/composables/useOfficeConvertFeature', () => ({
   isOfficeConvertEnabled: () => true,
@@ -71,6 +77,7 @@ describe('FileOfficeActions', () => {
       wrappers.pop()?.unmount()
     }
     isDocumentToolsEnabled.mockReturnValue(false)
+    canEditInOffice.mockReturnValue(false)
   })
 
   const mountActions = (filename: string, fileId = 7): VueWrapper => {
@@ -96,6 +103,23 @@ describe('FileOfficeActions', () => {
     expect(document.querySelector('[data-testid="file-office-actions-download"]')).not.toBeNull()
     expect(document.querySelector('[data-testid="file-office-actions-pdf"]')).not.toBeNull()
     expect(document.querySelector('[data-testid="file-office-actions-preview"]')).not.toBeNull()
+  })
+
+  it('opens the editor for a file that can be edited, but not for a guest', async () => {
+    const edit = (): HTMLElement | null =>
+      document.querySelector('[data-testid="file-office-actions-edit"]')
+    await openMenu()
+    expect(edit()).toBeNull()
+
+    canEditInOffice.mockReturnValue(true)
+    const mounted = await openMenu()
+    edit()?.click()
+    expect(push).toHaveBeenCalledWith({ name: 'file-edit', params: { id: 7 } })
+
+    await mounted.setProps({ guestSessionId: 'guest' })
+    await mounted.find('[data-testid="file-office-actions-trigger"]').trigger('click')
+    await nextTick()
+    expect(edit()).toBeNull()
   })
 
   it('hides the plain download item on a generated card that already has a download button', async () => {

@@ -153,13 +153,16 @@ final readonly class DocumentEditCoordinator
             return new DocumentEditResult($loopResult->content, null, [], $loopResult->usage, null, $fidelityLossy, $loopResult->facadeMetered, $loopResult->facadeChargedCost, $loopResult->facadePriceKnown);
         }
 
-        $isNew = null === $session->fileId || $session->isCopy;
-        $file = $this->persistSession($session, $message, $ephemeral);
+        $openedId = $session->fileId;
         $summary = $this->summarize($session);
-        $version = null === $file ? null : $this->versionOf($file, $session, $summary);
-        $content = self::replyText($loopResult->content, $isNew ? $file : null, $summary);
+        [$file, $version] = $this->persistSession($session, $message, $ephemeral, $summary) ?? [null, null];
+        $storedAsNew = null === $openedId || $session->isCopy || $openedId !== $session->fileId;
+        $content = self::replyText($loopResult->content, $storedAsNew ? $file : null, $summary);
         if (!$loopResult->finished && null !== $attached && null !== $file) {
             $content .= "\n\n".UnfinishedEdit::note($message->getLanguage());
+        }
+        if ($openedId !== $session->fileId && null !== $file) {
+            $content .= "\n\n".SavedMeanwhile::note($message->getLanguage());
         }
 
         return new DocumentEditResult($content, $file, $session->operations, $loopResult->usage, $version, $fidelityLossy, $loopResult->facadeMetered, $loopResult->facadeChargedCost, $loopResult->facadePriceKnown, $loopResult->finished);
@@ -197,12 +200,12 @@ final readonly class DocumentEditCoordinator
         if (!$session->hasMutations()) {
             return new DocumentEditResult($loopResult->content, null, $session->operations, $loopResult->usage, null, $fidelityLossy, $loopResult->facadeMetered, $loopResult->facadeChargedCost, $loopResult->facadePriceKnown);
         }
-        $copy = $this->persistSession($session, $message, false);
-        if (null === $copy) {
+        $summary = $this->summarize($session);
+        $stored = $this->persistSession($session, $message, false, $summary);
+        if (null === $stored) {
             return null;
         }
-        $summary = $this->summarize($session);
-        $version = $this->versionOf($copy, $session, $summary);
+        [$copy, $version] = $stored;
         $explanation = trim($loopResult->content);
         $said = '' !== $explanation && mb_strlen($explanation) <= self::EXPLANATION_CHARS && !\in_array($explanation[0], ['[', '{'], true);
 
@@ -329,12 +332,13 @@ final readonly class DocumentEditCoordinator
     {
         $absolute = $this->uploadDir.'/'.ltrim($attached->getFilePath(), '/');
         $ext = $attached->getFileType() ?: pathinfo($attached->getFileName(), PATHINFO_EXTENSION);
+        // Before it is read: a save that comes in between counts as one that came after.
+        $openedSha = $this->revisions->currentBinarySha($attached);
         $latest = $this->revisions->latestFor($attached);
-        if (null !== $latest && $this->revisions->binaryMatchesLatest($attached)) {
+        if (true === $latest?->describes($openedSha)) {
             try {
-                $model = $this->serializer->decode($latest->getModel());
-
-                $session = new DocumentSession($model, $attached->getId(), $attached->getFileName());
+                $session = new DocumentSession($this->serializer->decode($latest->getModel()), $attached->getId(), $attached->getFileName());
+                $session->openedSha = $openedSha;
                 // An upload changed by an older version has a history as well. It is still the file of the person.
                 $session->isCopy = 'generated' !== $attached->getSource();
 
@@ -345,17 +349,23 @@ final readonly class DocumentEditCoordinator
         }
         // Not a file our model made. Its text can be changed without touching the rest.
         $text = \in_array(strtolower($ext), [DocumentKind::DOCX, DocumentKind::PPTX], true) ? OfficeText::open($absolute) : null;
+        if (null !== $text) {
+            $session = DocumentSession::inFile($text, $attached->getId(), $attached->getFileName());
+            $session->openedSha = $openedSha;
 
-        return null !== $text ? [DocumentSession::inFile($text, $attached->getId(), $attached->getFileName()), false] : $this->rebuilt($attached);
+            return [$session, false];
+        }
+
+        return $this->rebuilt($attached, $openedSha);
     }
 
     /**
      * The file as our own model reads it. What the model does not know is
-     * lost, so the result is always a copy.
+     * lost, so an upload is always stored as a copy.
      *
      * @return array{0: DocumentSession, 1: bool}|null
      */
-    private function rebuilt(File $attached): ?array
+    private function rebuilt(File $attached, ?string $openedSha = null): ?array
     {
         $ext = $attached->getFileType() ?: pathinfo($attached->getFileName(), PATHINFO_EXTENSION);
         $imported = $this->importer->import($this->uploadDir.'/'.ltrim($attached->getFilePath(), '/'), $ext);
@@ -363,7 +373,9 @@ final readonly class DocumentEditCoordinator
             return null;
         }
         $session = new DocumentSession($imported['model'], $attached->getId(), $attached->getFileName());
-        $session->isCopy = true;
+        // An upload is never overwritten. A file the chat made can be written in place.
+        $session->isCopy = 'generated' !== $attached->getSource();
+        $session->openedSha = $openedSha ?? $this->revisions->currentBinarySha($attached);
 
         return [$session, $imported['report']->lossy];
     }
@@ -418,7 +430,14 @@ final readonly class DocumentEditCoordinator
         };
     }
 
-    private function persistSession(DocumentSession $session, Message $message, bool $ephemeral): ?File
+    /**
+     * Somebody can save the file in the editor while the model works. The
+     * change is about the version before then, so it becomes a file of its own
+     * beside it, and the session has no `fileId` any more.
+     *
+     * @return array{0: File, 1: int|null}|null the stored file and its version
+     */
+    private function persistSession(DocumentSession $session, Message $message, bool $ephemeral, string $summary): ?array
     {
         $filename = $session->filename ?? $this->defaultFilename($session->kind());
         if (null !== $session->fileId && !$session->isCopy) {
@@ -426,18 +445,20 @@ final readonly class DocumentEditCoordinator
             if (null === $file || $file->getUserId() !== Message::personOf($message)) {
                 return null;
             }
-            $this->revisions->writeBinary($file, $session->model);
-
-            return $file;
+            $revision = $this->revisions->write($file, $session->model, $summary, $session->openedSha);
+            if (null !== $revision) {
+                return [$file, $revision->getVersion()];
+            }
+            $this->logger->info('DocumentEditCoordinator: the file was saved while the model worked, its change is stored as a new file', ['file_id' => $session->fileId]);
+            $session->fileId = null;
         }
 
-        return $this->copies->store($session, Message::personOf($message), $filename, $ephemeral);
-    }
+        $file = $this->copies->store($session, Message::personOf($message), $filename, $ephemeral);
+        if (null === $file) {
+            return null;
+        }
 
-    /** The version in the history of our model. A file changed in place is not one of its files. */
-    private function versionOf(File $file, DocumentSession $session, string $summary): ?int
-    {
-        return null === $session->text ? $this->revisions->append($file, $session->model, $summary)->getVersion() : null;
+        return [$file, null === $session->text ? $this->revisions->append($file, $session->model, $summary)->getVersion() : null];
     }
 
     /**

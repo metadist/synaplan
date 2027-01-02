@@ -555,6 +555,19 @@ final class QdrantClientDirectTest extends TestCase
         ], json_decode((string) $deletes[0]['body'], true)['filter']['must']);
     }
 
+    public function testADeletionThatFailsIsToldToWhoeverAsksForThat(): void
+    {
+        $calls = [];
+        $client = $this->buildClient([
+            '/points/count' => fn (): MockResponse => new MockResponse(json_encode(['result' => ['count' => 5]]) ?: ''),
+            '/points/delete' => fn (): MockResponse => new MockResponse('{}', ['http_code' => 500]),
+        ], $calls);
+
+        self::assertSame(0, $client->deleteDocumentsByFile(7, 42));
+        $this->expectException(\Throwable::class);
+        $client->deleteDocumentsByFile(7, 42, orFail: true);
+    }
+
     /** Without a file in the filter the call would reach every chunk of the account. */
     public function testDeletingNoFilesAsksNothing(): void
     {
@@ -627,6 +640,18 @@ final class QdrantClientDirectTest extends TestCase
             $this->assertSame(['user_id', 'file_id', 'group_key'], $body['with_payload']);
             $this->assertSame([['key' => 'user_id', 'match' => ['value' => 1]]], $body['filter']['must']);
         }
+    }
+
+    /** No answer is not the same as no files: the file list keeps what it knows. */
+    public function testAStoreThatDoesNotAnswerIsNotTakenForAnEmptyOne(): void
+    {
+        $down = $this->buildClient(['/points/scroll' => static fn (): MockResponse => new MockResponse('busy', ['http_code' => 500])]);
+        $missing = $this->buildClient(['/points/scroll' => static fn (): MockResponse => new MockResponse('{"status":{"error":"Not found: Collection `user_documents` doesn\'t exist!"}}', ['http_code' => 404])]);
+
+        $this->assertSame([], $missing->getFilesWithChunks(1), 'Nobody has indexed anything yet.');
+        $this->assertSame(0, $down->getDocumentStats(1)['total_chunks'] ?? null);
+        $this->expectException(\RuntimeException::class);
+        $down->getFilesWithChunks(1);
     }
 
     public function testGetGlobalDocumentStatsReturnsTotalEvenWhenScrollFails(): void
@@ -1060,6 +1085,26 @@ final class QdrantClientDirectTest extends TestCase
         }
 
         return null;
+    }
+
+    /** Before the first document there is no collection, so there is nothing of a file to delete. */
+    public function testNothingIsDeletedWhereNobodyHasIndexedADocument(): void
+    {
+        $client = $this->buildClient(['/points/count' => static fn () => new MockResponse(
+            (string) json_encode(['status' => ['error' => "Not found: Collection `user_documents` doesn't exist!"]]),
+            ['http_code' => 404],
+        )]);
+
+        self::assertSame(0, $client->deleteDocumentsByFile(7, 9, orFail: true));
+    }
+
+    public function testEntriesThatCouldNotBeDeletedAreAnErrorForWhoAsksForIt(): void
+    {
+        $client = $this->buildClient(['/points/count' => static fn () => new MockResponse('{}', ['http_code' => 503])]);
+        self::assertSame(0, $client->deleteDocumentsByFile(7, 9));
+
+        $this->expectException(\RuntimeException::class);
+        $client->deleteDocumentsByFile(7, 9, orFail: true);
     }
 }
 

@@ -57,7 +57,9 @@ final readonly class FileListService
         $result = $this->fileRepository->findByUserPaginated($userId, $groupKey, $offset, $limit, $vectorFileIds, $filters);
         $files = $result['files'];
 
-        $allChunks = $this->getUserVectorChunks($userId);
+        $found = $this->getUserVectorChunks($userId);
+        // Without the store the rows say what they held when it answered last.
+        $allChunks = $found ?? self::storedChunks($files);
         $vectorChunkMap = $this->resolveVectorGroupKeys($files, $allChunks);
 
         // Resolve each file's owning chat (via its originating message) in one
@@ -68,7 +70,9 @@ final readonly class FileListService
 
         // Fix-on-read: keep BVECTORSTATE/BCHUNKCOUNT in sync with the authoritative
         // vector store so the list renders truthfully with no per-row Qdrant call.
-        $this->syncVectorState($files, $allChunks);
+        if (null !== $found) {
+            $this->syncVectorState($files, $found);
+        }
 
         $groupKeys = array_filter(array_map(
             static fn (File $mf): ?string => self::rowGroupKey($mf, $vectorChunkMap),
@@ -259,19 +263,34 @@ final readonly class FileListService
 
     /**
      * Fetch the vector chunk map for a user (fileId => ['chunks' => int, 'groupKey' => string|null]).
-     * Returns an empty map if the vector store is unavailable.
+     * Null when the store does not answer: that says nothing about the files.
      *
-     * @return array<int, array{chunks: int, groupKey: string|null}>
+     * @return array<int, array{chunks: int, groupKey: string|null}>|null
      */
-    private function getUserVectorChunks(int $userId): array
+    private function getUserVectorChunks(int $userId): ?array
     {
         try {
             return $this->vectorStorageFacade->getFilesWithChunks($userId);
         } catch (\Throwable $e) {
             $this->logger->warning('FileListService: Vector store chunk lookup failed', ['error' => $e->getMessage()]);
 
-            return [];
+            return null;
         }
+    }
+
+    /**
+     * @param File[] $files
+     *
+     * @return array<int, array{chunks: int, groupKey: string|null}>
+     */
+    private static function storedChunks(array $files): array
+    {
+        $chunks = [];
+        foreach ($files as $file) {
+            $chunks[(int) $file->getId()] = ['chunks' => $file->getChunkCount(), 'groupKey' => null];
+        }
+
+        return $chunks;
     }
 
     /**
@@ -383,15 +402,20 @@ final readonly class FileListService
     {
         // Entries are there from the first window on; the file is searchable as
         // a whole once its run says so.
-        if (in_array($file->getStatus(), ['extracting', FileIndexingRow::STATUS], true)) {
+        if (FileIndexingRow::STATUS === $file->getStatus()) {
             return File::VECTOR_STATE_PENDING;
         }
 
-        // Staleness is an explicit, persisted marker (CORE-4). A stale file
-        // keeps its old, still-searchable vectors, so it must win over the
-        // plain "has chunks => vectorized" derivation instead of being reset.
-        if ($file->isStale() && $chunkCount > 0) {
+        // Staleness is an explicit, persisted marker (CORE-4), or a file was
+        // changed in the office editor. Both keep the old, still-searchable
+        // vectors, so it must win over the plain "has chunks => vectorized"
+        // derivation instead of being reset, also while a chat reads the file.
+        if (($file->isStale() || File::VECTOR_STATE_STALE === $file->getVectorState()) && $chunkCount > 0) {
             return File::VECTOR_STATE_STALE;
+        }
+
+        if ('extracting' === $file->getStatus()) {
+            return File::VECTOR_STATE_PENDING;
         }
 
         if ($chunkCount > 0) {

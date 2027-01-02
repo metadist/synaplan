@@ -226,11 +226,11 @@ final class UploadedFileEditTest extends TestCase
             'model' => new WordModel([new WordBlock('p_1', WordBlock::TYPE_PARAGRAPH, ['text' => 'From the importer'])]),
             'report' => ImportFidelityReport::lossy([]),
         ]);
-        $revision = (new DocumentRevision())->setVersion(1)->setModel((string) $this->known);
+        $revision = (new DocumentRevision())->setVersion(1)->setModel((string) $this->known)->setBinarySha('opened');
         $revisions = $this->createStub(DocumentRevisionService::class);
         $revisions->method('append')->willReturn($revision);
         $revisions->method('latestFor')->willReturn(null === $this->known ? null : $revision);
-        $revisions->method('binaryMatchesLatest')->willReturn(true);
+        $revisions->method('currentBinarySha')->willReturn('opened');
         $serializer = $this->createStub(DocumentModelSerializer::class);
         $serializer->method('decode')->willReturn(new WordModel([]));
         $renderer = $this->createStub(DocumentRenderer::class);

@@ -66,6 +66,7 @@ final class ChatStores
             'Service/Document/DocumentOfficeMergeService',
             'Service/Document/InFile/OfficePackage',
             'Service/Document/InFile/OfficeText',
+            'Service/Document/Persist/DocumentRevisionService',
             'Service/Document/Render/DocxRenderer',
             'Service/Document/Render/PptxRendererAdapter',
             'Service/Document/Render/XlsxRenderer',
@@ -85,6 +86,7 @@ final class ChatStores
             'Service/File/Index/IndexSpool',
             'Service/File/Office/DocumentExportService',
             'Service/File/Office/DocumentThumbnailGenerator',
+            'Service/File/Office/EditedFileMarks',
             'Service/File/ThumbnailService',
         ],
         'a working file, deleted when the work is done; one can stay in the temporary folder when the work breaks off' => [
@@ -166,6 +168,7 @@ final class ChatStores
             'plugins/synaform/backend/Controller/SynaformController',
         ],
         'stores what it is given; who gives it stands on these lists, on the lists of the tables, or names a collection below' => [
+            'Service/File/FileBefore',
             'Service/File/FileHelper',
             'Service/Infrastructure/RedisService',
             'Service/VectorSearch/LegacyPointIdMigrator',

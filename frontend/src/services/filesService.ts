@@ -9,6 +9,7 @@ import { fileSourceSchema, type FileSource } from './fileSources'
 import { forgetSearchRecent } from '@/composables/search/useSearchRecents'
 import type { RefusedFile } from '@/composables/useFileRefusal'
 import {
+  FileEditSessionResponseSchema,
   GetApiFilesGroupsResponseSchema,
   type PostApiFilesCheckUploadResponseSchema,
   PostApiFilesDescribeResponseSchema,
@@ -162,6 +163,8 @@ export const fileVectorStateSchema = z.enum([
   'vectorized',
   'failed',
   'not_applicable',
+  // Changed since it was read. It stays searchable with the text before.
+  'stale',
 ])
 export type FileVectorState = z.infer<typeof fileVectorStateSchema>
 
@@ -949,6 +952,12 @@ export const restoreFileRevision = async (fileId: number, version: number): Prom
     method: 'POST',
   })
 }
+
+export type EditSession = z.infer<typeof FileEditSessionResponseSchema>
+
+/** Where the office editor opens the file, and an access for this one file that ends after an hour. */
+export const openEditSession = async (fileId: number): Promise<EditSession> =>
+  httpClient(`/api/v1/files/${fileId}/edit-session`, { schema: FileEditSessionResponseSchema })
 
 export const downloadFile = async (fileId: number, filename: string): Promise<void> => {
   const blob = await httpClient<Blob>(`/api/v1/files/${fileId}/download`, {

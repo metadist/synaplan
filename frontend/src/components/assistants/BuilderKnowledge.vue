@@ -333,7 +333,8 @@ async function loadLibraryFiles(): Promise<void> {
     const query = libraryQuery.value.trim()
     const page = await listFiles({
       limit: 100,
-      vectorState: 'vectorized',
+      // `searchable` adds what was changed since it was read and answers with the text before. A server from before that knows only the first.
+      vectorState: 'vectorized,searchable',
       ...(query ? { search: query } : {}),
     })
     libraryCatalog.value = page.files

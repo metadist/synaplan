@@ -41,6 +41,16 @@
           <span>{{ $t('files.download') }}</span>
         </button>
         <button
+          v-if="canEdit"
+          type="button"
+          class="w-full flex items-center gap-2 px-3 py-2 text-xs txt-primary hover:bg-[var(--brand)]/10 transition-colors text-left"
+          data-testid="file-office-actions-edit"
+          @click="onEdit"
+        >
+          <PencilSquareIcon class="w-4 h-4 shrink-0" />
+          <span>{{ $t('files.editor.open') }}</span>
+        </button>
+        <button
           v-if="canExportPdf"
           type="button"
           class="w-full flex items-center gap-2 px-3 py-2 text-xs txt-primary hover:bg-[var(--brand)]/10 transition-colors text-left"
@@ -99,8 +109,11 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useRouter } from 'vue-router'
 import { Icon } from '@iconify/vue'
+import { PencilSquareIcon } from '@heroicons/vue/24/outline'
 import { isOfficeConvertEnabled } from '@/composables/useOfficeConvertFeature'
+import { canEditInOffice } from '@/composables/useOfficeEditorFeature'
 import { isDocumentToolsEnabled } from '@/composables/useDocumentToolsFeature'
 import { kindFromExtension, extensionOf } from '@/services/filePreview'
 import * as filesService from '@/services/filesService'
@@ -133,6 +146,7 @@ const props = withDefaults(
 const emit = defineEmits<{ preview: [] }>()
 
 const { t } = useI18n()
+const router = useRouter()
 const { error: showError, success: showSuccess } = useNotification()
 const open = ref(false)
 const showRevisions = ref(false)
@@ -142,6 +156,7 @@ const menuStyle = ref<Record<string, string>>({})
 
 const kind = computed(() => kindFromExtension(extensionOf(props.filename)))
 const canExportPdf = computed(() => isOfficeConvertEnabled() && 'document' === kind.value)
+const canEdit = computed(() => !props.guestSessionId && canEditInOffice(props.filename))
 const canPreview = computed(
   () => 'pdf' === kind.value || (isOfficeConvertEnabled() && 'document' === kind.value)
 )
@@ -247,6 +262,11 @@ const onExportPdf = async () => {
   } catch {
     showError(t('files.exportFailed'))
   }
+}
+
+const onEdit = () => {
+  close()
+  void router.push({ name: 'file-edit', params: { id: props.fileId } })
 }
 
 const onPreview = () => {

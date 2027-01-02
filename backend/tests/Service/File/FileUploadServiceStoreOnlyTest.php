@@ -15,6 +15,7 @@ use App\Service\File\Index\FileIndexer;
 use App\Service\RAG\VectorStorage\VectorStorageFacade;
 use App\Service\RateLimitService;
 use App\Service\Usage\StorageQuotaService;
+use App\Tests\Support\StoredDocumentReadings;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
@@ -28,6 +29,8 @@ use Psr\Log\NullLogger;
 #[\PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations]
 final class FileUploadServiceStoreOnlyTest extends TestCase
 {
+    use StoredDocumentReadings;
+
     private FileProcessor&MockObject $fileProcessor;
     private EntityManagerInterface&MockObject $em;
     private RateLimitService&MockObject $rateLimitService;
@@ -43,7 +46,7 @@ final class FileUploadServiceStoreOnlyTest extends TestCase
     {
         return new FileUploadService(
             $this->createStub(FileStorageService::class),
-            $this->fileProcessor,
+            $this->storedFileText($this->fileProcessor, $this->em),
             $this->createStub(FileIndexer::class),
             $this->createStub(VectorStorageFacade::class),
             $this->createStub(StorageQuotaService::class),
